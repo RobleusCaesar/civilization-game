@@ -50,6 +50,9 @@
                      extends rather than stacks, and expiry runs the end hook
      NO RNG          nothing here draws from the run's seeded stream
      THE FACE        every card face is a whole multiple of device pixels
+     THE KIND        every kind is an emblem with a name: a vector medallion
+                     in its tier's rim on the pennant, its name beside it where
+                     the face can be read, and again on the back's play line
 
      THE TEST LINK   ?cards=all turns the deck on for the device and, on
                      every load carrying it, resets the collection and deals
@@ -1062,6 +1065,102 @@ ck('noCardPlayIsADeed', nc.moved.length === 0 && nc.measured.length >= 5 && nc.c
 {
   const help = await p.evaluate(() => { const el = document.getElementById('draftOverlay'); return el ? el.textContent.replace(/\s+/g, ' ').trim() : ''; });
   ck('theOriginDraftNeverCallsItsCardsTheDeck', !!help && !/\bdeck\b/i.test(help) && /three origin cards/i.test(help), help.slice(0, 140));
+}
+
+/* THE KIND IS AN EMBLEM WITH A NAME (operator, build 236, on the reward
+   screen's card: "For the icon in the upper left hand corner of the cards,
+   I'm not sure what they mean. Make it more obvious, and higher pixels
+   please"). The pennant wore a 12 x 10 cell bitmap stretched over the
+   corner — the army's a blurred "X", cream on cream on the marble and gold
+   pennants. Now: every kind the catalog uses has a name and its own vector
+   silhouette; on the pennant the face wears it as an EMBLEM (a medallion in
+   its tier's own rim) drawn by the browser at the screen's pixels — never a
+   bitmap, never pixelated; beside it, wherever the face can be read
+   (Deck.KIND_WORD_W), the kind's NAME, one line, whole inside the art
+   window, at 7.5px at the least; never on an undiscovered card; and the
+   back's play line opens on it. The probe is shown the old glyph too, and
+   must refuse it. */
+{
+  const r = await p.evaluate(() => {
+    const out = {};
+    const cats = [...new Set(Deck.CATALOG.map(c => c.cat))].sort();
+    out.cats = cats.join(',');
+    out.kinds = Object.keys(Deck.KINDS).sort().join(',');
+    out.glyphs = Object.keys(Deck.GLYPHS).sort().join(',');
+    out.names = cats.map(k => Deck.kind(k).name);
+    out.distinct = new Set(cats.map(k => Deck.GLYPHS[k])).size === cats.length;
+    // a vector at the screen's own pixels: an SVG with no stepped edges, never drawn pixelated
+    const vector = el => {
+      const bg = getComputedStyle(el).backgroundImage, ir = getComputedStyle(el).imageRendering;
+      // the whole data URL: its gradients' url(#…) carry parentheses, so read to the closing quote
+      const m = /url\("data:image\/svg\+xml[^,]*,([^"]+)"\)/.exec(bg);
+      const svg = m ? decodeURIComponent(m[1]) : '';
+      return { ok: !!svg && !/crispEdges/i.test(svg) && !/pixelated|crisp-edges/.test(ir) && /<path/.test(svg), svg, ir };
+    };
+    const host = document.createElement('div');
+    host.style.cssText = 'position:fixed;left:0;top:0;z-index:99999;display:flex;flex-wrap:wrap;gap:6px';
+    document.body.appendChild(host);
+    // the emblem, one card of every tier and every kind
+    const pick = [];
+    for (const t of Deck.TIERS) pick.push(Deck.CATALOG.find(c => c.tier === t.k).id);
+    for (const k of cats) pick.push(Deck.CATALOG.find(c => c.cat === k).id);
+    out.emblem = pick.map(id => {
+      const c = Deck.card(id), f = host.appendChild(Deck.face(id, { w: 176 })), ico = f.querySelector('.cc-ico');
+      const v = ico ? vector(ico) : { ok: false, svg: '' }, fr = f.getBoundingClientRect(), ir = ico ? ico.getBoundingClientRect() : null, u = fr.width / Deck.W;
+      // its rim is the tier's own colour, and it sits on the pennant (the frame's top-left corner)
+      const rim = v.svg.toLowerCase().includes(Deck.tier(c.tier).col.toLowerCase());
+      const onPennant = !!ir && ir.left - fr.left >= 8 * u && ir.top - fr.top >= 8 * u && ir.right - fr.left <= 36 * u && ir.bottom - fr.top <= 36 * u;
+      return { id, ok: v.ok && rim && onPennant, why: `${v.ok ? 'vector' : 'NOT a vector (' + (v.ir || '') + ')'}${rim ? '' : ', rim not the tier'}${onPennant ? '' : ', off the pennant'}` };
+    });
+    // the probe refuses the old glyph: a 12 x 10 crispEdges bitmap drawn pixelated
+    {
+      const old = document.createElement('i');
+      old.style.cssText = 'display:block;width:14px;height:12px;image-rendering:pixelated;background-image:url("data:image/svg+xml;utf8,' +
+        encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 10" shape-rendering="crispEdges"><g fill="#f3e2b4"><rect x="0" y="0" width="1" height="1"/></g></svg>') + '")';
+      host.appendChild(old);
+      out.control = vector(old).ok;
+    }
+    // the name, wherever the face can be read: one line, whole in the art window, never under 7.5px
+    out.word = [];
+    for (const w of [Deck.KIND_WORD_W, 176, 352]) for (const c of Deck.CATALOG) {
+      const f = host.appendChild(Deck.face(c.id, { w })), k = f.querySelector('.cc-kind');
+      const fr = f.getBoundingClientRect(), u = fr.width / Deck.W;
+      if (fr.width < Deck.KIND_WORD_W) { f.remove(); continue; }
+      if (!k) { out.word.push(`${c.id} at ${w}: no name`); f.remove(); continue; }
+      const kr = k.getBoundingClientRect(), fs = parseFloat(getComputedStyle(k).fontSize);
+      const inside = kr.left >= fr.left + 12 * u - 0.5 && kr.right <= fr.left + 164 * u + 0.5 && kr.top >= fr.top + 8 * u && kr.bottom <= fr.top + 40 * u;
+      const oneLine = k.scrollWidth <= k.clientWidth + 1 && kr.height < fs * 2.2;
+      if (k.textContent !== Deck.kind(c.cat).name || !inside || !oneLine || fs < 7.5)
+        out.word.push(`${c.id} at ${Math.round(fr.width)}: "${k.textContent}" ${fs}px${inside ? '' : ' OUTSIDE the art'}${oneLine ? '' : ' WRAPPED'}`);
+      f.remove();
+    }
+    // too small to read: the emblem alone; undiscovered: nothing at all
+    { const f = host.appendChild(Deck.face('swift_raiders', { w: 117 }));
+      out.small = f.getBoundingClientRect().width < Deck.KIND_WORD_W && !!f.querySelector('.cc-ico') && !f.querySelector('.cc-kind'); }
+    { const f = host.appendChild(Deck.face('swift_raiders', { w: 352, unknown: true }));
+      // its front (the back is never shown: the callers take it away, DeckScreens._silhouette)
+      out.unknown = !f.querySelector('.cc-ico') && !f.querySelector('.cc-kind') && !f.querySelector('.cc-f').innerHTML.includes(Deck.kind('army').name); }
+    // the back's play line opens on the kind
+    out.back = Deck.CATALOG.filter(c => {
+      const f = host.appendChild(Deck.face(c.id, { w: 176, back: true })), ch = f.querySelector('.cc-ch');
+      const ok = !!ch && ch.textContent.trim().startsWith(Deck.kind(c.cat).name + ' ·') && !!ch.querySelector('.cc-chk');
+      f.remove();
+      return !ok;
+    }).map(c => c.id);
+    host.remove();
+    return out;
+  });
+  ck('everyKindHasItsOwnEmblemAndName', r.cats === r.kinds && r.cats === r.glyphs && r.distinct &&
+    r.names.every(n => n && n.length <= 9) && new Set(r.names).size === r.names.length,
+    `${r.cats}: ${r.names.join(', ')}`);
+  const badE = r.emblem.filter(e => !e.ok);
+  ck('theEmblemIsAVectorInItsTiersRimOnThePennant', !badE.length && !r.control,
+    (badE.map(e => `${e.id}: ${e.why}`).join('; ') || `${r.emblem.length} faces, every tier and kind`) +
+    `; the old pixel glyph ${r.control ? 'PASSED the probe — it cannot see' : 'is refused'}`);
+  ck('andTheFaceNamesItsKindWhereItCanBeRead', !r.word.length && r.small && r.unknown,
+    (r.word.slice(0, 4).join('; ') || 'all 36 at three sizes: one line, inside the art, 7.5px or more') +
+    `; a small face ${r.small ? 'wears the emblem alone' : 'WRONG'}; an undiscovered one ${r.unknown ? 'wears nothing' : 'LEAKS its kind'}`);
+  ck('andTheBackOpensItsPlayLineOnTheKind', !r.back.length, r.back.join(', ') || 'all 36');
 }
 
 for (const [k, v] of Object.entries(res)) console.log((v.startsWith('PASS') ? ' ' : '✗') + ' ' + k + ': ' + v);

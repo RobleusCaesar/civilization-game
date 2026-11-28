@@ -1366,6 +1366,27 @@ they left. Rules:
   BACK plate names the card, its tier in small caps above (it printed the
   tier, so every Legendary back read "Enlightenment"); the foil's mask is the
   frame minus `Deck.PLATE`; `theFramesCarryNoStrayPixels` holds the frames.
+- **THE KIND IS AN EMBLEM WITH A NAME** (`Deck.KINDS` / `GLYPHS` /
+  `badgeUrl` / `glyphUrl` / `KIND_WORD_W`; tests/deck-core.mjs
+  `everyKindHasItsOwnEmblemAndName` and the three checks after it — operator,
+  build 236, on the reward screen: "For the icon in the upper left hand
+  corner of the cards, I'm not sure what they mean. Make it more obvious, and
+  higher pixels please"). Each of the seven kinds (`cat`) is named — Army,
+  Goods, Blessing, Scouting, Curse, Strike, Wonder — and drawn as a vector
+  silhouette in a 24-unit box (the 12 x 10 cell bitmap it replaces read as a
+  blurred "X" for the army, and cream on cream on the marble and gold
+  pennants). On the pennant the face wears it as an EMBLEM: a dark medallion
+  in a rim of the card's own tier colour, the silhouette in cream gold with an
+  ink edge (`paint-order` stroke, so crossed swords cross on a line of ink),
+  an SVG data URL the browser draws at the screen's own pixels, never
+  pixelated. Beside it, on any face at least `KIND_WORD_W` (168) CSS px wide,
+  the kind's NAME on a tab in Cinzel caps (one line, inside the art window,
+  never under 7.5px); a smaller face (the deck sheet and Marketplace grids on
+  a phone) wears the emblem alone, and an undiscovered face neither. The
+  back's play line opens on the kind ("⚔ Army · Plays at once"), and the
+  emblem's `title` says what the kind does. `glyphUrl` is the bare
+  silhouette (the art's placeholder, the aim bar's thumbnail). The running
+  card's HUD chip keeps its own glyphs (`DeckUI.CHIP_ICONS`).
 - **THE CLOSER LOOK IS SMALLER, ITS BACK IS NOT** (`Deck.liftFit` /
   `Deck.backText`, deck-ui §12b, deck-screens `andItsCloserLookIsTheDecksOwn`
   — operator, 2026-10-28: "the cards when clicked are too large and

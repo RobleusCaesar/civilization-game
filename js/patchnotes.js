@@ -22,6 +22,14 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 236, date: '2026-11-28', title: 'Cards say what kind they are',
+    items: [
+      'Every card wears a clear emblem in its top corner for its kind: Army, Goods, Blessing, Scouting, Curse, Strike or Wonder.',
+      'Wherever a card is big enough to read, its kind is written beside the emblem, and the back of every card names it too.',
+      'The emblems are drawn sharp at any size, where the old corner mark was a blurry little picture.',
+    ],
+  },
+  {
     build: 235, date: '2026-11-28', title: 'A tidier build menu',
     items: [
       'Every card in the build menu is now the same size, and every name and price sits inside its frame.',

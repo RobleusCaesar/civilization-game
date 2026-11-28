@@ -1477,7 +1477,7 @@ const DeckScreens = {
      spoil what the card is. */
   _silhouette(id, w) {
     const el = Deck.face(id, { w, unknown: true });
-    for (const sel of ['.cc-b', '.cc-ico']) { const x = el.querySelector(sel); if (x) x.remove(); }
+    for (const sel of ['.cc-b', '.cc-ico', '.cc-kind']) { const x = el.querySelector(sel); if (x) x.remove(); }
     delete el.dataset.card;
     el.dataset.unknown = '1';
     return el;
