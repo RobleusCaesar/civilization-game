@@ -698,6 +698,12 @@ const MOCK = `
     const r = await p.evaluate(async () => {
       Store.open('title');
       await new Promise(res => setTimeout(res, 250));
+      /* the counter's two pictures are fetched when the hall opens: wait for them,
+         never for a timer alone (Contracts runs 409 and 410 read them unloaded at
+         250 ms behind a busy runner's queue; 30-145 ms quiet here, on builds 235
+         and 237 alike). A picture that will not load is complete too, and fails below. */
+      const since = performance.now(), arrived = () => [...document.querySelectorAll('#scrStore .mkItem')].every(e => e.hidden || e.complete);
+      while (!arrived() && performance.now() - since < 8000) await new Promise(res => setTimeout(res, 25));
       const W = innerWidth, H = innerHeight, box = e => e.getBoundingClientRect();
       const inside = b => b.left >= -1 && b.top >= -1 && b.right <= W + 1 && b.bottom <= H + 1;
       const hit = e => { const b = box(e), t = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!t && e.contains(t); };

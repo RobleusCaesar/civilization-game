@@ -1722,7 +1722,9 @@ the offers stand above it, `landFoot`). The test page's TEST BUILD badge is a
 small wooden plaque with a gold diamond at each end (js/screens.js), as the
 mockup has it. Keep the signs' letters light on dark wood
 (`andTheSignsAreTheMockupsCreamOnDarkWood`), and the hall's dressing in place
-(`andTheHearthFlickersAndTheCounterIsDressed`). **THE CASE**:
+(`andTheHearthFlickersAndTheCounterIsDressed`, which waits for the counter's two
+pictures to arrive, never for a timer alone: a busy runner read them unloaded
+250 ms after the hall opened, Contracts runs 409 and 410). **THE CASE**:
 the album's black panel in the settings page's carved gold rim — on the
 counter from about 37% of a phone's height, beside him on a wide window —
 **ENDING ABOVE THE HOME BAR** (`Store._foot`: the safe area and 8px, and a
