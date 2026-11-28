@@ -725,7 +725,7 @@ SettingsPage.CSS = `
 
 /* ---- the carved frame ---- */
 #scrSetx .sxFrame { position: relative; z-index: 1; flex: 0 1 auto; min-height: 0; width: calc(100% - 20px); max-width: 920px;
-  margin: 0 10px calc(env(safe-area-inset-bottom, 0px) + 10px); display: flex; flex-direction: column; padding: 8px;
+  margin: 0 10px calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 10px); display: flex; flex-direction: column; padding: 8px;
   background:
     repeating-linear-gradient(92deg, rgba(255,214,150,0.022) 0 1px, rgba(0,0,0,0) 1px 6px, rgba(0,0,0,0.05) 6px 7px, rgba(0,0,0,0) 7px 13px),
     radial-gradient(ellipse 80% 60% at 50% 0%, rgba(110,74,34,0.25), rgba(0,0,0,0) 70%),
@@ -962,7 +962,7 @@ SettingsPage.CSS = `
   #scrSetx .sxHead { padding: calc(var(--safe-top) + 18px) 18px 14px; }
   #scrSetx .sxHead h2 { font-size: 34px; }
   #scrSetx .sxGear { width: 42px; height: 42px; }   /* its 128px file at 3x — no bigger */
-  #scrSetx .sxFrame { flex: 1 1 auto; flex-direction: row; width: calc(100% - 48px); margin-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); max-height: 760px; }
+  #scrSetx .sxFrame { flex: 1 1 auto; flex-direction: row; width: calc(100% - 48px); margin-bottom: calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 24px); max-height: 760px; }
   #scrSetx .sxC { width: 58px; height: 58px; left: auto; top: auto; }
   #scrSetx .sxC.tl { left: -8px; top: -8px; } #scrSetx .sxC.tr { right: -8px; top: -8px; }
   #scrSetx .sxC.bl { left: -8px; bottom: -8px; } #scrSetx .sxC.br { right: -8px; bottom: -8px; }
@@ -991,7 +991,7 @@ SettingsPage.CSS = `
   #scrSetx .sxHead { padding: calc(var(--safe-top) + 8px) 18px 8px; }
   #scrSetx .sxHead h2 { font-size: 26px; }
   #scrSetx .sxGear { width: 36px; height: 36px; }
-  #scrSetx .sxFrame { margin-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); }
+  #scrSetx .sxFrame { margin-bottom: calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 12px); }
   #scrSetx .sxNav { gap: 6px; padding: 12px 12px; overflow-y: auto; overscroll-behavior: contain; }
   #scrSetx .sxTab { height: 42px; }
   #scrSetx .sxTab img { width: 28px; height: 28px; }

@@ -1477,7 +1477,7 @@ const DeckScreens = {
      spoil what the card is. */
   _silhouette(id, w) {
     const el = Deck.face(id, { w, unknown: true });
-    for (const sel of ['.cc-b', '.cc-ico']) { const x = el.querySelector(sel); if (x) x.remove(); }
+    for (const sel of ['.cc-b', '.cc-ico', '.cc-kind']) { const x = el.querySelector(sel); if (x) x.remove(); }
     delete el.dataset.card;
     el.dataset.unknown = '1';
     return el;
@@ -1796,7 +1796,7 @@ DeckScreens.CSS = `
 #cardEnd.ceArtBg .ceScore, #cardEnd.ceArtBg .ceTile { background-color: rgba(12,9,6,0.84); }
 #cardEnd.ceArtBg .ceEye span { text-shadow: 0 2px 0 rgba(0,0,0,0.85), 0 0 10px rgba(8,6,4,0.9); }
 #cardEnd .ceLines { position: absolute; pointer-events: none;
-  inset: calc(var(--safe-top) + 6px) 6px calc(env(safe-area-inset-bottom, 0px) + 6px) 6px;
+  inset: calc(var(--safe-top) + 6px) 6px calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 6px) 6px;
   border: 1px solid var(--fc2); opacity: 0.8;
   /* the frame's corners are the panels' brackets, larger (DeckScreens.SVG.corner) */
   background: var(--cnTL) 1px 1px / 28px 28px no-repeat, var(--cnTR) calc(100% - 1px) 1px / 28px 28px no-repeat,
@@ -1816,7 +1816,7 @@ DeckScreens.CSS = `
    wide window the rays alone made the screen scroll. The column is at least
    the whole screen, so the clip only ever falls at its edges. */
 #cardEnd .ceCol { min-height: 100%; display: flex; flex-direction: column; overflow: hidden; overflow: clip;
-  padding: calc(var(--safe-top) + 8px) 16px calc(env(safe-area-inset-bottom, 0px) + 12px); }
+  padding: calc(var(--safe-top) + 8px) 16px calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 12px); }
 /* ONE SPACE BETWEEN EVERY PART (operator, 2026-10-28: "very crowded…
    shift the card and title down, and the claim button up so they're
    centered and equally spaced out"): on a phone the column fills the screen
@@ -2188,7 +2188,7 @@ DeckScreens.CSS = `
    the pale Stone and Imperial gems are never told apart by colour alone */
 #scrCards .clTabAb { font: 700 10px/1 var(--menufont); letter-spacing: .5px; opacity: .8; }
 #scrCards .cc-n { font-size: max(calc(var(--u) * 10), 10px); }
-#scrCards .clBody { max-width: 820px; padding: 10px var(--pad, 10px) calc(env(safe-area-inset-bottom, 0px) + 24px); }
+#scrCards .clBody { max-width: 820px; padding: 10px var(--pad, 10px) calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 24px); }
 #scrCards .clHead { margin: 2px 4px 14px; color: var(--text); }
 #scrCards .clHead p { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0; }
 #scrCards .clHead p b { font: 700 17px/1.2 var(--menufont); letter-spacing: 2px; text-transform: uppercase; color: var(--tc); }
@@ -2209,7 +2209,7 @@ DeckScreens.CSS = `
 #scrCards .clTab.clFresh::after { content: ''; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; background: #ffd45e;
   box-shadow: 0 0 0 1px #2a1a06; }
 #scrCards .clZoom { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 14px; padding: calc(var(--safe-top) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + 16px); background: rgba(6,5,3,0.88); }
+  gap: 14px; padding: calc(var(--safe-top) + 12px) 16px calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 16px); background: rgba(6,5,3,0.88); }
 #scrCards .clZoom[hidden] { display: none; }
 #scrCards .clX { position: absolute; top: calc(var(--safe-top) + 10px); right: 12px; width: 48px; height: 48px; border: 1px solid #3a2e1d;
   border-radius: 10px; background: #1b150e; color: var(--text); display: flex; align-items: center; justify-content: center; cursor: pointer; }
@@ -2218,7 +2218,7 @@ DeckScreens.CSS = `
 #scrCards .clZCap { margin: 0; max-width: 340px; color: var(--dim); font-size: 13px; text-align: center; }
 /* the reward screen's card held up to be read (DeckScreens._tapCard) */
 #cardEnd .ceLook { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 14px; padding: calc(var(--safe-top) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + 16px); background: rgba(6,5,3,0.88); }
+  gap: 14px; padding: calc(var(--safe-top) + 12px) 16px calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 16px); background: rgba(6,5,3,0.88); }
 #cardEnd .ceLook[hidden] { display: none; }
 #cardEnd .ceLookX { position: absolute; top: calc(var(--safe-top) + 10px); right: 12px; width: 48px; height: 48px; border: 1px solid #3a2e1d;
   border-radius: 10px; background: #1b150e; color: var(--text, #efe4cd); display: flex; align-items: center; justify-content: center; cursor: pointer; }

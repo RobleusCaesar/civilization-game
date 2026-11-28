@@ -1004,7 +1004,7 @@ Store.CSS = `
 @keyframes mkGlow { 0% { opacity: 0.2; } 9% { opacity: 0.32; } 17% { opacity: 0.18; } 31% { opacity: 0.28; } 42% { opacity: 0.22; }
   55% { opacity: 0.34; } 63% { opacity: 0.2; } 78% { opacity: 0.3; } 88% { opacity: 0.17; } 100% { opacity: 0.2; } }
 @media (prefers-reduced-motion: reduce) { #scrStore .mkFire.tall, #scrStore .mkFire.wide, #scrStore .mkGlow { animation: none; } }
-#scrStore .mkSb { position: absolute; left: 0; bottom: 0; width: 1px; height: env(safe-area-inset-bottom, 0px); pointer-events: none; visibility: hidden; }
+#scrStore .mkSb { position: absolute; left: 0; bottom: 0; width: 1px; height: var(--sab, env(safe-area-inset-bottom, 0px)); pointer-events: none; visibility: hidden; }
 /* THE HEADER: back, the name, the purse */
 #scrStore .stHead { position: absolute; left: 0; right: 0; top: 0; z-index: 6; display: flex; align-items: center; gap: 10px; box-sizing: border-box;
   padding: calc(var(--safe-top, 0px) + 8px) max(12px, env(safe-area-inset-right, 0px)) 12px max(12px, env(safe-area-inset-left, 0px));

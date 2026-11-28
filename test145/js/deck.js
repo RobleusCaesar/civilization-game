@@ -960,26 +960,100 @@ const Deck = {
   },
   artUrl(id) { return 'assets/cards/art/' + id + '.png?v=' + CFG.ART_V; },
   frameUrl(tier) { return 'assets/cards/frame-' + tier + '.png?v=' + CFG.ART_V; },
-  // one pixel glyph per kind of card, worn in the pennant (12 x 12 cells)
-  GLYPHS: {
-    econ:   ['....####....', '...######...', '..##.##.##..', '..##.##.....', '...######...', '.....##.##..', '..##.##.##..', '...######...', '....####....', '............', '............', '............'],
-    army:   ['##........##', '.##......##.', '..##....##..', '...##..##...', '....####....', '.....##.....', '....####....', '...##..##...', '.###....###.', '.##......##.', '............', '............'],
-    buff:   ['.....##.....', '..#..##..#..', '...#....#...', '.....##.....', '#.##.##.##.#', '...######...', '..########..', '...######...', '#.##.##.##.#', '............', '............', '............'],
-    intel:  ['............', '....####....', '..##....##..', '.#..####..#.', '#..##..##..#', '#..##..##..#', '.#..####..#.', '..##....##..', '....####....', '............', '............', '............'],
-    strike: ['.........###', '........####', '.......###..', '......###...', '.....###....', '..#####.....', '.#####......', '######......', '.####.......', '..##........', '............', '............'],
-    curse:  ['....####....', '..###.......', '.###........', '.##.........', '###.........', '###.........', '.##.........', '.###........', '..###...#...', '....#####...', '............', '............'],
-    wonder: ['.....##.....', '....####....', '..########..', '...#.##.#...', '...#.##.#...', '...#.##.#...', '...#.##.#...', '..########..', '.##########.', '............', '............', '............'],
+  /* THE KIND IS AN EMBLEM WITH A NAME (operator, build 236, on the reward
+     screen's card: "For the icon in the upper left hand corner of the cards,
+     I'm not sure what they mean. Make it more obvious, and higher pixels
+     please"). Every card is one of seven KINDS, and the kind used to be a
+     12 x 10 cell bitmap stretched over the pennant — a blurred "X" for the
+     army, cream on cream on the marble and gold pennants. Now each kind is a
+     vector silhouette in a 24-unit box (filled path data, `eo` an even-odd
+     fill so a hole — an eye's iris, a skull's sockets — is cut out of its
+     body), drawn by the browser at the screen's own pixels: on the pennant
+     it is an EMBLEM (badgeUrl: a dark medallion in a rim of the card's own
+     tier, the silhouette in cream gold with an ink edge, readable on every
+     pennant from stone to gold), and beside the emblem the face says its
+     NAME (`name`, a tab in the plate's own capitals) wherever the face is
+     big enough to read it (KIND_WORD_W); the back says it again on its play
+     line. `say` is the hover's one line. glyphUrl(cat, colour) is the bare
+     silhouette (the art's placeholder, the aim bar's thumbnail). */
+  KINDS: {
+    econ:   { name: 'Goods',    say: 'Goods: food, wood, stone or gold for your stores' },
+    army:   { name: 'Army',     say: 'Army: soldiers, beasts or hands for your side' },
+    buff:   { name: 'Blessing', say: 'Blessing: your town works, builds or holds better' },
+    intel:  { name: 'Scouting', say: 'Scouting: reveals the land or the rival' },
+    curse:  { name: 'Curse',    say: 'Curse: weakens the rival' },
+    wonder: { name: 'Wonder',   say: 'Wonder: speeds your Wonder' },
+    strike: { name: 'Strike',   say: 'Strike: a blow at the rival' },
   },
+  kind(cat) { return this.KINDS[cat] || this.KINDS.econ; },
+  // the silhouettes, as SVG markup inside a 24-unit box (fill and edge come from the group)
+  GLYPHS: (() => {
+    const p = (d, eo) => `<path d="${d}"${eo ? ' fill-rule="evenodd"' : ''}/>`;
+    // a sword point-up down the middle: blade, guard, grip, pommel — crossed twice
+    const sword = 'M12 1.4l1.55 2.5V15h-3.1V3.9z M7.2 15h9.6a1.05 1.05 0 0 1 0 2.1H7.2a1.05 1.05 0 0 1 0-2.1z ' +
+      'M10.9 17h2.2v3.4h-2.2z M12 19.9a1.65 1.65 0 1 1 0 3.3 1.65 1.65 0 0 1 0-3.3z';
+    // the sun: a disc and eight rays, the four at the compass points the longer
+    let rays = 'M12 7.6a4.4 4.4 0 1 0 0 8.8 4.4 4.4 0 0 0 0-8.8z';
+    for (let k = 0; k < 8; k++) {
+      const a = k * Math.PI / 4, long = k % 2 === 0, tip = long ? 11 : 9.5, base = 6.3, hw = long ? 1.9 : 1.55;
+      const c = Math.cos(a), s = Math.sin(a), f = v => v.toFixed(2);
+      rays += ` M${f(12 + c * tip)} ${f(12 + s * tip)}L${f(12 + c * base - s * hw)} ${f(12 + s * base + c * hw)}L${f(12 + c * base + s * hw)} ${f(12 + s * base - c * hw)}z`;
+    }
+    return {
+      army:   `<path transform="rotate(-45 12 12)" d="${sword}"/><path transform="rotate(45 12 12)" d="${sword}"/>`,
+      // a tied sack of goods, a coin stamped on its belly
+      econ:   p('M9 9.4C5.3 11.3 3.6 14.8 4.3 18c.6 2.8 3.6 3.9 7.7 3.9s7.1-1.1 7.7-3.9c.7-3.2-1-6.7-4.7-8.6z ' +
+                'M12 12.9a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6z M12 14.4a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z', 1) +
+              p('M8.8 7.2h6.4l.9 1.5H7.9z') +
+              p('M10 6.5C8.9 5.5 8.3 4 8.6 2.7c1.1.6 2.2.5 3.4-.5 1.2 1 2.3 1.1 3.4.5.3 1.3-.3 2.8-1.4 3.8z'),
+      buff:   p(rays),
+      intel:  p('M2.3 12C4.9 7.5 8.3 5.4 12 5.4s7.1 2.1 9.7 6.6C19.1 16.5 15.7 18.6 12 18.6S4.9 16.5 2.3 12z ' +
+                'M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6z M12 10.1a1.9 1.9 0 1 0 0 3.8 1.9 1.9 0 0 0 0-3.8z', 1),
+      curse:  p('M12 2.8a7.8 7.8 0 0 0-7.8 7.8c0 2.7 1.3 4.6 3.1 5.8v3.4h2.3v-2.2h1.3v2.2h2.2v-2.2h1.3v2.2h2.3v-3.4c1.8-1.2 3.1-3.1 3.1-5.8A7.8 7.8 0 0 0 12 2.8z ' +
+                'M8.9 8.7a2 2 0 1 0 0 4 2 2 0 0 0 0-4z M15.1 8.7a2 2 0 1 0 0 4 2 2 0 0 0 0-4z M12 12.6l1.2 2.3h-2.4z', 1),
+      wonder: p('M12 2.6l9.2 4.8v1.7H2.8V7.4z M4.9 10.3h2.5v7.6H4.9z M10.75 10.3h2.5v7.6h-2.5z M16.6 10.3h2.5v7.6h-2.5z M3.2 18.9h17.6v2.4H3.2z'),
+      strike: p('M14.2 2.2L4.6 13.8h6.5l-1.6 8.2 9.9-12.3h-6.6z'),
+    };
+  })(),
   _glyphCache: {},
+  // the bare silhouette, in one colour, as a background-image value
   glyphUrl(cat, color) {
     const key = cat + color;
     if (this._glyphCache[key]) return this._glyphCache[key];
     const g = this.GLYPHS[cat] || this.GLYPHS.econ;
-    let r = '';
-    for (let y = 0; y < g.length; y++) for (let x = 0; x < g[y].length; x++) if (g[y][x] === '#') r += `<rect x="${x}" y="${y}" width="1" height="1"/>`;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 10" shape-rendering="crispEdges"><g fill="${color}">${r}</g></svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="${color}">${g}</g></svg>`;
     return (this._glyphCache[key] = 'url("data:image/svg+xml;utf8,' + encodeURIComponent(svg) + '")');
   },
+  // a colour of the tier's mixed toward white (t > 0) or black (t < 0)
+  _mix(hex, t) {
+    const n = parseInt(String(hex).slice(1), 16), to = t > 0 ? 255 : 0, k = Math.abs(t);
+    return '#' + [16, 8, 0].map(s => Math.round(((n >> s) & 255) * (1 - k) + to * k).toString(16).padStart(2, '0')).join('');
+  },
+  /* the EMBLEM on the pennant: a soft shadow, an ink ring, a rim of the
+     tier's own metal lit from above, a dark face and the kind in cream gold
+     with an ink edge (paint-order stroke: the edge is laid under the fill, so
+     a second sword crosses the first on a line of ink) */
+  badgeUrl(cat, tier) {
+    const key = 'b:' + cat + ':' + tier;
+    if (this._glyphCache[key]) return this._glyphCache[key];
+    const g = this.GLYPHS[cat] || this.GLYPHS.econ, col = this.tier(tier).col;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26">' +
+      '<defs>' +
+        `<linearGradient id="r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${this._mix(col, 0.45)}"/><stop offset=".5" stop-color="${col}"/><stop offset="1" stop-color="${this._mix(col, -0.45)}"/></linearGradient>` +
+        '<radialGradient id="f" cx=".42" cy=".34" r=".75"><stop offset="0" stop-color="#3b2c1d"/><stop offset="1" stop-color="#120c07"/></radialGradient>' +
+        '<linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff4d2"/><stop offset=".55" stop-color="#f1d79a"/><stop offset="1" stop-color="#d9ad5b"/></linearGradient>' +
+      '</defs>' +
+      '<circle cx="13" cy="13.9" r="12" fill="#000" fill-opacity=".42"/>' +
+      '<circle cx="13" cy="12.6" r="12" fill="#0a0705"/>' +
+      '<circle cx="13" cy="12.6" r="11.1" fill="url(#r)"/>' +
+      '<circle cx="13" cy="12.6" r="9.5" fill="#0a0705"/>' +
+      '<circle cx="13" cy="12.6" r="9" fill="url(#f)"/>' +
+      '<g transform="translate(13 12.6) scale(.68) translate(-12 -12)" fill="url(#g)" stroke="#0a0705" stroke-width="1.5" stroke-linejoin="round" paint-order="stroke">' + g + '</g>' +
+      '</svg>';
+    return (this._glyphCache[key] = 'url("data:image/svg+xml;utf8,' + encodeURIComponent(svg) + '")');
+  },
+  // the face names its kind beside the emblem only where it can be read (CSS px of the face)
+  KIND_WORD_W: 168,
   TARGET_LABEL: { none: 'Plays at once', any: 'Aim anywhere', explored: 'Aim at explored ground' },
   /* THE NAME FITS ITS PLATE. The plate (PLATE: 144 x 42 authored, 6 a side
      of padding) sets the name at 9.5 per authored pixel, never under 7.5px —
@@ -1063,13 +1137,18 @@ const Deck = {
     const attr = s => esc(s).replace(/"/g, '&quot;');
     const chips = [this.TARGET_LABEL[c.target]];
     if (c.days) chips.push(c.days + (c.days === 1 ? ' day' : ' days'));
+    // the kind: an emblem on the pennant, its name beside it where it can be read, again on the back
+    const kd = this.kind(c.cat), kSay = attr(kd.say);
+    const badge = opts.unknown ? '' :
+      (sz.w >= this.KIND_WORD_W ? `<b class="cc-kind" aria-hidden="true">${esc(kd.name)}</b>` : '') +
+      `<i class="cc-ico" role="img" title="${kSay}" aria-label="${kSay}" style="${attr('background-image:' + this.badgeUrl(c.cat, c.tier))}"></i>`;
     // a name stepped down to fit its plate (nmFit) — null keeps the stylesheet's
     const nmSt = (s, reserve) => { const fs = this.nmFit(s, u, reserve); return fs ? ` style="font-size:${fs}px"` : ''; };
     el.innerHTML =
       `<div class="cc-in">` +
         `<div class="cc-f">` +
           `<i class="cc-art" style="${attr(art)}"></i><i class="cc-fr"></i>` +
-          `<i class="cc-ico" style="${attr('background-image:' + this.glyphUrl(c.cat, '#f3e2b4'))}"></i>` +
+          badge +
           `<span class="cc-nm"${opts.unknown ? '' : nmSt(c.name)}>${opts.unknown ? '?' : esc(c.name)}</span>` +
           (c.tier === 'enlight' && !opts.unknown ? '<i class="cc-foil"></i>' : '') +
         `</div>` +
@@ -1077,7 +1156,8 @@ const Deck = {
           `<i class="cc-paper"></i><i class="cc-fr"></i>` +
           `<div class="cc-txt"><b class="cc-tier">${esc(t.name)} · ${esc(t.rarity)}</b>` +
           `<b class="cc-bn">${esc(c.name)}</b><p class="cc-eff">${esc(c.text)}</p>` +
-          `<p class="cc-fl">${esc(c.flavor)}</p><p class="cc-ch">${chips.map(esc).join(' · ')}</p></div>` +
+          `<p class="cc-fl">${esc(c.flavor)}</p><p class="cc-ch">` +
+            `<span class="cc-chk" style="${attr('background-image:' + this.glyphUrl(c.cat, t.col))}"></span>${esc(kd.name)} · ${chips.map(esc).join(' · ')}</p></div>` +
           `<span class="cc-nm cc-nmb"><small class="cc-nmt">${esc(t.name)}</small>` +
             `<b class="cc-nmn"${nmSt(c.name, this.nmtReserve(u))}>${esc(c.name)}</b></span>` +
         `</div>` +
@@ -1102,7 +1182,19 @@ const Deck = {
 .ccard .cc-art { left: calc(var(--u) * 12); top: calc(var(--u) * 12); width: calc(var(--u) * 152); height: calc(var(--u) * 168);
   background-position: center, center 40%, center; background-size: 100% 100%, 40% auto, 100% 100%; }
 .ccard .cc-fr { inset: 0; background-image: var(--fr); }
-.ccard .cc-ico { left: calc(var(--u) * 11); top: calc(var(--u) * 10); width: calc(var(--u) * 14); height: calc(var(--u) * 12); opacity: .92; }
+/* the kind's emblem rides the pennant (its medallion 21 authored px across,
+   centred on the pennant's face; the picture is 26/24 of that for its shadow),
+   drawn as a vector at the screen's own pixels — never pixelated */
+.ccard .cc-ico { left: calc(var(--u) * 10.1); top: calc(var(--u) * 10); width: calc(var(--u) * 22.75); height: calc(var(--u) * 22.75); image-rendering: auto; }
+/* …and its name on a tab tucked under it, where the face is big enough to read it */
+.ccard .cc-kind { position: absolute; left: calc(var(--u) * 26); top: calc(var(--u) * 21 - max(calc(var(--u) * 5.75), 5.75px)); height: max(calc(var(--u) * 11.5), 11.5px);
+  display: flex; align-items: center; box-sizing: border-box; padding: 0 calc(var(--u) * 6) 0 calc(var(--u) * 9);
+  border-radius: 0 max(calc(var(--u) * 5.75), 5.75px) max(calc(var(--u) * 5.75), 5.75px) 0;
+  background: linear-gradient(#2c2015, #120c07); box-shadow: inset 0 0 0 max(calc(var(--u) * .7), .7px) var(--tc), 0 calc(var(--u) * 1) calc(var(--u) * 2.5) rgba(0,0,0,.6);
+  font-family: var(--menufont, 'Cinzel', Georgia, serif); font-weight: 700; text-transform: uppercase; white-space: nowrap; line-height: 1;
+  font-size: max(calc(var(--u) * 7.2), 7.5px); letter-spacing: calc(var(--u) * .55); color: #f3e2b4; text-shadow: 0 1px 0 #000; }
+/* the back's play line opens on the kind, its emblem drawn in the tier's colour */
+.ccard .cc-chk { display: inline-block; width: 1.3em; height: 1.3em; vertical-align: -.3em; margin-right: .2em; background: no-repeat center / contain; }
 .ccard .cc-nm { position: absolute; left: calc(var(--u) * 16); top: calc(var(--u) * 184); width: calc(var(--u) * 144); height: calc(var(--u) * 42);
   display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 calc(var(--u) * 6); box-sizing: border-box;
   font-family: var(--menufont, 'Cinzel', Georgia, serif); font-weight: 700; text-transform: uppercase; line-height: 1.1;

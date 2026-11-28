@@ -253,9 +253,10 @@ const UI = {
       const ic = document.createElement('canvas');
       this.iconInto(ic, this.menuIconSprite(key), this.MENU_ICON_PX);
       btn.appendChild(ic);
-      const nm = document.createElement('div'); nm.className = 'bname'; nm.textContent = d.name;
-      const co = document.createElement('div'); co.className = 'bcost';
+      const nm = document.createElement('div'); nm.className = 'bname'; nm.textContent = this.cardName(d.name);
+      const co = document.createElement('div');
       const cost0 = Bld.effCost('P', key);
+      co.className = 'bcost' + (key === 'wonder' ? '' : this.priceFit(cost0));
       co.innerHTML = this.costHtml(cost0); co.dataset.c = Bld.costStr(cost0);
       btn.appendChild(nm); btn.appendChild(co);
       if (key === 'wonder') { const pg = document.createElement('div'); pg.className = 'bprog'; btn.appendChild(pg); }
@@ -416,6 +417,7 @@ const UI = {
         const sig = Bld.costStr(cost) + '|' + this.shortKeys(cost) + '|' + (gated ? CFG.BUILDINGS[key].reqTC : 0);
         if (co.dataset.sig !== sig) {
           co.dataset.sig = sig; co.dataset.c = Bld.costStr(cost);
+          co.className = 'bcost' + (gated || key === 'wonder' ? '' : this.priceFit(cost));
           co.innerHTML = gated ? `<span class="blk">Needs hall Lv ${CFG.BUILDINGS[key].reqTC}</span>` : this.costHtml(cost);
         }
       }
@@ -460,6 +462,32 @@ const UI = {
       parts.push(`<span class="bc${short ? ' short' : ''}"><i class="ri" data-r="${k}">${Bld.resIcon(k)}</i>${cost[k]}</span>`);
     }
     return parts.join(' ') || 'free';
+  },
+  /* A BUILD CARD KEEPS ITS PRICE OFF THE RIM (build 235, index.html's THE
+     BUILD CARDS). The price is set in Crimson, whose numerals are tabular,
+     so its width is a sum of what it holds — no layout is read (the menu is
+     built while it is hidden): at 12px a numeral is 6.33px, a good's
+     picture 10.5 and a pixel, the gap 3; at .long 5.8, 9.5 + 1 and 2. A
+     phone's card holds 94px inside its padding and a price keeps 3px more
+     clear each side (88: the trading post read 6px off the rim at 92), so
+     the War Camp's 350/250/150 and the trading post's 260/180/40 step down a
+     size; the desktop's card is the same card a size up, every part in
+     proportion. */
+  PRICE_ROOM: 88,
+  priceFit(cost) {
+    let goods = 0, digits = 0;
+    for (const k in cost) { goods++; digits += String(cost[k]).length; }
+    if (!goods) return '';
+    if (goods * 11.5 + digits * 6.33 + (goods - 1) * 3 <= this.PRICE_ROOM) return '';
+    if (goods * 10.5 + digits * 5.8 + (goods - 1) * 2 <= this.PRICE_ROOM) return ' long';
+    return ' xlong';
+  },
+  /* a long single word on a card may break with a hyphen rather than run to
+     the rim (the operator: "maybe we should hyphen it, Watch-tower"): a soft
+     hyphen, shown only where the word cannot fit its line */
+  CARD_BREAKS: { Watchtower: 'Watch\u00ADtower', Workshop: 'Work\u00ADshop' },
+  cardName(name) {
+    return String(name || '').replace(/[A-Za-z]{8,}/g, w => this.CARD_BREAKS[w] || w);
   },
   shortKeys(cost) {
     let k2 = '';

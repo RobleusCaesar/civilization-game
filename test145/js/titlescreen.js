@@ -457,7 +457,7 @@ TitleScreen.CSS = `
 #scrTitle.t2 .plaques .abtn.cant .t2f .hi { opacity: 0.4; }
 /* a short window (a phone on its side): every target still 44px */
 @media (max-height: 600px) {
-  #scrTitle.t2 .tcol { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); }
+  #scrTitle.t2 .tcol { padding-bottom: calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 10px); }
   #scrTitle.t2 .tmenu { margin-top: 10px; gap: 7px; }
   #scrTitle.t2 .plaques .abtn, #scrTitle.t2 .plaques .abtn.big, #scrTitle.t2 .plaques .trow3 .abtn { min-height: 44px; }
   #scrTitle.t2 .plaques .trow3 { gap: 7px; }
