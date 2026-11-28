@@ -22,6 +22,15 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 235, date: '2026-11-28', title: 'A tidier build menu',
+    items: [
+      'Every card in the build menu is now the same size, and every name and price sits inside its frame.',
+      'Prices are a touch smaller, in the same numerals as your stores at the top of the screen, and a long price steps down a size to fit.',
+      'The Wonder has a wide card at the end of the row, as tall as the rest, so there is no longer an empty band under the other cards.',
+      'On iPhones where the game was added to the Home Screen a while ago, the build menu and the unit and building panels now sit right at the foot of the screen, with every button in view.',
+    ],
+  },
+  {
     build: 233, date: '2026-11-28', title: 'The Marketplace',
     items: [
       'The Trader and your Cards are now one place: the Marketplace, a timber trading hall on the main menu where the trader stands behind his counter and greets you.',

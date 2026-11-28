@@ -7395,11 +7395,24 @@ bit of space underneath the image… shrink down the entire build menu… make
 sure that's tight"): the picture (50px, 60 on a desktop), the name in the
 menus' caps in a two-line box, and the price RIGHT under it in the bar's own
 pictures with a good the town is short of in red (`UI.costHtml`) — what is
-needed reads beside what is had. The price never wraps: a card is
-`width: max-content` with a floor (80px, 90 on a desktop) and its name held
-to the floor's width, so only the price widens one (War Camp's 350/250/150
-spilled past a fixed wider card), and the row is `align-items: flex-start`,
-so no card stretches to a taller neighbour. **THE MENU WEARS ITS OWN ART**
+needed reads beside what is had. **EVERY CARD IS ONE SIZE** (build 235 —
+the operator, on a phone: "the watchtower name is too long and touches the
+edges of the square, and the resources are too long for the bigger
+buildings… make all [cards] the larger [size]… they don't look uniform";
+desktop-layout §4): `--bw` wide (104px, 116 on a desktop), every part a
+fixed size, so every card stands one height; a name keeps to 86px (96 on a
+desktop) and wraps to a second line past it (a soft hyphen breaks
+Watch-tower if it ever must, `UI.cardName`); the price is ONE line in
+Crimson, the totals' own face — self-hosted and tabular, so its width is a
+sum of what it holds (`UI.priceFit`, no layout read) and is the same on an
+iPhone as in a test — stepping down a size (`.long`, then `.xlong`) past
+`PRICE_ROOM` (88px: the War Camp's 350/250/150 and the trading post's
+260/180/40 are `.long`); names and prices keep 6px off the rim. **THE
+WONDER'S CARD IS TWO CARDS WIDE AND NO TALLER**: its picture beside its
+words (the ribbon, the name, the price two goods to a line, the "% saved"),
+stretched to the row's height — taller, it set the row's height and every
+other card stood on a band of empty wood (the operator's screenshot, build
+233). The row is `align-items: flex-start`. **THE MENU WEARS ITS OWN ART**
 (build 215 — "create a stylized image for each of the buildings… close… we
 don't wanna bait and switch the player… 25% more stylized, 25% nicer"):
 `assets/ui/build/{key}.png` (the road and the wall by the tier they would
@@ -9127,19 +9140,27 @@ The contract emulates each mode at the reporting iPhone's size (Chromium's
 `Emulation.setSafeAreaInsetsOverride` drives `env()`) and MEASURES where the
 counters land, the minimap below them included; run on the pre-fix page it
 reproduces the report (counters at 64px under a 59px inset).
-**AND AN OLD INSTALL ONE STATUS BAR SHORT TAKES THE WHOLE SCREEN** (build
-234, same test §5 — the operator's home-screen screenshot: the build panel
-standing on ~50pt of empty wood over a black band the clock's height). On
-iOS 26 an old translucent install reports its top inset yet is handed a page
-one inset short of the screen (the band below is the root's own black, so
-it is paintable), and a bottom inset far past the home indicator's (~136pt
-read off the shot). The page-fit script takes the whole screen when the app
-is upright, reports a top inset (read through `env()` on a hidden probe) and
-`page + inset` is the screen (±2) — an opaque-bar install is short by the
-same amount but reports no inset and keeps its box — and every in-game
-bottom clearance reads `--safe-bot` (`min(env(safe-area-inset-bottom), 34px)`:
-the bar's foot, the BUILD button, the placement row, the deck sheet and the
-aim bar), never the raw inset.
+**AND AN OLD INSTALL ONE STATUS BAR SHORT KEEPS THE BOX IT IS GIVEN**
+(builds 234-235, same test §5 — the operator's home-screen screenshots). On
+iOS 26 an old translucent install reports its top inset (59) yet is handed a
+page one inset short of the screen (793 of 852), and a bottom inset past the
+home indicator's (~52). **THE BAND BELOW THE PAGE IS NOT THE PAGE'S**: build
+234 read it as the root's paintable black and stretched html/body over it,
+and the operator's screenshots read the picture ending at 793pt whatever lay
+under it — every panel's buttons went under the band, out of sight ("Now I
+can't see the details for any of my military units or villagers"). Measure a
+screenshot before trusting a theory about what is paintable. So the page-fit
+script keeps the probe's box and marks the install `html.short-app`
+(standalone, upright, a reported top inset, and `page + inset` is the screen
+±2 — an opaque-bar install is short by the same amount but reports no inset),
+and since the home bar lies in that band, off the page, the page owes it no
+clearance there: `--sab` (THE BOTTOM INSET IS ONE VARIABLE, `env(safe-area-
+inset-bottom, 0px)`, read by every rule in index.html and the JS stylesheets
+that clears the foot — the shell screens, the Marketplace's case, the deck)
+and `--safe-bot` (`min(var(--sab), 34px)`, the in-game bottom chrome: the
+bar's foot, the BUILD button, the placement row, the deck sheet and the aim
+bar) are both 0 under it. A new rule reads `var(--sab, env(safe-area-inset-bottom,
+0px))`, never the raw inset.
 **TWO ICONS, BECAUSE THEY ARE SEEN AT TWO SIZES** (same test): the
 home-screen icon and the browser-tab favicon are DIFFERENT DRAWINGS, not one
 file resized. A home-screen icon is looked at around 60px and can carry

@@ -31,7 +31,7 @@ const Screens = {
       const st = document.createElement('style');
       // a small wooden plaque with a gold diamond at each end (the operator's Marketplace mockup)
       st.textContent = 'body.ingame #testBadge{display:none}' +
-        '#testBadge{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom, 0px) + 4px);transform:translateX(-50%);z-index:99;' +
+        '#testBadge{position:fixed;left:50%;bottom:calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 4px);transform:translateX(-50%);z-index:99;' +
         'pointer-events:none;font:700 10.5px/1 Cinzel,Georgia,serif;letter-spacing:2px;color:#f2dca2;white-space:nowrap;' +
         'padding:4px 20px 4px 21px;border-radius:5px;border:1px solid #c8973f;background:linear-gradient(#6e3c1d,#4a2511);' +
         'box-shadow:0 0 0 1px #1c0d05,inset 0 1px 0 rgba(255,220,160,0.25),0 2px 4px rgba(0,0,0,0.6);text-shadow:0 1px 0 #1c0d05}' +

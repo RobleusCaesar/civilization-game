@@ -2155,7 +2155,7 @@ body.dk-aiming #bottombar { visibility: hidden; }
 #dkSheet .dkPanel { position: absolute; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 1180px;
   background: var(--panel-bg); background-image: var(--wood-tex); border-radius: 16px 16px 0 0;
   border-top: 2px solid #5c421f; box-shadow: inset 0 1px 0 rgba(232,200,140,.22), 0 -10px 30px rgba(0,0,0,.6);
-  padding: 4px 0 calc(var(--safe-bot, env(safe-area-inset-bottom, 0px)) + 8px); will-change: transform; }
+  padding: 4px 0 calc(var(--safe-bot, var(--sab, env(safe-area-inset-bottom, 0px))) + 8px); will-change: transform; }
 /* the frame (build 214): square to the screen, the carved trim along its top,
    the banner and the corners riding over its edge */
 #dkSheet .dkPanel { border-radius: 0; border-top: 0; padding-top: 10px;
@@ -2257,7 +2257,7 @@ body.dk-aiming #bottombar { visibility: hidden; }
 /* the framed sheet says nothing under its cards (a tap on one is plain), and
    its foot is the cards' own captions: the bar's line of hint is gone */
 #dkSheet .dkPanel:has(.dkBanner) .dkHint { display: none; }
-#dkSheet .dkPanel:has(.dkBanner) { padding-bottom: calc(var(--safe-bot, env(safe-area-inset-bottom, 0px)) + 6px); }
+#dkSheet .dkPanel:has(.dkBanner) { padding-bottom: calc(var(--safe-bot, var(--sab, env(safe-area-inset-bottom, 0px))) + 6px); }
 #dkSheet .dkEmpty { margin: 6px auto 10px; max-width: 360px; display: flex; flex-direction: column; align-items: center; gap: 8px;
   text-align: center; color: var(--dim); font-size: 13px; line-height: 1.45; padding: 0 8px; }
 #dkSheet .dkEmpty b { font-family: var(--menufont); color: #f2e6cd; font-size: 15px; letter-spacing: 1px; text-transform: uppercase; }
@@ -2266,7 +2266,7 @@ body.dk-aiming #bottombar { visibility: hidden; }
 #dkInsp { position: fixed; inset: 0; z-index: 25; }
 #dkInsp .dkIBack { position: absolute; inset: 0; background: rgba(6,4,2,.86); }
 #dkInsp .dkIStage { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none;
-  padding: calc(var(--safe-top) + 16px) 16px calc(env(safe-area-inset-bottom, 0px) + 18px); }
+  padding: calc(var(--safe-top) + 16px) 16px calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 18px); }
 #dkInsp .dkISlot { position: relative; flex: 1 1 auto; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center; }
 #dkInsp .dkISlot .ccard { pointer-events: auto; cursor: pointer; filter: drop-shadow(0 10px 18px rgba(0,0,0,.6)); }
 /* the halo behind a lifted card: a soft glow of the tier's colour (DeckUI._px),
@@ -2297,7 +2297,7 @@ body.dk-aiming #bottombar { visibility: hidden; }
    over the meadow is olive */
 @keyframes dkBreathe { 0%, 100% { filter: none; } 50% { filter: brightness(.74); } }
 #dkAimBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 21; display: flex; align-items: center; gap: 10px;
-  padding: 10px 10px calc(var(--safe-bot, env(safe-area-inset-bottom, 0px)) / 2 + 10px);
+  padding: 10px 10px calc(var(--safe-bot, var(--sab, env(safe-area-inset-bottom, 0px))) / 2 + 10px);
   background: var(--panel-bg); background-image: var(--wood-tex); border-top: 2px solid var(--tc);
   box-shadow: inset 0 1px 0 var(--edge), 0 -6px 18px rgba(0,0,0,.5); }
 #dkAimBar button { flex: 0 0 auto; min-height: 48px; border-radius: 10px; border: 2px solid; font-size: 16px; font-weight: 800;

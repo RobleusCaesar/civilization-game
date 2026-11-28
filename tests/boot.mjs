@@ -756,14 +756,15 @@ const ck = (n, ok, i) => { res[n] = (ok ? 'PASS' : 'FAIL') + (i ? ' — ' + i : 
       const bb = document.querySelector('#bottombar'); bb.dataset.bm = 'open';
       return { env: parseFloat(getComputedStyle(probe).paddingTop), cls: document.documentElement.className,
         barTop: bar.top, barBottom: bar.bottom, row: row.top, mini: mini ? mini.top : null,
-        pageH: document.documentElement.getBoundingClientRect().height, foot: parseFloat(getComputedStyle(bb).paddingBottom) };
+        pageH: document.documentElement.getBoundingClientRect().height, foot: parseFloat(getComputedStyle(bb).paddingBottom),
+        sab: getComputedStyle(document.documentElement).getPropertyValue('--sab').trim() };
     });
     await ctx.close();
     return r;
   };
   const say = (m) => `counters at ${Math.round(m.row)}px, inset ${m.env}px, html.${m.cls || '(none)'}`;
   // a FRESH install: the bar is opaque, the page starts beneath the clock
-  const fresh = await mode({ app: true, vw: PHONE.w, vh: PHONE.h - 59, inset: 0 });
+  const fresh = await mode({ app: true, vw: PHONE.w, vh: PHONE.h - 59, inset: 0, bottom: 34 });
   ck('aFreshInstallStartsBeneathTheClock', fresh.row <= 10,
     say(fresh) + ' — an opaque bar needs no floor and no clearance');
   // an OLD install: translucent, the page under the clock, the inset reported
@@ -785,18 +786,24 @@ const ck = (n, ok, i) => { res[n] = (ok ? 'PASS' : 'FAIL') + (i ? ' — ' + i : 
   const tab0 = await mode({ app: false, vw: PHONE.w, vh: PHONE.h - 59, inset: 0 });
   ck('aBrowserTabKeepsTheRealInset', tab.row >= 59 && tab.row <= 59 + 10 && tab0.row <= 10,
     `tab at inset 59: ${Math.round(tab.row)}px, at inset 0: ${Math.round(tab0.row)}px`);
-  /* ONE STATUS BAR SHORT (build 234 — a reported home-screen screenshot: the
-     build panel stood on ~50pt of empty wood over a black band the clock's
-     height). iOS 26 hands an old translucent install a page one inset short of
-     the screen and a far larger bottom inset than the home indicator's: the
-     page takes the whole screen, and the build panel's foot clears 34pt at most.
-     A fresh opaque install is shorter by the same amount and reports no inset,
-     so it keeps its box. */
-  const short = await mode({ app: true, vw: PHONE.w, vh: PHONE.h - 59, inset: 59, bottom: 136 });
-  ck('anOldInstallOneStatusBarShortTakesTheWholeScreen', short.pageH === PHONE.h && fresh.pageH === PHONE.h - 59 && old.pageH === PHONE.h,
-    `the short page ${short.pageH}px (screen ${PHONE.h}), the fresh install ${fresh.pageH}px, the old one ${old.pageH}px`);
-  ck('andTheBuildPanelsFootClearsTheHomeBarAndNoMore', short.foot <= 34 / 2 + 8 + 0.5 && short.foot >= 20,
-    `foot ${short.foot}px at a reported bottom inset of 136px (34 / 2 + 8 = 25 at most)`);
+  /* ONE STATUS BAR SHORT (builds 234-235 — the operator's home-screen
+     screenshots). iOS 26 hands an old translucent install a page one inset
+     short of the screen, and the band below it is not the page's: build 234
+     stretched the page over it and the panel's buttons went under the band,
+     out of sight ("Now I can't see the details for any of my military units
+     or villagers"). The page keeps the box it is given, and since the home
+     bar lies in that band, off the page, the bottom chrome keeps no clearance
+     for it (html.short-app: --sab and --safe-bot are 0). A fresh opaque install
+     is shorter by the same amount but reports no inset: its home bar is on
+     the page, and it keeps 34 / 2 + 8. */
+  const short = await mode({ app: true, vw: PHONE.w, vh: PHONE.h - 59, inset: 59, bottom: 52 });
+  const has = (m, c) => (m.cls || '').split(' ').includes(c);
+  ck('anOldInstallOneStatusBarShortKeepsTheBoxItIsGiven',
+    short.pageH === PHONE.h - 59 && has(short, 'short-app') && !has(fresh, 'short-app') && !has(old, 'short-app') && !has(tab, 'short-app'),
+    `the short page ${short.pageH}px (never stretched to the screen's ${PHONE.h}: the band below is not the page's), html.${short.cls}; fresh html.${fresh.cls || '(none)'}, old html.${old.cls}`);
+  ck('andItsChromeKeepsNoClearanceForAHomeBarOffThePage',
+    short.foot === 8 && short.sab === '0px' && fresh.foot === 34 / 2 + 8 && fresh.sab === '34px',
+    `the build panel's foot ${short.foot}px (--sab ${short.sab}) on the short install at a reported 52px; ${fresh.foot}px (--sab ${fresh.sab}) on a fresh one`);
   const all = [fresh, old, blind, side, tab, tab0];
   ck('andTheHudHangsBelowTheBarInEveryMode',
     all.every(m => m.mini !== null && m.mini >= m.barBottom - 1),

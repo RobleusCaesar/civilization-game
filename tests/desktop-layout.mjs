@@ -467,6 +467,74 @@ for (const ph of [
   await ctx.close();
 }
 
+/* ---- 4. EVERY BUILD CARD IS ONE SIZE AND HOLDS ITS WORDS (build 235 — the
+   operator, on a phone: "the watchtower name is too long and touches the
+   edges of the square, and the resources are too long for the bigger
+   buildings and touch the edge of those squares… make all [cards] the
+   larger [size]… they don't look uniform"). Every card is one width and one
+   height; the Wonder's is two cards wide and no taller (taller, it set the
+   row's height and the rest stood on a band of empty wood); every name and
+   every price keeps CLEAR px off the card's sides (the rim's gold line lies
+   within 2.5px of the edge), a name on two lines at most and a price on one
+   (the Wonder's two goods to a line). Measured with the hall at its third
+   storey, so every price is shown — the War Camp's 350/250/150 the longest —
+   and with a control that sets that price at the full size, which must be
+   seen running into the rim. */
+{
+  const CLEAR = 6;
+  for (const sz of [
+    { k: 'p390', vp: { width: 390, height: 844 }, dpr: 3 },
+    { k: 'p320', vp: { width: 320, height: 568 }, dpr: 2 },
+    { k: 'd1280', vp: { width: 1280, height: 800 }, dpr: 1 },
+  ]) {
+    const ctx = await b.newContext({ viewport: sz.vp, deviceScaleFactor: sz.dpr, hasTouch: sz.vp.width < 900, isMobile: sz.vp.width < 900 });
+    const p = await ctx.newPage();
+    const errs = []; p.on('pageerror', e => errs.push(String(e)));
+    await p.goto('file://' + join(root, 'index.html'), { waitUntil: 'domcontentloaded' });
+    await p.waitForFunction(() => window.Screens && Screens.current === 'title', null, { timeout: 30000 });
+    await p.waitForTimeout(300);
+    const r = await p.evaluate(async (CLEAR) => {
+      const sl = ms => new Promise(r => setTimeout(r, ms));
+      await document.fonts.ready;
+      G.newGame('cards-one-size', 'calm', 'medium'); Screens._demo = false; Screens.show('playing'); S.paused = true;
+      Bld.tcOf('P').level = 3; S.res.food = 900; S.res.wood = 300; S.res.stone = 60; S.res.gold = 20;
+      await sl(250); UI.deselect(); UI.setMenuCollapsed(false); UI.refreshMenu(); await sl(250);
+      const read = c => {
+        const q = c.getBoundingClientRect();
+        const nm = c.querySelector('.bname'), rg = document.createRange(); rg.selectNodeContents(nm);
+        const nb = rg.getBoundingClientRect(), lh = parseFloat(getComputedStyle(nm).fontSize) * 1.1;
+        const bcs = [...c.querySelectorAll('.bcost .bc, .bcost .blk')].map(e => e.getBoundingClientRect());
+        const pl = Math.min(...bcs.map(x => x.left)), pr = Math.max(...bcs.map(x => x.right));
+        return { k: c.dataset.key, w: +q.width.toFixed(1), h: +q.height.toFixed(1),
+          nameIn: +Math.min(nb.left - q.left, q.right - nb.right).toFixed(1), nameLines: Math.round(nb.height / lh), nameClipped: nm.scrollHeight > nm.clientHeight + 1,
+          priceIn: +Math.min(pl - q.left, q.right - pr).toFixed(1), priceLines: new Set(bcs.map(x => Math.round(x.top))).size };
+      };
+      const cards = [...document.querySelectorAll('#buildmenu .bbtn')].filter(e => e.getBoundingClientRect().width > 0);
+      const all = cards.map(read);
+      // the control: the War Camp's price at the full size runs into its rim
+      const wc = document.querySelector('.bbtn[data-key="warcamp"] .bcost');
+      const was = wc.className; wc.className = 'bcost'; await sl(30);
+      const ctl = read(wc.closest('.bbtn')); wc.className = was;
+      return { all, ctl, gap: parseFloat(getComputedStyle(document.getElementById('buildmenu')).columnGap) || 7 };
+    }, CLEAR);
+    const reg = r.all.filter(c => c.k !== 'wonder'), won = r.all.find(c => c.k === 'wonder');
+    const w0 = reg[0].w, h0 = reg[0].h;
+    ck(`everyBuildCardIsOneSize_${sz.k}`, reg.length >= 15 && reg.every(c => Math.abs(c.w - w0) < 0.6 && Math.abs(c.h - h0) < 0.6),
+      `${reg.length} cards, ${[...new Set(reg.map(c => c.w + 'x' + c.h))].join(' / ')}`);
+    ck(`andTheWondersIsTwoWideAndNoTaller_${sz.k}`, !!won && Math.abs(won.w - (2 * w0 + r.gap)) < 1 && Math.abs(won.h - h0) < 0.6,
+      won ? `${won.w}x${won.h} against ${w0}x${h0}` : 'no Wonder card in a Calm world');
+    const worst = (key) => r.all.reduce((m, c) => c[key] < m[key] ? c : m);
+    const wn = worst('nameIn'), wp = worst('priceIn');
+    ck(`everyNameKeepsOffTheRim_${sz.k}`, wn.nameIn >= CLEAR && r.all.every(c => c.nameLines <= 2 && !c.nameClipped),
+      `nearest ${wn.k} ${wn.nameIn}px; lines ${r.all.map(c => c.nameLines).join('')}; watchtower ${r.all.find(c => c.k === 'tower').nameLines} line(s)`);
+    ck(`andEveryPriceToo_${sz.k}`, wp.priceIn >= CLEAR && reg.every(c => c.priceLines === 1) && (!won || won.priceLines === 2),
+      `nearest ${wp.k} ${wp.priceIn}px; the Wonder's on ${won && won.priceLines} lines`);
+    ck(`andTheProbeCanSeeAPriceOnTheRim_${sz.k}`, r.ctl.priceIn < CLEAR, `the War Camp's price at the full size: ${r.ctl.priceIn}px off the rim`);
+    ck(`theCardsThrewNothing_${sz.k}`, errs.length === 0, errs.slice(0, 2).join(' | '));
+    await ctx.close();
+  }
+}
+
 for (const [k, v] of Object.entries(res)) console.log((v.startsWith('PASS') ? ' ' : '✗') + ' ' + k + ': ' + v);
 await b.close();
 if (fails.length) { console.log('FAILURES:', fails.join(', ')); process.exit(1); }

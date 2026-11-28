@@ -1170,7 +1170,7 @@ CardIntro.SVG = {
 CardIntro.CSS = `
 #cardIntro { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
   padding: calc(max(10px, env(safe-area-inset-top, 0px)) + var(--ribW, 300px) * .13) max(10px, env(safe-area-inset-right, 0px))
-    max(10px, env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px));
+    max(10px, var(--sab, env(safe-area-inset-bottom, 0px))) max(10px, env(safe-area-inset-left, 0px));
   font-family: var(--menufont, 'Cinzel', Georgia, serif); color: #efe4cd; -webkit-tap-highlight-color: transparent;
   animation: ciVeilIn .32s ease-out both; }
 #cardIntro.ciOut { animation: ciVeilOut .24s ease-in both; pointer-events: none; }
