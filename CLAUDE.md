@@ -9127,6 +9127,19 @@ The contract emulates each mode at the reporting iPhone's size (Chromium's
 `Emulation.setSafeAreaInsetsOverride` drives `env()`) and MEASURES where the
 counters land, the minimap below them included; run on the pre-fix page it
 reproduces the report (counters at 64px under a 59px inset).
+**AND AN OLD INSTALL ONE STATUS BAR SHORT TAKES THE WHOLE SCREEN** (build
+234, same test §5 — the operator's home-screen screenshot: the build panel
+standing on ~50pt of empty wood over a black band the clock's height). On
+iOS 26 an old translucent install reports its top inset yet is handed a page
+one inset short of the screen (the band below is the root's own black, so
+it is paintable), and a bottom inset far past the home indicator's (~136pt
+read off the shot). The page-fit script takes the whole screen when the app
+is upright, reports a top inset (read through `env()` on a hidden probe) and
+`page + inset` is the screen (±2) — an opaque-bar install is short by the
+same amount but reports no inset and keeps its box — and every in-game
+bottom clearance reads `--safe-bot` (`min(env(safe-area-inset-bottom), 34px)`:
+the bar's foot, the BUILD button, the placement row, the deck sheet and the
+aim bar), never the raw inset.
 **TWO ICONS, BECAUSE THEY ARE SEEN AT TWO SIZES** (same test): the
 home-screen icon and the browser-tab favicon are DIFFERENT DRAWINGS, not one
 file resized. A home-screen icon is looked at around 60px and can carry

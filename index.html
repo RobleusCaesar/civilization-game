@@ -78,6 +78,11 @@
     --safe-min: 0px;
     --edge-clear: 0px;
     --safe-top: calc(max(env(safe-area-inset-top, 0px), var(--safe-min)) + var(--edge-clear));
+    /* the home indicator's clearance, never more than the 34pt it is on any
+       iPhone: an iOS 26 home-screen app one status bar short reported a far
+       larger bottom inset, and the build panel stood on ~50pt of empty wood
+       (a reported screenshot, build 233) */
+    --safe-bot: min(env(safe-area-inset-bottom, 0px), 34px);
     /* HOW FAR DOWN THE TOP BAR REACHES, plus a 6px step: the toasts and the
        rival's wonder banner hang from its foot (--hud-top - 6px), the
        minimap and its toggle a little below it. One number, measured off a
@@ -435,7 +440,7 @@
     box-shadow: 0 -1px 0 #0a0704, 0 -5px 12px rgba(0,0,0,.4);
     /* hug the cards: keep just enough home-indicator clearance, not a full
        safe-area gap of blank wood below the build menu */
-    padding: 12px 8px calc(env(safe-area-inset-bottom) / 2 + 8px) 8px;
+    padding: 12px 8px calc(var(--safe-bot) / 2 + 8px) 8px;
   }
   #bottombar[data-bm="closed"], #bottombar[data-bm="panelmin"] {
     background: none; box-shadow: none; padding: 0; height: 1px; pointer-events: none;
@@ -480,7 +485,7 @@
      wide, a quarter under the mockup's 121, within its pixels on a 3x phone.
      No glow, no ribbon, no plate: the box is the target, 89x79 as drawn. */
   #bottombar[data-bm="closed"] #bmToggle {
-    top: auto; left: calc(env(safe-area-inset-left, 0px) + 10px); bottom: calc(env(safe-area-inset-bottom, 0px) / 2 + 12px);
+    top: auto; left: calc(env(safe-area-inset-left, 0px) + 10px); bottom: calc(var(--safe-bot) / 2 + 12px);
     width: 89px; height: 79px; padding: 0; display: block;
   }
   #bottombar[data-bm="closed"] #bmToggle::before { display: none; }
@@ -499,7 +504,7 @@
   }
   /* the panel folded: "▴ Panel" stands where BUILD does */
   #bottombar[data-bm="panelmin"] #bmToggle {
-    top: auto; left: calc(env(safe-area-inset-left, 0px) + 10px); bottom: calc(env(safe-area-inset-bottom, 0px) / 2 + 12px);
+    top: auto; left: calc(env(safe-area-inset-left, 0px) + 10px); bottom: calc(var(--safe-bot) / 2 + 12px);
     height: 44px; padding: 0 16px; font-size: 13px;
   }
   #buildmenu {
@@ -676,7 +681,7 @@
      The line lets taps through to the map, as the chip does. */
   #placeBtns.pre {
     top: auto; left: calc(env(safe-area-inset-left, 0px) + 8px);
-    bottom: calc(env(safe-area-inset-bottom, 0px) / 2 + 40px);
+    bottom: calc(var(--safe-bot) / 2 + 40px);
     gap: 8px; align-items: center;
   }
   #placeHow {
@@ -2040,10 +2045,24 @@
   var probe = document.createElement('div');
   probe.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;visibility:hidden;pointer-events:none;z-index:-1';
   document.body.appendChild(probe);
+  /* the inset the app reports at its top, read through env() itself */
+  var inset = document.createElement('div');
+  inset.style.cssText = 'position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top, 0px);visibility:hidden;pointer-events:none';
+  document.body.appendChild(inset);
   var lastH = 0, lastW = 0;
   var fit = function () {
     var h = probe.offsetHeight || window.innerHeight;
     var w = probe.offsetWidth || window.innerWidth;
+    /* ONE STATUS BAR SHORT (iOS 26, WebKit bug 301108; a reported home-screen
+       screenshot, build 233: a black band under the build panel exactly the
+       clock's height). A home-screen app that runs under a TRANSLUCENT bar
+       reports its top inset, yet iOS 26 hands it a page one inset short of
+       the screen, and the band below is the root's black. That ground is
+       paintable (the root's own background is painted there), so the page
+       takes the whole screen. An OPAQUE-bar install is shorter than the
+       screen by the same amount but reports no inset, and keeps its box. */
+    var tall0 = Math.max(screen.width || 0, screen.height || 0), top0 = inset.offsetHeight || 0;
+    if (navigator.standalone === true && h > w && top0 > 0 && tall0 > h && Math.abs(h + top0 - tall0) <= 2) h = tall0;
     if (h === lastH && w === lastW) return;
     lastH = h; lastW = w;
     document.documentElement.style.height = h + 'px';
@@ -2497,61 +2516,61 @@
 
 </div>
 
-<script src="js/feedback.js?v=233"></script>
-<script src="js/config.js?v=233"></script>
-<script src="js/audio.js?v=233"></script>
-<script src="js/config.supabase.js?v=233"></script>
-<script src="js/vendor/supabase.js?v=233"></script>
-<script src="js/backend.js?v=233"></script>
-<script src="js/competition.js?v=233"></script>
-<script src="js/score.js?v=233"></script>
-<script src="js/cards.js?v=233"></script>
-<script src="js/deck.js?v=233"></script>
-<script src="js/artstyle.js?v=233"></script>
-<script src="js/sprites.js?v=233"></script>
-<script src="js/formations.js?v=233"></script>
-<script src="js/relics.js?v=233"></script>
-<script src="js/assets.js?v=233"></script>
-<script src="js/dev.js?v=233"></script>
-<script src="js/map.js?v=233"></script>
-<script src="js/buildings.js?v=233"></script>
-<script src="js/units.js?v=233"></script>
-<script src="js/combat.js?v=233"></script>
-<script src="js/ai.js?v=233"></script>
-<script src="js/render.js?v=233"></script>
-<script src="js/battlefx.js?v=233"></script>
-<script src="js/goldfx.js?v=233"></script>
-<script src="js/footing.js?v=233"></script>
-<script src="js/ruins.js?v=233"></script>
-<script src="js/roads.js?v=233"></script>
-<script src="js/beasts.js?v=233"></script>
-<script src="js/defeatart.js?v=233"></script>
-<script src="js/victoryart.js?v=233"></script>
-<script src="js/ui.js?v=233"></script>
-<script src="js/feel.js?v=233"></script>
-<script src="js/lookout.js?v=233"></script>
-<script src="js/screens.js?v=233"></script>
-<script src="js/patchnotes.js?v=233"></script>
-<script src="js/settings.js?v=233"></script>
-<script src="js/board.js?v=233"></script>
-<script src="js/pages.js?v=233"></script>
-<script src="js/titlescreen.js?v=233"></script>
-<script src="js/scenario-maps.js?v=233"></script>
-<script src="js/scenarios.js?v=233"></script>
-<script src="js/prologue.js?v=233"></script>
-<script src="js/deckfx.js?v=233"></script>
-<script src="js/deckfx-town.js?v=233"></script>
-<script src="js/deckfx-army.js?v=233"></script>
-<script src="js/deckfx-growth.js?v=233"></script>
-<script src="js/deckfx-rival.js?v=233"></script>
-<script src="js/deckui.js?v=233"></script>
-<script src="js/deckscreens.js?v=233"></script>
-<script src="js/gold.js?v=233"></script>
-<script src="js/store.js?v=233"></script>
-<script src="js/cardintro.js?v=233"></script>
-<script src="js/game.js?v=233"></script>
-<script src="js/terrain-core.js?v=233"></script>
-<script src="js/terrain.js?v=233"></script>
-<script src="js/terrain-v5.js?v=233"></script>
+<script src="js/feedback.js?v=234"></script>
+<script src="js/config.js?v=234"></script>
+<script src="js/audio.js?v=234"></script>
+<script src="js/config.supabase.js?v=234"></script>
+<script src="js/vendor/supabase.js?v=234"></script>
+<script src="js/backend.js?v=234"></script>
+<script src="js/competition.js?v=234"></script>
+<script src="js/score.js?v=234"></script>
+<script src="js/cards.js?v=234"></script>
+<script src="js/deck.js?v=234"></script>
+<script src="js/artstyle.js?v=234"></script>
+<script src="js/sprites.js?v=234"></script>
+<script src="js/formations.js?v=234"></script>
+<script src="js/relics.js?v=234"></script>
+<script src="js/assets.js?v=234"></script>
+<script src="js/dev.js?v=234"></script>
+<script src="js/map.js?v=234"></script>
+<script src="js/buildings.js?v=234"></script>
+<script src="js/units.js?v=234"></script>
+<script src="js/combat.js?v=234"></script>
+<script src="js/ai.js?v=234"></script>
+<script src="js/render.js?v=234"></script>
+<script src="js/battlefx.js?v=234"></script>
+<script src="js/goldfx.js?v=234"></script>
+<script src="js/footing.js?v=234"></script>
+<script src="js/ruins.js?v=234"></script>
+<script src="js/roads.js?v=234"></script>
+<script src="js/beasts.js?v=234"></script>
+<script src="js/defeatart.js?v=234"></script>
+<script src="js/victoryart.js?v=234"></script>
+<script src="js/ui.js?v=234"></script>
+<script src="js/feel.js?v=234"></script>
+<script src="js/lookout.js?v=234"></script>
+<script src="js/screens.js?v=234"></script>
+<script src="js/patchnotes.js?v=234"></script>
+<script src="js/settings.js?v=234"></script>
+<script src="js/board.js?v=234"></script>
+<script src="js/pages.js?v=234"></script>
+<script src="js/titlescreen.js?v=234"></script>
+<script src="js/scenario-maps.js?v=234"></script>
+<script src="js/scenarios.js?v=234"></script>
+<script src="js/prologue.js?v=234"></script>
+<script src="js/deckfx.js?v=234"></script>
+<script src="js/deckfx-town.js?v=234"></script>
+<script src="js/deckfx-army.js?v=234"></script>
+<script src="js/deckfx-growth.js?v=234"></script>
+<script src="js/deckfx-rival.js?v=234"></script>
+<script src="js/deckui.js?v=234"></script>
+<script src="js/deckscreens.js?v=234"></script>
+<script src="js/gold.js?v=234"></script>
+<script src="js/store.js?v=234"></script>
+<script src="js/cardintro.js?v=234"></script>
+<script src="js/game.js?v=234"></script>
+<script src="js/terrain-core.js?v=234"></script>
+<script src="js/terrain.js?v=234"></script>
+<script src="js/terrain-v5.js?v=234"></script>
 </body>
 </html>

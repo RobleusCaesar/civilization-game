@@ -736,14 +736,14 @@ const ck = (n, ok, i) => { res[n] = (ok ? 'PASS' : 'FAIL') + (i ? ' — ' + i : 
 {
   const BAND = 32;                    // the reach measured past the reporting iPhone's 59pt inset
   const PHONE = { w: 393, h: 852 };   // the reporting iPhone, in CSS px
-  const mode = async ({ app, vw, vh, inset }) => {
+  const mode = async ({ app, vw, vh, inset, bottom = 0 }) => {
     const ctx = await b.newContext({ viewport: { width: vw, height: vh },
       screen: { width: PHONE.w, height: PHONE.h }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
     if (app) await ctx.addInitScript(() => Object.defineProperty(Navigator.prototype, 'standalone',
       { configurable: true, get: () => true }));
     const p = await ctx.newPage();
     const cdp = await ctx.newCDPSession(p);
-    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: inset, topMax: inset } });
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: inset, topMax: inset, bottom, bottomMax: bottom } });
     await p.goto(url, { waitUntil: 'commit' });
     await p.waitForFunction(() => window.Screens && Screens.current === 'title', null, { timeout: 8000 });
     const r = await p.evaluate(() => {
@@ -753,8 +753,10 @@ const ck = (n, ok, i) => { res[n] = (ok ? 'PASS' : 'FAIL') + (i ? ' — ' + i : 
       probe.style.cssText = 'position:fixed;padding-top:env(safe-area-inset-top, 0px)';
       document.body.appendChild(probe);
       const bar = top('#topbar'), row = top('#topbar .trow'), mini = top('#miniWrap');
+      const bb = document.querySelector('#bottombar'); bb.dataset.bm = 'open';
       return { env: parseFloat(getComputedStyle(probe).paddingTop), cls: document.documentElement.className,
-        barTop: bar.top, barBottom: bar.bottom, row: row.top, mini: mini ? mini.top : null };
+        barTop: bar.top, barBottom: bar.bottom, row: row.top, mini: mini ? mini.top : null,
+        pageH: document.documentElement.getBoundingClientRect().height, foot: parseFloat(getComputedStyle(bb).paddingBottom) };
     });
     await ctx.close();
     return r;
@@ -783,6 +785,18 @@ const ck = (n, ok, i) => { res[n] = (ok ? 'PASS' : 'FAIL') + (i ? ' — ' + i : 
   const tab0 = await mode({ app: false, vw: PHONE.w, vh: PHONE.h - 59, inset: 0 });
   ck('aBrowserTabKeepsTheRealInset', tab.row >= 59 && tab.row <= 59 + 10 && tab0.row <= 10,
     `tab at inset 59: ${Math.round(tab.row)}px, at inset 0: ${Math.round(tab0.row)}px`);
+  /* ONE STATUS BAR SHORT (build 234 — a reported home-screen screenshot: the
+     build panel stood on ~50pt of empty wood over a black band the clock's
+     height). iOS 26 hands an old translucent install a page one inset short of
+     the screen and a far larger bottom inset than the home indicator's: the
+     page takes the whole screen, and the build panel's foot clears 34pt at most.
+     A fresh opaque install is shorter by the same amount and reports no inset,
+     so it keeps its box. */
+  const short = await mode({ app: true, vw: PHONE.w, vh: PHONE.h - 59, inset: 59, bottom: 136 });
+  ck('anOldInstallOneStatusBarShortTakesTheWholeScreen', short.pageH === PHONE.h && fresh.pageH === PHONE.h - 59 && old.pageH === PHONE.h,
+    `the short page ${short.pageH}px (screen ${PHONE.h}), the fresh install ${fresh.pageH}px, the old one ${old.pageH}px`);
+  ck('andTheBuildPanelsFootClearsTheHomeBarAndNoMore', short.foot <= 34 / 2 + 8 + 0.5 && short.foot >= 20,
+    `foot ${short.foot}px at a reported bottom inset of 136px (34 / 2 + 8 = 25 at most)`);
   const all = [fresh, old, blind, side, tab, tab0];
   ck('andTheHudHangsBelowTheBarInEveryMode',
     all.every(m => m.mini !== null && m.mini >= m.barBottom - 1),
