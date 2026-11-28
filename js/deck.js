@@ -65,7 +65,7 @@ const Deck = {
       text: "+60 gold.",
       flavor: "Thumb-sized, river-polished, and worth a quarrel.",
       when: "Always." },
-    { id: "willing_hands", tier: "stone", cat: "army", target: "none",
+    { id: "willing_hands", tier: "stone", cat: "buff", target: "none",
       name: "Willing Hands",
       text: "+3 villagers at your Town Center. They may take you over the population cap; training waits until there is room again.",
       flavor: "Strangers at the fire, asking for a roof and a job. In that order.",
@@ -978,8 +978,8 @@ const Deck = {
      silhouette (the art's placeholder, the aim bar's thumbnail). */
   KINDS: {
     econ:   { name: 'Goods',    say: 'Goods: food, wood, stone or gold for your stores' },
-    army:   { name: 'Army',     say: 'Army: soldiers, beasts or hands for your side' },
-    buff:   { name: 'Blessing', say: 'Blessing: your town works, builds or holds better' },
+    army:   { name: 'Army',     say: 'Army: soldiers, war-beasts or siege engines for your side' },
+    buff:   { name: 'Blessing', say: 'Blessing: more hands, or your town works, builds or holds better' },
     intel:  { name: 'Scouting', say: 'Scouting: reveals the land or the rival' },
     curse:  { name: 'Curse',    say: 'Curse: weakens the rival' },
     wonder: { name: 'Wonder',   say: 'Wonder: speeds your Wonder' },

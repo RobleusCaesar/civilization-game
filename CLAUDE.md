@@ -1386,7 +1386,12 @@ they left. Rules:
   back's play line opens on the kind ("⚔ Army · Plays at once"), and the
   emblem's `title` says what the kind does. `glyphUrl` is the bare
   silhouette (the art's placeholder, the aim bar's thumbnail). The running
-  card's HUD chip keeps its own glyphs (`DeckUI.CHIP_ICONS`).
+  card's HUD chip keeps its own glyphs (`DeckUI.CHIP_ICONS`). **THE KIND SAYS
+  WHAT THE CARD GIVES, NOT WHICH FILE PLAYS IT** (operator, build 237: "Switch
+  Willing Hands to Blessing (since they're not military)"): Willing Hands is
+  a Blessing, though its three villagers come through the army's muster in
+  js/deckfx-army.js (and deck-army's `ARMY` list, which names that file's
+  cards, not the kind). Army is soldiers, war-beasts and engines alone.
 - **THE CLOSER LOOK IS SMALLER, ITS BACK IS NOT** (`Deck.liftFit` /
   `Deck.backText`, deck-ui §12b, deck-screens `andItsCloserLookIsTheDecksOwn`
   — operator, 2026-10-28: "the cards when clicked are too large and
