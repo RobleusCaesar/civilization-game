@@ -250,7 +250,7 @@ ShellPages.CSS = `
 
 /* ---- the carved frame (the settings page's): as tall as what it holds ---- */
 .screen.pg .pgFrame { position: relative; z-index: 1; flex: 0 1 auto; min-height: 0; width: calc(100% - 20px); max-width: 740px;
-  margin: 0 10px calc(env(safe-area-inset-bottom, 0px) + 10px); display: flex; flex-direction: column; padding: 8px;
+  margin: 0 10px calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 10px); display: flex; flex-direction: column; padding: 8px;
   background:
     repeating-linear-gradient(92deg, rgba(255,214,150,0.022) 0 1px, rgba(0,0,0,0) 1px 6px, rgba(0,0,0,0.05) 6px 7px, rgba(0,0,0,0) 7px 13px),
     radial-gradient(ellipse 80% 60% at 50% 0%, rgba(110,74,34,0.25), rgba(0,0,0,0) 70%),
@@ -370,7 +370,7 @@ ShellPages.CSS = `
   .screen.pg .pgHead { padding: calc(var(--safe-top) + 18px) 18px 14px; }
   .screen.pg .pgTitle { font-size: 34px; }
   .screen.pg .pgEmb { width: 42px; height: 42px; }
-  .screen.pg .pgFrame { width: calc(100% - 48px); padding: 10px; margin-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); }
+  .screen.pg .pgFrame { width: calc(100% - 48px); padding: 10px; margin-bottom: calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 24px); }
   .screen.pg .pgC { width: 58px; height: 58px; }
   .screen.pg .pgC.tl { left: -8px; top: -8px; } .screen.pg .pgC.tr { right: -8px; top: -8px; }
   .screen.pg .pgC.bl { left: -8px; bottom: -8px; } .screen.pg .pgC.br { right: -8px; bottom: -8px; }
@@ -406,7 +406,7 @@ ShellPages.CSS = `
   .screen.pg .pgHead { padding: calc(var(--safe-top) + 6px) 18px 6px; }
   .screen.pg .pgTitle { font-size: 24px; }
   .screen.pg .pgEmb { width: 32px; height: 32px; }
-  .screen.pg .pgFrame { max-width: 900px; margin-bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); }
+  .screen.pg .pgFrame { max-width: 900px; margin-bottom: calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 10px); }
   #scrHowto.pg .pgPane { padding: 8px 12px 0; }
   #scrHowto.pg .gpage { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; align-items: start; justify-items: start;
     text-align: left; max-width: 46em; column-gap: 22px; }

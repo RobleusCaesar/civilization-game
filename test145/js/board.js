@@ -436,7 +436,7 @@ WorldBoard.CSS = `
 
 /* ---- the carved frame (the settings page's): as tall as what it holds, never taller than the window ---- */
 #scrLeaders.wb .wbFrame { position: relative; z-index: 1; flex: 0 1 auto; min-height: 0; width: calc(100% - 20px); max-width: 860px;
-  margin: 0 10px calc(env(safe-area-inset-bottom, 0px) + 10px); display: flex; flex-direction: column; padding: 8px;
+  margin: 0 10px calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 10px); display: flex; flex-direction: column; padding: 8px;
   background:
     repeating-linear-gradient(92deg, rgba(255,214,150,0.022) 0 1px, rgba(0,0,0,0) 1px 6px, rgba(0,0,0,0.05) 6px 7px, rgba(0,0,0,0) 7px 13px),
     radial-gradient(ellipse 80% 60% at 50% 0%, rgba(110,74,34,0.25), rgba(0,0,0,0) 70%),
@@ -573,7 +573,7 @@ WorldBoard.CSS = `
   #scrLeaders.wb .wbHead { padding: calc(var(--safe-top) + 18px) 18px 14px; max-width: 860px; }
   #scrLeaders.wb .wbHead h2 { font-size: 34px; }
   #scrLeaders.wb .wbTrophy { width: 44px; height: 44px; }
-  #scrLeaders.wb .wbFrame { width: calc(100% - 48px); margin-bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); padding: 10px; }
+  #scrLeaders.wb .wbFrame { width: calc(100% - 48px); margin-bottom: calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 24px); padding: 10px; }
   #scrLeaders.wb .wbC { width: 58px; height: 58px; }
   #scrLeaders.wb .wbC.tl { left: -8px; top: -8px; } #scrLeaders.wb .wbC.tr { right: -8px; top: -8px; }
   #scrLeaders.wb .wbC.bl { left: -8px; bottom: -8px; } #scrLeaders.wb .wbC.br { right: -8px; bottom: -8px; }
@@ -604,7 +604,7 @@ WorldBoard.CSS = `
   #scrLeaders.wb .wbHead { padding: calc(var(--safe-top) + 10px) 18px 10px; }
   #scrLeaders.wb .wbHead h2 { font-size: 30px; }
   #scrLeaders.wb .wbTrophy { width: 40px; height: 40px; }
-  #scrLeaders.wb .wbFrame { margin-bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); }
+  #scrLeaders.wb .wbFrame { margin-bottom: calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 14px); }
   #scrLeaders.wb .wbPodium { padding-top: 18px; }
   #scrLeaders.wb .wbMedalBox { width: 52px; height: 61px; }
   #scrLeaders.wb .s1 .wbMedalBox { width: 64px; height: 75px; }
@@ -617,7 +617,7 @@ WorldBoard.CSS = `
   #scrLeaders.wb .wbHead { padding: calc(var(--safe-top) + 6px) 18px 6px; }
   #scrLeaders.wb .wbHead h2 { font-size: 24px; }
   #scrLeaders.wb .wbTrophy { width: 32px; height: 32px; }
-  #scrLeaders.wb .wbFrame { width: calc(100% - 28px); max-width: 940px; margin-bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); padding: 8px; }
+  #scrLeaders.wb .wbFrame { width: calc(100% - 28px); max-width: 940px; margin-bottom: calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 10px); padding: 8px; }
   #scrLeaders.wb .wbC { width: 42px; height: 42px; }
   #scrLeaders.wb .wbC.tl { left: -6px; top: -6px; } #scrLeaders.wb .wbC.tr { right: -6px; top: -6px; }
   #scrLeaders.wb .wbC.bl { left: -6px; bottom: -6px; } #scrLeaders.wb .wbC.br { right: -6px; bottom: -6px; }
@@ -660,7 +660,7 @@ WorldBoard.CSS = `
   #scrLeaders.wb .wbTrophy { width: 26px; height: 26px; }
   #scrLeaders.wb .wbBack { width: 38px; height: 34px; }
   #scrLeaders.wb .wbTitle { gap: 3px; }
-  #scrLeaders.wb .wbFrame { margin-bottom: calc(env(safe-area-inset-bottom, 0px) + 6px); }
+  #scrLeaders.wb .wbFrame { margin-bottom: calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 6px); }
   #scrLeaders.wb #ldrList > .wbPodium { padding-top: 8px; }
   #scrLeaders.wb .wbMedalBox { width: 32px; height: 37px; }
   #scrLeaders.wb .s1 .wbMedalBox { width: 38px; height: 44px; }
