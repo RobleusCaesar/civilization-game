@@ -78,9 +78,9 @@ const Relics = {
       give: { res: { stone: [220, 320], gold: [50, 90] } },
       flavor: 'Two stone legs still stand on their pedestal, broken at the knee. The crowned head lies in the turf a spear-throw away, staring at the sky. Whoever it watched over, it is not watching now.' },
     sentinels: { key: 'sentinels', tier: 'big', name: 'The Twin Kings', land: null, res: 'gold', w: 6, h: 2,
-      base: 'grass',
+      base: 'grass', backTo: { t: 10, rows: 4, bonus: 1.2 },
       give: { units: [{ kind: 'elite', n: 3 }] },
-      flavor: 'Two kings of stone, each as tall as a tower, one with a hand raised in warning. Three warriors camp at their feet and have for years, keeping a watch nobody asked of them. They will keep it for you now.' },
+      flavor: 'Two kings carved out of the mountain itself, each as tall as a tower, one with a hand raised in warning. Three warriors camp at their feet and have for years, keeping a watch nobody asked of them. They will keep it for you now.' },
     lostcity: { key: 'lostcity', tier: 'big', name: 'The Lost City', land: null, res: 'stone', w: 8, h: 5,
       base: 'grass',
       give: { units: [{ kind: 'villager', n: 4 }], res: { stone: [150, 250] } },
@@ -116,7 +116,7 @@ const Relics = {
       give: { chart: 14, res: { stone: [80, 140] } },
       flavor: 'A round tower, roofless, its stair spiraling up to open sky. From the top a watcher can see three days’ walk in any direction — and now your scouts have.' },
     ghostharbor: { key: 'ghostharbor', tier: 'medium', name: 'The Ghost Harbor', land: null, res: 'wood', w: 4, h: 2,
-      base: 'grass', need: { ts: [2], r: 1 }, boatNear: 3,
+      base: 'shore', boatNear: 3,
       give: { boat: 'transport', res: { wood: [150, 250] } },
       flavor: 'A stone breakwater curves out into the water, the mooring rings still set fast. One boat lies sound in the old boathouse, as if someone meant to come back for it.' },
     drowned: { key: 'drowned', tier: 'medium', name: 'The Drowned Village', land: null, res: 'wood', w: 3, h: 2,
@@ -261,15 +261,35 @@ const Relics = {
     const P0 = S.map.spawns.player, A0 = S.map.spawns.ai;
     const cx = x + def.w / 2, cy = y + def.h / 2;
     if (Math.hypot(cx - P0.x, cy - P0.y) < deep || Math.hypot(cx - A0.x, cy - A0.y) < deep) return -1;
-    const baseT = def.base === 'water' ? T.WATER : T.GRASS;
+    /* the ground under it: grass, water (the drowned village), or a SHORE —
+       its back row on the bank, its front row in the water (the harbour's
+       quay runs out over the real water) */
     for (let dy = 0; dy < def.h; dy++) for (let dx = 0; dx < def.w; dx++) {
-      if (terr[idx(x + dx, y + dy)] !== baseT) return -1;
+      const want = def.base === 'water' || (def.base === 'shore' && dy === def.h - 1) ? T.WATER : T.GRASS;
+      if (terr[idx(x + dx, y + dy)] !== want) return -1;
+    }
+    /* a monument cut into a mountain's face wants the mountain at its back:
+       `backTo` scores every tile of it in the rows behind (and with `n`,
+       demands that many). The Twin Kings' picture is its own cliff, so they
+       stand as a carved crag where no range is near, and against the range
+       wherever one is */
+    let backS = 0;
+    if (def.backTo) {
+      let m = 0;
+      for (let dy = 1; dy <= def.backTo.rows; dy++) for (let dx = 0; dx < def.w; dx++) {
+        const nx = x + dx, ny = y - dy;
+        if (MapGen.inB(nx, ny) && terr[idx(nx, ny)] === def.backTo.t) m++;
+      }
+      if (def.backTo.n && m < def.backTo.n) return -1;
+      backS = m * (def.backTo.bonus || 0.6);   // the more mountain at its back, the better the seat
     }
     /* never on or beside a RESOURCE NODE — a relic must not read as claiming
        (or crowding) anything harvestable, and it never sits where a gold
        seam's works would rise around it */
     const NODE = { [T.FOREST]: 1, [T.HILLS]: 1, [T.FERTILE]: 1, [T.GOLDORE]: 1 };
-    for (let dy = -1; dy <= def.h; dy++) for (let dx = -1; dx <= def.w; dx++) {
+    // (a monument cut into a mountain's face has the mountain, and whatever
+    // lies in its folds, at its back: only its sides and front are asked)
+    for (let dy = def.backTo ? 0 : -1; dy <= def.h; dy++) for (let dx = -1; dx <= def.w; dx++) {
       const nx = x + dx, ny = y + dy;
       if (MapGen.inB(nx, ny) && NODE[terr[idx(nx, ny)]]) return -1;
     }
@@ -301,7 +321,7 @@ const Relics = {
     /* never squatting a CHOKE: a land relic wants broadly open ground around
        it, so it can't visually sit astride the one narrow pass (it blocks
        nothing either way — this is about how the map reads) */
-    if (def.base !== 'water') {
+    if (def.base === 'grass' && !def.backTo) {
       let open = 0, all = 0;
       const R0 = 2;
       for (let dy = -R0; dy < def.h + R0; dy++) for (let dx = -R0; dx < def.w + R0; dx++) {
@@ -313,15 +333,16 @@ const Relics = {
     }
     let s = Math.min(Math.hypot(cx - P0.x, cy - P0.y), Math.hypot(cx - A0.x, cy - A0.y)) * 0.1;
     if (def.wish && within(def.wish.ts, def.wish.r)) s += 10;
+    s += backS;
     return s;
   },
   // how many tiles a relic's art rises above its footprint (from its art, else its size)
   /* measured off the shipped art (its height in tiles over the footprint,
      rounded up) — placement runs before any picture is fetched */
-  RISE: { aqueduct: 3, fallen: 2, sentinels: 4, lostcity: 2, amphitheater: 2, acropolis: 2,
-    starcircle: 1, dragonbones: 1, leviathan: 1, kingsgate: 4, lonetower: 2, ghostharbor: 2,
+  RISE: { aqueduct: 3, fallen: 1, sentinels: 4, lostcity: 2, amphitheater: 2, acropolis: 2,
+    starcircle: 0, dragonbones: 1, leviathan: 1, kingsgate: 3, lonetower: 2, ghostharbor: 1,
     drowned: 0, burnedhall: 0, buriedking: 1, springtemple: 1, barrow: 1, cyclopean: 1,
-    trackway: 1, fold: 1, milestone: 0, shrine: 1, hoard: 0, sword: 1, menhir: 2,
+    trackway: 1, fold: 0, milestone: 0, shrine: 1, hoard: 0, sword: 1, menhir: 2,
     stonehead: 1, well: 1, chariot: 1, cairn: 1, tripod: 1 },
   riseTiles(def) {
     const img = window.Assets && Assets.relicArt && Assets.relicArt[def.key];
@@ -517,7 +538,7 @@ const Relics = {
     return c;
   },
   // where a relic's art lands in the world, and whether the player knows it is there
-  _view(r) {
+  _view(r, unseen) {
     const TL = CFG.TILE, expl = S.map.explored, idx = MapGen.idx;
     let anyE = false, anyV = false;
     for (let dy = 0; dy < r.h; dy++) for (let dx = 0; dx < r.w; dx++) {
@@ -525,7 +546,7 @@ const Relics = {
       if (expl[i]) anyE = true;
       if (G.vis && G.vis[i]) anyV = true;
     }
-    if (!anyE) return null;
+    if (!anyE && !unseen) return null;
     const img = this.art(r.key);
     if (!img || !img.width) return null;
     const dw = r.w * TL, dh = dw * (img.height / img.width);
@@ -539,6 +560,483 @@ const Relics = {
     g.drawImage(v.img, 0, sy0, v.img.width, sy1 - sy0, v.x, v.y + sy0 / v.img.height * v.h, v.w, (sy1 - sy0) / v.img.height * v.h);
     g.globalAlpha = 1;
   },
+  /* ---------------- THE GROUND A RELIC STANDS IN ----------------
+     (operator, build 243: "The base of these relics need to feel like they
+     are coming out of the game board, not sitting on top of it… abandoned
+     roads to a city, or maybe the remains of a battle"). The art carries no
+     ground of its own; the land round it is painted here, from the art's own
+     silhouette, at the V4/V5 ground's density (two cells a world pixel):
+       under  worn earth thinning into the meadow, a contact shadow, fallen
+              stone in the art's own colours, and each kind's extra — the old
+              roads out of a city or through a gate, the aqueduct's piers
+              carrying its line on, the litter of a battle at a gate
+       front  grass, weeds and a bush or two growing up over the foot
+     A PICTURE, NEVER A RULE: no tile, path, save or RNG (every choice is a
+     hash of the relic's place); it lies only on open ground (never water, a
+     wood, a deposit, a crag or a building's plot) and is cached per relic and
+     picture, rebuilt only when the picture lands or the ground under it
+     changes kind. A page that cannot read the picture (file://) seats it on
+     its footprint instead. */
+  GROUND: {
+    aqueduct: { extra: 'piers', rubble: 1.2 },
+    fallen: { rubble: 1.3 },
+    sentinels: { rubble: 1.4, soil: 'scree' },
+    lostcity: { extra: 'roads', rubble: 0.9, roads: [[0, 0.49, -1, 0, 0.21], [1, 0.49, 1, 0, 0.21], [0.5, 1, 0, 1, 0.24]] },
+    amphitheater: { rubble: 1.1, soil: 'sand' },
+    acropolis: { rubble: 1.1 },
+    starcircle: { rubble: 0.5 },
+    dragonbones: { soil: 'char', rubble: 0.2, bones: 1 },
+    leviathan: { soil: 'sand', rubble: 0, bones: 1 },
+    kingsgate: { extra: 'roads', rubble: 1.2, battle: 1, roads: [[0.5, 1, 0, 1, 0.34]] },
+    lonetower: { rubble: 1 },
+    ghostharbor: { rubble: 0.8, shore: 1 },
+    burnedhall: { soil: 'char', rubble: 0.4 },
+    buriedking: { rubble: 1 },
+    springtemple: { rubble: 0.7 },
+    barrow: { rubble: 0.4 },
+    cyclopean: { rubble: 1.3 },
+    trackway: { soil: 'mire', rubble: 0 },
+    fold: { rubble: 0.6 }
+  },
+  _gc: {},
+  _layer(g, gr, cv, vis) {
+    if (!cv) return;
+    const R0 = window.R, paint = () => {
+      if (!vis) g.globalAlpha = 0.6;
+      g.imageSmoothingEnabled = false;
+      g.drawImage(cv, cv._ox, cv._oy, cv.width / 2, cv.height / 2);
+      g.globalAlpha = 1;
+    };
+    if (R0 && R0.clipBoard) R0.clipBoard(g, paint); else paint();
+  },
+  // the ground a relic's grounding may paint on: open land, never a resource,
+  // water, a crag, a building's plot (asked per tile)
+  _open(tx, ty) {
+    if (!MapGen.onBoard(tx, ty)) return 0;
+    const t = S.map.terrain[MapGen.idx(tx, ty)];
+    if (t !== T.GRASS && t !== T.STUMPS && t !== T.BARREN && t !== T.PEBBLES && t !== T.RUIN && t !== T.CAMP) return 0;
+    if (window.Bld && Bld.at && Bld.at(tx, ty)) return 0;
+    return 1;
+  },
+  _wet(tx, ty) {
+    if (!MapGen.onBoard(tx, ty)) return 0;
+    const t = S.map.terrain[MapGen.idx(tx, ty)];
+    return t === T.WATER || t === T.MOAT ? 1 : 0;
+  },
+  ground(r, v, sync) {
+    const def = this.DEFS[r.key], cfg = this.GROUND[r.key];
+    if (!def || !cfg || !v || !v.img || !v.img.width) return null;
+    // the key: the picture, the place, and the kind of every tile it reaches
+    const TL = CFG.TILE, big = def.tier === 'big';
+    const reach = cfg.extra === 'roads' ? 5 : cfg.extra === 'piers' ? 5 : 0;
+    const mT = big ? 2 : 1;
+    const tx0 = r.x - mT - reach, tx1 = r.x + r.w + mT + reach, ty0 = r.y - 1 - (cfg.extra === 'roads' ? reach : 0), ty1 = r.y + r.h + mT + reach;
+    const key = r.key + ':' + r.x + ':' + r.y + ':' + v.img.width + 'x' + v.img.height + ':' + (window.Assets && Assets.relicArt && Assets.relicArt[r.key] ? 'a' : 'p');
+    const c0 = this._gc[key], now = performance.now();
+    // the ground round it is asked again a second at a time, never a frame
+    if (c0 && now - c0.at < 1000) return c0;
+    let sig = '';
+    for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) sig += this._open(tx, ty) ? '1' : this._wet(tx, ty) ? '2' : '0';
+    if (c0 && c0.sig === sig) { c0.at = now; return c0; }
+    /* a region is a million cells or more, so it is painted as a JOB, a slice
+       a frame (BUDGET_MS between them all), the old picture standing until
+       the new one is done; `sync` (tests, and nothing else) finishes it now */
+    let job = this._jobs[key];
+    if (!job || job.sig !== sig) job = this._jobs[key] = { sig, it: this._paint(r, def, cfg, v, mT, reach) };
+    const dl = sync ? Infinity : this._spent < 0 ? 0 : Math.max(0, this.BUDGET_MS - this._spent);
+    if (dl <= 0 && !sync) return c0 || null;
+    const t0 = performance.now();
+    this._dl = t0 + dl;
+    let st;
+    try { st = job.it.next(); } catch (e) { st = { done: true, value: null }; }
+    this._spent += performance.now() - t0;
+    if (!st.done) return c0 || null;
+    delete this._jobs[key];
+    const gr = st.value;
+    if (!gr) return null;
+    gr.sig = sig; gr.at = now;
+    this._gc = { [key]: gr, ...Object.fromEntries(Object.entries(this._gc).filter(([k]) => k !== key).slice(0, 3)) };
+    return gr;
+  },
+  BUDGET_MS: 4,
+  _jobs: {},
+  _spent: 0,
+  _dl: Infinity,
+  // asked by a slice of the paint at a row's end: is the frame's share spent?
+  _due() { return performance.now() > this._dl; },
+  *_paint(r, def, cfg, v, mT, reach) {
+    const TL = CFG.TILE, K = 2;
+    const hx = (x, y, s) => { let h = (x * 374761393 + y * 668265263 + ((s | 0) + r.x * 97 + r.y * 131) * 1442695041) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+    const vn = (x, y, s) => { const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+      const a = hx(x0, y0, s), b = hx(x0 + 1, y0, s), c = hx(x0, y0 + 1, s), d = hx(x0 + 1, y0 + 1, s);
+      return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy; };
+    const fbm = (x, y, s) => vn(x, y, s) * 0.62 + vn(x * 2.3, y * 2.3, s + 11) * 0.38;
+    /* the same noise over the region's cells, its lattices read once: the
+       passes below ask it of every cell of a region of a million or more */
+    const field = (sc, s) => {
+      const lat = (f, ss) => {
+        const LW = Math.ceil(W2 * f / sc) + 2, LH = Math.ceil(H2 * f / sc) + 2, L = new Float32Array(LW * LH);
+        for (let j = 0; j < LH; j++) for (let i = 0; i < LW; i++) L[j * LW + i] = hx(i, j, ss);
+        return { L, LW, f: f / sc };
+      };
+      const A = lat(1, s), B = lat(2.3, s + 11);
+      const at = (o, x, y) => {
+        const X = x * o.f, Y = y * o.f, x0 = X | 0, y0 = Y | 0, fx = X - x0, fy = Y - y0, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+        const k = y0 * o.LW + x0, a = o.L[k], b = o.L[k + 1], c = o.L[k + o.LW], d = o.L[k + o.LW + 1];
+        return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+      };
+      return (x, y) => at(A, x, y) * 0.62 + at(B, x, y) * 0.38;
+    };
+    let W2 = 0, H2 = 0;
+    const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(q => (q + 0.5) / 16);
+    const bay = (x, y) => BAY[(y & 3) * 4 + (x & 3)];
+    const hex = q => [parseInt(q.slice(1, 3), 16), parseInt(q.slice(3, 5), 16), parseInt(q.slice(5, 7), 16)];
+    const SOIL = {
+      earth: ['#4f3a26', '#654a30', '#7a5c3c', '#8f6f49'],
+      scree: ['#4d4540', '#625852', '#776c63', '#8d8176'],
+      sand: ['#7d6646', '#957b55', '#ad9268', '#c2a87d'],
+      char: ['#1f1a17', '#2c2520', '#3b322a', '#4d4136'],
+      mire: ['#2a2a1c', '#363723', '#44462b', '#535634']
+    };
+    const soil = (SOIL[cfg.soil] || SOIL.earth).map(hex);
+    const GRASS = ['#24561f', '#2f6b27', '#3d8130', '#4f983a', '#6cb04b', '#93c766'].map(hex);
+    const DRY = ['#5e5236', '#7a6c47', '#978a5f', '#b3a67c'].map(hex);
+    const BUSH = ['#10291a', '#183d22', '#21552a', '#2d6c31', '#41873a', '#5fa24a'].map(hex);
+    const PETAL = ['#e9e3d0', '#b9a3d6'].map(hex);
+    // the region: the footprint, a margin round it, and the extras' reach
+    const big = def.tier === 'big';
+    const fx0 = r.x * TL, fy0 = r.y * TL, fw = r.w * TL, fh = r.h * TL;
+    const padX = (mT + reach) * TL, padTop = Math.max(TL, fy0 - v.y > 0 ? 0 : 0) + (cfg.extra === 'roads' ? reach * TL : TL), padBot = (mT + reach) * TL;
+    const ox = Math.floor(fx0 - padX), oy = Math.floor(fy0 - padTop);
+    const W = Math.ceil((fw + 2 * padX) * K), H = Math.ceil((fh + padTop + padBot) * K);
+    if (W * H > 9e6) return null;
+    W2 = W; H2 = H;
+    /* the ground is asked of every cell, so the tiles are read once: a grid of
+       the region's tiles (and a margin for the jittered openness), each cell
+       finding its tile through its row and column */
+    const tX0 = Math.floor(ox / TL) - 2, tY0 = Math.floor(oy / TL) - 2;
+    const TW = Math.ceil((ox + W / K) / TL) + 3 - tX0, TH = Math.ceil((oy + H / K) / TL) + 3 - tY0;
+    const OG = new Uint8Array(TW * TH);
+    for (let ty = 0; ty < TH; ty++) for (let tx = 0; tx < TW; tx++) OG[ty * TW + tx] = this._open(tX0 + tx, tY0 + ty) ? 1 : this._wet(tX0 + tx, tY0 + ty) ? 2 : 0;
+    const tileOf = (cx, cy) => {
+      const tx = Math.floor((ox + cx / K) / TL) - tX0, ty = Math.floor((oy + cy / K) / TL) - tY0;
+      return tx < 0 || ty < 0 || tx >= TW || ty >= TH ? 0 : OG[ty * TW + tx];
+    };
+    const openC = (cx, cy) => tileOf(cx, cy) === 1 ? 1 : 0;
+    const wetC = (cx, cy) => tileOf(cx, cy) === 2 ? 1 : 0;
+    // ---- the art's silhouette on the cell grid (its part on the footprint)
+    const op = new Uint8Array(W * H);
+    let stone = null, read = false;
+    try {
+      // only the art's own box is drawn and read (cut to the region)
+      const ax0 = Math.max(0, Math.floor((v.x - ox) * K)), ay0 = Math.max(0, Math.floor((v.y - oy) * K));
+      const ax1 = Math.min(W, Math.ceil((v.x + v.w - ox) * K)), ay1 = Math.min(H, Math.ceil((v.y + v.h - oy) * K));
+      const aw = Math.max(1, ax1 - ax0), ah = Math.max(1, ay1 - ay0);
+      const mc = document.createElement('canvas'); mc.width = aw; mc.height = ah;
+      const mg = mc.getContext('2d', { willReadFrequently: true });
+      mg.imageSmoothingEnabled = false;
+      mg.drawImage(v.img, (v.x - ox) * K - ax0, (v.y - oy) * K - ay0, v.w * K, v.h * K);
+      const cols = [], bandY = (fy0 - oy) * K, SB = 32;
+      if (this._due()) yield;
+      for (let yy = 0, a = null, a0 = 0; yy < ah; yy++) for (let xx = 0; xx < aw; xx++) {
+        // read in strips of rows, a slice at a time
+        if (xx === 0 && (yy - a0 >= SB || !a)) {
+          if (a && this._due()) yield;
+          a0 = yy; a = mg.getImageData(0, yy, aw, Math.min(SB, ah - yy)).data;
+        }
+        const j = ((yy - a0) * aw + xx) * 4; if (a[j + 3] <= 110) continue;
+        const i = (ay0 + yy) * W + ax0 + xx;
+        op[i] = 1;
+        const R1 = a[j], G1 = a[j + 1], B1 = a[j + 2], mx = Math.max(R1, G1, B1), mn = Math.min(R1, G1, B1);
+        if (mx > 60 && (mx - mn) / mx < 0.28 && ay0 + yy >= bandY && ((xx | yy) & 1) === 0) cols.push([R1, G1, B1, R1 * 0.3 + G1 * 0.59 + B1 * 0.11]);
+      }
+      read = true;
+      if (cols.length > 40) {
+        cols.sort((p, q) => p[3] - q[3]);
+        const at = f => cols[Math.min(cols.length - 1, Math.floor(cols.length * f))];
+        stone = [at(0.04), at(0.3), at(0.6), at(0.9)];
+      }
+    } catch (e) { /* a tainted picture: seat it on its footprint below */ }
+    if (this._due()) yield;
+    const band = Math.floor((fy0 - oy) * K);
+    if (!read) for (let y = band; y < band + fh * K; y++) for (let x = Math.floor((fx0 - ox) * K); x < (fx0 - ox + fw) * K; x++) op[y * W + x] = 1;
+    if (!stone) stone = [[52, 50, 44], [85, 83, 75], [112, 109, 99], [167, 162, 148]];
+    // where the art meets the ground, column by column: its lowest opaque cell
+    // on the footprint band
+    const foot = new Int32Array(W).fill(-1);
+    for (let x = 0; x < W; x++) for (let y = H - 1; y >= band; y--) if (op[y * W + x]) { foot[x] = y; break; }
+    // distance from the art's part on the ground (8-neighbour, cells)
+    const Rm = Math.round((big ? 1.15 : 0.8) * TL * K);
+    const D = new Int16Array(W * H).fill(32767), q = new Int32Array(W * H);
+    let qn = 0;
+    if (this._due()) yield;
+    for (let y = band; y < H; y++) for (let x = 0; x < W; x++) if (op[y * W + x]) { D[y * W + x] = 0; q[qn++] = y * W + x; }
+    const yMin = band - (Rm >> 1);
+    for (let qi = 0; qi < qn; qi++) {   // breadth first: each cell is reached first at its least distance
+      if ((qi & 4095) === 0 && this._due()) yield;
+      const k = q[qi], d = D[k] + 1; if (d > Rm) continue;
+      const x = k % W, y = (k / W) | 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        const ny = y + dy; if (ny < yMin || ny < 0 || ny >= H) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx; if (nx < 0 || nx >= W) continue;
+          const n = ny * W + nx; if (D[n] === 32767) { D[n] = d; q[qn++] = n; }
+        }
+      }
+    }
+    const u = new Uint8ClampedArray(W * H * 4), f = new Uint8ClampedArray(W * H * 4);
+    const bu = [W, H, -1, -1], bf = [W, H, -1, -1];   // what each layer holds, as it is painted
+    const put = (buf, x, y, c, al) => {
+      if (x < 0 || y < 0 || x >= W || y >= H) return;
+      const bb = buf === u ? bu : bf;
+      if (x < bb[0]) bb[0] = x; if (x > bb[2]) bb[2] = x; if (y < bb[1]) bb[1] = y; if (y > bb[3]) bb[3] = y;
+      const i = (y * W + x) * 4, A = al == null ? 1 : al;
+      if (A >= 1 || !buf[i + 3]) { buf[i] = c[0]; buf[i + 1] = c[1]; buf[i + 2] = c[2]; buf[i + 3] = Math.round(A * 255); return; }
+      const ba = buf[i + 3] / 255, na = A + ba * (1 - A);
+      for (let j = 0; j < 3; j++) buf[i + j] = Math.round((c[j] * A + buf[i + j] * ba * (1 - A)) / na);
+      buf[i + 3] = Math.round(na * 255);
+    };
+    const darken = (c, k) => [c[0] * k | 0, c[1] * k | 0, c[2] * k | 0];
+    /* how open the ground is about a cell, asked at four points thrown a
+       little off it by a slow noise: where open land meets a wood or a shore
+       the earth thins out raggedly instead of stopping on a tile's edge */
+    const W4 = (W >> 2) + 1, OF = new Float32Array(W4 * ((H >> 2) + 1)).fill(-1);
+    const openF = (x, y) => {   // on a 4-cell grid: it is a slow field, and asked of every cell
+      const k = (y >> 2) * W4 + (x >> 2);
+      if (OF[k] >= 0) return OF[k];
+      const bx = x & ~3, by = y & ~3;
+      let n = 0;
+      for (let j = 0; j < 4; j++) {
+        const jx = (fbm(bx / 11, by / 11, 201 + j) - 0.5) * 40, jy = (fbm(bx / 11, by / 11, 211 + j) - 0.5) * 40;
+        n += openC(Math.round(bx + jx), Math.round(by + jy));
+      }
+      return (OF[k] = n / 4);
+    };
+    // a dither in world-pixel clumps, broken by noise: never a checker of single cells
+    const dith = (x, y) => bay(x >> 1, y >> 1) * 0.55 + hx(x >> 1, y >> 1, 7) * 0.45;
+    // ---- 1. worn earth thinning into the meadow
+    const up = Rm >> 1, n3 = field(13, 3), n9 = field(7, 9), n5 = field(7, 5);
+    for (let y = Math.max(0, band - up); y < H; y++) {
+      if (this._due()) yield;
+      for (let x = 0; x < W; x++) {
+      const k = y * W + x, d = D[k]; if (d > Rm || !openC(x, y)) continue;
+      const of = openF(x, y); if (!of) continue;
+      const t = d / Rm, n = n3(x, y);
+      // behind its foot (north of the footprint) the earth thins sooner, raggedly
+      const back = y >= band ? 1 : Math.max(0, (y - band + up) / up + (n9(x, y) - 0.5) * 0.8);
+      const dens = (Math.pow(1 - t, 1.5) * (0.45 + 0.75 * n) + (op[k] ? 0.5 : 0)) * of * Math.min(1, back);
+      if (dens > dith(x, y) * 0.95 + 0.06) {
+        const sc = n5(x, y) + (1 - t) * 0.3;
+        put(u, x, y, soil[Math.min(3, Math.max(0, Math.floor(sc * 3.2)))]);
+      }
+      }
+    }
+    // ---- 2. its shadow, cast down and to the right (the game's light is top-left)
+    for (let y = band; y < H; y++) {
+      if (this._due()) yield;
+      for (let x = 0; x < W; x++) {
+      if (op[y * W + x] || D[y * W + x] > 8) continue;
+      let s = 0;
+      for (let j = 1; j <= 5 && !s; j++) { const sx = x - j, sy = y - Math.ceil(j * 0.7); if (sx >= 0 && sy >= band && op[sy * W + sx]) s = j; }
+      if (s && openC(x, y)) put(u, x, y, [14, 24, 10], 0.32 - s * 0.035);
+      }
+    }
+    if (this._due()) yield;
+    // ---- 3. fallen stone round it, in the art's own colours
+    const stoneAt = (cx, cy, w, h, buf) => {
+      for (let yy = -1; yy <= h; yy++) for (let xx = -1; xx <= w; xx++) {
+        const edge = yy < 0 || yy === h || xx < 0 || xx === w;
+        if (edge && ((xx < 0 || xx === w) && (yy < 0 || yy === h))) continue;   // round the corners
+        const c = edge ? stone[0] : yy === 0 ? stone[3] : xx === w - 1 || yy === h - 1 ? stone[1] : stone[2];
+        put(buf, cx + xx, cy + yy, c);
+      }
+      // its own shadow on the grass
+      for (let xx = 0; xx <= w; xx++) put(buf, cx + xx, cy + h + 1, [14, 24, 10], 0.3);
+    };
+    const RUB = cfg.rubble || 0;
+    for (let gy = 0; gy < H; gy += 9) for (let gx = 0; gx < W; gx += 9) {
+      const cx = gx + Math.floor(hx(gx, gy, 21) * 8), cy = gy + Math.floor(hx(gx, gy, 22) * 8);
+      if (cx >= W || cy >= H) continue;
+      const d = D[cy * W + cx]; if (d > Rm * 1.05 || d < 2 || !openC(cx, cy)) continue;
+      const t = d / Rm, p = RUB * (0.5 * Math.pow(1 - t, 1.2) + 0.08);
+      if (hx(gx, gy, 23) > p) continue;
+      const w = 2 + Math.floor(hx(gx, gy, 24) * (t < 0.4 ? 5 : 3)), h = 1 + Math.floor(hx(gx, gy, 25) * (t < 0.4 ? 3 : 2));
+      stoneAt(cx, cy, w, h, u);
+    }
+    if (this._due()) yield;
+    // ---- 4. each kind's own litter
+    const R0 = window.R;
+    if (cfg.extra === 'roads') this._roads(r, cfg, v, { W, H, K, ox, oy, TL, u, put, stone, hx, fbm, openC, wetC, GRASS });
+    if (cfg.extra === 'piers') this._piers(r, v, { W, H, K, ox, oy, TL, u, f, put, stone, hx, openC, wetC, darken });
+    if (cfg.battle) this._battle(r, { W, H, K, ox, oy, TL, u, put, hx, openC, D, Rm, band });
+    if (this._due()) yield;
+    // ---- 5. grass and weeds growing up over its foot, and a bush or two
+    const tuft = (buf, x, y, hgt, pal) => {
+      for (let b = -2; b <= 2; b++) {
+        const bh = Math.max(1, hgt - Math.abs(b) * 2 + Math.floor(hx(x + b, y, 41) * 2));
+        const lean = b < 0 ? -1 : b > 0 ? 1 : 0;
+        for (let j = 0; j < bh; j++) {
+          const px = x + b + (j > bh * 0.6 ? lean : 0);
+          put(buf, px, y - j, pal[Math.min(pal.length - 1, 1 + Math.floor((j / bh) * (pal.length - 2)) + (b === 0 ? 1 : 0))]);
+        }
+        put(buf, x + b, y + 1, darken(pal[0], 0.8));
+      }
+    };
+    for (let x = 0; x < W; x++) {
+      const fy = foot[x]; if (fy < 0) continue;
+      if (!openC(x, fy + 2) && !openC(x, fy - 2)) continue;
+      const n = fbm(x / 9, fy / 9, 31);
+      if (n < 0.42 || hx(x, fy, 32) > 0.34) continue;
+      const pal = cfg.soil === 'sand' || cfg.soil === 'char' ? (hx(x, 0, 33) < 0.5 ? DRY : GRASS.slice(0, 5)) : GRASS.slice(0, 5);
+      tuft(f, x, fy + 1 + Math.floor(hx(x, fy, 34) * 3), 4 + Math.floor(hx(x, fy, 35) * 6), pal);
+      if (hx(x, fy, 36) < 0.08) put(f, x + 1, fy - 3, PETAL[hx(x, fy, 37) < 0.6 ? 0 : 1]);
+    }
+    // tufts and flowers out in the worn margin, thinning with it
+    for (let gy = 0; gy < H; gy += 7) for (let gx = 0; gx < W; gx += 7) {
+      const cx = gx + Math.floor(hx(gx, gy, 51) * 6), cy = gy + Math.floor(hx(gx, gy, 52) * 6);
+      if (cx >= W || cy >= H) continue;
+      const d = D[cy * W + cx]; if (d > Rm || d < 3 || !openC(cx, cy)) continue;
+      if (hx(gx, gy, 53) > 0.16 * (1 - d / Rm) + 0.03) continue;
+      // the margin's weeds are the meadow's own darker greens: a bright fleck
+      // on worn earth reads as confetti, not grass
+      tuft(u, cx, cy, 3 + Math.floor(hx(gx, gy, 54) * 4), cfg.soil === 'char' || cfg.soil === 'sand' ? DRY : GRASS.slice(0, 4));
+      if (hx(gx, gy, 55) < 0.15) put(u, cx + 2, cy - 2, PETAL[hx(gx, gy, 56) < 0.7 ? 0 : 1]);
+    }
+    // a bush at each end of its foot, standing in front
+    const bush = (buf, cx, cy, rad) => {
+      for (let yy = -rad; yy <= 1; yy++) for (let xx = -rad - 2; xx <= rad + 2; xx++) {
+        const e = (xx * xx) / ((rad + 2) * (rad + 2)) + (yy * yy) / (rad * rad); if (e > 1) continue;
+        const lump = fbm((cx + xx) / 3, (cy + yy) / 3, 61);
+        if (e > 0.75 && lump < 0.5) continue;
+        const lit = -xx - yy * 1.4;
+        const i = Math.max(0, Math.min(5, Math.round(2.2 + lit / (rad + 1) + (lump - 0.5) * 2)));
+        put(buf, cx + xx, cy + yy, e > 0.8 ? BUSH[0] : BUSH[i]);
+      }
+      for (let xx = -rad - 1; xx <= rad + 1; xx++) put(buf, cx + xx + 2, cy + 2, [14, 24, 10], 0.3);
+    };
+    let lx = -1, rx = -1;
+    for (let x = 0; x < W; x++) if (foot[x] >= 0) { if (lx < 0) lx = x; rx = x; }
+    if (lx >= 0 && cfg.soil !== 'mire') {
+      const rad = big ? 7 : 5;
+      if (openC(lx, foot[lx] + 2) && hx(lx, 1, 71) < 0.85) bush(f, lx + 2, foot[lx] + 1, rad);
+      if (openC(rx, foot[rx] + 2) && hx(rx, 1, 72) < 0.85) bush(f, rx - 2, foot[rx] + 1, rad - 1);
+    }
+    if (this._due()) yield;
+    /* each layer is cut to what it holds (a full region is megabytes of
+       canvas — the memory iOS purges the terrain to win back) */
+    const crop = (buf, bb) => {
+      let [x0, y0, x1, y1] = bb;
+      if (x1 < 0) return null;
+      x0 &= ~1; y0 &= ~1;   // whole world pixels, so the layer lands on the grid
+      const cw = x1 - x0 + 1 + ((x1 - x0 + 1) & 1), ch = y1 - y0 + 1 + ((y1 - y0 + 1) & 1);
+      const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+      const id = new ImageData(cw, ch);
+      for (let y = 0; y < ch && y0 + y < H; y++) id.data.set(buf.subarray(((y0 + y) * W + x0) * 4, ((y0 + y) * W + Math.min(W, x0 + cw)) * 4), y * cw * 4);
+      c.getContext('2d').putImageData(id, 0, 0);
+      c._ox = ox + x0 / K; c._oy = oy + y0 / K;
+      return c;
+    };
+    const under = crop(u, bu);
+    if (this._due()) yield;
+    return { under, front: crop(f, bf), ox, oy };
+  },
+  /* the old roads out of a city, or through a gate: broken flagstones running
+     out over the land, the grass taking them back as they go, stopping at
+     water, a wood or a crag. [ax, ay, dx, dy, w]: where on the picture it
+     leaves (fractions of the art), which way it runs, and its half-width in
+     tiles. */
+  _roads(r, cfg, v, o) {
+    const { W, H, K, ox, oy, TL, u, put, stone, hx, fbm, openC } = o;
+    for (const [ax, ay, dx, dy, hw] of cfg.roads || []) {
+      let x = (v.x + ax * v.w - ox) * K, y = (v.y + ay * v.h - oy) * K;
+      const half = (hw || 0.21) * TL * K, len = 5 * TL * K;
+      let side = 0;
+      for (let s = 0; s < len; s += 1) {
+        const t = s / len;
+        // it bends a little over its length, never zig-zags or doubles back
+        side = (fbm(s / 150, 0, 81 + ax * 7) - 0.5) * TL * K * 0.7 * Math.min(1, s / (2 * TL * K));
+        const cx = x + dx * s + (dy ? side : 0), cy = y + dy * s + (dx ? side : 0);
+        if (!openC(Math.round(cx), Math.round(cy))) { if (s > TL * K * 0.5) break; else continue; }
+        for (let w = -half; w <= half; w++) {
+          const px = Math.round(cx + (dy ? w : 0)), py = Math.round(cy + (dx ? w : 0));
+          if (px < 0 || py < 0 || px >= W || py >= H) continue;
+          // flagstones on a lattice along the road, a gap of earth between them
+          const along = Math.floor(s / 6), across = Math.floor((w + half) / 5);
+          const keep = 1.05 - t * 0.95 + (fbm(px / 10, py / 10, 83) - 0.5) * 0.8 - (Math.abs(w) > half - 1.5 ? 0.2 : 0);
+          if (hx(along, across, 84) > keep) continue;
+          const sx = s % 6, sw = (w + half) % 5;
+          const seam = sx === 0 || sw < 0.9;
+          const c = seam ? stone[0] : hx(along, across, 85) < 0.5 ? stone[2] : stone[1];
+          put(u, px, py, sx === 1 && !seam ? stone[3] : c);
+        }
+      }
+    }
+  },
+  /* the aqueduct goes on: a line of broken piers carrying it across the land
+     and the water on either side, shorter the further they stand */
+  _piers(r, v, o) {
+    const { W, H, K, ox, oy, TL, u, put, stone, hx, openC, darken } = o;
+    const yB = (r.y + r.h) * TL - 3, step = TL * 1.25;
+    for (const dir of [-1, 1]) for (let k = 1; k <= 3; k++) {
+      const wx = dir < 0 ? r.x * TL - k * step : (r.x + r.w) * TL + (k - 1) * step + TL * 0.25;
+      const tx = Math.floor((wx + 6) / TL), ty = Math.floor((yB - 4) / TL);
+      const wet = this._wet(tx, ty);
+      if (!this._open(tx, ty) && !wet) break;
+      // a stump of the pier: shorter the further it stands, its top broken
+      const hgt = Math.round((34 - k * 9 + hx(k, dir, 91) * 6) * K), wid = 13 * K;
+      const x0 = Math.round((wx - ox) * K), y0 = Math.round((yB - oy) * K);
+      for (let yy = 0; yy < hgt; yy++) for (let xx = 0; xx < wid; xx++) {
+        const top = hgt - Math.floor(hx(xx >> 2, k * 7 + dir, 92) * 9) - Math.round(Math.max(0, (xx - wid * 0.45)) * (0.4 + hx(k, dir, 95) * 0.6));
+        if (yy > top) continue;
+        const course = Math.floor(yy / 7), joint = ((xx + (course & 1) * 6) % 12) === 0, bed = yy % 7 === 0;
+        const edge = xx === 0 || xx === wid - 1 || yy >= top - 1;
+        let c = xx < 4 ? stone[3] : xx > wid - 6 ? stone[1] : stone[2];
+        if (bed || joint) c = darken(c, 0.72);
+        if (edge) c = yy >= top - 1 && xx > 0 && xx < wid - 1 ? stone[3] : stone[0];
+        put(u, x0 + xx, y0 - yy, c);
+      }
+      // where it stands: foam in the water, a heap of its own fallen blocks on land
+      for (let xx = -3; xx < wid + 4; xx++) put(u, x0 + xx, y0 + 1, wet ? [220, 232, 226] : [14, 24, 10], wet ? 0.7 : 0.4);
+      for (let xx = 2; xx < 10; xx++) for (let yy = 0; yy < 3; yy++) put(u, x0 + wid + xx, y0 - yy, [14, 24, 10], 0.22);
+      if (!wet) for (let j = 0; j < 4; j++) {
+        const bw = 5 + Math.floor(hx(k, j, 96) * 5), bh = 3 + Math.floor(hx(k, j, 97) * 3);
+        const bx = x0 - 6 + Math.floor(hx(k, j, 93) * (wid + 12)), by = y0 + 1 + Math.floor(hx(k, j, 94) * 8) - bh;
+        if (!openC(bx, by + bh)) continue;
+        for (let yy = 0; yy < bh; yy++) for (let xx = 0; xx < bw; xx++) put(u, bx + xx, by + yy, yy === 0 ? stone[3] : xx === 0 || xx === bw - 1 || yy === bh - 1 ? stone[0] : stone[2]);
+      }
+    }
+  },
+  /* the litter of a battle fought at a gate: round shields, broken spears,
+     a helm — weathered to the colours of the ground, never gory */
+  _battle(r, o) {
+    const { W, H, K, ox, oy, TL, u, put, hx, openC, D, Rm, band } = o;
+    const WOOD = [[58, 40, 26], [92, 66, 42], [122, 92, 60]], BRONZE = [[46, 66, 52], [74, 104, 80], [110, 140, 112]], IRON = [[44, 46, 48], [86, 88, 90], [128, 130, 128]];
+    let n = 0;
+    for (let gy = band; gy < H && n < 14; gy += 11) for (let gx = 0; gx < W && n < 14; gx += 11) {
+      const cx = gx + Math.floor(hx(gx, gy, 101) * 9), cy = gy + Math.floor(hx(gx, gy, 102) * 9);
+      if (cx >= W || cy >= H) continue;
+      const d = D[cy * W + cx]; if (d < 4 || d > Rm * 1.3 || !openC(cx, cy)) continue;
+      if (hx(gx, gy, 103) > 0.3) continue;
+      n++;
+      const kind = hx(gx, gy, 104);
+      if (kind < 0.45) {        // a round shield lying face up
+        const pal = hx(gx, gy, 105) < 0.5 ? WOOD : BRONZE, rad = 4 + Math.floor(hx(gx, gy, 106) * 2);
+        for (let yy = -rad; yy <= rad; yy++) for (let xx = -rad; xx <= rad; xx++) {
+          const e = (xx * xx + yy * yy * 1.6) / (rad * rad); if (e > 1) continue;
+          put(u, cx + xx, cy + yy, e > 0.7 ? pal[0] : e < 0.12 ? IRON[2] : (xx + yy < 0 ? pal[2] : pal[1]));
+        }
+      } else if (kind < 0.85) { // a broken spear
+        const len = 10 + Math.floor(hx(gx, gy, 107) * 8), sl = hx(gx, gy, 108) < 0.5 ? 1 : -1;
+        for (let j = 0; j < len; j++) put(u, cx + j, cy + Math.round(j * 0.35 * sl), j > len - 4 ? IRON[1] : WOOD[1]);
+        put(u, cx + len, cy + Math.round(len * 0.35 * sl), IRON[2]);
+      } else {                  // a helm
+        for (let yy = -2; yy <= 1; yy++) for (let xx = -3; xx <= 3; xx++) {
+          if (yy === -2 && Math.abs(xx) > 1) continue;
+          put(u, cx + xx, cy + yy, yy === 1 ? IRON[0] : xx < 0 ? IRON[2] : IRON[1]);
+        }
+      }
+    }
+  },
   /* drawn after the terrain cache + formation layer, before buildings: the
      part of a relic standing ON its footprint lies in the land under
      everything that moves. Fog does the rest — remembered ground dims it,
@@ -546,10 +1044,20 @@ const Relics = {
   draw(g) {
     if (this.MAX_PER_MAP < 1) return;
     this._up = [];
+    this._spent = 0;
     for (const r of this.list()) {
       const v = this._view(r);
-      if (!v) continue;
+      if (!v) {
+        // still in the fog: its ground is painted now, a slice a frame, so it is
+        // ready long before anyone walks out to it
+        const w = this._view(r, true);
+        if (w) this.ground(r, w);
+        continue;
+      }
+      const gr = this.ground(r, v);
+      if (gr) this._layer(g, gr, gr.under, v.vis);
       this._blit(g, v, v.top, v.y + v.h);
+      if (gr) this._layer(g, gr, gr.front, v.vis);
       if (v.y < v.top) this._up.push({ v, row: r.y });
     }
     this._up.sort((a, b) => a.row - b.row);

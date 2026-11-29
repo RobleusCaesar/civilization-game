@@ -181,11 +181,19 @@ const out = await p.evaluate(() => {
         bad = bad || `rs${i} ${r.key} on a doorstep`;
       if (r.x < 3 || r.y < 3 || r.x + r.w > CFG.W - 3 || r.y + r.h > CFG.H - 3 || r.y - Relics.riseTiles(d) < 1)
         bad = bad || `rs${i} ${r.key} on the rim`;
-      const baseT = d.base === 'water' ? T.WATER : T.GRASS;
-      for (let dy = 0; dy < r.h; dy++) for (let dx = 0; dx < r.w; dx++)
+      for (let dy = 0; dy < r.h; dy++) for (let dx = 0; dx < r.w; dx++) {
+        const baseT = d.base === 'water' || (d.base === 'shore' && dy === r.h - 1) ? T.WATER : T.GRASS;
         if (S.map.terrain[MapGen.idx(r.x + dx, r.y + dy)] !== baseT)
           bad = bad || `rs${i} ${r.key} off its ground`;
-      for (let dy = -1; dy <= r.h; dy++) for (let dx = -1; dx <= r.w; dx++) {
+      }
+      // a monument cut into a mountain has the mountain at its back
+      if (d.backTo) {
+        let m = 0;
+        for (let dy = 1; dy <= d.backTo.rows; dy++) for (let dx = 0; dx < r.w; dx++)
+          if (S.map.terrain[MapGen.idx(r.x + dx, r.y - dy)] === d.backTo.t) m++;
+        if (d.backTo.n && m < d.backTo.n) bad = bad || `rs${i} ${r.key} with no mountain at its back`;
+      }
+      for (let dy = d.backTo ? 0 : -1; dy <= r.h; dy++) for (let dx = -1; dx <= r.w; dx++) {
         const nx = r.x + dx, ny = r.y + dy;
         if (MapGen.inB(nx, ny) && NODE[S.map.terrain[MapGen.idx(nx, ny)]])
           bad = bad || `rs${i} ${r.key} crowding a resource node`;
@@ -317,6 +325,40 @@ const out = await p.evaluate(() => {
   return { res, fails };
 });
 
+// ---- the land a relic stands in: painted a slice a frame, the same either way ----
+{
+  const g = await p.evaluate(async () => {
+    const res = {}, fails = [];
+    const ck = (n, ok, i) => { res[n] = (ok ? 'PASS' : 'FAIL') + (i ? ' — ' + i : ''); if (!ok) fails.push(n); };
+    Screens._demo = false;
+    G.newGame('rq-ground', 'moderate', 'xlarge');
+    const key = 'lostcity', d = Relics.DEFS[key];
+    let spot = null;
+    for (const deep of [16, 10, 6, 2]) { spot = Relics._site(d, mulberry32(7), deep, null); if (spot) break; }
+    S.relic = { key, x: spot.x, y: spot.y, w: d.w, h: d.h, found: 1, amount: 0 }; S.relic2 = null;
+    Relics.wantArt();
+    for (let i = 0; i < 100 && !(Assets.relicArt[key] && Assets.relicArt[key].width); i++) await new Promise(r => setTimeout(r, 100));
+    const v = Relics._view(S.relic, true);
+    ck('aBigRelicsArtLands', !!v, '');
+    if (!v) return { res, fails };
+    const bytes = gr => [gr.under, gr.front].map(c => c ? c.width + 'x' + c.height + ':' + c._ox + ',' + c._oy + ':' + Array.from(c.getContext('2d').getImageData(0, 0, c.width, c.height).data).reduce((h, x) => (h * 31 + x) | 0, 7) : 'none').join('|');
+    Relics._gc = {}; Relics._jobs = {};
+    const whole = Relics.ground(S.relic, v, true);
+    const a = bytes(whole);
+    Relics._gc = {}; Relics._jobs = {};
+    let steps = 0, gr = null;
+    while (!gr && steps < 2000) { Relics._spent = 0; gr = Relics.ground(S.relic, v); steps++; }
+    ck('itsLandIsPaintedASliceAFrame', !!gr && steps > 3, steps + ' frames at ' + Relics.BUDGET_MS + ' ms');
+    ck('andTheSlicesPaintWhatOneGoWould', !!gr && bytes(gr) === a, '');
+    const W = Math.ceil((d.w + 14) * CFG.TILE * 2);
+    ck('andEachLayerIsCutToWhatItHolds', whole.under && whole.under.width < W && (!whole.front || whole.front.width < whole.under.width), whole.under && (whole.under.width + ' / ' + W));
+    const t0 = performance.now(); for (let i = 0; i < 50; i++) Relics.ground(S.relic, v);
+    ck('andAPaintedRelicCostsNothingAFrame', (performance.now() - t0) / 50 < 0.5, ((performance.now() - t0) / 50).toFixed(3) + ' ms');
+    return { res, fails };
+  });
+  Object.assign(out.res, g.res); out.fails.push(...g.fails);
+}
+
 // ---- the art on disk: every relic, its true size ----
 {
   const fs = await import('node:fs');
@@ -326,13 +368,22 @@ const out = await p.evaluate(() => {
     while ((m = re.exec(src))) o.push({ key: m[2], tier: m[3], w: +m[4], h: +m[5] });
     return o;
   })();
+  const rise = (() => {
+    const src = fs.readFileSync(join(root, 'js/relics.js'), 'utf8');
+    const m = /RISE: \{([^}]*)\}/.exec(src), o = {};
+    if (m) for (const [, k, n] of m[1].matchAll(/(\w+): (\d+)/g)) o[k] = +n;
+    return o;
+  })();
   const bad = [];
   for (const d of defs) {
     const f = join(root, `assets/features/relic/relic-${d.w}x${d.h}-${d.key}-a.png`);
     if (!fs.existsSync(f)) { bad.push(d.key + ' missing'); continue; }
     const buf = fs.readFileSync(f), w = buf.readUInt32BE(16), h = buf.readUInt32BE(20);
     if (w !== d.w * 128) bad.push(`${d.key} ${w} wide`);
-    if (d.tier === 'big' && h <= d.h * 128) bad.push(`${d.key} no taller than its footprint`);
+    // a big relic stands up out of the land — but one that lies ON it (RISE 0:
+    // a henge seen from above, a burned floor, a drowned street) is its footprint's height
+    if (d.tier === 'big' && (rise[d.key] || 0) > 0 && h <= d.h * 128) bad.push(`${d.key} no taller than its footprint`);
+    if (h > (d.h + (rise[d.key] || 0) + 1) * 128) bad.push(`${d.key} ${h} tall, past its rise`);
   }
   out.res.everyRelicShipsItsArtAtTrueSize = (bad.length || defs.length !== 30 ? 'FAIL — ' : 'PASS — ') + (bad.join('; ') || defs.length + ' pictures');
   if (bad.length || defs.length !== 30) out.fails.push('everyRelicShipsItsArtAtTrueSize');

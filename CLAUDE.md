@@ -2913,6 +2913,38 @@ Wayside Shrine (1x1) by the south pond — the 7x2 aqueduct no longer fits the
 glen. **The `window.Units` / `window.UI` trap again**: a relic's people and
 its toast ask `typeof Units` / `typeof UI`.
 
+**THE LAND A RELIC STANDS IN** (`Relics.GROUND` / `ground` / `_paint`, build
+243 — operator: "The previous aqueduct looked like a sticker stuck to the game
+board… The base of these relics need to feel like they are coming out of the
+game board, not sitting on top of it… long abandoned roads to a city, or maybe
+the remains of a battle… Make sure all the views are correct"). **THE ART
+CARRIES NO GROUND**: the painted diorama discs (a round of meadow under every
+piece) were cut away to the stone itself, and the redrawn pieces (the Fallen
+Colossus, the Acropolis, the Twin Kings, the Burned Hall, the Ghost Harbor,
+the Trackway) are squared to the front in the house camera — the old
+aqueduct's three-quarter turn is gone. **THE LAND ROUND IT IS PAINTED FROM ITS
+OWN SILHOUETTE**, at the V4/V5 ground's density (two cells a world pixel), in
+two layers laid round the art's ground-pass blit: `under` — worn earth thinning
+raggedly into the meadow (its openness jittered, so it never stops on a tile's
+edge), a contact shadow cast down-right, fallen stone in the art's own colours,
+and each kind's extra (a lost city's and a gate's old ROADS running out over
+the land until the grass takes them back; the aqueduct's broken PIERS carrying
+its line on, foam where one stands in water; a BATTLE's shields, spears and
+helms at the King's Gate) — and `front`, grass and weeds over the foot and a
+bush at each end. Only on open ground (never water, a wood, a deposit, a crag
+or a building's plot); hashed off the relic's place, never an RNG; no tile,
+path or save. **THE TWIN KINGS ARE CARVED OUT OF A CRAG** and prefer a mountain
+at their backs (`backTo`, a soft score bonus; made a requirement, it seated on 1 or 2
+boards in 24); the Ghost Harbor stands on a SHORE footprint (`base: 'shore'`:
+its last row is water, its quay in it). **A JOB, NEVER A FRAME**: a region is a
+million cells or more (the Lost City's first build measured 555 ms), so
+`_paint` is a generator stepped `BUDGET_MS` (4) a frame across every relic,
+warmed in the fog the moment its picture has landed (`draw` asks `ground` of an
+unseen relic too), the old picture standing while a new one is painted, each
+layer cut to what it holds (`crop`, never a region-sized canvas); `ground(r, v,
+true)` finishes one at once, for a test. The tile signature round it is asked
+again once a second, and a change of kind repaints it.
+
 **THE VOTE OFFER IS RETIRED** (build 176 — operator: "146 players saw it, 1
 voted. Remove it"). `js/vote.js`, its tag, `CFG.CARDS.VOTE`, both hooks
 (`Deck._syncRun`, `DeckScreens._setButtons`) and tests/vote.mjs are gone. The
