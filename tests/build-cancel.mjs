@@ -460,6 +460,19 @@ const out = await p.evaluate(async () => {
 
     // a lone action fills its row: the wall's Build Gate
     tight('aLoneActionFillsItsRow', show('bld', wall.id));
+    // a hurt wall: Repair | Build Gate, and a hurt gate: Repair | its lever —
+    // the "walls upgrade together" hint after them, never between (operator,
+    // build 241: "This menu shouldn't be stacked, they should be on one line")
+    const hp0 = wall.hp; wall.hp = Math.round(wall.maxhp / 3);
+    for (const u of S.units) if (u.owner === 'P' && Units.isVillager(u) && !u.task) u.task = { type: 'gather', x: -9, y: -9 };
+    tight('aHurtWallsRepairAndBuildGateShareARow', show('bld', wall.id));
+    wall.hp = hp0;
+    const gs = spot('gate');
+    const gt = gs && Bld.place('P', 'gate', gs.x, gs.y, { free: true, instant: true });
+    if (gt) { if (gt.construction) Bld.finish(gt); gt.hp = Math.round(gt.maxhp / 3);
+      tight('andAHurtGatesRepairAndLeverShareARow', show('bld', gt.id)); }
+    else ck('andAHurtGatesRepairAndLeverShareARow', false, 'no ground for a gate');
+    for (const u of S.units) if (u.task && u.task.x === -9) u.task = null;
 
     // the trading post: three ways to pay and the way back, two rows of two
     const ts = freeSpot('trade');

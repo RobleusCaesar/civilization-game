@@ -4255,8 +4255,11 @@ const UI = {
           // Defender, then Axeman | Champion (TWO TO A ROW, index.html)
           html += `<button class="abtn ${up.ok ? '' : 'cant'}" data-act="upgrade">⬆ Upgrade to Lv ${b.level + 1}<small>${Bld.costStr(cost)}${up.ok ? '' : ' — ' + up.why}</small></button>`;
         }
-        if ((b.key === 'wall' || b.key === 'gate') && !b.construction && b.level < 3)
-          html += `<span class="psub">Walls upgrade together — use the Town Center.</span>`;
+        // a full-row hint breaks the row it stands in (TWO TO A ROW): it goes
+        // after every action, so Repair pairs with the gate's lever or Build
+        // Gate (build 241)
+        const wallNote = (b.key === 'wall' || b.key === 'gate') && !b.construction && b.level < 3
+          ? `<span class="psub">Walls upgrade together — use the Town Center.</span>` : '';
         /* THE GATE LEVER (tests/drawbridge.mjs). One button on every finished
            gate, and it says what pulling it will DO — open the door when it
            is shut, shut it when it is open — so the gate's state is readable
@@ -4386,7 +4389,7 @@ const UI = {
             html += `<button class="abtn" data-act="tradeback">← Pick something else</button>`;
           }
         }
-        html += tools;
+        html += wallNote + tools;
       } else {
         html += `<span class="psub">Enemy structure — order defenders to attack it.</span>`;
       }
