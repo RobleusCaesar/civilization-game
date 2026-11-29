@@ -869,8 +869,9 @@ const Units = {
     if (u.kind !== 'fishboat' || !this.fishableTile(tx, ty)) return false;
     // the water is good but another hull already has it — take the nearest
     // free shoal instead of stacking on top of it (or refusing the order)
-    if (this.fisherAt(tx, ty, u)) {
-      const alt = MapGen.findNear(tx, ty, 4, (x, y) => this.canFish(x, y, u));
+    // (…or no hull can get there: water a low bridge spans, tests/bridges.mjs)
+    if (this.fisherAt(tx, ty, u) || !Path.passable(tx, ty, u.owner, 'water')) {
+      const alt = MapGen.findNear(tx, ty, 4, (x, y) => this.canFish(x, y, u) && Path.passable(x, y, u.owner, 'water'));
       if (!alt) return false;
       tx = alt.x; ty = alt.y;
     }
@@ -1737,6 +1738,11 @@ const Units = {
             if (u.task && u.task.type === 'move' && u.task.x != null) this.setPath(u, u.task.x, u.task.y);
           }
         }
+      } else if (S.map.bridge && S.map.bridge[(u.y | 0) * CFG.W + (u.x | 0)] && !Path.passable(u.x | 0, u.y | 0, u.owner, 'water')) {
+        // …and a HULL a low bridge was laid over (a level-1 span has no
+        // clearance, tests/bridges.mjs) puts out to the nearest open water
+        const spot = MapGen.findNear(u.x | 0, u.y | 0, 3, (x, y) => Path.passable(x, y, u.owner, 'water'));
+        if (spot) { u.x = spot.x + 0.5; u.y = spot.y + 0.5; u.path = null; u.pathI = 0; }
       }
 
       // a siege tower parked against an enemy wall ferries one nearby soldier

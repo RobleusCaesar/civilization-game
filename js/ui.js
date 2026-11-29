@@ -3043,6 +3043,11 @@ const UI = {
     this.tacticsOpen = false;   // …and starts the Tactics expander closed
     this.renderPanel();
   },
+  // what a bridge lets through, in a few words (the panel's sub line)
+  bridgeLine(br) {
+    return Bld.bridgeLifts(br) ? (Bld.bridgeUp(br) ? 'hauled up — ships pass, nobody crosses' : 'down — people cross, ships pass under')
+      : Bld.bridgeSails(br) ? 'people cross, ships sail under' : 'people cross — too low for ships';
+  },
   selectBridge(x, y) {
     this.sel = { type: 'bridge', x, y };
     this.builderFor = null; this.builderIds = null; this.confirmDemolish = 0; this.confirmCancel = 0; this.terraMode = null; this.panelHidden = false; this.tacticsOpen = false;
@@ -3572,7 +3577,7 @@ const UI = {
       const wk = br.upgrading > 0 ? br.upgrading.toFixed(1) + ':' +
         S.units.filter(u2 => u2.owner === 'P' && u2.task && u2.task.type === 'terraform' &&
           u2.task.job === 'bridgeup' && u2.task.x === br.x && u2.task.y === br.y).length : '';
-      return ['br', br.owner, br.level, br.hp < br.maxhp, Bld.canUpgradeBridge(br), wk, this.confirmDemolish === 'bridge',
+      return ['br', br.owner, br.level, br.hp < br.maxhp, Bld.canUpgradeBridge(br), wk, this.confirmDemolish === 'bridge', Bld.bridgeUp(br), !!Bld.bridgeGate(br),
         this.confirmCancel === 'bridge'].join('|');
     }
     const u = Units.get(this.sel.id);
@@ -4154,7 +4159,7 @@ const UI = {
     }
     if (this.sel.type === 'group') return this.groupClass(this.sel.ids) === 'mil'
       ? this.groupComposition(this.sel.ids) : this.partyLine(this.sel.ids);   // a party says what it is doing
-    if (this.sel.type === 'bridge') { const br = Bld.bridgeAt(this.sel.x, this.sel.y); return br ? `HP ${Math.ceil(br.hp)}/${br.maxhp} · a crossing over water` : ''; }
+    if (this.sel.type === 'bridge') { const br = Bld.bridgeAt(this.sel.x, this.sel.y); return br ? `HP ${Math.ceil(br.hp)}/${br.maxhp} · ${this.bridgeLine(br)}` : ''; }
     const u = Units.get(this.sel.id);
     return u ? `HP ${Math.ceil(u.hp)}/${u.maxhp} · ATK ${this.atkShown(u)} · DEF ${Units.effDef(u)}` : '';
   },
@@ -4269,11 +4274,16 @@ const UI = {
            swings its door leaves, L2 winches a portcullis (or, in a
            north-south line, swings doors — Bld.gateLeaves), L3 hauls the
            drawbridge. Sealed is sealed for EVERYONE, the owner included. */
+        // a level-3 bridge joined to this gate's drawbridge (Bld.bridgeGate)
+        // goes up and down with it: the lever says so
+        const gSpan = b.key === 'gate' && b.level >= 3 && Bld.drawbridgeSpan ? Bld.drawbridgeSpan(b) : null;
+        const gJoin = gSpan && Bld.bridgeAt(gSpan.x, gSpan.y);
+        const gBoth = !!(gJoin && Bld.bridgeGate(gJoin) === b);
         if (Bld.canGateToggle(b))
           html += b.level >= 3
             ? (b.raised
-              ? `<button class="abtn" data-act="drawbridge">⬇ Lower the drawbridge<small>the gate opens — your people pass again</small></button>`
-              : `<button class="abtn" data-act="drawbridge">⬆ Raise the drawbridge<small>shuts the gate fast — to your own people too</small></button>`)
+              ? `<button class="abtn" data-act="drawbridge">⬇ Lower the drawbridge<small>${gBoth ? 'the gate and the bridge beyond it open' : 'the gate opens — your people pass again'}</small></button>`
+              : `<button class="abtn" data-act="drawbridge">⬆ Raise the drawbridge<small>${gBoth ? 'shuts the gate and the bridge beyond it' : 'shuts the gate fast — to your own people too'}</small></button>`)
             : !Bld.gateLeaves(b)
               ? (b.raised
                 ? `<button class="abtn" data-act="drawbridge">⬆ Raise the portcullis<small>the gate opens — your people pass again</small></button>`
@@ -4577,16 +4587,25 @@ const UI = {
       const br = Bld.bridgeAt(this.sel.x, this.sel.y);
       if (!br) { this.deselect(); return; }
       const own = br.owner === 'P', lv = br.level || 1;
-      const names = ['Timber Bridge', 'Stone-Pier Bridge', 'Stone Arch Bridge'];
+      const names = CFG.BRIDGE.levels.map(l => l.name);
       const works = br.upgrading > 0;
+      const joinedGate = Bld.bridgeGate(br), up = Bld.bridgeUp(br);
       const onWorks = works && S.units.filter(u => u.owner === 'P' && u.task &&
         u.task.type === 'terraform' && u.task.job === 'bridgeup' &&
         u.task.x === br.x && u.task.y === br.y).length;
       html += `<div class="phead"><canvas id="pIcon"></canvas><div>
         <div class="ptitle">${own ? '' : 'Rival '}${names[lv - 1]} <span style="color:var(--gold)">Lv ${lv}</span></div>
-        <div class="psub">HP ${Math.ceil(br.hp)}/${br.maxhp} · a crossing over water</div></div>
+        <div class="psub">HP ${Math.ceil(br.hp)}/${br.maxhp} · ${this.bridgeLine(br)}</div></div>
         ${own ? this.killBtn('brdemo', this.confirmDemolish === 'bridge', '🔥', 'Demolish — sever the crossing') : ''}<button class="abtn" id="panelClose">✕</button></div>
-        <div class="pactions">${own && this.confirmDemolish === 'bridge' ? this.killPlank('brdemo', 'Confirm — sever it', 'nothing comes back') : ''}<span class="psub">${own ? 'Reinforce for more stone and HP, or demolish to sever the crossing. Guard it — the enemy can hack it down.' : 'A rival crossing. Send soldiers here to sever it.'}</span>`;
+        <div class="pactions">${own && this.confirmDemolish === 'bridge' ? this.killPlank('brdemo', 'Confirm — sever it', 'nothing comes back') : ''}<span class="psub">${!own ? 'A rival crossing. Send soldiers here to sever it.'
+          : lv === 1 ? 'Too low for ships to pass. Reinforce it to a stone arch and they sail under; guard it — the enemy can hack it down.'
+          : lv === 2 ? 'Ships sail under the arch. Reinforce it to a drawbridge you can haul up to stop anyone crossing.'
+          : joinedGate ? 'Joined to the gatehouse behind it: the gate\'s drawbridge lever raises and lowers this span too.'
+          : 'Haul it up and nobody crosses, your own people included; ships pass under it either way.'}</span>`;
+      if (own && !works && Bld.canBridgeToggle(br))
+        html += up
+          ? `<button class="abtn" data-act="brlift">⬇ Lower the bridge<small>the crossing opens — people pass again</small></button>`
+          : `<button class="abtn" data-act="brlift">⬆ Raise the bridge<small>nobody crosses — your own people too</small></button>`;
       if (own && works) {
         // the works are standing: show the clock, and say plainly whose hands
         // it is waiting on. A span is reinforced by SAPPERS, like it was built.
@@ -4611,14 +4630,30 @@ const UI = {
       html += '</div>';
       panel.innerHTML = this.iconHtml(html);
       const ic = panel.querySelector('#pIcon');
-      if (ic) { ic.width = ic.height = 44; const g2 = ic.getContext('2d'); g2.imageSmoothingEnabled = false;
+      // the span's own picture, fitted to the icon (R.bridgePic); the old
+      // plank sketch until it has landed
+      const bp = ic && window.R && R.bridgePic ? R.bridgePic(br) : null;
+      if (ic && bp) {
+        ic.width = ic.height = 88; ic.style.width = ic.style.height = '44px';
+        const g2 = ic.getContext('2d'); g2.imageSmoothingEnabled = true; g2.imageSmoothingQuality = 'high';
+        const k = Math.min(88 / bp.w, 88 / bp.h);
+        g2.drawImage(bp.img, bp.sx, bp.sy, bp.sw, bp.sh, (88 - bp.w * k) / 2, (88 - bp.h * k) / 2, bp.w * k, bp.h * k);
+      } else if (ic) { ic.width = ic.height = 44; const g2 = ic.getContext('2d'); g2.imageSmoothingEnabled = false;
         g2.fillStyle = lv >= 3 ? '#8f8f86' : '#6e5024'; g2.fillRect(4, 15, 36, 14);
         g2.fillStyle = lv >= 3 ? '#adada2' : '#8a6b3a'; g2.fillRect(4, 15, 36, 3);
         if (lv >= 2) { g2.fillStyle = '#6f6f66'; g2.fillRect(4, 14, 5, 16); g2.fillRect(35, 14, 5, 16); }
         g2.fillStyle = own ? '#4a90c2' : '#c2564a'; g2.fillRect(4, 13, 36, 2); g2.fillRect(4, 29, 36, 2); }
       const close = panel.querySelector('#panelClose'); if (close) close.addEventListener('click', () => this.deselect());
-      const up = panel.querySelector('[data-act="brup"]');
-      if (up) up.addEventListener('click', () => {
+      const lift = panel.querySelector('[data-act="brlift"]');
+      if (lift) lift.addEventListener('click', () => {
+        const b2 = Bld.bridgeAt(this.sel.x, this.sel.y); if (!b2) return;
+        if (!Bld.toggleBridge(b2)) { this.toast('The bridge works are still going — no lever to work yet', true); return; }
+        G.noteAct();
+        this.toast(b2.raised ? 'Bridge up — nobody crosses, ships pass' : 'Bridge down — the crossing is open');
+        this.renderPanel();
+      });
+      const upB = panel.querySelector('[data-act="brup"]');
+      if (upB) upB.addEventListener('click', () => {
         const b2 = Bld.bridgeAt(this.sel.x, this.sel.y); if (!b2) return;
         // orders the WORKS — the stone is paid now, the span is raised over the
         // next few days by a sapper standing at it (no more instant arches)

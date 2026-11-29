@@ -700,17 +700,26 @@ const CFG = {
     moundCross: 0.25,  // a unit crosses a mound at 1/4 speed (4x longer)
   },
   /* BRIDGES — a sapper raises a level-1 timber crossing; it can then be upgraded
-     to L2/L3 (stone piers, then a stone arch), each stouter and costing a bit
-     MORE than the matching tower upgrade. Attackable — protect your crossings.
-     `time` is the upgrade's build time in DAYS: reinforcing a span is real
-     masonry, and like the level-1 crossing it needs a SAPPER standing at the
-     works for the whole of it (tests/bridge-resource-shore.mjs). The numbers
-     match the Watchtower's stone tiers, the closest thing to it in the game. */
+     to L2/L3, each stouter and costing a bit MORE than the matching tower
+     upgrade. Attackable — protect your crossings. `time` is the upgrade's
+     build time in DAYS: reinforcing a span is real masonry, and like the
+     level-1 crossing it needs a SAPPER standing at the works for the whole of
+     it (tests/bridge-resource-shore.mjs). The numbers match the Watchtower's
+     stone tiers, the closest thing to it in the game.
+
+     THREE BRIDGES, THREE CLEARANCES (tests/bridges.mjs — operator, build 246:
+     "Level 1 bridges shouldn't allow boats to pass underneath, too low and
+     basic. Boats can pass under level 2 bridges… Level 3 bridges should be
+     draw bridges… similar to a level 3 gate"). `sail`: a hull passes under the
+     span. L1 is a timber deck on piles at the waterline (no hull passes), L2 a
+     stone arch a hull sails through, L3 stone piers carrying a timber
+     DRAWBRIDGE (`lift`): hulls pass under it always, and raised it carries
+     nobody across — friend or foe, the gate's rule. */
   BRIDGE: {
     levels: [
-      { hp: 220 },                                                        // L1 timber (sapper-built)
-      { hp: 480, time: 2, cost: { wood: 120, stone: 140, gold: 15 } },    // L2 stone piers
-      { hp: 900, time: 3, cost: { wood: 240, stone: 300, gold: 35 } },    // L3 stone arch
+      { hp: 220, name: 'Timber Bridge' },                                                               // L1 timber on piles
+      { hp: 480, time: 2, cost: { wood: 120, stone: 140, gold: 15 }, sail: true, name: 'Stone Arch Bridge' },   // L2 stone arch
+      { hp: 900, time: 3, cost: { wood: 240, stone: 300, gold: 35 }, sail: true, lift: true, name: 'Drawbridge' }, // L3 stone piers, timber drawbridge
     ],
   },
 

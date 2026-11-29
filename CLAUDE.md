@@ -318,6 +318,7 @@ node tests/sapper-deselect-heal.mjs # sapper dispatch deselects; sapper heals at
 node tests/heal-limit.mjs      # at most 3 heals/unit per rolling 60s real-time window
 node tests/group-heal.mjs      # a hurt party wears a heart beside the ℹ: one tap mends all in the healing ground, the dearest first as far as the food goes; the far hurt walk home, are mended there and stay; a fleet at a dock alike
 node tests/bridge-resource-shore.mjs # a resource-shored bank is bridgeable; no silent failures; reinforcing takes days and a sapper
+node tests/bridges.mjs         # three clearances: people cross every span, hulls pass under the stone arch and the drawbridge, never the timber deck; the drawbridge's lever seals the crossing to everyone, a gate's drawbridge works a span joined to it; every picture is the generator's, chosen by health, works and lift; a hull under a span is drawn under it
 node tests/barb-sense.mjs      # barbarians attack any land unit, leave when stuck, land smart
 node tests/rival-crossing.mjs  # AI reaches its own works, eats before hoarding, bridges around towers; a stuck blind chief still crosses
 node tests/finished-run-continue.mjs # a win never clobbers a save slot; Continue retires the whole run
@@ -4512,7 +4513,61 @@ dressed blocks along the deck and straw lashings over the rails — anything in
 the deck's own brown reads as a HOLE in the planking at 32px) plus the gold
 build bar, and `'bridgeup'` needs its own branch in the active-sapper worksite
 overlay or the generic TURNED-SOIL patch digs a pit of dark earth in the middle
-of a plank deck.
+of a plank deck. (Those works are now the span's own drawn raising stages —
+below; the pale blocks and lashings are the stand-in while they load.)
+
+**THREE BRIDGES, THREE CLEARANCES** (`CFG.BRIDGE.levels[].sail` / `lift` /
+`name`, `Bld.bridgeSails` / `bridgeLifts` / `bridgeGate` / `bridgeUp` /
+`bridgeLand` / `bridgeSail` / `canBridgeToggle` / `toggleBridge`, `Path.sails`,
+`R.bridgePic` / `bridgeSitePic` / `occludeByBridges`, `Assets.wantBridge`,
+`tools/bridge-art/make.mjs`; tests/bridges.mjs — operator, build 246: "Level 1
+bridges shouldn't allow boats to pass underneath, too low and basic. Boats can
+pass under level 2 bridges… redesigned to an arc so that either east west
+bridges, or north south bridges show boats sailing underneath of them. Level 3
+bridges should be draw bridges… similar to a level 3 gate. IF a player places
+a level 3 gate, in front of a level 3 bridge… you don't want to have to raise
+two bridges… Level 1 bridge is mainly wood… level 2 bridge is stone and level
+3 is wood and stone… redesign all three bridges AND their construction and
+destruction sprites"). **WHO CROSSES IS THE SPAN'S**: people cross every
+level; a hull passes under the L2 stone arch and the L3 drawbridge, never the
+L1 timber deck on piles at the waterline (`Path.passable`'s water branch asks
+`Bld.bridgeSail`; the rival's sea read — `AI.geo`, `AI.waterBody` — asks
+`Path.sails`, so a low span cuts a sea for its hulls too). An L3 span has a
+lever (`br.raised`, every save; `loadJSON` backfills false): raised, NOBODY
+crosses, friend or foe — the gate's rule — and hulls still pass; a man on the
+deck steps off; never while its works stand; an L2 reinforced to L3 comes
+down. **ONE LEVER AT A GATE** (`Bld.bridgeGate`): an L3 span on the tile an
+L3 gate's drawbridge lands on, laid the same way, is JOINED — it has no lever
+of its own, its `raised` is not read, the gate's lever opens and closes the
+crossing (the gate's panel says so), and it is drawn as its piers alone
+(`-piers`) with the gate's own deck across it. Derived, never stored. The bits
+are built lazily against `_blockGen` like the drawbridge deck (`_brAt`): every
+bridge change drops the block grid. A mirror entry with no bridge behind it
+reads as an L1 span. **A HULL A LOW SPAN WAS LAID OVER** puts out to the
+nearest open water (the ground-truth rescue's hull branch), and a fishing
+order under one slides to water a hull can reach. **THE PICTURES ARE DRAWN BY
+A SCRIPT** (`node tools/bridge-art/make.mjs`, `preview.mjs` for a mock bank):
+`assets/bridge/bridge-l{1,2,3}-{h,v}` + `-b1..-b3` (raising stages: piles,
+stringers, boards from the near bank; footings, the timber centering and the
+arch ring, the paving; pillar footings, the leaves) + `-d1/-d2` (battered under
+two thirds of its health, broken under a third) + L3's `-lift` (six frames
+down → up, a row a damage state) and `-piers`. 128 art px a tile, the dock's
+density, in the house camera; 'h' (deck east-west) is 224x224 with tile (0,0)
+at (48,64), 'v' 160x288 at (16,96). Boards lie ACROSS the way, setts in rows
+across it. The east-west arch shows its face and a hull through it, shaded;
+a north-south span shows the hull's bow and stern either side of its deck.
+The 'h' drawbridge is two leaves turned up about their hinges; the 'v' one is
+a single leaf hinged at the north bank (its south leaf would have stood over
+the channel showing its underside), standing up over the north abutment. The
+contract redraws every file and demands byte equality — change the art in the
+generator, never by hand. **DRAWN BEFORE THE UNITS, LAID BACK OVER A HULL**
+(`occludeByBridges`, after `occludeByForts` in the unit pass): a hull whose
+waterline is north of a span's foot (1.12 of a tile for 'h', the span's row for
+'v') has the span laid over his picture; never a man on the deck; a raised 'v'
+leaf is laid over a man on the bank behind its hinge, clipped to the leaf. A
+rival's span wears the forts' red pip. The drawbridge's swing is render state
+(`R._brLift`, cleared on a new world). The old plank deck (`drawBridgeOld`)
+stands in until a picture lands.
 
 **Barbarian sense** (`tests/barb-sense.mjs`): three rules that keep bands from
 glitching or acting dumb. **Prey**: `Combat.raiderSeek`'s second tier is ANY

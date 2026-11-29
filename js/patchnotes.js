@@ -22,6 +22,15 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 246, date: '2026-11-29', title: 'Three bridges, three clearances',
+    items: [
+      'Every bridge is newly drawn, from a timber deck on piles to a stone arch to a drawbridge on stone piers and chains, and each one is raised plank by plank and stone by stone and shows its damage as it is hit.',
+      'A timber bridge sits low on the water, and boats can no longer pass under it. Reinforce it to a stone arch and boats sail through.',
+      'The third level is a drawbridge. Haul it up and nobody crosses, your own people included, while boats still pass beneath.',
+      'A drawbridge bridge just outside a drawbridge gate is joined to it: the gate\'s lever raises and lowers both at once.',
+    ],
+  },
+  {
     build: 242, date: '2026-11-29', title: 'Thirty wonders of a lost age',
     items: [
       'The wild country now hides thirty ruins of a vanished people, up from ten, and every one is newly drawn at its true size: an aqueduct towers four people high, two stone kings stand like towers, a whole lost city spreads across the land.',

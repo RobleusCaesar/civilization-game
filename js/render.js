@@ -6780,6 +6780,7 @@ const R = {
     while (this.tickBake(1e9)) { /* finish whatever is left, now */ }
   },
   onNewGame() {
+    this._brLift = new Map();                                    // a drawbridge's swing is this world's
     if (window.Lookout) Lookout.onWorldChange();                 // a fall in flight belongs to the last world
     this._resTops = null;                                        // the art a gatherer stands behind (resTopAt) is this world's
     this._floors = null;                                         // …and so are the floors he stands on (floorAt)
@@ -7730,6 +7731,162 @@ const R = {
      trading places with every step anybody took beside it — the operator's
      "glitching on top and below each other". Clipped, and taking EVERYTHING
      in front in the pass's own order, no pixel outside the man can change. */
+  /* ================= THE BRIDGES (tests/bridges.mjs) =================
+     Each span wears its own picture, drawn by tools/bridge-art/make.mjs at
+     the dock's density (128 art px a tile): L1 timber on piles, L2 a stone
+     arch, L3 stone piers and a timber drawbridge. `bridgePic` is the ONE
+     answer to "what is drawn for this span and where": its raising stages
+     while a sapper's works stand on it (`upTo`'s -b1..-b3 by the works' share
+     done), battered and broken by its health (-d1 under two thirds, -d2
+     under a third), and a drawbridge's lift frame. A span still going up
+     under a sapper (no bridge yet) asks `bridgeSitePic`. Render state only. */
+  BRIDGE_RECT: { h: { dx: -12, dy: -16, w: 56, h: 56 }, v: { dx: -4, dy: -24, w: 40, h: 72 } },
+  // the drawbridge's swing: an eased share 0 (down) .. 1 (up), per span, never saved
+  _brLift: new Map(),
+  bridgeLiftTick(br, dt) {
+    if (!Bld.bridgeLifts || !Bld.bridgeLifts(br)) return;
+    const k = br.x + ',' + br.y, want = Bld.bridgeUp(br) ? 1 : 0;
+    let v = this._brLift.get(k);
+    if (v == null) v = want;                                    // first seen: settled, never swinging
+    else v += Math.max(-1, Math.min(1, want - v)) * Math.min(1, (dt || 0) * 1.4);
+    this._brLift.set(k, Math.max(0, Math.min(1, v)));
+  },
+  bridgePic(br) {
+    if (!window.Assets || !Assets.wantBridge) return null;
+    const dir = br.dir === 'v' ? 'v' : 'h', TL = CFG.TILE, R0 = this.BRIDGE_RECT[dir];
+    const rect = { x: br.x * TL + R0.dx, y: br.y * TL + R0.dy, w: R0.w, h: R0.h };
+    let name, fx = 0, fy = 0, frames = 1, rows = 1;
+    if (br.upgrading > 0 && br.upTo) {
+      const done = 1 - br.upgrading / (br.upTotal || br.upgrading);
+      name = `bridge-l${br.upTo}-${dir}-b${Math.min(3, 1 + Math.floor(done * 3))}`;
+    } else {
+      const lv = Math.max(1, Math.min(3, br.level || 1));
+      const dmg = br.hp <= br.maxhp / 3 ? 2 : br.hp <= br.maxhp * 2 / 3 ? 1 : 0;
+      if (lv === 3 && Bld.bridgeGate && Bld.bridgeGate(br)) name = 'bridge-l3-' + dir + '-piers';
+      else if (lv === 3) {
+        name = `bridge-l3-${dir}-lift`; frames = 6; rows = 3;
+        fx = Math.round((this._brLift.get(br.x + ',' + br.y) || 0) * 5); fy = dmg;
+      } else name = `bridge-l${lv}-${dir}` + (dmg ? '-d' + dmg : '');
+    }
+    const img = Assets.wantBridge(name);
+    if (!img) return null;
+    const sw = img.width / frames, sh = img.height / rows;
+    return { img, sx: fx * sw, sy: fy * sh, sw, sh, ...rect };
+  },
+  // the picture of a span a sapper is still raising (the 'bridge' terraform job)
+  bridgeSitePic(x, y, dir, prog) {
+    if (!window.Assets || !Assets.wantBridge) return null;
+    dir = dir === 'v' ? 'v' : 'h';
+    const img = Assets.wantBridge(`bridge-l1-${dir}-b${Math.min(3, 1 + Math.floor(Math.max(0, prog) * 3))}`);
+    if (!img) return null;
+    const TL = CFG.TILE, R0 = this.BRIDGE_RECT[dir];
+    return { img, sx: 0, sy: 0, sw: img.width, sh: img.height, x: x * TL + R0.dx, y: y * TL + R0.dy, w: R0.w, h: R0.h };
+  },
+  _blitPic(g, p, clip) {
+    if (clip) { g.save(); g.beginPath(); g.rect(clip.x0, clip.y0, clip.x1 - clip.x0, clip.y1 - clip.y0); g.clip(); }
+    const down = p.sw > p.w * 1.02;
+    if (down) { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; }
+    g.drawImage(p.img, p.sx, p.sy, p.sw, p.sh, p.x, p.y, p.w, p.h);
+    if (down) g.imageSmoothingEnabled = false;
+    if (clip) g.restore();
+  },
+  drawBridge(g, br, clip) {
+    const p = this.bridgePic(br);
+    if (!p) return false;
+    this._blitPic(g, p, clip);
+    return true;
+  },
+  /* A HULL UNDER A SPAN IS DRAWN UNDER IT. Bridges are drawn before the units,
+     so a boat sailing through an arch was painted over the bridge. After each
+     hull, every span it is under or behind (its waterline north of the span's
+     own foot: the arch face's for a deck running east-west, the span's row for
+     one running north-south) is laid back over it, clipped to his picture —
+     the arch's opening is the picture's own transparency and shade, so the
+     boat shows through it, darkened. A picture only: no rule reads it.
+     …AND A RAISED LEAF STANDS IN FRONT OF THE BANK BEHIND IT: a north-south
+     drawbridge stands up over its north abutment once it is past 45°, so a
+     man on that bank (north of the hinge) is laid under the leaf — clipped
+     to the leaf alone, never the paving he stands on. */
+  // the art's own leaf geometry (tools/bridge-art/make.mjs l3v): hinge row 12,
+  // span 104, deck 38..90 art px, the lift frames' angles
+  _V_LEAF: { hinge: 12, len: 104, x0: 38, x1: 90, ang: [0, 18, 36, 54, 72, 82] },
+  occludeByBridges(g, u) {
+    if (!S.bridges || !S.bridges.length) return 0;
+    const TL = CFG.TILE, B = this.unitBox ? this.unitBox(u) : TL;
+    const foot = u.y * TL + TL / 2 - CFG.SPRITE_LIFT;
+    const clip = { x0: u.x * TL - B, y0: foot - B * 1.8, x1: u.x * TL + B, y1: foot + TL * 0.6 };
+    let n = 0;
+    if (!Units.isNaval(u)) {
+      const V = this._V_LEAF;
+      for (const br of S.bridges) {
+        if (br.dir !== 'v' || (br.level || 1) < 3 || Math.abs(br.x + 0.5 - u.x) > 1 || u.y > br.y + V.hinge / 128 || u.y < br.y - 2) continue;
+        const f = Math.round((this._brLift.get(br.x + ',' + br.y) || 0) * 5);
+        if (f < 3 || (Bld.bridgeGate && Bld.bridgeGate(br))) continue;
+        const a = V.ang[f] * Math.PI / 180, top = V.hinge + V.len * (Math.cos(a) - Math.sin(a));
+        const leaf = { x0: br.x * TL + V.x0 / 4, x1: br.x * TL + V.x1 / 4, y0: br.y * TL + top / 4 - 1, y1: br.y * TL + V.hinge / 4 + 1 };
+        const p = this.bridgePic(br); if (!p) continue;
+        const c = { x0: Math.max(clip.x0, leaf.x0), y0: Math.max(clip.y0, leaf.y0), x1: Math.min(clip.x1, leaf.x1), y1: Math.min(clip.y1, leaf.y1) };
+        if (c.x1 <= c.x0 || c.y1 <= c.y0) continue;
+        this._blitPic(g, p, c); n++;
+      }
+      return n;
+    }
+    for (const br of S.bridges) {
+      if (Math.abs(br.x + 0.5 - u.x) > 3 || Math.abs(br.y + 0.5 - u.y) > 3) continue;
+      if (u.y >= br.y + (br.dir === 'v' ? 1 : 1.12)) continue;      // he is in front of it
+      if (!this.rememberedAt(MapGen.idx(br.x, br.y))) continue;
+      const p = this.bridgePic(br); if (!p) continue;
+      const c = { x0: Math.max(clip.x0, p.x), y0: Math.max(clip.y0, p.y), x1: Math.min(clip.x1, p.x + p.w), y1: Math.min(clip.y1, p.y + p.h) };
+      if (c.x1 <= c.x0 || c.y1 <= c.y0) continue;
+      this._blitPic(g, p, c); n++;
+    }
+    return n;
+  },
+  // the procedural plank deck: the stand-in while a span's picture is on its way
+  drawBridgeOld(g, br) {
+    const TL = CFG.TILE, WP = ART.PALETTE.wood, ST = ART.PALETTE.stone;
+        const bx = br.x * TL, by = br.y * TL, lv = br.level || 1, dir = br.dir || 'h';
+        const stone = lv >= 3;                                            // L3 deck is dressed stone
+        const deck = stone ? ST[2] : WP[2], lit = stone ? ST[3] : WP[3], seam = stone ? ST[1] : WP[1];
+        const fac = br.owner === 'P' ? ART.PALETTE.blue[2] : ART.PALETTE.red[2];
+        if (dir === 'v') {   // deck spans N–S: planks run N–S (horizontal seams), rails E/W
+          g.fillStyle = deck; g.fillRect(bx + 5, by, TL - 10, TL);
+          g.fillStyle = lit; g.fillRect(bx + 5, by, 3, TL);
+          g.fillStyle = seam; for (let py = 3; py < TL; py += 6) g.fillRect(bx + 5, by + py, TL - 10, 1);
+          if (lv >= 2) { g.fillStyle = ST[1]; g.fillRect(bx + 4, by, TL - 8, 4); g.fillRect(bx + 4, by + TL - 4, TL - 8, 4); g.fillStyle = ST[3]; g.fillRect(bx + 4, by, 3, 4); g.fillRect(bx + 4, by + TL - 4, 3, 4); }  // stone piers
+          g.fillStyle = fac; g.fillRect(bx + 4, by, 2, TL); g.fillRect(bx + TL - 6, by, 2, TL);
+        } else {             // deck spans E–W: planks run E–W (vertical seams), rails N/S
+          g.fillStyle = deck; g.fillRect(bx, by + 5, TL, TL - 10);
+          g.fillStyle = lit; g.fillRect(bx, by + 5, TL, 3);
+          g.fillStyle = seam; for (let px = 3; px < TL; px += 6) g.fillRect(bx + px, by + 5, 1, TL - 10);
+          if (lv >= 2) { g.fillStyle = ST[1]; g.fillRect(bx, by + 4, 4, TL - 8); g.fillRect(bx + TL - 4, by + 4, 4, TL - 8); g.fillStyle = ST[3]; g.fillRect(bx, by + 4, 4, 3); g.fillRect(bx + TL - 4, by + 4, 4, 3); }  // stone piers
+          g.fillStyle = fac; g.fillRect(bx, by + 4, TL, 2); g.fillRect(bx, by + TL - 6, TL, 2);
+        }
+        if (lv > 1) { g.fillStyle = ART.PALETTE.gold[2]; for (let i = 0; i < lv; i++) g.fillRect(bx + 4 + i * 4, by + TL / 2 - 1, 2, 2); }  // level pips
+        /* WORKS ON THE SPAN: reinforcing to the next tier takes days and a
+           sapper standing at it, so the bridge wears a work site — lashed
+           poles along the rails and the usual gold build bar. It stays
+           CROSSABLE the whole time; this is a re-facing, not a rebuild. */
+        if (br.upgrading > 0) {
+          // dressed blocks waiting along the span and straw-coloured lashings
+          // over the rails: PALE marks, because at 32px anything in the deck's
+          // own brown reads as a hole in the planking rather than work on it
+          const TH2 = ART.PALETTE.thatch, ST2 = ART.PALETTE.stone;
+          if (dir === 'v') {
+            for (let py = 4; py < TL - 7; py += 9) {
+              g.fillStyle = ST2[2]; g.fillRect(bx + 10, by + py, 12, 5);
+              g.fillStyle = ST2[4]; g.fillRect(bx + 10, by + py, 12, 2);
+            }
+            g.fillStyle = TH2[2]; g.fillRect(bx + 6, by, 2, TL); g.fillRect(bx + TL - 8, by, 2, TL);
+          } else {
+            for (let px = 4; px < TL - 7; px += 9) {
+              g.fillStyle = ST2[2]; g.fillRect(bx + px, by + 10, 5, 12);
+              g.fillStyle = ST2[4]; g.fillRect(bx + px, by + 10, 2, 12);
+            }
+            g.fillStyle = TH2[2]; g.fillRect(bx, by + 6, TL, 2); g.fillRect(bx, by + TL - 8, TL, 2);
+          }
+        }
+  },
   occludeByForts(g, u) {
     if (!this._bHasFort) return;                                   // nothing drawn tall this frame
     const TL = CFG.TILE, tx = u.x | 0, ty = u.y | 0;
@@ -16421,55 +16578,21 @@ const R = {
     // the fog's dimming like the rest of the land (drawCardGround)
     if (this.cardShows.length || this.cardDust.length || (S.deck && S.deck.fx && S.deck.fx.length)) this.drawCardGround(g, dt);
 
-    // sapper bridges: faction-trimmed plank decks over water/moat (above terrain,
-    // below units). Dynamic structures, so drawn per-frame, not baked into the cache.
+    // sapper bridges: drawn spans over water/moat (above terrain, below
+    // units). Dynamic structures, so drawn per-frame, not baked into the
+    // cache. Each wears its own picture (R.bridgePic, tests/bridges.mjs); a
+    // picture not yet fetched stands in with the old plank deck.
     if (S.bridges && S.bridges.length) {
-      const WP = ART.PALETTE.wood, ST = ART.PALETTE.stone;
       for (const br of S.bridges) {
         if (!this.rememberedAt(MapGen.idx(br.x, br.y))) continue;
-        const bx = br.x * TL, by = br.y * TL, lv = br.level || 1, dir = br.dir || 'h';
-        const stone = lv >= 3;                                            // L3 deck is dressed stone
-        const deck = stone ? ST[2] : WP[2], lit = stone ? ST[3] : WP[3], seam = stone ? ST[1] : WP[1];
-        const fac = br.owner === 'P' ? ART.PALETTE.blue[2] : ART.PALETTE.red[2];
-        if (dir === 'v') {   // deck spans N–S: planks run N–S (horizontal seams), rails E/W
-          g.fillStyle = deck; g.fillRect(bx + 5, by, TL - 10, TL);
-          g.fillStyle = lit; g.fillRect(bx + 5, by, 3, TL);
-          g.fillStyle = seam; for (let py = 3; py < TL; py += 6) g.fillRect(bx + 5, by + py, TL - 10, 1);
-          if (lv >= 2) { g.fillStyle = ST[1]; g.fillRect(bx + 4, by, TL - 8, 4); g.fillRect(bx + 4, by + TL - 4, TL - 8, 4); g.fillStyle = ST[3]; g.fillRect(bx + 4, by, 3, 4); g.fillRect(bx + 4, by + TL - 4, 3, 4); }  // stone piers
-          g.fillStyle = fac; g.fillRect(bx + 4, by, 2, TL); g.fillRect(bx + TL - 6, by, 2, TL);
-        } else {             // deck spans E–W: planks run E–W (vertical seams), rails N/S
-          g.fillStyle = deck; g.fillRect(bx, by + 5, TL, TL - 10);
-          g.fillStyle = lit; g.fillRect(bx, by + 5, TL, 3);
-          g.fillStyle = seam; for (let px = 3; px < TL; px += 6) g.fillRect(bx + px, by + 5, 1, TL - 10);
-          if (lv >= 2) { g.fillStyle = ST[1]; g.fillRect(bx, by + 4, 4, TL - 8); g.fillRect(bx + TL - 4, by + 4, 4, TL - 8); g.fillStyle = ST[3]; g.fillRect(bx, by + 4, 4, 3); g.fillRect(bx + TL - 4, by + 4, 4, 3); }  // stone piers
-          g.fillStyle = fac; g.fillRect(bx, by + 4, TL, 2); g.fillRect(bx, by + TL - 6, TL, 2);
-        }
-        if (lv > 1) { g.fillStyle = ART.PALETTE.gold[2]; for (let i = 0; i < lv; i++) g.fillRect(bx + 4 + i * 4, by + TL / 2 - 1, 2, 2); }  // level pips
-        /* WORKS ON THE SPAN: reinforcing to the next tier takes days and a
-           sapper standing at it, so the bridge wears a work site — lashed
-           poles along the rails and the usual gold build bar. It stays
-           CROSSABLE the whole time; this is a re-facing, not a rebuild. */
-        if (br.upgrading > 0) {
-          // dressed blocks waiting along the span and straw-coloured lashings
-          // over the rails: PALE marks, because at 32px anything in the deck's
-          // own brown reads as a hole in the planking rather than work on it
-          const TH2 = ART.PALETTE.thatch, ST2 = ART.PALETTE.stone;
-          if (dir === 'v') {
-            for (let py = 4; py < TL - 7; py += 9) {
-              g.fillStyle = ST2[2]; g.fillRect(bx + 10, by + py, 12, 5);
-              g.fillStyle = ST2[4]; g.fillRect(bx + 10, by + py, 12, 2);
-            }
-            g.fillStyle = TH2[2]; g.fillRect(bx + 6, by, 2, TL); g.fillRect(bx + TL - 8, by, 2, TL);
-          } else {
-            for (let px = 4; px < TL - 7; px += 9) {
-              g.fillStyle = ST2[2]; g.fillRect(bx + px, by + 10, 5, 12);
-              g.fillStyle = ST2[4]; g.fillRect(bx + px, by + 10, 2, 12);
-            }
-            g.fillStyle = TH2[2]; g.fillRect(bx, by + 6, TL, 2); g.fillRect(bx, by + TL - 8, TL, 2);
-          }
-          this.bar(g, bx + 3, by + TL - 4, TL - 6, 3, 1 - br.upgrading / (br.upTotal || 1), '#e8c15a');
-        }
-        if (br.hp < br.maxhp) this.bar(g, bx + 3, by - 3, TL - 6, 3, br.hp / br.maxhp, '#c98a4a');
+        this.bridgeLiftTick(br, dt);
+        if (!this.drawBridge(g, br)) this.drawBridgeOld(g, br);
+        const TLb = CFG.TILE, bx = br.x * TLb, by = br.y * TLb;
+        // a rival's span wears the forts' own pip on its deck — an unmarked
+        // crossing is yours (the stonework's rule)
+        if (br.owner !== 'P') { g.fillStyle = '#c2564a'; g.fillRect(bx + TLb / 2 - 1.5, by + TLb / 2 - 1.5, 3, 3); }
+        if (br.upgrading > 0) this.bar(g, bx + 3, by + TLb - 4, TLb - 6, 3, 1 - br.upgrading / (br.upTotal || 1), '#e8c15a');
+        if (br.hp < br.maxhp) this.bar(g, bx + 3, by - 3, TLb - 6, 3, br.hp / br.maxhp, '#c98a4a');
       }
     }
     // BRIDGE PLACEMENT PREVIEW: with the bridge tool armed, tint nearby water
@@ -16536,7 +16659,11 @@ const R = {
            since been invalidated (the task's own revalidation will drop it).  */
         const bdir = Terraform.bridgeCrossing(t.x, t.y, u.owner) || 'h';
         const laid = 0.18 + prog * 0.82;
-        if (bdir === 'v') {
+        // the span's own raising stages: piles, stringers, the boards laid
+        // across them from the near bank (tests/bridges.mjs)
+        const site = this.bridgeSitePic(t.x, t.y, bdir, prog);
+        if (site) this._blitPic(g, site);
+        else if (bdir === 'v') {
           g.fillStyle = WO[1];                                             // the stringers, shore to shore
           g.fillRect(wx + 8, wy, 3, TL); g.fillRect(wx + TL - 11, wy, 3, TL);
           g.fillStyle = WO[3];                                             // decking, laid across them
@@ -17188,6 +17315,7 @@ const R = {
       this.occludeByResource(g, u);
       this.occludeByForts(g, u);
       if (window.Relics && Relics.occlude) Relics.occlude(g, u);
+      if (this.occludeByBridges) this.occludeByBridges(g, u);
     }
     msFlush(1e9);
     if (relUp) relUp(1e9);

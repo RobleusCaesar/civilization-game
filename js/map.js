@@ -1576,6 +1576,8 @@ const Path = {
      (AI.geo) labels its seas by it, so a new kind of water is water to the
      boats and to the chief on the same day. */
   floats(terr) { return terr === T.WATER || terr === T.MOAT; },
+  // a hull can be on tile index i: floating water that no low bridge spans
+  sails(i) { return this.floats(S.map.terrain[i]) && !(S.map.bridge && S.map.bridge[i] && !Bld.bridgeSail(i)); },
 
   passable(x, y, owner, domain) {
     if (!MapGen.inB(x, y)) return false;
@@ -1588,14 +1590,18 @@ const Path = {
     // (Bld.tileFree / R.draw); the player builds up to it on row 1, which is
     // ordinary passable ground.
     if (!MapGen.onBoard(x, y)) return false;
-    if (domain === 'water') return this.floats(terr);   // boats: open water — a flooded moat included (docks don't block hulls)
+    // boats: open water — a flooded moat included (docks don't block hulls) —
+    // but not under a bridge with no clearance: a level-1 timber deck sits on
+    // piles at the waterline (Bld.bridgeSail, tests/bridges.mjs)
+    if (domain === 'water') return this.floats(terr) && !(S.map.bridge && S.map.bridge[i] && !Bld.bridgeSail(i));
     if (BLOCK_TERR[terr]) {
       // a standing bridge makes a water/moat tile crossable to land units —
-      // and so does a LOWERED DRAWBRIDGE, whose deck spans the tile in front
-      // of its gate (Bld.deckAt, tests/drawbridge.mjs). Raise it and the
-      // crossing goes with it.
+      // unless it is a level-3 drawbridge hauled up (Bld.bridgeLand) — and so
+      // does a LOWERED DRAWBRIDGE, whose deck spans the tile in front of its
+      // gate (Bld.deckAt, tests/drawbridge.mjs). Raise it and the crossing
+      // goes with it.
       const wet = terr === T.WATER || terr === T.MOAT;
-      if (!(wet && ((S.map.bridge && S.map.bridge[i]) || Bld.deckAt(x, y)))) return false;
+      if (!(wet && ((S.map.bridge && S.map.bridge[i] && Bld.bridgeLand(i)) || Bld.deckAt(x, y)))) return false;
     }
     const blk = Bld.blockAt(x, y);
     if (blk === 0) return true;

@@ -3196,6 +3196,7 @@ const G = {
       if (!br.dir) br.dir = 'h';
       if (br.maxhp == null) br.maxhp = (CFG.BRIDGE.levels[(br.level || 1) - 1] || CFG.BRIDGE.levels[0]).hp;
       if (br.upgrading == null) br.upgrading = 0;   // pre-timer saves: reinforcing used to be instant
+      if (br.raised == null) br.raised = false;     // pre-246 saves: no drawbridge on a span — every deck down
     }
     // pre-drawbridge saves: every gate stood open, and always could
     for (const b of data.buildings) if (b && b.key === 'gate' && b.raised == null) b.raised = false;

@@ -66,9 +66,17 @@ const out = await p.evaluate(async () => {
     S.map.terrain[MapGen.idx(30, 25)] = T.MOAT;
     ck('moatIsOpenWaterToBoats', Path.passable(30, 25, 'P', 'water') === true, '');
     ck('moatStillBlocksLand', Path.passable(30, 25, 'P') === false, '');
+    // a bridge carries land over the moat; whether a hull passes under it is
+    // the span's clearance (tests/bridges.mjs): the bare mirror reads as a
+    // level-1 timber deck on piles, a stone arch lets the hull through
     S.map.bridge[MapGen.idx(30, 25)] = 1;
-    ck('bridgedMoatCarriesLand', Path.passable(30, 25, 'P') === true &&
-      Path.passable(30, 25, 'P', 'water') === true, 'land over the deck, hulls under it');
+    const l1 = [Path.passable(30, 25, 'P'), Path.passable(30, 25, 'P', 'water')];
+    S.bridges = [{ x: 30, y: 25, owner: 'P', level: 2, dir: 'h', hp: 480, maxhp: 480, upgrading: 0 }];
+    Bld._block = null;
+    const l2 = [Path.passable(30, 25, 'P'), Path.passable(30, 25, 'P', 'water')];
+    S.bridges = []; S.map.bridge[MapGen.idx(30, 25)] = 0; Bld._block = null;
+    ck('bridgedMoatCarriesLand', l1[0] === true && l1[1] === false && l2[0] === true && l2[1] === true,
+      'land over the deck at every level; hulls under a stone arch, never a timber deck — L1 ' + l1 + ', L2 ' + l2);
   }
 
   // ---- 2. a boat SAILS a moat channel between two ponds ----

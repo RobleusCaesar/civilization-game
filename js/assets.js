@@ -1434,6 +1434,28 @@ const Assets = {
     return d ? ('relic-' + d.w + 'x' + d.h + '-' + key + '-a') : null;
   },
   relicSlotKey(key) { return 'rl|' + key; },
+  /* THE BRIDGES ARE DRAWN (tests/bridges.mjs, tools/bridge-art/make.mjs):
+     assets/bridge/bridge-l{lv}-{h|v}.png the finished span, -b1..-b3 its
+     raising stages, -d1/-d2 battered and broken, and for the drawbridge
+     -lift.png (six frames from down to up, a row a damage state) and -piers.png
+     (the span joined to a gate, whose own drawbridge is its deck). Asked the
+     first time a span — or a sapper's span going up — is drawn, never at boot;
+     late tier. A picture not yet here (or a 404) answers null and the
+     procedural deck stands in. */
+  BRIDGE_DIR: 'assets/bridge/',
+  bridgeArt: {},
+  bridgeUrl(name) { return this.BRIDGE_DIR + name + '.png?v=' + (CFG.ART_V || 1); },
+  wantBridge(name) {
+    const a = this.bridgeArt[name];
+    if (a !== undefined) return a || null;
+    this.bridgeArt[name] = 0;
+    const img = new Image();
+    img.onload = () => { this.bridgeArt[name] = img; };
+    img.onerror = () => { this.bridgeArt[name] = null; };
+    this._track(img, false, true);
+    img.src = this.bridgeUrl(name);
+    return null;
+  },
   relicUrl(key) { return this.RELIC_DIR + this.relicStem(key) + '.png?v=' + (CFG.ART_V || 1); },
   /* asked only for the relics a world hides (Relics.wantArt, from
      Relics.place and G.loadJSON) — never at boot: thirty pictures, most of

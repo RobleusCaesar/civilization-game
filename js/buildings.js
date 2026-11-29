@@ -428,7 +428,88 @@ const Bld = {
     const br = { x, y, owner, level: 1, dir, hp, maxhp: hp };
     (S.bridges || (S.bridges = [])).push(br);
     if (S.map.bridge) S.map.bridge[MapGen.idx(x, y)] = 1;
+    this._block = null;                   // the crossing moved: every cache keyed on the grid's generation is stale
     if (window.R && R.updateTile) R.updateTile(x, y);
+    return true;
+  },
+
+  /* ---- THREE BRIDGES, THREE CLEARANCES (tests/bridges.mjs) ----
+     Who may cross a bridge tile is now a property of the BRIDGE, not just of
+     "a bridge stands here" (S.map.bridge, the 0/1 mirror every save carries):
+       land  — a deck to walk: every level, but a level-3 drawbridge RAISED
+               carries nobody (the gate's rule — friend and foe alike)
+       hulls — clearance to sail under: L2's arch and L3's high deck, never
+               L1's timber laid on piles at the waterline
+     A level-3 bridge standing where a level-3 GATE's drawbridge lands (the
+     tile in front of the gate, the deck running the same way) is JOINED to
+     that gate: one lever. The gate's drawbridge IS the span's deck — lower
+     the gate and the crossing opens, raise it and the crossing goes with it —
+     so nobody ever has to raise two bridges at one door (bridgeGate).
+     Built lazily against _blockGen like the drawbridge deck (bridge changes
+     drop the grid so every cache keyed on its generation goes stale), never
+     inside rebuildBlock: finding a gate's span reads the grid. A mirror entry
+     with no bridge behind it (a test laying S.map.bridge by hand) reads as a
+     level-1 span. */
+  _brBits: null,
+  _brGen: -1,
+  bridgeSails(br) { return !!(br && (CFG.BRIDGE.levels[(br.level || 1) - 1] || {}).sail); },
+  bridgeLifts(br) { return !!(br && (CFG.BRIDGE.levels[(br.level || 1) - 1] || {}).lift); },
+  // the level-3 gate whose drawbridge lands on this level-3 span, if any
+  bridgeGate(br) {
+    if (!br || !this.bridgeLifts(br)) return null;
+    for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const g = this.at(br.x + ox, br.y + oy);
+      if (!g || g.key !== 'gate' || g.owner !== br.owner || !this.canDrawbridge(g)) continue;
+      const t = this.drawbridgeSpan(g);
+      if (!t || t.x !== br.x || t.y !== br.y) continue;
+      // the gate's deck runs across its wall: E-W through a north-south wall
+      const vert = window.R && R.gateVerticalAt ? R.gateVerticalAt(g.x, g.y) : false;
+      if ((vert ? 'h' : 'v') === (br.dir || 'h')) return g;
+    }
+    return null;
+  },
+  // is this span's deck up? (a joined span answers to its gate's lever)
+  bridgeUp(br) {
+    if (!this.bridgeLifts(br)) return false;
+    const g = this.bridgeGate(br);
+    return g ? !!g.raised : !!br.raised;
+  },
+  rebuildBridgeBits() {
+    if (!this._block) this.rebuildBlock();
+    this._brBits = new Uint8Array(CFG.W * CFG.H);
+    for (const br of S.bridges || []) {
+      if (!br) continue;
+      this._brBits[MapGen.idx(br.x, br.y)] = 4 | (this.bridgeUp(br) ? 0 : 1) | (this.bridgeSails(br) ? 2 : 0);
+    }
+    this._brGen = this._blockGen;
+  },
+  _brAt(i) {
+    if (!this._block) this.rebuildBlock();
+    if (!this._brBits || this._brGen !== this._blockGen) this.rebuildBridgeBits();
+    return this._brBits[i];
+  },
+  // a bridge on tile index i carries land units across it
+  bridgeLand(i) { const b = this._brAt(i); return b ? !!(b & 1) : true; },
+  // a hull may sail under the bridge on tile index i
+  bridgeSail(i) { const b = this._brAt(i); return b ? !!(b & 2) : false; },
+  canBridgeToggle(br) {
+    return !!br && this.bridgeLifts(br) && !(br.upgrading > 0) && !this.bridgeGate(br);
+  },
+  toggleBridge(br) {
+    if (!this.canBridgeToggle(br)) return false;
+    br.raised = !br.raised;
+    this._block = null;
+    // nobody is left standing on a deck that just went up: the ground-truth
+    // rescue in Units.update would slide them off next frame, but the lever
+    // should answer in the frame it is pulled
+    if (br.raised) for (const u of S.units) {
+      if (Units.isNaval(u) || (u.x | 0) !== br.x || (u.y | 0) !== br.y) continue;
+      const spot = MapGen.findNear(br.x, br.y, 3, (x, y) => Path.passable(x, y, u.owner) && !this.blockAt(x, y));
+      if (spot) { u.x = spot.x + 0.5; u.y = spot.y + 0.5; u.path = null; u.pathI = 0; }
+    }
+    if (br.owner === 'P')
+      G.log(br.raised ? '⛓ The bridge is hauled up — nobody crosses, ships sail through'
+                      : '⛓ The bridge is lowered — the crossing is open');
     return true;
   },
   /* REINFORCING A SPAN IS A BUILD, NOT A PURCHASE (tests/bridge-resource-shore.mjs).
@@ -487,6 +568,8 @@ const Bld = {
     br.upgrading = 0; br.upTotal = 0; br.upTo = 0;
     br.maxhp = CFG.BRIDGE.levels[br.level - 1].hp;
     br.hp = br.maxhp;   // the finished span is re-plated and whole
+    br.raised = false;  // a new drawbridge comes down: the crossing it was stays a crossing
+    this._block = null;
     if (br.owner === 'P') G.log('Bridge reinforced — Lv ' + br.level);
     if (window.R && R.updateTile) R.updateTile(br.x, br.y);
     return true;
@@ -495,6 +578,7 @@ const Bld = {
   removeBridge(br) {
     const i = S.bridges ? S.bridges.indexOf(br) : -1; if (i >= 0) S.bridges.splice(i, 1);
     if (S.map.bridge) S.map.bridge[MapGen.idx(br.x, br.y)] = 0;
+    this._block = null;
     if (window.R && R.updateTile) R.updateTile(br.x, br.y);
     if (br.owner === 'P') G.log('A bridge is destroyed — the crossing is severed!', true);
   },
