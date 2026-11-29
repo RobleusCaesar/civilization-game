@@ -2138,6 +2138,7 @@ const Units = {
         const b = Bld.get(t.id);
         if (!b || b.owner !== u.owner || (b.construction <= 0 && b.upgrading <= 0 && b.hp >= b.maxhp)) {
           u.task = null;   // done (or site gone) — villager is free again
+          Bld.serveQueue(u);   // …and a builder free again takes the next queued works (Bld.serveQueue)
           continue;
         }
         const d = Math.hypot(Bld.cx(b) - u.x, Bld.cy(b) - u.y);
@@ -2187,13 +2188,18 @@ const Units = {
               Bld.finish(b, u);   // may station the builder as the worker
               if (u.task && u.task.type === 'build') {
                 u.task = null;
+                // THE BUILDER QUEUE FIRST (Bld.serveQueue): works the player
+                // queued wait for the next hand that finishes — but a hand
+                // on a wall, gate or road LINE walks the line on first
+                const lineWork = b.key === 'wall' || b.key === 'gate' || b.key === 'road';
+                if (!lineWork) Bld.serveQueue(u);
                 // walk the wall line: continue to a nearby unmanned site — but
                 // never one whose finished wall would cut us off from the rest
                 // of the line (pickWorkOrder — tests/work-order.mjs). Nearest
                 // SAFE site wins; when the near section IS the cut, the pick
                 // falls past it and the line closes from the far side back.
                 const near = [], line = [];
-                for (const nb of S.buildings) {
+                if (!u.task) for (const nb of S.buildings) {
                   if (nb.owner !== u.owner || nb.construction <= 0 || Bld.hasWorker(nb)) continue;
                   const dd = Math.hypot(Bld.cx(nb) - u.x, Bld.cy(nb) - u.y);
                   if (dd >= 24) continue;   // guard the whole line, not the whole map
@@ -2201,10 +2207,11 @@ const Units = {
                   line.push(desc);
                   if (dd < 6) near.push(desc);
                 }
-                if (near.length) {
+                if (near.length && !u.task) {
                   const pick = this.pickWorkOrder(u, near, line);
                   if (pick) this.assignBuild(u, pick.ref);
                 }
+                if (!u.task) Bld.serveQueue(u);   // the line done, the queue next (Bld.serveQueue)
               }
             }
           } else if (b.upgrading > 0) {
@@ -2214,11 +2221,11 @@ const Units = {
               // (Bld.resumeCrew) — with two builders only one of us gets here, and
               // which one shouldn't decide who keeps their job
               Bld.finishUpgrade(b);
-              if (u.task && u.task.type === 'build' && u.task.id === b.id) u.task = null;
+              if (u.task && u.task.type === 'build' && u.task.id === b.id) { u.task = null; Bld.serveQueue(u); }
             }
           } else {
             b.hp = Math.min(b.maxhp, b.hp + b.maxhp * CFG.REPAIR_RATE * dtDays);
-            if (b.hp >= b.maxhp) { u.task = null; G.log(`${Bld.def(b.key).name} repaired`); }
+            if (b.hp >= b.maxhp) { u.task = null; G.log(`${Bld.def(b.key).name} repaired`); Bld.serveQueue(u); }
           }
         }
       } else if (t.type === 'garrison') {

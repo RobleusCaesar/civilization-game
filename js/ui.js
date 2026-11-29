@@ -3497,6 +3497,8 @@ const UI = {
     const posts = Units.hornPosts('P');
     return posts ? posts + ' to their posts' : S.garrison.length + ' sheltered — send them out';
   },
+  // works nobody is on: waiting in the builder queue, or for a tap (Bld.queued)
+  waitWord(b) { return Bld.hasWorker(b) ? '' : Bld.queued(b) ? ' (queued for a builder)' : ' (awaiting builder)'; },
   panelSig() {
     if (!this.sel) return '';
     if (this.sel.type === 'relic') return 'relic' + ((S.relic && S.relic.found) || 0);
@@ -3509,7 +3511,7 @@ const UI = {
       // those in place so the layout doesn't jump every time you queue a unit
       let sig = ['b', b.id, b.level, b.construction > 0, b.upgrading > 0,
         !!Bld.cancelWork(b), this.confirmCancel === b.id,
-        b.level < 3 && Bld.canUpgrade(b).ok, b.hp < b.maxhp, Bld.hasWorker(b),
+        b.level < 3 && Bld.canUpgrade(b).ok, b.hp < b.maxhp, Bld.hasWorker(b), Bld.queued(b),
         d.needsWorker ? Bld.workersAssigned(b) + '/' + Bld.workersActive(b) : '-',
         !!b.rally, this.confirmDemolish === b.id,
         // the gate lever reads the OPPOSITE of the door's state, so the
@@ -4096,10 +4098,11 @@ const UI = {
       let sub = `HP ${Math.ceil(b.hp)}/${b.maxhp}`;
       // days at the pace the works really go (a running card's quicker hands — Units.buildRate)
       if (b.construction > 0)
-        sub += ` — ${Math.ceil(b.construction / Units.buildRate(b))}d of work left${Bld.hasWorker(b) ? '' : ' (awaiting builder)'}`;
+        sub += ` — ${Math.ceil(b.construction / Units.buildRate(b))}d of work left${this.waitWord(b)}`;
       else if (b.upgrading > 0)
-        sub += ` — upgrading ${Math.ceil(b.upgrading / Units.buildRate(b))}d left${Bld.hasWorker(b) ? '' : ' (awaiting builder)'}`;
+        sub += ` — upgrading ${Math.ceil(b.upgrading / Units.buildRate(b))}d left${this.waitWord(b)}`;
       else if (b.hp < b.maxhp && Bld.hasWorker(b)) sub += ' — under repair';
+      else if (b.hp < b.maxhp && Bld.queued(b)) sub += ' — repair queued for a builder';
       if (b.owner === 'P' && !b.construction && Bld.def(b.key).needsWorker) {
         const w = Bld.workersActive(b), max = Bld.maxWorkers(b);
         sub += w ? ` — 🧑‍🌾 ${w}/${max} working` : ' — ⚠️ NO WORKER, no production';
@@ -4226,8 +4229,16 @@ const UI = {
         // the yard's tool row is laid AFTER every action (the hall's Back to
         // work and wall works included), so the buttons pack two to a row
         let tools = '';
+        /* QUEUED FOR A BUILDER (Bld.enqueue): with no idle hand, Send builder
+           puts the works in the builder queue, and the button stays lit
+           while they wait, saying so; a tap on it then sends an idle hand if
+           one has come free, else takes the works out of the line. */
+        const inQ = !worker && Bld.queued(b);
+        const sendBtn = (icon, word, why) => inQ
+          ? `<button class="abtn sel" data-act="sendworker">⏳ ${word} queued<small>the next free builder comes</small></button>`
+          : `<button class="abtn" data-act="sendworker">${icon} ${word === 'Builder' ? 'Send builder' : word}<small>${why}</small></button>`;
         const worksRow = () =>
-          (!worker ? `<button class="abtn" data-act="sendworker">👷 Send builder<small>needs an idle villager</small></button>` : '') +
+          (!worker ? sendBtn('👷', 'Builder', 'needs an idle villager') : '') +
           this.cancelWorkButton(b);
         if (works === 'site') html += worksRow();
         // not while the works stand: the crew is on the scaffold, and comes
@@ -4235,7 +4246,7 @@ const UI = {
         if (!b.construction && !b.upgrading && d.needsWorker && Bld.workersAssigned(b) < Bld.maxWorkers(b))
           html += `<button class="abtn" data-act="staff">🧑‍🌾 Station worker<small>${Bld.workersAssigned(b)}/${Bld.maxWorkers(b)} assigned</small></button>`;
         if (!b.construction && !b.upgrading && b.hp < b.maxhp && !worker)
-          html += `<button class="abtn" data-act="sendworker">🔨 Repair<small>a villager does the work</small></button>`;
+          html += sendBtn('🔨', 'Repair', 'a villager does the work');
         if (works === 'upgrade') html += worksRow();
         else if (b.level < 3 && !b.construction && d.levels[b.level] && b.key !== 'wall' && b.key !== 'gate') {
           const up = Bld.canUpgrade(b);
@@ -4425,8 +4436,13 @@ const UI = {
         }
         else if (btn.dataset.act === 'sendworker') {
           const v = Units.nearestIdleVillager(b2.x, b2.y);
-          if (!v) this.toast(S.levy ? '⚔ The levy is under arms — stand it down first' : 'No idle villager — free one up first', true);
-          else if (Units.assignBuild(v, b2)) this.toast('Villager on the way');
+          if (v && Units.assignBuild(v, b2)) { Bld.dequeue(b2); this.toast('Villager on the way'); }
+          else if (S.levy) this.toast('⚔ The levy is under arms — stand it down first', true);
+          else if (Bld.queued(b2)) { Bld.dequeue(b2); this.toast('Taken out of the builder queue', 'note'); }
+          // no idle hand: the works wait in line for the next builder who finishes (Bld.serveQueue)
+          else if (Bld.enqueue(b2)) this.toast('No idle villager — queued: the next builder who finishes comes here', 'note');
+          this.renderPanel();
+          return;
         }
         else if (btn.dataset.act === 'staff') {
           if (Bld.workersAssigned(b2) >= Bld.maxWorkers(b2)) { this.toast('Fully staffed', true); return; }

@@ -21,6 +21,7 @@
   "box-select.mjs": 45,
   "bridge-resource-shore.mjs": 5,
   "build-cancel.mjs": 9,
+  "build-queue.mjs": 6,
   "build-stages.mjs": 5,
   "build-stand.mjs": 4,
   "building-fire.mjs": 18,

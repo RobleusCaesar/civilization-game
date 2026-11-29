@@ -348,6 +348,7 @@ node tests/tc-upgrade.mjs      # the hall rises on the town's shoulders — 3 bu
 node tests/banish.mjs          # a villager can be sent away for good — the pop cap is all you get back
 node tests/rank-up.mjs         # a soldier rises a rank on the spot: his yard's own line, half the rank's price, gated on the yard's level, a bow on a tower too; greyed and said when it cannot
 node tests/veterans.mjs        # a soldier hurt in a fight and healed at the hall or a war camp comes back a veteran of his rank: CFG.VETERAN more health and attack, under the next rank on every ladder, the card's gold pip in the world, lost on a rank-up and earned again; never twice, never the rival's, a hull, a ghost or a war-wolf; the card's veteran replaces it exactly; kept in a save
+node tests/build-queue.mjs     # Send builder with nobody free queues the works (the button lit, "queued for a builder"); a hand that FINISHES a site, upgrade or repair takes the first queued works nobody is on (a line piece walks its line first), never a gatherer, never the rival; a queue emptied by finished work rings a bell once; a save keeps it
 node tests/build-cancel.mjs    # works can be called off until they finish — everything paid comes back, clean ground, every hand freed; the order's own button BECOMES the call-off (upgrades, sites, the wall works, a span's reinforcing); every panel two buttons to a row, none full width unless alone
 node tests/board-post.mjs      # every victory goes on the world board — the name box is on the scene, leaving still posts, the cloud gets a second chance, file:// never touches the cloud; a card-assisted win asks a board not asked yet and goes up marked
 node tests/worked-ground.mjs   # a station stands only on ground its own resource was taken out of
@@ -946,6 +947,34 @@ state only). The road's build card and the Guide's "Raise your village" say
 it.
 Off (`CFG.ROADS.ON` false): no button, no road drawn or walked, the worn
 paths return.
+
+**THE BUILDER QUEUE** (`Bld.needsBuilder` / `queued` / `enqueue` / `dequeue` /
+`serveQueue` / `tickQueue`, `S.buildQueue`, `UI.waitWord`; tests/build-queue.mjs
+— operator, build 240: "When there are no free villagers and you click Send
+Builder, create a que and then when a villager is done with construction they
+check to see if there are any other buildings in the que… If a villager is
+gathering a resource they don't check the que… a visual indicator… on the
+button… a little audio ding or notification when the Que has been cleared").
+With no idle villager (`Units.nearestIdleVillager`), a player's Send builder
+or Repair puts the works at the end of `S.buildQueue` (ids, every save,
+`loadJSON` backfills `[]`) instead of refusing; the button then stays lit
+(`.sel`, "⏳ Builder queued" / "Repair queued", "the next free builder
+comes") and the panel line reads "queued for a builder"; a tap on it sends a
+hand that has come free, else takes the works out of line (a 'note' each
+way; the bit rides `panelSig`). ONLY A HAND THAT FINISHES SERVES IT: the
+build branch of `Units.update` calls `Bld.serveQueue(u)` where a builder's
+task ends — a site raised, an upgrade finished, a repair done, works gone or
+finished by another — and it takes the FIRST queued works with nobody on
+them (FIFO); a gatherer, a station's crew sent back to their post
+(`resumeCrew`) and the rival never do. A site builder serves the queue BEFORE
+the old walk to a nearby unmanned site — except on a wall, gate or road,
+whose builder walks its line first (tests/work-order.mjs). An entry stays
+until its work is done (a builder pulled off puts it back in line by
+itself); `tickQueue` (top of `Bld.update`) drops finished or razed works,
+and a queue emptied by FINISHED work says so once (`G.log` 'note') with
+`Sound.play('ding')` (a bell struck twice, js/audio.js); emptied by hand or
+by a raze it says nothing. Ordering works (placing a site, ordering an
+upgrade) is unchanged: they still name a builder or ask for one.
 
 **THE ORDER'S BUTTON IS ITS CALL-OFF** (`UI.worksButton` / `cancelWorkButton`,
 `Bld.cancelWallUpgrade` / `wallUpRefund`, `Bld.cancelBridgeUpgrade` /

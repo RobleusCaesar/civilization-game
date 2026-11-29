@@ -22,6 +22,14 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 240, date: '2026-11-29', title: 'A line for your builders',
+    items: [
+      'When nobody is free and you tap Send builder or Repair, the job now joins a line instead of being refused, and its button glows to say it is waiting.',
+      'A villager who finishes building, upgrading or repairing walks straight to the next job in the line. Villagers out gathering keep gathering.',
+      'A soft bell rings once every job in the line is done. Tap the glowing button again to take a job out of the line.',
+    ],
+  },
+  {
     build: 236, date: '2026-11-28', title: 'Cards say what kind they are',
     items: [
       'Every card wears a clear emblem in its top corner for its kind: Army, Goods, Blessing, Scouting, Curse, Strike or Wonder.',

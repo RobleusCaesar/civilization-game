@@ -210,6 +210,7 @@ const G = {
       buildings: [], units: [],
       bridges: [],                          // {x,y,owner,hp,maxhp} — attackable crossings (Sapper tier 2)
       barbBands: {},                        // pressing war bands' reinforcements: id → {style,left,x,y,tribe,disp,scale,day} (CFG.BARB_BANDS)
+      buildQueue: [],                       // the player's works waiting for a builder, first come first served (Bld.serveQueue)
       ruins: [],                            // what a razed building left, drawn on its rubble: {x,y,sz,c,v,m,day} — a picture only (js/ruins.js)
       ashes: [],                            // burned-down buildings: {x,y,sz,key,lv,day} — unbuildable for CFG.ASH_DAYS (tests/burn-down.mjs)
       corpses: [],                          // fallen game: {x,y,kind,day} — carcass then skeleton, the lodge-ground cue (tests/wild-life.mjs)
@@ -3166,6 +3167,7 @@ const G = {
     if (data.peace == null) data.peace = false;
     if (!Array.isArray(data.ashes)) data.ashes = [];
     if (!data.barbBands || typeof data.barbBands !== 'object') data.barbBands = {};   // pre-156: no band remembers its reinforcements
+    if (!Array.isArray(data.buildQueue)) data.buildQueue = [];   // pre-240: nothing queued for a builder
     if (!Array.isArray(data.ruins)) data.ruins = [];   // pre-156 saves: the scorch alone, no drawn remains   // pre-burn saves: no smouldering ground
     // pre-sapper saves: no bridges, and rebuild the fast passability mirror
     if (!Array.isArray(data.bridges)) data.bridges = [];

@@ -1365,6 +1365,66 @@ const Bld = {
     return S.units.some(u => u.owner === b.owner && u.task && u.task.type === 'build' && u.task.id === b.id);
   },
 
+  /* THE BUILDER QUEUE (S.buildQueue, tests/build-queue.mjs — operator,
+     build 240: "When there are no free villagers and you click Send Builder,
+     create a que and then when a villager is done with construction they
+     check to see if there are any other buildings in the que and then they
+     go to that building… If a villager is gathering a resource they don't
+     check the que… The player doesn't need to see the Que… a little audio
+     ding or notification when the Que has been cleared"). The player's
+     works alone: a site, an upgrade or a repair whose Send builder found no
+     idle hand waits here, first come first served, and only a villager who
+     has just FINISHED building, upgrading or mending (Units.update's build
+     branch) takes the next one. An entry stays until its work is done — a
+     builder pulled off it puts it back in the line, since nobody is on it —
+     and the queue emptied by finished work is said once, with a ding. In
+     every save (ids; a pre-queue save backfills []). */
+  needsBuilder(b) {
+    return !!b && b.owner === 'P' && S.buildings.includes(b) &&
+      (b.construction > 0 || b.upgrading > 0 || b.hp < b.maxhp);
+  },
+  queued(b) { return !!b && Array.isArray(S.buildQueue) && S.buildQueue.includes(b.id); },
+  enqueue(b) {
+    if (!this.needsBuilder(b)) return false;
+    if (!Array.isArray(S.buildQueue)) S.buildQueue = [];
+    if (!S.buildQueue.includes(b.id)) S.buildQueue.push(b.id);
+    return true;
+  },
+  dequeue(b) {
+    if (!b || !Array.isArray(S.buildQueue)) return;
+    const i = S.buildQueue.indexOf(b.id);
+    if (i >= 0) S.buildQueue.splice(i, 1);
+  },
+  // a villager who has just finished building, upgrading or mending takes
+  // the first queued works nobody is on — never a gatherer, never the rival's
+  serveQueue(u) {
+    if (!u || u.owner !== 'P' || u.task || !Array.isArray(S.buildQueue) || !S.buildQueue.length) return false;
+    if (!Units.isVillager(u) || Units.isLevied(u)) return false;
+    for (const id of S.buildQueue) {
+      const b = this.get(id);
+      if (!this.needsBuilder(b) || this.hasWorker(b)) continue;
+      if (Units.assignBuild(u, b) && u.task && u.task.type === 'build') return true;
+      u.task = null;   // no road there: leave it for the next hand and try the next works
+    }
+    return false;
+  },
+  // once a sim step: works finished (or gone) leave the line; an emptied line is news
+  tickQueue() {
+    const q = S.buildQueue;
+    if (!Array.isArray(q) || !q.length) return;
+    let done = false;
+    for (let i = q.length - 1; i >= 0; i--) {
+      const b = this.get(q[i]);
+      if (this.needsBuilder(b)) continue;
+      if (b && S.buildings.includes(b)) done = true;   // finished, not razed
+      q.splice(i, 1);
+    }
+    if (!q.length && done) {
+      G.log('👷 The builder queue is done — every queued work is finished', 'note');
+      if (typeof Sound !== 'undefined' && Sound.play) Sound.play('ding');
+    }
+  },
+
   maxWorkers(b) { return this.def(b.key).maxWorkers || 1; },
   // assigned = headed here or on site (caps staffing); active = on site (drives production)
   workersAssigned(b) {
@@ -2068,6 +2128,7 @@ const Bld = {
 
   /* continuous updates: construction/upgrade progress + training (measured in days) */
   update(dtDays) {
+    this.tickQueue();
     for (const b of S.buildings) {
       // a Trading Post caravan is out — count it down and pay out on return
       if (b.caravan) {
