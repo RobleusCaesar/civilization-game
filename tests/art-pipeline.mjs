@@ -148,18 +148,28 @@ const merge = (out) => { Object.assign(res, out.res); fails.push(...out.fails); 
       // scatter both land on boundary tiles, and "the first grass tile on
       // the map" once fell beside a wood and drifted a channel just past
       // the sample tolerance — a fixture artifact, not an override failure.
+      /* …and the WIDEST such ground: the damp band and the shade under a
+         wood reach a second tile, so the first 3x3 of grass on some worlds
+         still read a sixth darker (CI, build 245: 211,21,168). A 5x5 of grass
+         first, a 3x3 only where the world has none. */
       const idxOf = (want, quiet) => {
-        let any = null;
+        let any = null, three = null;
+        const openR = (x, y, r) => {
+          for (let oy = -r; oy <= r; oy++) for (let ox = -r; ox <= r; ox++) {
+            const xx = x + ox, yy = y + oy;
+            if (xx < 1 || yy < 1 || xx > CFG.W - 2 || yy > CFG.H - 2) return false;
+            if (S.map.terrain[MapGen.idx(xx, yy)] !== want) return false;
+          }
+          return true;
+        };
         for (let y = 2; y < CFG.H - 2; y++) for (let x = 2; x < CFG.W - 2; x++) {
           if (S.map.terrain[MapGen.idx(x, y)] !== want) continue;
           any = any || { x, y };
           if (!quiet) return { x, y };
-          let open = true;
-          for (let oy = -1; oy <= 1 && open; oy++) for (let ox = -1; ox <= 1; ox++)
-            if (S.map.terrain[MapGen.idx(x + ox, y + oy)] !== want) { open = false; break; }
-          if (open) return { x, y };
+          if (openR(x, y, 2)) return { x, y };
+          if (!three && openR(x, y, 1)) three = { x, y };
         }
-        return any;
+        return three || any;
       };
       /* Sample the MEAN of a tile's middle, and compare with a tolerance: the
          ground now carries a tonal overlay and a decal scatter ON TOP of
@@ -188,7 +198,26 @@ const merge = (out) => { Object.assign(res, out.res); fails.push(...out.fails); 
         return +(100 * hit / n).toFixed(1);
       };
       const magenta = (r, gg, bb) => r > 140 && gg < 110 && bb > 110;
-      const gAt = idxOf(T.GRASS, true);
+      /* the ground's TONE overlay swings a tile up to a tenth lighter or
+         darker on purpose, and on some worlds the first open grass tile sat
+         at the dark end (CI, build 245: 213,26,167 then 211,21,168). The
+         override is measured where the tone is NEUTRAL: of the open grass
+         tiles, the one whose procedural reading sits at the median. */
+      let gAt = idxOf(T.GRASS, true);
+      if (R.terrainCache) {
+        const lum = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11, cands = [];
+        for (let y = 3; y < CFG.H - 3 && cands.length < 60; y++) for (let x = 3; x < CFG.W - 3 && cands.length < 60; x++) {
+          let open = true;
+          for (let oy = -2; oy <= 2 && open; oy++) for (let ox = -2; ox <= 2; ox++)
+            if (S.map.terrain[MapGen.idx(x + ox, y + oy)] !== T.GRASS) { open = false; break; }
+          if (open) cands.push({ x, y, l: lum(sample({ x, y })) });
+        }
+        if (cands.length >= 3) {
+          const sorted = cands.map(c => c.l).sort((a, b) => a - b), med = sorted[sorted.length >> 1];
+          cands.sort((a, b) => Math.abs(a.l - med) - Math.abs(b.l - med));
+          gAt = { x: cands[0].x, y: cands[0].y };
+        }
+      }
       /* the floor check wants the SPARSEST wood: a dense canopy legitimately
          shows almost no ground (occupancy pins it near-closed), so the tile
          with the fewest forest neighbours is where a supplied floor is
