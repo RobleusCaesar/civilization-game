@@ -139,6 +139,10 @@ await p.evaluate(() => {
       CFG.CARDS.ON = true;
       G.newGame(seed, mode || 'moderate', size || 'medium');
       S.paused = true;
+      /* no relic in a test world: flat() charts the whole map, so the first
+         vision pass (a reload's) would find one, and a find may cast a
+         card's blessing on the spot (js/relics.js, build 242) */
+      S.relic = null; S.relic2 = null;
       Deck._col = null; Deck._del(Deck.KEY);
       for (const id of GROWTH) Deck._add(id, 9);
       Combat.scanT = 0; Units.herdClock = 0;
