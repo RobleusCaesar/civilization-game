@@ -377,7 +377,7 @@ node tests/moderate-dials.mjs # the retention pass's balance: Moderate's raid ca
 node tests/island-maps.mjs   # the sea is never bulldozed: land-OR-sea reachability, dock-capable coasts on a shared ocean, the island viability floor, per-seat resources+gold
 node tests/amphibious.mjs    # the rival fights across the sea: the sea-only read, TIDEWRACK outranking land plans, the crossing end to end in the real sim, stranded hulls sail home, the coast answers a seen sail
 node tests/tribe-traits.mjs  # each people keeps its home ground (sea=coast, wolf=carved forest alcove, flint=stone, woad=meadow, broken=gold) and its one habit: wolf pack tactics, flint brutes, the Broken's deserter toll, the Woadkin painting, Sea Folk longboat sorties end to end
-node tests/relics.mjs        # the wilderness relics: thirty, ten big, ten medium, ten small, each drawn at its true size on disk; the Twin Kings raise their footprint to mountain (never cutting the map) and the kit leaves them the rock, the aqueduct stands across water; their land painted a slice a frame; a large board hides a big and a small, the smallest one medium; tile data bit-identical on/off but the Kings' raised footprint, seed-deterministic placement with manners, discovery grants once and rides the save, every kind of find pays what it says (goods, people, a herd, a boat, a blessing, a chart, a vision) on one draw (none on a card's roll), the AI stays blind, art asked for only the relics a world hides, 404 art falls back to the placeholder
+node tests/relics.mjs        # the wilderness relics: thirty, ten big, ten medium, ten small, each drawn at its true size on disk; the Twin Kings raise their footprint to mountain (never cutting the map) and the kit leaves them the rock, the aqueduct stands across water or is cut out of a range (a form, never a thirty-first relic), the Lost City's streets are walked and its houses are walls, a man in its south gate walks under the arch; their land painted a slice a frame; a large board hides a big and a small, the smallest one medium; tile data bit-identical on/off but the Kings' raised footprint, seed-deterministic placement with manners, discovery grants once and rides the save, every kind of find pays what it says (goods, people, a herd, a boat, a blessing, a chart, a vision) on one draw (none on a card's roll), the AI stays blind, art asked for only the relics a world hides, 404 art falls back to the placeholder
 node tests/variants.mjs      # 16 landform variants: classic byte-identical, every combo×size playable+symmetric, difficulty leans the size, a pinned seed founds that world once, saves carry the world's name
 node tests/animal-art.mjs    # character-class art path: 8-way facing from real displacement (WeakMap, never in a save), strip sheets slice+set playback, per-lookup fallback to the procedural cast; each animal strip holds ITS OWN view (front/rear narrow, profiles wide)
 node tests/archer-art.mjs    # archer line plumbing: military sheet keys {kind}-{p|a}-{tunic} recolored at install, no kind in the boot probe, ranged fight pose vs buildings at reach, deterministic miss overshoot, capped fire-arrow ground strikes
@@ -2962,6 +2962,41 @@ unseen relic too), the old picture standing while a new one is painted, each
 layer cut to what it holds (`crop`, never a region-sized canvas); `ground(r, v,
 true)` finishes one at once, for a test. The tile signature round it is asked
 again once a second, and a change of kind repaints it.
+
+**THE FRONT OF A RANGE, A FORM, A STREET** (build 245, `Relics.kindOf` /
+`_cols` / `solidTiles` / `solidAt` / `occlude` / `_fronts`, `Bld.rebuildBlock`'s
+relic tiles; tests/relics.mjs — operator: "it shouldn't be its own hill, it
+should be butted up against another mountain… the aqueduct needs to be
+attached to a mountain too otherwise how does the water get up there… the
+lagoon aqueduct is okay, but maybe no water flowing and the middle part…
+fully collapsed into the water… for the city, the major east west street,
+and the bottom portion of the north south street, would be cool if villagers
+and military units could walk those roads… characters walk under the
+entrance arches"). **THE KINGS STAND AT THE FRONT OF A RANGE**: a raise relic
+is seated only with `raise.back` tiles of mountain behind it (its back row and
+the row above) and open ground before it; its footprint may overlap the
+range. **A RELIC MAY HAVE FORMS** (`forms` on the def, `form` on each form's
+def): the aqueduct is also `aqueductm` and `aqueducte`, the same find CUT OUT
+OF A RANGE — a tunnel in kit-density rock (one art pixel a world pixel, ×4)
+feeding an arcade whose water spills off its broken end, the range to its
+west or (mirrored) east. A form is never dealt by itself: `_pick` tries a
+relic's forms before it, and the contract counts thirty relics and the forms
+apart. Only the form's `raise.cols` are raised to mountain; the rest of it is
+`solid`. The lagoon form's channel is dry and its middle spans lie in the
+water. **A SOLID RELIC IS WALLED GROUND** (`solid`, its `walk` tiles left
+open): `Bld.rebuildBlock` lays code 4 on the rest (`Relics.solidTiles`, keyed
+on where the relics lie) and `Bld.tileFree` refuses them, and a solid or
+raised relic is seated only where the ring round it is one walkable run
+(`_ringArc`). **THE LOST CITY'S STREETS ARE WALKED**: its picture is padded
+half a tile each side (9x5) so the south gate's passage is one tile's middle;
+the east-west street (row 1) and the south street (column 4, rows 2-4) are
+open, the fountain moved half a tile north so the street runs in front of it.
+**A MAN UNDER ITS ARCH** (`fronts`, in the shipped art's pixels): the gate,
+its passage cut open, is laid back over anyone whose feet are north of the
+gate's foot, clipped to his picture (`Relics.occlude`, from `R.draw` beside
+`occludeByForts`) — behind the gate his waist and up show over its wall, in
+the passage his legs show in the opening under the lintel. Redraw the city
+and re-measure `fronts` and `walk`.
 
 **THE VOTE OFFER IS RETIRED** (build 176 — operator: "146 players saw it, 1
 voted. Remove it"). `js/vote.js`, its tag, `CFG.CARDS.VOTE`, both hooks

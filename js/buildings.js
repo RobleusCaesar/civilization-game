@@ -41,6 +41,9 @@ const Bld = {
           if (MapGen.inB(b.x + dx, b.y + dy)) this._block[MapGen.idx(b.x + dx, b.y + dy)] = 4;
       }
     }
+    // a SOLID RELIC's walled tiles (the Lost City off its streets, the
+    // aqueduct's arcade): nobody walks through them (js/relics.js)
+    if (window.Relics && Relics.solidTiles && S.map) for (const i of Relics.solidTiles()) if (!this._block[i]) this._block[i] = 4;
   },
   blockAt(x, y) {
     if (!this._block) this.rebuildBlock();
@@ -588,6 +591,7 @@ const Bld = {
     if (!buildable) return false;
     if (this.at(x, y)) return false;
     if (this.ashAt(x, y)) return false;   // a burned building's footprint stays unbuildable while its ash cools
+    if (window.Relics && Relics.solidAt && Relics.solidAt(x, y)) return false;   // a solid relic's walls
     return true;
   },
 

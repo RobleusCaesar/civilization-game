@@ -70,19 +70,51 @@ const Relics = {
   DEFS: {
     /* ---------------- BIG ---------------- */
     aqueduct: { key: 'aqueduct', tier: 'big', name: 'The Broken Aqueduct', land: null, res: 'stone', w: 7, h: 2,
-      base: 'span',
+      base: 'span', forms: ['aqueductm', 'aqueducte'],
       give: { res: { stone: [300, 450] } },
-      flavor: 'A long arcade of dressed stone strides across the water, finer than any mason alive could shape, its piers standing in the stream. Its middle spans have fallen into the current. The channel along its top still carries a thread of water, patiently, to a city that is no longer anywhere.' },
+      flavor: 'A long arcade of dressed stone strides across the water, finer than any mason alive could shape, its piers standing in the stream. Its middle spans have fallen into the current, and their stones still show under the water. The channel along its top is dry now and grown over with grass.' },
+    /* ITS OTHER FORM: the same find, cut out of a mountain range (operator,
+       build 245: "the aqueduct needs to be attached to a mountain too
+       otherwise how does the water get up there… butted up against other
+       mountains so it looks like it's part of the mountain range… then it
+       would be okay to have the water flowing off of the other side"). A
+       form is never dealt by itself: `_pick` tries it beside the relic it
+       is a form of, and it is counted as that one. Its first four columns
+       ARE mountain (raised, like the Twin Kings); its arcade stands solid
+       on the meadow beyond. */
+    aqueductm: { key: 'aqueductm', tier: 'big', form: 'aqueduct', name: 'The Broken Aqueduct', land: null, res: 'stone', w: 8, h: 2,
+      base: 'grass', raise: { back: 3, cols: [0, 4] }, solid: true, backTo: { t: 10, rows: 3, bonus: 1.2 },
+      give: { res: { stone: [300, 450] } },
+      flavor: 'A tunnel bored into the mountain, and out of it an arcade of dressed stone, finer than any mason alive could shape. Water still runs out of the rock along its channel, patiently, and spills off the broken end to a city that is no longer anywhere.' },
+    // …and the same, the range to its east (its picture the first one mirrored)
+    aqueducte: { key: 'aqueducte', tier: 'big', form: 'aqueduct', name: 'The Broken Aqueduct', land: null, res: 'stone', w: 8, h: 2,
+      base: 'grass', raise: { back: 3, cols: [4, 8] }, solid: true, backTo: { t: 10, rows: 3, bonus: 1.2 },
+      give: { res: { stone: [300, 450] } },
+      flavor: 'A tunnel bored into the mountain, and out of it an arcade of dressed stone, finer than any mason alive could shape. Water still runs out of the rock along its channel, patiently, and spills off the broken end to a city that is no longer anywhere.' },
     fallen: { key: 'fallen', tier: 'big', name: 'The Fallen Colossus', land: null, res: 'stone', w: 6, h: 3,
       base: 'grass',
       give: { res: { stone: [220, 320], gold: [50, 90] } },
       flavor: 'Two stone legs still stand on their pedestal, broken at the knee. The crowned head lies in the turf a spear-throw away, staring at the sky. Whoever it watched over, it is not watching now.' },
     sentinels: { key: 'sentinels', tier: 'big', name: 'The Twin Kings', land: null, res: 'gold', w: 5, h: 2,
-      base: 'grass', raise: true, backTo: { t: 10, rows: 4, bonus: 1.2 },
+      base: 'grass', raise: { back: 4 }, backTo: { t: 10, rows: 4, bonus: 1.2 },
       give: { units: [{ kind: 'elite', n: 3 }] },
       flavor: 'A lone mountain, and two kings carved out of its face, each as tall as a tower, one with a hand raised in warning. Three warriors camp at their feet and have for years, keeping a watch nobody asked of them. They will keep it for you now.' },
-    lostcity: { key: 'lostcity', tier: 'big', name: 'The Lost City', land: null, res: 'stone', w: 8, h: 5,
-      base: 'grass',
+    /* THE CITY'S STREETS ARE WALKED (operator, build 245: "the major east
+       west street, and the bottom portion of the north south street, would
+       be cool if villagers and military units could walk those roads… the
+       characters walk under the entrance arches"): `walk` lists the
+       footprint tiles that stay open ground; every other tile of a `solid`
+       relic is a wall (Bld.rebuildBlock's code 4, never built on). `fronts`
+       are the parts of its picture that stand in FRONT of a man walking the
+       street (Relics.occlude): the south gate, its passage cut open, laid
+       back over anyone north of its foot. In the shipped art's pixels
+       (`art` its width); the picture is padded half a tile each side so the
+       gate's passage is one tile's middle. */
+    lostcity: { key: 'lostcity', tier: 'big', name: 'The Lost City', land: null, res: 'stone', w: 9, h: 5,
+      base: 'grass', solid: true,
+      walk: [[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [5, 1], [6, 1], [7, 1], [8, 1], [4, 2], [4, 3], [4, 4]],
+      fronts: [{ art: 1152, x0: 494, y0: 634, x1: 674, y1: 808, foot: 803,
+        cut: [[555, 808], [555, 712], [562, 703], [574, 699], [595, 699], [607, 703], [614, 712], [614, 808]] }],
       give: { units: [{ kind: 'villager', n: 4 }], res: { stone: [150, 250] } },
       flavor: 'Streets, walls, a temple with half its dome. Trees grow in the houses and the fountain is full of leaves. A few families live among the ruins, gleaning, and they come gladly to a hall with a fire in it.' },
     amphitheater: { key: 'amphitheater', tier: 'big', name: 'The Silent Arena', land: null, res: 'stone', w: 7, h: 3,
@@ -197,6 +229,10 @@ const Relics = {
 
   // the map's relics, the main one first
   list() { return [S.relic, S.relic2].filter(Boolean); },
+  // the relic a key is (a form answers the relic it is a form of)
+  kindOf(key) { const d = this.DEFS[key]; return d && d.form ? d.form : key; },
+  // the raised columns of a relic of mountain, [c0, c1)
+  _cols(d) { return d.raise && d.raise.cols ? d.raise.cols : [0, d.w]; },
 
   /* ---------------- placement (G.newGame, after the camps) ----------------
      Seeded off the MAP SEED through its own hash — zero draws from the run's
@@ -216,6 +252,7 @@ const Relics = {
       if (second) S.relic2 = second;
     }
     for (const r of [S.relic, S.relic2]) if (r) this.raiseGround(r, S.map);
+    if (typeof Bld !== 'undefined') Bld._block = null;   // a solid relic walls its tiles
     this.wantArt();
     return S.relic;
   },
@@ -228,13 +265,13 @@ const Relics = {
   raiseGround(r, map) {
     const d = this.DEFS[r.key];
     if (!d || !d.raise || !map || !map.terrain) return false;
-    const idx = MapGen.idx, t = map.terrain;
-    for (let dy = 0; dy < r.h; dy++) for (let dx = 0; dx < r.w; dx++) {
+    const idx = MapGen.idx, t = map.terrain, [c0, c1] = this._cols(d);
+    for (let dy = 0; dy < r.h; dy++) for (let dx = c0; dx < c1; dx++) {
       const v = t[idx(r.x + dx, r.y + dy)];
       if (v !== T.GRASS && v !== T.MOUNTAIN) return false;
     }
     if (!this._ringArc(r.x, r.y, r.w, r.h, t)) return false;
-    for (let dy = 0; dy < r.h; dy++) for (let dx = 0; dx < r.w; dx++) {
+    for (let dy = 0; dy < r.h; dy++) for (let dx = c0; dx < c1; dx++) {
       const i = idx(r.x + dx, r.y + dy);
       t[i] = T.MOUNTAIN;
       if (map.seenTerrain) map.seenTerrain[i] = T.MOUNTAIN;
@@ -263,6 +300,25 @@ const Relics = {
     for (let i = 0; i < open.length; i++) if (open[i] && !open[(i + open.length - 1) % open.length]) runs++;
     return runs === 1;
   },
+  /* A SOLID RELIC IS WALLED GROUND (`solid`, its `walk` tiles left open):
+     Bld.rebuildBlock lays code 4 on the rest, so nobody walks through the
+     Lost City's houses or the aqueduct's piers and nothing is built there.
+     Keyed on where the relics lie, so asked per tile it costs a lookup. */
+  solidTiles() {
+    const key = [S.relic, S.relic2].map(r => r ? r.key + '@' + r.x + ',' + r.y : '-').join('|');
+    if (this._solidKey === key && this._solidS) return this._solidS;
+    const set = new Set();
+    for (const r of [S.relic, S.relic2]) {
+      const d = r && this.DEFS[r.key];
+      if (!d || !d.solid) continue;
+      const open = new Set((d.walk || []).map(([a, b]) => a + ',' + b));
+      for (let dy = 0; dy < r.h; dy++) for (let dx = 0; dx < r.w; dx++)
+        if (!open.has(dx + ',' + dy) && MapGen.inB(r.x + dx, r.y + dy)) set.add(MapGen.idx(r.x + dx, r.y + dy));
+    }
+    this._solidKey = key; this._solidS = set;
+    return set;
+  },
+  solidAt(x, y) { return MapGen.inB(x, y) && this.solidTiles().has(MapGen.idx(x, y)); },
   // the footprints a relic of mountain takes from the mountain kit
   mtnHole() {
     let hole = null;
@@ -271,7 +327,8 @@ const Relics = {
       if (!d || !d.raise) continue;
       const img = this.art(r.key);
       if (!img || !img.width) continue;   // no picture yet: the kit dresses it as plain mountain
-      for (let dy = 0; dy < r.h; dy++) for (let dx = 0; dx < r.w; dx++) (hole || (hole = new Set())).add(MapGen.idx(r.x + dx, r.y + dy));
+      const [c0, c1] = this._cols(d);
+      for (let dy = 0; dy < r.h; dy++) for (let dx = c0; dx < c1; dx++) (hole || (hole = new Set())).add(MapGen.idx(r.x + dx, r.y + dy));
     }
     return hole;
   },
@@ -284,16 +341,21 @@ const Relics = {
        could ever be that far out). */
     const sd = String(S.seed == null ? '' : S.seed), f = Math.min(1, CFG.W / 55);
     for (const tier of tiers) {
-      const pool = Object.values(this.DEFS).filter(d => d.tier === tier && (!d.land || d.land.indexOf(land) >= 0) &&
-        (!away || d.key !== away.key));
+      // a FORM (the aqueduct cut out of a range) is tried beside the relic it
+      // is a form of, never dealt by itself
+      const pool = Object.values(this.DEFS).filter(d => d.tier === tier && !d.form && (!d.land || d.land.indexOf(land) >= 0) &&
+        (!away || (d.key !== away.key && d.key !== this.kindOf(away.key))));
       const ord = {};
       for (const d of pool) ord[d.key] = mulberry32(hashSeed(sd + '::relic::' + d.key) ^ 0x9e3779b9)();
       pool.sort((a, b) => ord[a.key] - ord[b.key]);
       for (const deep0 of this.DEEP[tier]) {
         const deep = deep0 * f;
-        for (const def of pool) {
-          const spot = this._site(def, rng, deep, away);
-          if (spot) return { key: def.key, x: spot.x, y: spot.y, w: def.w, h: def.h, found: 0, amount: 0 };
+        for (const def0 of pool) {
+          // the forms first: a mountain to carry the water up is the better seat
+          for (const def of (def0.forms || []).map(k => this.DEFS[k]).concat([def0])) {
+            const spot = this._site(def, rng, deep, away);
+            if (spot) return { key: def.key, x: spot.x, y: spot.y, w: def.w, h: def.h, found: 0, amount: 0 };
+          }
         }
       }
     }
@@ -306,7 +368,7 @@ const Relics = {
     let best = null, bs = -1;
     /* a crossing is rare ground (a stream or a cove's mouth, banks either
        side): it is looked for over the whole board, ties broken by the stream */
-    const every = def.base === 'span', N = every ? spanX * spanY : 400, j0 = every ? (rng() * N) | 0 : 0;
+    const every = def.base === 'span' || !!def.raise, N = every ? spanX * spanY : 400, j0 = every ? (rng() * N) | 0 : 0;
     for (let t = 0; t < N; t++) {
       const x = every ? M + ((t + j0) % N) % spanX : M + ((rng() * spanX) | 0);
       const y = every ? M + (((t + j0) % N) / spanX | 0) : M + ((rng() * spanY) | 0);
@@ -346,12 +408,38 @@ const Relics = {
         if (col && (wetT(x + dx, y - 1) || wetT(x + dx, y + def.h))) through++;
       }
       if (through < 2) return -1;
+    } else if (def.raise) {
+      /* A RELIC THAT IS A MOUNTAIN stands at the FRONT OF A RANGE (operator,
+         build 245: "it shouldn't be its own hill, it should be butted up
+         against another mountain, so it looks like the front of a mountain
+         range"): its footprint grass or the range's own rock, the range
+         behind it (its back row and the row above, `raise.back` tiles of
+         mountain or more), and its face looking out over open ground */
+      /* (a relic only PART mountain — the aqueduct's tunnel — raises its
+         `cols`; the rest of it stands on the meadow beside the range, and the
+         range runs on behind and to the side of the mountain part) */
+      const [c0, c1] = this._cols(def);
+      for (let dy = 0; dy < def.h; dy++) for (let dx = 0; dx < def.w; dx++) {
+        const v = terr[idx(x + dx, y + dy)];
+        if (dx >= c0 && dx < c1 ? (v !== T.GRASS && v !== T.MOUNTAIN) : v !== T.GRASS) return -1;
+      }
+      let back = 0, front = 0, own = 0;
+      const mtnT = (a, b) => MapGen.inB(a, b) && terr[idx(a, b)] === T.MOUNTAIN;
+      for (let dx = c0; dx < c1; dx++) {
+        if (mtnT(x + dx, y - 1)) back++;
+        if (mtnT(x + dx, y)) back++;
+        if (mtnT(x + dx, y + def.h - 1)) own++;
+      }
+      if (c1 < def.w || c0 > 0) for (let dy = 0; dy < def.h; dy++) if (mtnT(c0 > 0 ? x + c1 : x - 1, y + dy)) back++;
+      for (let dx = 0; dx < def.w; dx++)
+        if (MapGen.inB(x + dx, y + def.h) && this._walkT(terr[idx(x + dx, y + def.h)])) front++;
+      if (back < (def.raise.back || 4) || front < def.w - 1 || own > 1) return -1;
     } else for (let dy = 0; dy < def.h; dy++) for (let dx = 0; dx < def.w; dx++) {
       const want = def.base === 'water' || (def.base === 'shore' && dy === def.h - 1) ? T.WATER : T.GRASS;
       if (terr[idx(x + dx, y + dy)] !== want) return -1;
     }
-    // a relic that raises its own mountain never cuts the map in two
-    if (def.raise && !this._ringArc(x, y, def.w, def.h, terr)) return -1;
+    // a relic that raises its own mountain, or stands solid, never cuts the map in two
+    if ((def.raise || def.solid) && !this._ringArc(x, y, def.w, def.h, terr)) return -1;
     /* a monument cut into a mountain's face wants the mountain at its back:
        `backTo` scores every tile of it in the rows behind (and with `n`,
        demands that many). The Twin Kings' picture is its own cliff, so they
@@ -423,7 +511,7 @@ const Relics = {
   // how many tiles a relic's art rises above its footprint (from its art, else its size)
   /* measured off the shipped art (its height in tiles over the footprint,
      rounded up) — placement runs before any picture is fetched */
-  RISE: { aqueduct: 0, fallen: 1, sentinels: 2, lostcity: 2, amphitheater: 2, acropolis: 2,
+  RISE: { aqueduct: 0, aqueductm: 2, aqueducte: 2, fallen: 1, sentinels: 2, lostcity: 2, amphitheater: 2, acropolis: 2,
     starcircle: 0, dragonbones: 1, leviathan: 1, kingsgate: 3, lonetower: 2, ghostharbor: 1,
     drowned: 0, burnedhall: 0, buriedking: 1, springtemple: 1, barrow: 1, cyclopean: 1,
     trackway: 1, fold: 0, milestone: 0, shrine: 1, hoard: 0, sword: 1, menhir: 2,
@@ -663,9 +751,11 @@ const Relics = {
      its footprint instead. */
   GROUND: {
     aqueduct: { rubble: 0.9 },
+    aqueductm: { rubble: 1.2, soil: 'scree' },
+    aqueducte: { rubble: 1.2, soil: 'scree' },
     fallen: { rubble: 1.3 },
     sentinels: { rubble: 1.4, soil: 'scree' },
-    lostcity: { extra: 'roads', rubble: 0.9, roads: [[0, 0.49, -1, 0, 0.21], [1, 0.49, 1, 0, 0.21], [0.5, 1, 0, 1, 0.24]] },
+    lostcity: { extra: 'roads', rubble: 0.9, roads: [[0, 0.515, -1, 0, 0.21], [1, 0.515, 1, 0, 0.21], [0.507, 1, 0, 1, 0.24]] },
     amphitheater: { rubble: 1.1, soil: 'sand' },
     acropolis: { rubble: 1.1 },
     starcircle: { rubble: 0.5 },
@@ -1093,6 +1183,7 @@ const Relics = {
   draw(g) {
     if (this.MAX_PER_MAP < 1) return;
     this._up = [];
+    this._fr = [];
     this._spent = 0;
     for (const r of this.list()) {
       const v = this._view(r);
@@ -1108,9 +1199,69 @@ const Relics = {
       this._blit(g, v, v.top, v.y + v.h);
       if (gr) this._layer(g, gr, gr.front, v.vis);
       if (v.y < v.top) this._up.push({ v, row: r.y });
+      this._fronts(r, v);
     }
     this._up.sort((a, b) => a.row - b.row);
     this._upI = 0;
+  },
+  /* WHAT STANDS IN FRONT OF A MAN ON ITS STREET (`fronts`): the Lost City's
+     south gate, its passage cut open, is laid back over anyone whose feet
+     are north of the gate's foot — clipped to his own picture (the forts'
+     rule, R.occludeByForts), so he walks UNDER the arch: his legs in the
+     passage, the lintel over his head, and behind the gate his waist and
+     up showing over its wall. A picture only: no rule reads it. */
+  _fronts(r, v) {
+    const d = this.DEFS[r.key];
+    if (!d || !d.fronts) return;
+    const img = v.img, k = v.h / img.height;
+    if (!window.Assets || Assets.relicArt[r.key] !== img) return;   // the stand-in has no gate
+    for (const f of d.fronts) {
+      if (img.width !== f.art) continue;
+      const cv = this._frontCv(img, f);
+      (this._fr || (this._fr = [])).push({ cv, x: v.x + f.x0 * k, y: v.y + f.y0 * k,
+        w: (f.x1 - f.x0) * k, h: (f.y1 - f.y0) * k, foot: v.y + f.foot * k, vis: v.vis });
+    }
+  },
+  _frontCv(img, f) {
+    const c = img._cfFront || (img._cfFront = new Map());
+    if (c.has(f)) return c.get(f);
+    const cv = document.createElement('canvas');
+    cv.width = f.x1 - f.x0; cv.height = f.y1 - f.y0;
+    const q = cv.getContext('2d');
+    q.drawImage(img, f.x0, f.y0, cv.width, cv.height, 0, 0, cv.width, cv.height);
+    if (f.cut) {
+      q.globalCompositeOperation = 'destination-out';
+      q.fillStyle = '#000';
+      q.beginPath();
+      f.cut.forEach(([a, b], i) => i ? q.lineTo(a - f.x0, b - f.y0) : q.moveTo(a - f.x0, b - f.y0));
+      q.closePath(); q.fill();
+    }
+    c.set(f, cv);
+    return cv;
+  },
+  // called by R.draw after each unit (beside R.occludeByForts)
+  occlude(g, u) {
+    const fr = this._fr;
+    if (!fr || !fr.length) return 0;
+    const TL = CFG.TILE;
+    const lean = typeof R !== 'undefined' && R.workLean ? R.workLean(u) : null;
+    const wx = lean ? lean.x : u.x, wy = lean ? lean.y : u.y;
+    const B = typeof R !== 'undefined' && R.unitBox ? R.unitBox(u) : TL;
+    const foot = wy * TL + TL / 2 - CFG.SPRITE_LIFT;
+    const cx0 = wx * TL - B, cy0 = foot - B * 1.8, cx1 = wx * TL + B, cy1 = foot + TL * 0.6;
+    let n = 0;
+    for (const f of fr) {
+      if (foot >= f.foot) continue;
+      const x0 = Math.max(cx0, f.x), y0 = Math.max(cy0, f.y), x1 = Math.min(cx1, f.x + f.w), y1 = Math.min(cy1, f.y + f.h);
+      if (x1 <= x0 || y1 <= y0) continue;
+      g.save();
+      g.beginPath(); g.rect(x0, y0, x1 - x0, y1 - y0); g.clip();
+      if (!f.vis) g.globalAlpha = 0.6;
+      g.drawImage(f.cv, f.x, f.y, f.w, f.h);
+      g.restore();
+      n++;
+    }
+    return n;
   },
   /* …and what RISES above the footprint is drawn in the unit pass, like a
      mountain strip: once the units north of its footprint are drawn (they

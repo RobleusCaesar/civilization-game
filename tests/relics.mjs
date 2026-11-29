@@ -192,7 +192,8 @@ const out = await p.evaluate(() => {
         bad = bad || `rs${i} ${r.key} on the rim`;
       for (let dy = 0; dy < r.h; dy++) for (let dx = 0; dx < r.w; dx++) {
         const v = S.map.terrain[MapGen.idx(r.x + dx, r.y + dy)];
-        if (d.raise) { if (v !== T.MOUNTAIN) bad = bad || `rs${i} ${r.key} not raised as mountain`; continue; }
+        const cols = d.raise && d.raise.cols ? d.raise.cols : [0, r.w];
+        if (d.raise && dx >= cols[0] && dx < cols[1]) { if (v !== T.MOUNTAIN) bad = bad || `rs${i} ${r.key} not raised as mountain`; continue; }
         if (d.base === 'span') {
           const end = dx === 0 || dx === r.w - 1;
           if (end ? v !== T.GRASS : (v !== T.GRASS && v !== T.WATER)) bad = bad || `rs${i} ${r.key} not across water`;
@@ -272,10 +273,12 @@ const out = await p.evaluate(() => {
 
   // ---- 7. the thirty: sizes, boards, every kind of find ----
   {
-    const defs = Object.values(Relics.DEFS), by = t => defs.filter(d => d.tier === t).length;
+    // a FORM (the aqueduct cut out of a range, either way round) is the
+    // relic it is a form of, never a thirty-first
+    const all = Object.values(Relics.DEFS), defs = all.filter(d => !d.form), by = t => defs.filter(d => d.tier === t).length;
     ck('thirtyRelicsTenOfEachSize', defs.length === 30 && by('big') === 10 && by('medium') === 10 && by('small') === 10,
       `${defs.length}: ${by('big')} big, ${by('medium')} medium, ${by('small')} small`);
-    ck('everyRelicSaysWhatItHolds', defs.every(d => d.give && Object.keys(d.give).length && d.flavor && d.flavor.length > 60), '');
+    ck('everyRelicSaysWhatItHolds', all.every(d => d.give && Object.keys(d.give).length && d.flavor && d.flavor.length > 60), '');
     let bigOk = 0, bigN = 0, apartOk = true, kinds = {};
     for (let i = 0; i < 8; i++) {
       G.newGame('rb' + i, 'moderate', i % 2 ? 'large' : 'xlarge');
@@ -302,7 +305,7 @@ const out = await p.evaluate(() => {
       if (MapGen.onBoard(x, y) && S.map.terrain[MapGen.idx(x, y)] === T.WATER) return { x, y }; } return null; })();
     const bad = [];
     const count = (kind, owner) => S.units.filter(u => u.kind === kind && u.owner === owner).length;
-    for (const d of defs) {
+    for (const d of all) {
       const at = (d.give.boat && water) ? { x: water.x, y: water.y } : spot;
       const r = { key: d.key, x: at.x, y: at.y, w: d.w, h: d.h, found: 0, amount: 0 };
       const res0 = Object.assign({}, S.res), u0 = {};
@@ -327,7 +330,7 @@ const out = await p.evaluate(() => {
       if (d.give.vision) { const tc = Bld.tcOf('A'); if (tc && !S.map.explored[MapGen.idx(tc.x, tc.y)]) bad.push(`${d.key} saw no hall`); }
       if (!r.got) bad.push(d.key + ' says nothing');
     }
-    ck('everyKindOfFindPaysWhatItSays', bad.length === 0, bad.slice(0, 6).join('; ') || `${defs.length} finds, water ${water ? 'near' : 'none'}`);
+    ck('everyKindOfFindPaysWhatItSays', bad.length === 0, bad.slice(0, 6).join('; ') || `${all.length} finds, water ${water ? 'near' : 'none'}`);
     // on foot the find draws ONE number of the run's and no more
     const d = Relics.DEFS.lostcity, r = { key: 'lostcity', x: spot.x, y: spot.y, w: d.w, h: d.h, found: 0, amount: 0 };
     const st0 = S.rngState; G.rand(); const st1 = S.rngState; S.rngState = st0;
@@ -386,6 +389,38 @@ const out = await p.evaluate(() => {
         if (through >= 2 && ends) ok++;
       }
       ck('theAqueductStridesAcrossWater', seated >= 2 && ok === seated, ok + ' crossings of ' + seated + ' seated, ' + tried + ' worlds');
+      /* …or is cut out of a range (operator, build 245: "how does the water
+         get up there… butted up against other mountains"): its tunnel's
+         columns are raised mountain, its arcade walled ground on the meadow,
+         and the range it comes out of touches the raised rock */
+      let mSeat = 0, mOk = 0, mWhy = '';
+      for (let s2 = 0; s2 < 16 && mSeat < 3; s2++) {
+        G.newGame('rq-mtn' + s2, 'moderate', s2 % 2 ? 'large' : 'xlarge');
+        for (const key of ['aqueductm', 'aqueducte']) {
+          const dm = Relics.DEFS[key];
+          let at = null;
+          for (const deep of [16, 10, 6, 2]) { at = Relics._site(dm, mulberry32(9 + s2), deep, null); if (at) break; }
+          if (!at) continue;
+          mSeat++;
+          const before = S.map.terrain.slice(), [c0, c1] = dm.raise.cols;
+          S.relic = { key, x: at.x, y: at.y, w: dm.w, h: dm.h, found: 0, amount: 0 }; S.relic2 = null;
+          const raised = Relics.raiseGround(S.relic, S.map); Bld._block = null;
+          let ok = raised, touch = 0;
+          for (let dy = 0; dy < dm.h; dy++) for (let dx = 0; dx < dm.w; dx++) {
+            const x = at.x + dx, y = at.y + dy, t = S.map.terrain[MapGen.idx(x, y)], inM = dx >= c0 && dx < c1;
+            if (inM ? t !== T.MOUNTAIN : (t !== T.GRASS || Bld.blockAt(x, y) !== 4 || Bld.tileFree(x, y))) ok = false;
+            if (Path.passable(x, y, 'P')) ok = false;
+          }
+          // the range: mountain that was there before, beside or behind the raised columns
+          const mt = (a, b) => MapGen.inB(a, b) && before[MapGen.idx(a, b)] === T.MOUNTAIN;
+          for (let dx = c0; dx < c1; dx++) { if (mt(at.x + dx, at.y - 1)) touch++; if (mt(at.x + dx, at.y)) touch++; }
+          for (let dy = 0; dy < dm.h; dy++) if (mt(c0 > 0 ? at.x + c1 : at.x - 1, at.y + dy)) touch++;
+          if (ok && touch >= dm.raise.back) mOk++; else mWhy = key + '@' + at.x + ',' + at.y + ' raised ' + raised + ' touch ' + touch;
+          S.relic = null; Bld._block = null;
+          break;
+        }
+      }
+      ck('theMountainAqueductIsCutOutOfARange', mSeat >= 2 && mOk === mSeat, mWhy || (mOk + ' of ' + mSeat + ' seated'));
       G.newGame('rq-ground', 'moderate', 'xlarge');
     }
     const key = 'lostcity', d = Relics.DEFS[key];
@@ -397,6 +432,46 @@ const out = await p.evaluate(() => {
     const v = Relics._view(S.relic, true);
     ck('aBigRelicsArtLands', !!v, '');
     if (!v) return { res, fails };
+    /* ---- ITS STREETS ARE WALKED, ITS HOUSES ARE WALLS ---- */
+    {
+      Bld._block = null;
+      const open = new Set(d.walk.map(([a, b]) => a + ',' + b));
+      let walls = 0, wrong = [];
+      for (let dy = 0; dy < d.h; dy++) for (let dx = 0; dx < d.w; dx++) {
+        const x = spot.x + dx, y = spot.y + dy, o = open.has(dx + ',' + dy);
+        if (o ? !Path.passable(x, y, 'P') : (Path.passable(x, y, 'P') || Bld.tileFree(x, y))) wrong.push(dx + ',' + dy);
+        if (!o) walls++;
+      }
+      ck('theLostCitysStreetsAreWalkedAndItsHousesAreWalls', !wrong.length && walls === d.w * d.h - d.walk.length, wrong.join(' ') || walls + ' walled');
+      // the street runs west to east, and down through the south gate
+      const from = [{ x: spot.x - 1, y: spot.y + 1 }];
+      const reach = Path.reachFrom ? Path.reachFrom(from, false, 'P') : null;
+      const has = (x, y) => reach && (reach.has ? reach.has(MapGen.idx(x, y)) : reach[MapGen.idx(x, y)]);
+      ck('andTheStreetRunsThroughTheSouthGate', !!reach && has(spot.x + d.w, spot.y + 1) && has(spot.x + 4, spot.y + d.h) && !has(spot.x + 1, spot.y + 3),
+        reach ? '' : 'no reach flood');
+    }
+    /* ---- AND A MAN IN THE SOUTH GATE IS UNDER ITS ARCH ---- */
+    {
+      const TL = CFG.TILE;
+      for (let dy = 0; dy < d.h; dy++) for (let dx = 0; dx < d.w; dx++) S.map.explored[MapGen.idx(spot.x + dx, spot.y + dy)] = 1;
+      const c = document.createElement('canvas'); c.width = 900; c.height = 700;
+      const g = c.getContext('2d');
+      const draw = () => { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.setTransform(1, 0, 0, 1, -spot.x * TL + 40, -(spot.y - 2) * TL); Relics.draw(g); };
+      draw();
+      // in the passage (between rows 3 and 4 of the street), and well south of the gate
+      const man = { x: spot.x + 4.5, y: spot.y + 3.85, kind: 'villager', owner: 'P' };
+      const far = { x: spot.x + 4.5, y: spot.y + 5.5, kind: 'villager', owner: 'P' };
+      const behind = { x: spot.x + 4.5, y: spot.y + 3.5, kind: 'villager', owner: 'P' };
+      const inPass = Relics.occlude(g, man), south = Relics.occlude(g, far), back = Relics.occlude(g, behind);
+      // the passage itself is cut open: the front laid over him leaves its middle clear
+      const f = Relics._fr && Relics._fr[0];
+      let clear = false;
+      if (f) {
+        const q = f.cv.getContext('2d'), mid = q.getImageData(f.cv.width / 2 | 0, f.cv.height - 30, 1, 1).data, lintel = q.getImageData(f.cv.width / 2 | 0, 40, 1, 1).data;
+        clear = mid[3] === 0 && lintel[3] === 255;
+      }
+      ck('aManInTheSouthGateWalksUnderItsArch', inPass === 1 && back === 1 && south === 0 && clear, `in ${inPass} behind ${back} south ${south} passage clear ${clear}`);
+    }
     const bytes = gr => [gr.under, gr.front].map(c => c ? c.width + 'x' + c.height + ':' + c._ox + ',' + c._oy + ':' + Array.from(c.getContext('2d').getImageData(0, 0, c.width, c.height).data).reduce((h, x) => (h * 31 + x) | 0, 7) : 'none').join('|');
     Relics._gc = {}; Relics._jobs = {};
     const whole = Relics.ground(S.relic, v, true);
@@ -441,8 +516,10 @@ const out = await p.evaluate(() => {
     if (d.tier === 'big' && (rise[d.key] || 0) > 0 && h <= d.h * 128) bad.push(`${d.key} no taller than its footprint`);
     if (h > (d.h + (rise[d.key] || 0) + 1) * 128) bad.push(`${d.key} ${h} tall, past its rise`);
   }
-  out.res.everyRelicShipsItsArtAtTrueSize = (bad.length || defs.length !== 30 ? 'FAIL — ' : 'PASS — ') + (bad.join('; ') || defs.length + ' pictures');
-  if (bad.length || defs.length !== 30) out.fails.push('everyRelicShipsItsArtAtTrueSize');
+  const forms = (fs.readFileSync(join(root, 'js/relics.js'), 'utf8').match(/\{ key: '\w+', tier: '\w+', form: '/g) || []).length;
+  const n = defs.length - forms;
+  out.res.everyRelicShipsItsArtAtTrueSize = (bad.length || n !== 30 ? 'FAIL — ' : 'PASS — ') + (bad.join('; ') || n + ' relics and ' + forms + ' forms');
+  if (bad.length || n !== 30) out.fails.push('everyRelicShipsItsArtAtTrueSize');
 }
 for (const [k, v] of Object.entries(out.res)) console.log((v.startsWith('PASS') ? ' ' : '✗') + ' ' + k + ': ' + v);
 const hard = errs.filter(e => !/supabase|fetch|TUNNEL|net::|429/.test(e));

@@ -17187,6 +17187,7 @@ const R = {
         u.owner === 'P' ? '#7dbb5e' : '#e06550', u);
       this.occludeByResource(g, u);
       this.occludeByForts(g, u);
+      if (window.Relics && Relics.occlude) Relics.occlude(g, u);
     }
     msFlush(1e9);
     if (relUp) relUp(1e9);
