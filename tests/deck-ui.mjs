@@ -145,6 +145,9 @@ const fixtures = () => {
 const enterGame = (seed, mode) => {
   Screens._demo = false;
   G.newGame(seed, mode || 'moderate', 'medium');
+  /* no relic: the whole map is charted below, which finds one, and a find
+     may bring people or a card's blessing into the scene (build 242) */
+  S.relic = null; S.relic2 = null;
   Screens.show('playing');
   for (let i = 0; i < S.map.explored.length; i++) S.map.explored[i] = 1;
   G.updateVisibility();
