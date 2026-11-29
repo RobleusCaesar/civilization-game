@@ -380,7 +380,7 @@ const nightReqs = reqs => reqs.filter(u => /assets\/ui\/title\//.test(u)).map(u 
       const k = Math.max(x.w * 3 / x.nw, x.h * 3 / x.nh);
       if (k > 1.001) over.push(`${x.name} ${x.w.toFixed(0)}px at ${w}x${h} (${k.toFixed(2)}x its ${x.nw}px at 3x)`);
     }
-    if (r.framed !== r.plaques || r.plaques < 6 || r.stepped || r.pxi) frames.push(`${w}x${h}: ${r.framed}/${r.plaques} framed, ${r.stepped} stepped icons, ${r.pxi} pixel icons`);
+    if (r.framed !== r.plaques || r.plaques < 5 || r.stepped || r.pxi) frames.push(`${w}x${h}: ${r.framed}/${r.plaques} framed, ${r.stepped} stepped icons, ${r.pxi} pixel icons`);
     // never nearest-neighbour on a 1x screen; at 2x/3x only where the picture is shown at or above its pixels
     if ((dpr < 2 && r.ir !== 'auto') || !r.ir) blocky.push(`${w}x${h}@${dpr}: ${r.ir}`);
     const wantWide = w / h >= 4 / 3;
@@ -389,7 +389,8 @@ const nightReqs = reqs => reqs.filter(u => /assets\/ui\/title\//.test(u)).map(u 
       const de = document.documentElement, vw = de.clientWidth, vh = de.clientHeight;
       const t = document.getElementById('scrTitle'), col = t.querySelector('.tcol');
       const logo = document.getElementById('logoArt').getBoundingClientRect(), menu = t.querySelector('.tmenu').getBoundingClientRect();
-      const plaques = [...t.querySelectorAll('.tmenu .abtn')].map(b2 => b2.getBoundingClientRect());
+      // the plates shown (a Continue with nothing to continue is put away, build 238)
+      const plaques = [...t.querySelectorAll('.tmenu .abtn')].filter(b2 => b2.getClientRects().length).map(b2 => b2.getBoundingClientRect());
       const inside = r => r.left >= -0.5 && r.top >= -0.5 && r.right <= vw + 0.5 && r.bottom <= vh + 0.5;
       const fire = t.querySelector('.t2amb[data-at="fire"]'), fr = fire && fire.style.display !== 'none' ? fire.getBoundingClientRect() : null;
       return {
@@ -430,14 +431,15 @@ const nightReqs = reqs => reqs.filter(u => /assets\/ui\/title\//.test(u)).map(u 
   const tight = [];
   for (const w of [320, 359, 360, 375, 390, 430]) {
     const o = await open({ vp: [w, 780], tag: 'labels' + w });
-    const rows = await o.p.evaluate(() => [...document.querySelectorAll('#scrTitle .tmenu .abtn')].map(el => {
+    // the plates shown (a Continue with nothing to continue is put away, build 238)
+    const rows = await o.p.evaluate(() => [...document.querySelectorAll('#scrTitle .tmenu .abtn')].filter(el => el.getClientRects().length).map(el => {
       const lab = el.querySelector('.blab'), cs = getComputedStyle(el);
       const inner = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
       const r = lab.getBoundingClientRect(), sm = el.querySelector('small');
       return { t: lab.textContent.trim(), slack: +(inner - r.width).toFixed(1), h: r.height, sm: sm ? sm.getBoundingClientRect().width <= inner : true, H: el.offsetHeight };
     }));
     for (const r of rows) if (r.slack < 2 || r.h > 30 || !r.sm || r.H < 44) tight.push(`${w}px ${r.t} slack=${r.slack} h=${r.h.toFixed(0)} H=${r.H}`);
-    if (rows.length < 6) tight.push(`${w}px: ${rows.length} plaques`);
+    if (rows.length < 5) tight.push(`${w}px: ${rows.length} plaques`);
     await o.ctx.close();
   }
   ck('noTitleLabelRunsOffItsPlaque', tight.length === 0, tight.join(' | ') || 'all six labels fit, one line, 44px plaques, at 320/359/360/375/390/430');
@@ -461,7 +463,7 @@ const nightReqs = reqs => reqs.filter(u => /assets\/ui\/title\//.test(u)).map(u 
     });
     return { lit: kind('btnTitleNew'), board: kind('btnTitleBoard'), cont: kind('btnContinue'), plates,
       cant: c.classList.contains('cant'), contF: c.querySelector('.t2f') ? getComputedStyle(c.querySelector('.t2f')).filter : 'no frame',
-      contOp: getComputedStyle(c).opacity, small: c.querySelector('small').textContent.trim() };
+      contOp: getComputedStyle(c).opacity, contGone: c.getClientRects().length === 0, small: c.querySelector('small').textContent.trim() };
   });
   ck('newGameIsTheOneLitPlate', r.lit === 'lit' && r.cont === 'plate' && r.plates.filter(q => q.kind === 'lit').length === 1,
     `New Game ${r.lit}, Continue ${r.cont}, lit: ${r.plates.filter(q => q.kind === 'lit').map(q => q.id).join(', ')}`);
@@ -501,20 +503,29 @@ const nightReqs = reqs => reqs.filter(u => /assets\/ui\/title\//.test(u)).map(u 
     const top = document.querySelector('#scrTitle .thead').getBoundingClientRect().top;
     const last = [...document.querySelectorAll('#scrTitle .tmenu .abtn')].reduce((m, e) => Math.max(m, e.getBoundingClientRect().bottom), 0);
     const inTop = cr.top + parseFloat(cs.paddingTop), inBot = cr.bottom - parseFloat(cs.paddingBottom);
-    const st = document.getElementById('btnTitleStore'), rw = document.querySelector('#scrTitle .trow3').getBoundingClientRect();
+    const st = document.getElementById('btnTitleStore'), rw = document.getElementById('btnTitleNew').getBoundingClientRect();
     return { load: !!document.getElementById('btnTitleLoad'), row, heroes, off: +(((top + last) / 2) - ((inTop + inBot) / 2)).toFixed(1),
       purse: st ? (st.querySelector('.tGoldN') || {}).textContent : null, gold: Gold.short(Gold.balance()), big: st ? st.classList.contains('big') : null,
-      word: st ? [...st.querySelector('.blab').childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim() : '', full: st ? Math.abs(st.getBoundingClientRect().width - rw.width) <= 2 : false };
+      word: st ? [...st.querySelector('.blab').childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim() : '', full: st ? Math.abs(st.getBoundingClientRect().width - rw.width) <= 2 : false,
+      tall: st ? Math.abs(st.getBoundingClientRect().height - rw.height) <= 1 : false };
   });
   /* …and since build 225 the Marketplace is the row's third plate, the
      whole width of the row under Settings and the Guide */
-  ck('loadLeftTheTitleAndTheMarketplaceIsTheOneCardDoor', !lay.load && lay.row.join() === 'btnTitleSettings,btnTitleHow,btnTitleStore' && lay.big === false
-    && lay.heroes.join() === 'btnContinue,btnTitleNew,btnTitleBoard' && lay.purse === lay.gold && lay.word === 'Marketplace' && lay.full,
-    `Load ${lay.load}; the row ${lay.row.join(' ')}; heroes ${lay.heroes.join(' ')}; "${lay.word}" the row's width ${lay.full}, its purse "${lay.purse}" (${lay.gold})`);
+  /* …and since build 238 a hero plate under New Game and over the
+     Leaderboard, as tall as they are (the operator: "Move Marketplace under
+     New Game (but above leaderboard), and please make sure the button height
+     is accurate to the other buttons"); a Continue with nothing to continue
+     is put away, so this page (no saves) shows three heroes */
+  ck('loadLeftTheTitleAndTheMarketplaceIsTheOneCardDoor', !lay.load && lay.row.join() === 'btnTitleSettings,btnTitleHow' && lay.big === true
+    && lay.heroes.join() === 'btnTitleNew,btnTitleStore,btnTitleBoard' && lay.purse === lay.gold && lay.word === 'Marketplace' && lay.full && lay.tall,
+    `Load ${lay.load}; the row ${lay.row.join(' ')}; heroes ${lay.heroes.join(' ')}; "${lay.word}" the menu's width ${lay.full}, New Game's height ${lay.tall}, its purse "${lay.purse}" (${lay.gold})`);
   ck('andTheMenuStandsInTheMiddle', Math.abs(lay.off) <= 2, `the logo and menu block ${lay.off}px off the column's middle`);
-  ck('andEveryPlateIsTheSettingsPagesPlate', r.plates.length >= 6 && odd.length === 0,
+  ck('andEveryPlateIsTheSettingsPagesPlate', r.plates.length >= 5 && odd.length === 0,
     odd.length ? JSON.stringify(odd) : `${r.plates.length} plates: the cut corner, the line(s), no caps or grain; the gold line only on the lit one`);
-  ck('andANoSavesContinueSitsFlat', r.cant && r.contF === 'none' && r.contOp === '1' && r.small.length > 0, `cant=${r.cant}, its frame's drop: ${r.contF}, "${r.small}"`);
+  /* NOTHING TO CONTINUE, NO CONTINUE (build 238 — the operator: "If you won
+     / lost your last game and don't have a current game, hide the Continue
+     button, re-center the other buttons"): put away, not greyed */
+  ck('andANoSavesContinueIsPutAway', r.cant && r.contGone && r.small.length > 0, `cant=${r.cant}, shown ${!r.contGone}, "${r.small}"`);
   const top0 = await p.evaluate(() => document.getElementById('btnTitleBoard').getBoundingClientRect().top);
   const bx = await p.evaluate(() => { const q = document.getElementById('btnTitleBoard').getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; });
   await p.mouse.move(bx[0], bx[1]);

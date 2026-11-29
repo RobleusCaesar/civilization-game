@@ -196,11 +196,11 @@ window.__shown = (el) => !!el && el.getClientRects().length > 0 && getComputedSt
        the Marketplace's plate in the secondary row is the deck's one door */
     const btn = document.getElementById('btnTitleStore');
     out.cards = !!document.getElementById('btnTitleCards');
-    out.inRow = !!document.querySelector('#scrTitle .trow3 #btnTitleStore');
+    out.inRow = !!document.querySelector('#scrTitle .tmenu > #btnTitleStore') && document.getElementById('btnTitleStore').nextElementSibling === document.getElementById('btnTitleBoard');
     out.label = btn ? [...btn.querySelector('.blab').childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim() : '';
     // no PIXEL icon: the only picture a minor plaque may carry is the night's vector (.t2i, smooth)
     out.svg = btn ? [...btn.querySelectorAll('.blab svg')].some(g => !g.classList.contains('t2i') || g.getAttribute('shape-rendering') === 'crispEdges') : true;
-    out.big = btn ? btn.classList.contains('big') : true;
+    out.big = btn ? btn.classList.contains('big') : false;
     out.emoji = btn ? /[\u{1F000}-\u{1FAFF}\u{2190}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}]/u.test(btn.textContent) : true;
     out.heroes = document.querySelectorAll('#scrTitle .tmenu .abtn.big').length;
     out.store = !!document.getElementById('btnTitleStore');
@@ -213,11 +213,12 @@ window.__shown = (el) => !!el && el.getClientRects().length > 0 && getComputedSt
     Store.back();
     return out;
   });
-  ck('theCardsLiveInTheMarketplace', a.on && !a.cards && a.inRow && a.label === 'Marketplace' && !a.svg && !a.big && !a.emoji && a.toDeck === 36,
-    `a Cards plaque ${a.cards}; the Marketplace in the secondary row ${a.inRow}, "${a.label}", icon ${a.svg}, emoji ${a.emoji}; its deck shows ${a.toDeck} cards`);
+  ck('theCardsLiveInTheMarketplace', a.on && !a.cards && a.inRow && a.label === 'Marketplace' && !a.svg && a.big && !a.emoji && a.toDeck === 36,
+    `a Cards plaque ${a.cards}; the Marketplace a hero plate over the Leaderboard ${a.inRow} (big ${a.big}), "${a.label}", icon ${a.svg}, emoji ${a.emoji}; its deck shows ${a.toDeck} cards`);
   // the three, and since build 223 the Store with the purse on it (js/gold.js)
   // the three — the Store a small plate beside the Cards since build 224 (js/gold.js)
-  ck('andTheHeroPlaquesAreStillThree', a.heroes === 3, a.heroes + ' hero plaques' + (a.store ? ' (the Store in the row)' : ''));
+  // Continue, New Game, the Marketplace (under it since build 238) and the Leaderboard
+  ck('andTheHeroPlaquesAreFour', a.heroes === 4, a.heroes + ' hero plaques' + (a.store ? ' (the Marketplace among them)' : ''));
   ck('theStarterHandIsDealtOnceOnTheTitle', a.total === 3 && a.total2 === 3 && a.one === 1, `${a.hand}, ${a.one} card door on the title`);
   /* the same measurement tests/boot.mjs noTitleLabelRunsOffItsPlaque makes,
      with the fourth plaque in the row: four across cannot fit "Settings",
@@ -233,9 +234,9 @@ window.__shown = (el) => !!el && el.getClientRects().length > 0 && getComputedSt
       return { t: lab.textContent.trim(), slack: +(inner - r.width).toFixed(1), h: r.height };
     }));
     for (const r of rows) if (r.slack < 2 || r.h > 26) tight.push(`${w}px ${r.t} slack=${r.slack}`);
-    if (rows.length !== 3) tight.push(`${w}px ${rows.length} plaques`);
+    if (rows.length !== 2) tight.push(`${w}px ${rows.length} plaques`);
   }
-  ck('noTitleLabelRunsOffItsPlaque', tight.length === 0, tight.join(' | ') || 'all three fit at 320-430px');
+  ck('noTitleLabelRunsOffItsPlaque', tight.length === 0, tight.join(' | ') || 'both fit at 320-430px');
   await p.close();
 }
 
