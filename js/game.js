@@ -1610,7 +1610,7 @@ const G = {
   eclipseForetold(owner) {
     const l3 = Bld.list(owner).some(b => b.key === 'tower' && b.level >= 3 && Bld.done(b));
     if (owner !== 'P') return l3;
-    const star = S.relic && S.relic.found && S.relic.key === 'starcircle';
+    const star = [S.relic, S.relic2].some(r => r && r.found && r.key === 'starcircle');
     return l3 || !!star || !!(S.boons && S.boons.P && S.boons.P.seer);
   },
   // 0 (bright) … 1 (dark) — the one read for the tint, the vision and the waves
@@ -3037,7 +3037,7 @@ const G = {
         // "did they raise it" is already carried by cause === 'wonder'
         wonder_key: S.wonder || null,
         // …and S.relic exists from generation; only .found means they got it
-        relic_found: !!(S.relic && S.relic.found),
+        relic_found: !!((S.relic && S.relic.found) || (S.relic2 && S.relic2.found)),
         // THE CARD SYSTEM: what this run played (the dashboard splits every win rate on it)
         cards_played: (S.deck && S.deck.played && S.deck.played.length) || 0,
         cards: (S.deck && S.deck.played) ? S.deck.played.map(p => p.id) : [],
@@ -3168,6 +3168,22 @@ const G = {
     if (!Array.isArray(data.ashes)) data.ashes = [];
     if (!data.barbBands || typeof data.barbBands !== 'object') data.barbBands = {};   // pre-156: no band remembers its reinforcements
     if (!Array.isArray(data.buildQueue)) data.buildQueue = [];   // pre-240: nothing queued for a builder
+    /* pre-242 relics: one a map, ten kinds at their old footprints. Every old
+       key is still a relic, now drawn at its true size: the record takes the
+       def's footprint (anchored where it lay, kept on the board) and the
+       second, small relic is simply absent */
+    if (data.relic2 === undefined) data.relic2 = null;
+    if (window.Relics && Relics.DEFS) for (const k of ['relic', 'relic2']) {
+      const r = data[k];
+      if (!r) continue;
+      const d = Relics.DEFS[r.key];
+      if (!d) { data[k] = null; continue; }
+      if (r.w !== d.w || r.h !== d.h) {
+        r.w = d.w; r.h = d.h;
+        r.x = Math.max(1, Math.min(r.x, CFG.W - 1 - d.w));
+        r.y = Math.max(1, Math.min(r.y, CFG.H - 1 - d.h));
+      }
+    }
     if (!Array.isArray(data.ruins)) data.ruins = [];   // pre-156 saves: the scorch alone, no drawn remains   // pre-burn saves: no smouldering ground
     // pre-sapper saves: no bridges, and rebuild the fast passability mirror
     if (!Array.isArray(data.bridges)) data.bridges = [];
@@ -3395,6 +3411,8 @@ const G = {
     }
     S = data;
     Bld._block = null;
+    // the relics this world hides: their pictures, asked now (never at boot)
+    if (window.Relics && Relics.wantArt) Relics.wantArt();
     /* analytics: a continued save ends the SAME run it started as — so a
        closed_tab row from the tab it was left in is superseded by the real
        ending that comes later (migration 0007 keeps one row per run_id). A

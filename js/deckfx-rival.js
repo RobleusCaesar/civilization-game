@@ -226,9 +226,13 @@
        finding one draws the run's RNG — the kraken's watch or a spy's mark
        must never dig up treasure as a side effect. */
     light(idxs, relic) {
-      const ex = S.map.explored, N = CFG.W * CFG.H, r = S.relic, W = CFG.W;
-      const keep = r && !r.found && !relic
-        ? i => { const x = i % W, y = (i / W) | 0; return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
+      const ex = S.map.explored, N = CFG.W * CFG.H, W = CFG.W;
+      /* a map hides one relic or two (S.relic, and a big map's small
+         S.relic2); `relic` true charts them all, 'small' all but the main
+         one (Pathfinder's Map marks that one and finds the small one itself) */
+      const hid = relic === true ? [] : [S.relic, relic === 'small' ? null : S.relic2].filter(r => r && !r.found);
+      const keep = hid.length
+        ? i => { const x = i % W, y = (i / W) | 0; return hid.some(r => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h); }
         : null;
       const arr = this.litMask() || new Uint8Array(N);
       const fresh = [];
@@ -698,8 +702,12 @@
       apply() {
         const ok = this.can();
         if (!ok.ok) return ok;
-        const t = this._todo(), fresh = Deck.light(t.tiles);
+        const t = this._todo(), fresh = Deck.light(t.tiles, 'small');
         if (t.mark) Deck.run().relicMark = true;
+        /* the small second relic of a big map is not marked: the map charts
+           its ground and it is found there and then, on the card's own roll
+           (NO CARD DRAWS THE RUN'S RNG) */
+        if (S.relic2 && !S.relic2.found && window.Relics && Relics.checkDiscovery) Relics.checkDiscovery(Math.random);
         if (window.R && R.startCardShow) {
           const W = CFG.W, mask = new Uint8Array(W * CFG.H);
           for (const i of fresh) mask[i] = 1;

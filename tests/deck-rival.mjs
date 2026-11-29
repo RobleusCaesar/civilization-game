@@ -150,7 +150,7 @@ await p.evaluate(() => {
       S.units = []; S.buildings = S.buildings.filter(z => z.key === 'tc');
       const P = Bld.tcOf('P'), A = Bld.tcOf('A');
       P.x = 3; P.y = 3; A.x = W - 6; A.y = CFG.H - 6;
-      S.relic = null;
+      S.relic = null; S.relic2 = null;
       if (S.ai) { S.ai.knownB = {}; S.ai.seen = null; }
       Bld._block = null; G._wb = null;
       if (G.vis) G.vis.fill(0);
@@ -560,7 +560,7 @@ await p.evaluate(() => {
     out.endLog = /burned out/.test(S.log[0].msg);
     // A RELIC IN THE RING IS FOUND — legitimately, its own roll and all
     __rv.fresh('rv-scout2'); __rv.flat(false); G.updateVisibility();
-    S.relic = { key: 'aqueduct', x: 20, y: 20, w: 4, h: 2, found: 0, amount: 0 };
+    S.relic = { key: 'aqueduct', x: 20, y: 20, w: 4, h: 2, found: 0, amount: 0 }; S.relic2 = null;
     const s0 = S.res.stone, rngR = S.rngState;
     Deck.play('scouts_fire', { x: 22.5, y: 24.5 });
     out.found = S.relic.found > 0 && S.res.stone > s0;
@@ -572,14 +572,14 @@ await p.evaluate(() => {
     // the CONTROL: the same relic found by a hand that walked there rolls
     // its reward on the run's RNG, as it always has — the probe can see a draw
     __rv.fresh('rv-scout2w'); __rv.flat(false); G.updateVisibility();
-    S.relic = { key: 'aqueduct', x: 20, y: 20, w: 4, h: 2, found: 0, amount: 0 };
+    S.relic = { key: 'aqueduct', x: 20, y: 20, w: 4, h: 2, found: 0, amount: 0 }; S.relic2 = null;
     __rv.unit('rider', 'P', 21.5, 21.5);
     const rngW = S.rngState;
     G.updateVisibility();
     out.walkDraws = S.relic.found > 0 && S.rngState !== rngW;
     // …one outside it is not, and nothing draws
     __rv.fresh('rv-scout3'); __rv.flat(false); G.updateVisibility();
-    S.relic = { key: 'aqueduct', x: 30, y: 30, w: 4, h: 2, found: 0, amount: 0 };
+    S.relic = { key: 'aqueduct', x: 30, y: 30, w: 4, h: 2, found: 0, amount: 0 }; S.relic2 = null;
     const rng3 = S.rngState;
     Deck.play('scouts_fire', { x: 15.5, y: 15.5 });
     out.notFound = !S.relic.found && S.rngState === rng3;
@@ -656,7 +656,7 @@ await p.evaluate(() => {
     const out = {};
     __rv.fresh('rv-map'); const { P, A } = __rv.flat(false);
     G.updateVisibility();
-    S.relic = { key: 'aqueduct', x: 18, y: 24, w: 4, h: 2, found: 0, amount: 0 };
+    S.relic = { key: 'aqueduct', x: 18, y: 24, w: 4, h: 2, found: 0, amount: 0 }; S.relic2 = null;
     const hut = __rv.bld('A', 'house', 20, 14);
     const rv = __rv.unit('villager', 'A', 22.5, 16.5);
     out.c = Deck.card('pathfinders_map');
@@ -689,7 +689,7 @@ await p.evaluate(() => {
     out.again2 = Deck.canPlay('pathfinders_map');
     // a world all charted with the relic unfound and UNMARKED may still mark it
     __rv.fresh('rv-map2'); __rv.flat(true); G.updateVisibility();
-    S.relic = { key: 'aqueduct', x: 18, y: 24, w: 4, h: 2, found: 0, amount: 0 };
+    S.relic = { key: 'aqueduct', x: 18, y: 24, w: 4, h: 2, found: 0, amount: 0 }; S.relic2 = null;
     for (let y = 24; y < 26; y++) for (let x = 18; x < 22; x++) S.map.explored[MapGen.idx(x, y)] = 0;
     out.markOnly = Deck.canPlay('pathfinders_map').ok && Deck.play('pathfinders_map').ok && S.deck.relicMark === true && !S.relic.found;
     /* WHETHER IT PLAYS NEVER SAYS A RELIC IS THERE: a world whose map is all
@@ -697,9 +697,9 @@ await p.evaluate(() => {
        relic lies unfound under it (its footprint charted, the find not yet
        made) or there is none at all. Asked of S.relic, the first played. */
     __rv.fresh('rv-map3'); __rv.flat(true); G.updateVisibility();
-    S.relic = { key: 'aqueduct', x: 18, y: 24, w: 4, h: 2, found: 0, amount: 0 };
+    S.relic = { key: 'aqueduct', x: 18, y: 24, w: 4, h: 2, found: 0, amount: 0 }; S.relic2 = null;
     const withRelic = Deck.canPlay('pathfinders_map');
-    S.relic = null;
+    S.relic = null; S.relic2 = null;
     const without = Deck.canPlay('pathfinders_map');
     out.blind = { withRelic, without };
     return out;
@@ -1387,7 +1387,7 @@ await p.evaluate(() => {
     __rv.bld('A', 'house', 16, 26);
     __rv.unit('fireship', 'A', 14.5, 31.5);
     __rv.unit('villager', 'A', 22.5, 20.5);
-    S.relic = { key: 'aqueduct', x: 8, y: 16, w: 4, h: 2, found: 0, amount: 0 };
+    S.relic = { key: 'aqueduct', x: 8, y: 16, w: 4, h: 2, found: 0, amount: 0 }; S.relic2 = null;
     G.updateVisibility();
     R.rebuildTerrain();
     Screens.show('playing');

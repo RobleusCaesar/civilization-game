@@ -1051,7 +1051,7 @@ await p.evaluate(() => {
     // a sea to the east, the far half of the world dark, a relic in it
     for (let y = 0; y < CFG.H; y++) for (let x = 24; x < 34; x++) if (MapGen.inB(x, y)) { const i = MapGen.idx(x, y); S.map.terrain[i] = T.WATER; if (S.map.seenTerrain) S.map.seenTerrain[i] = T.WATER; }
     for (let i = 0; i < W * CFG.H; i++) { const x = i % W, y = (i / W) | 0; if (Math.hypot(x - P.x, y - P.y) > 9) S.map.explored[i] = 0; }
-    S.relic = { key: 'aqueduct', x: 18, y: 18, w: 2, h: 2, found: 0, amount: 0 };
+    S.relic = { key: 'aqueduct', x: 18, y: 18, w: 2, h: 2, found: 0, amount: 0 }; S.relic2 = null;
     G.updateVisibility();
     R.cam.z = 1.7; R.centerOn(Bld.cx(P), Bld.cy(P));
     R.cardShows = [];
@@ -1298,7 +1298,7 @@ await p.evaluate(() => {
     const zFit = R.cam.z;
     DeckUI.endAim(true, true);
     for (let y = 0; y < CFG.H; y++) for (let x = 0; x < CFG.W; x++) if (Math.hypot(x - (P.x + 14), y - (P.y + 12)) < 11) S.map.explored[MapGen.idx(x, y)] = 0;
-    S.relic = { key: 'aqueduct', x: P.x + 18, y: P.y + 13, w: 2, h: 2, found: 0, amount: 0 };
+    S.relic = { key: 'aqueduct', x: P.x + 18, y: P.y + 13, w: 2, h: 2, found: 0, amount: 0 }; S.relic2 = null;
     const floats = [], fl = R.float;
     R.float = function (x, y, txt) { floats.push({ x, y, txt, at: 'play' }); return fl.apply(this, arguments); };
     R.cardShows = [];

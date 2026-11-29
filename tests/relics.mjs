@@ -1,5 +1,7 @@
-/* WILDERNESS RELICS CONTRACT (js/relics.js) — one hidden antiquity per map,
-   found by exploring, purely additive:
+/* WILDERNESS RELICS CONTRACT (js/relics.js) — the works of a vanished
+   people hidden in the wild, found by exploring, purely additive. Thirty,
+   ten each big, medium and small (build 242): a large or extra-large board
+   hides one big and one small, the smallest board one medium.
 
    1. THE MAP IS UNTOUCHED: tile data is bit-identical with relics on and
       off, and placement itself writes nothing — pinned the same way the
@@ -16,6 +18,10 @@
       resource node, base terrain per def.
    6. A 404 falls back to the procedural placeholder; the relic draws only
       once explored, and marks the minimap only once found.
+   7. THE THIRTY: ten of each size, each with its art on disk at its true
+      size (footprint width × 128, taller than its footprint as the thing
+      really is), every kind of find paying what it says (goods, people, a
+      herd, a boat, a blessing, a chart, a vision), on one draw.
 
    Run after touching js/relics.js, G.newGame's relic call, the
    updateVisibility discovery hook, Assets.setRelicArt, or the ?dev=1
@@ -83,9 +89,17 @@ const out = await p.evaluate(() => {
     let goldSeed = null;
     for (let i = 0; i < 40 && !goldSeed; i++) {
       G.newGame('rg' + i, 'moderate', 'large');
-      if (S.relic && Relics.DEFS[S.relic.key].res === 'gold') goldSeed = 'rg' + i;
+      if ([S.relic, S.relic2].some(r => r && Relics.DEFS[r.key].give.res && Relics.DEFS[r.key].give.res.gold)) goldSeed = 'rg' + i;
     }
-    G.newGame('rq3', 'moderate', 'large');
+    // a world whose main relic's find holds GOODS (most do; some hold people)
+    let gSeed = 'rq3';
+    for (let i = 0; i < 40; i++) {
+      G.newGame('rq3' + (i ? '-' + i : ''), 'moderate', 'large');
+      const g0 = S.relic && Relics.DEFS[S.relic.key].give;
+      if (g0 && g0.res && !g0.bless && !g0.units) { gSeed = 'rq3' + (i ? '-' + i : ''); break; }
+    }
+    G.newGame(gSeed, 'moderate', 'large');
+    S.relic2 = null;
     Screens._demo = false; Screens.show('playing'); S.paused = true;
     // finish the draft the way a real game does — an unfinished one is
     // auto-resolved by loadJSON (Cards.pick applies the origin's own grant),
@@ -93,7 +107,7 @@ const out = await p.evaluate(() => {
     if (S.draft && !S.draft.done && window.Cards) Cards.pick(0);
     const r = S.relic;
     ck('aRelicToFind', !!r, r ? r.key : 'rq3 rolled none — pick another seed');
-    const def = Relics.DEFS[r.key], range = Relics.REWARD[def.res];
+    const def = Relics.DEFS[r.key], good = Object.keys(def.give.res)[0], range = def.give.res[good];
     // the dev x-ray is not exploration
     G.freeVis = true; G.updateVisibility();
     ck('theXRayFindsNothing', !r.found, '');
@@ -101,10 +115,10 @@ const out = await p.evaluate(() => {
     // …an honest reveal is
     const u = S.units.find(z => z.owner === 'P' && Units.isVillager(z));
     u.x = r.x + 0.5; u.y = r.y + 0.5; u.task = null; u.path = null;
-    const before = S.res[def.res];
+    const before = S.res[good];
     G.updateVisibility();
-    ck('theFirstRevealGrantsOnce', r.found > 0 && S.res[def.res] === before + r.amount,
-      `+${r.amount} ${def.res}`);
+    ck('theFirstRevealGrantsOnce', r.found > 0 && S.res[good] === before + r.amount,
+      `+${r.amount} ${good}`);
     ck('theRollLandsInItsRange', r.amount >= range[0] && r.amount <= range[1],
       `${r.amount} in [${range[0]}, ${range[1]}]`);
     ck('goldKeepsItsOwnSmallerScale',
@@ -112,15 +126,15 @@ const out = await p.evaluate(() => {
       Relics.REWARD.gold[0] === 20 && Relics.REWARD.gold[1] === 60 && Relics.REWARD.stone[1] === 150,
       `gold [${Relics.REWARD.gold}] vs stone [${Relics.REWARD.stone}]` + (goldSeed ? ` (gold relic on ${goldSeed})` : ''));
     // a second reveal pass grants nothing more
-    const after = S.res[def.res];
+    const after = S.res[good];
     G.updateVisibility();
-    ck('aSecondLookPaysNothing', S.res[def.res] === after, '');
+    ck('aSecondLookPaysNothing', S.res[good] === after, '');
     // …and neither does a reload
     const json = G.saveJSON();
     G.loadJSON(json);
     G.updateVisibility();
     ck('theFindRidesInTheSave', S.relic.found === r.found && S.relic.amount === r.amount &&
-      S.res[def.res] === after, '');
+      S.res[good] === after, '');
     ck('andStaysTappableForever', Relics.hitAt(S.relic.x, S.relic.y) === true, '');
     ck('theChronicleNamesTheFind', S.log.some(l => l.msg.indexOf(def.name) >= 0), '');
   }
@@ -137,11 +151,11 @@ const out = await p.evaluate(() => {
     const read = AI.assess();
     const reachWith = AI.aiLandReach().slice();
     const ctxWith = JSON.stringify(AI.probeAssault(read));
-    const saved = S.relic;
-    S.relic = null;
+    const saved = S.relic, saved2 = S.relic2;
+    S.relic = null; S.relic2 = null;
     const reachWithout = AI.aiLandReach().slice();
     const ctxWithout = JSON.stringify(AI.probeAssault(read));
-    S.relic = saved;
+    S.relic = saved; S.relic2 = saved2;
     let same = reachWith.length === reachWithout.length;
     for (let i = 0; same && i < reachWith.length; i++) if (reachWith[i] !== reachWithout[i]) same = false;
     ck('theAisGroundIsUnchanged', same, 'land reach byte-identical with and without');
@@ -155,16 +169,17 @@ const out = await p.evaluate(() => {
     const keys = {};
     for (let i = 0; i < 14; i++) {
       G.newGame('rs' + i, i % 2 ? 'hard' : 'moderate', i % 3 ? 'large' : 'xlarge');
-      const r = S.relic;
-      if (!r) { none++; continue; }
+      if (!S.relic) { none++; continue; }
       placed++;
+      for (const r of [S.relic, S.relic2]) { if (!r) continue;
       keys[r.key] = (keys[r.key] || 0) + 1;
       const d = Relics.DEFS[r.key];
       const P0 = S.map.spawns.player, A0 = S.map.spawns.ai;
       const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
-      if (Math.hypot(cx - P0.x, cy - P0.y) < 14 || Math.hypot(cx - A0.x, cy - A0.y) < 14)
+      const deepMin = Relics.DEEP[d.tier][Relics.DEEP[d.tier].length - 1] * Math.min(1, CFG.W / 55);
+      if (Math.hypot(cx - P0.x, cy - P0.y) < deepMin || Math.hypot(cx - A0.x, cy - A0.y) < deepMin)
         bad = bad || `rs${i} ${r.key} on a doorstep`;
-      if (r.x < 4 || r.y < 4 || r.x + r.w > CFG.W - 4 || r.y + r.h > CFG.H - 4)
+      if (r.x < 3 || r.y < 3 || r.x + r.w > CFG.W - 3 || r.y + r.h > CFG.H - 3 || r.y - Relics.riseTiles(d) < 1)
         bad = bad || `rs${i} ${r.key} on the rim`;
       const baseT = d.base === 'water' ? T.WATER : T.GRASS;
       for (let dy = 0; dy < r.h; dy++) for (let dx = 0; dx < r.w; dx++)
@@ -174,6 +189,7 @@ const out = await p.evaluate(() => {
         const nx = r.x + dx, ny = r.y + dy;
         if (MapGen.inB(nx, ny) && NODE[S.map.terrain[MapGen.idx(nx, ny)]])
           bad = bad || `rs${i} ${r.key} crowding a resource node`;
+      }
       }
     }
     const dist = Object.entries(keys).map(([k, n]) => `${k}:${n}`).join(' ');
@@ -231,9 +247,96 @@ const out = await p.evaluate(() => {
       shipped.length ? shipped.join(', ') : 'no relic art shipped yet');
   }
 
+  // ---- 7. the thirty: sizes, boards, every kind of find ----
+  {
+    const defs = Object.values(Relics.DEFS), by = t => defs.filter(d => d.tier === t).length;
+    ck('thirtyRelicsTenOfEachSize', defs.length === 30 && by('big') === 10 && by('medium') === 10 && by('small') === 10,
+      `${defs.length}: ${by('big')} big, ${by('medium')} medium, ${by('small')} small`);
+    ck('everyRelicSaysWhatItHolds', defs.every(d => d.give && Object.keys(d.give).length && d.flavor && d.flavor.length > 60), '');
+    let bigOk = 0, bigN = 0, apartOk = true, kinds = {};
+    for (let i = 0; i < 8; i++) {
+      G.newGame('rb' + i, 'moderate', i % 2 ? 'large' : 'xlarge');
+      bigN++;
+      if (S.relic && Relics.DEFS[S.relic.key].tier === 'big' && S.relic2 && Relics.DEFS[S.relic2.key].tier === 'small') bigOk++;
+      if (S.relic && S.relic2 && Math.hypot(S.relic.x - S.relic2.x, S.relic.y - S.relic2.y) < Relics.APART - 6) apartOk = false;
+      if (S.relic) kinds[S.relic.key] = 1;
+    }
+    ck('aBigBoardHidesABigAndASmall', bigOk >= 7 && apartOk, `${bigOk}/${bigN}, ${Object.keys(kinds).length} kinds of big`);
+    let medOk = 0;
+    for (let i = 0; i < 8; i++) {
+      G.newGame('rm' + i, 'moderate', 'medium');
+      if (S.relic && Relics.DEFS[S.relic.key].tier !== 'big' && !S.relic2) medOk++;
+    }
+    ck('theSmallestBoardHidesOneMedium', medOk >= 7, `${medOk}/8`);
+    // every kind of find, granted on the same ground of one world
+    G.newGame('rq3', 'moderate', 'large');
+    Screens._demo = false; S.paused = true;
+    if (S.draft && !S.draft.done && window.Cards) Cards.pick(0);
+    const tc0 = Bld.tcOf('P');
+    const spot = MapGen.findNear(tc0.x + 6, tc0.y + 6, 12, (x, y) => S.map.terrain[MapGen.idx(x, y)] === T.GRASS && Path.passable(x, y, 'P') && !Bld.at(x, y));
+    const water = (() => { for (let r = 1; r < 30; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      const x = spot.x + dx, y = spot.y + dy;
+      if (MapGen.onBoard(x, y) && S.map.terrain[MapGen.idx(x, y)] === T.WATER) return { x, y }; } return null; })();
+    const bad = [];
+    const count = (kind, owner) => S.units.filter(u => u.kind === kind && u.owner === owner).length;
+    for (const d of defs) {
+      const at = (d.give.boat && water) ? { x: water.x, y: water.y } : spot;
+      const r = { key: d.key, x: at.x, y: at.y, w: d.w, h: d.h, found: 0, amount: 0 };
+      const res0 = Object.assign({}, S.res), u0 = {};
+      for (const g of (d.give.units || [])) u0[g.kind] = count(g.kind, 'P');
+      const h0 = d.give.herd ? count(d.give.herd.kind, 'W') : 0, b0 = d.give.boat ? count(d.give.boat, 'P') : 0;
+      if (d.give.chart || d.give.vision) S.map.explored.fill(0);   // each chart on fresh dark
+      const ex0 = S.map.explored.reduce((a, v) => a + v, 0);
+      const rng0 = S.rngState;
+      Relics.grant(r, Math.random);
+      if (!r.found) bad.push(d.key + ' not found');
+      if (S.rngState !== rng0) bad.push(d.key + ' drew the run\'s RNG on a card\'s roll');
+      for (const good of Object.keys(d.give.res || {})) {
+        const [lo, hi] = d.give.res[good], got = S.res[good] - res0[good];
+        if (!(got >= lo && got <= hi) && !(d.give.bless && good === 'gold')) bad.push(`${d.key} ${good} +${got} not in [${lo},${hi}]`);
+      }
+      for (const g of (d.give.units || [])) if (count(g.kind, 'P') - u0[g.kind] !== g.n) bad.push(`${d.key} ${g.kind} ${count(g.kind, 'P') - u0[g.kind]}/${g.n}`);
+      if (d.give.herd && count(d.give.herd.kind, 'W') - h0 !== d.give.herd.n) bad.push(`${d.key} herd ${count(d.give.herd.kind, 'W') - h0}`);
+      if (d.give.boat && water && count(d.give.boat, 'P') - b0 !== 1) bad.push(`${d.key} boat`);
+      if (d.give.chart && S.map.explored.reduce((a, v) => a + v, 0) <= ex0) bad.push(`${d.key} charted nothing`);
+      if (d.give.bless && d.give.bless.days && !Deck.timed(d.give.bless.id)) bad.push(`${d.key} no ${d.give.bless.id}`);
+      if (d.give.bless && d.give.bless.charges && !((Deck.run().charges || {})[d.give.bless.id] > 0)) bad.push(`${d.key} no charges`);
+      if (d.give.vision) { const tc = Bld.tcOf('A'); if (tc && !S.map.explored[MapGen.idx(tc.x, tc.y)]) bad.push(`${d.key} saw no hall`); }
+      if (!r.got) bad.push(d.key + ' says nothing');
+    }
+    ck('everyKindOfFindPaysWhatItSays', bad.length === 0, bad.slice(0, 6).join('; ') || `${defs.length} finds, water ${water ? 'near' : 'none'}`);
+    // on foot the find draws ONE number of the run's and no more
+    const d = Relics.DEFS.lostcity, r = { key: 'lostcity', x: spot.x, y: spot.y, w: d.w, h: d.h, found: 0, amount: 0 };
+    const st0 = S.rngState; G.rand(); const st1 = S.rngState; S.rngState = st0;
+    Relics.grant(r);
+    ck('onFootTheFindDrawsOneNumber', S.rngState === st1, '');
+    // …and the art is fetched for the relics a world hides, never at boot
+    ck('theArtIsAskedForTheRelicsAWorldHides', !!(Assets._relicAsked && Assets._relicAsked[S.relic && S.relic.key]), '');
+  }
+
   return { res, fails };
 });
 
+// ---- the art on disk: every relic, its true size ----
+{
+  const fs = await import('node:fs');
+  const defs = await (async () => {
+    const src = fs.readFileSync(join(root, 'js/relics.js'), 'utf8');
+    const re = /(\w+): \{ key: '(\w+)', tier: '(\w+)',[^}]*?w: (\d+), h: (\d+)/g; const o = []; let m;
+    while ((m = re.exec(src))) o.push({ key: m[2], tier: m[3], w: +m[4], h: +m[5] });
+    return o;
+  })();
+  const bad = [];
+  for (const d of defs) {
+    const f = join(root, `assets/features/relic/relic-${d.w}x${d.h}-${d.key}-a.png`);
+    if (!fs.existsSync(f)) { bad.push(d.key + ' missing'); continue; }
+    const buf = fs.readFileSync(f), w = buf.readUInt32BE(16), h = buf.readUInt32BE(20);
+    if (w !== d.w * 128) bad.push(`${d.key} ${w} wide`);
+    if (d.tier === 'big' && h <= d.h * 128) bad.push(`${d.key} no taller than its footprint`);
+  }
+  out.res.everyRelicShipsItsArtAtTrueSize = (bad.length || defs.length !== 30 ? 'FAIL — ' : 'PASS — ') + (bad.join('; ') || defs.length + ' pictures');
+  if (bad.length || defs.length !== 30) out.fails.push('everyRelicShipsItsArtAtTrueSize');
+}
 for (const [k, v] of Object.entries(out.res)) console.log((v.startsWith('PASS') ? ' ' : '✗') + ' ' + k + ': ' + v);
 const hard = errs.filter(e => !/supabase|fetch|TUNNEL|net::|429/.test(e));
 if (hard.length) console.log('PAGE ERRORS:', hard.slice(0, 4));

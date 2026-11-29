@@ -377,7 +377,7 @@ node tests/moderate-dials.mjs # the retention pass's balance: Moderate's raid ca
 node tests/island-maps.mjs   # the sea is never bulldozed: land-OR-sea reachability, dock-capable coasts on a shared ocean, the island viability floor, per-seat resources+gold
 node tests/amphibious.mjs    # the rival fights across the sea: the sea-only read, TIDEWRACK outranking land plans, the crossing end to end in the real sim, stranded hulls sail home, the coast answers a seen sail
 node tests/tribe-traits.mjs  # each people keeps its home ground (sea=coast, wolf=carved forest alcove, flint=stone, woad=meadow, broken=gold) and its one habit: wolf pack tactics, flint brutes, the Broken's deserter toll, the Woadkin painting, Sea Folk longboat sorties end to end
-node tests/relics.mjs        # the wilderness relic: tile data bit-identical on/off, seed-deterministic placement with manners, discovery grants once (gold on its own scale) and rides the save, the AI stays blind, 404 art falls back to the placeholder
+node tests/relics.mjs        # the wilderness relics: thirty, ten big, ten medium, ten small, each drawn at its true size on disk; a large board hides a big and a small, the smallest one medium; tile data bit-identical on/off, seed-deterministic placement with manners, discovery grants once and rides the save, every kind of find pays what it says (goods, people, a herd, a boat, a blessing, a chart, a vision) on one draw (none on a card's roll), the AI stays blind, art asked for only the relics a world hides, 404 art falls back to the placeholder
 node tests/variants.mjs      # 16 landform variants: classic byte-identical, every combo×size playable+symmetric, difficulty leans the size, a pinned seed founds that world once, saves carry the world's name
 node tests/animal-art.mjs    # character-class art path: 8-way facing from real displacement (WeakMap, never in a save), strip sheets slice+set playback, per-lookup fallback to the procedural cast; each animal strip holds ITS OWN view (front/rear narrow, profiles wide)
 node tests/archer-art.mjs    # archer line plumbing: military sheet keys {kind}-{p|a}-{tunic} recolored at install, no kind in the boot probe, ranged fight pose vs buildings at reach, deterministic miss overshoot, capped fire-arrow ground strikes
@@ -2871,6 +2871,47 @@ a guided man (measured); every hook guards on the method it calls.
 **A test that edits terrain after `G.newGame` must rebuild the V4 world**
 (`TerrainX.rebuildAll()` once `TerrainX.ready`): its water outline is taken
 inside newGame, and a meadow painted over a lake still shimmers underneath.
+
+**THIRTY WONDERS OF A LOST AGE** (`js/relics.js`, `Assets.wantRelic`, the
+`relUp` flush in `R.draw`'s unit pass, tests/relics.mjs — operator, build
+242: "The aqueducts look weird because they're the size of people when in real
+life they are many stories high… a partially buried Greek or Roman statue…
+a broken and abandoned city… some awe and wonder… expand to 30. Maybe 10 big,
+10 medium, and 10 small. Big maps can have a big and small item; a small map
+might only have a medium item… generate a card, or specific resources and
+amounts, maybe even soldiers, villagers or animals"). **TRUE SCALE**: each
+relic's PNG (`assets/features/relic/relic-{W}x{H}-{key}-a.png`, PixelLab art
+in the house camera with the stone house as the style image, 64 art px a tile
+Scale2x'd to 128, masters in `assets/masters/relic/`) is as wide as its
+footprint and as TALL as the thing is; it rises above the footprint,
+bottom-anchored. What stands ON the footprint is drawn in the ground pass
+(`Relics.draw`); what RISES above it in the unit pass (`Relics.drawUpper`,
+one pointer walked like the mountain strips), so a man north of it is behind
+it (seen through its arches) and one on or south of it in front. `RISE` is
+the measured rise per kind, so placement keeps the art on the board before a
+picture is fetched. **SIZES AND BOARDS** (`Relics.place` / `_pick`): a board
+of 50+ tiles hides one BIG (falling back a size) and, `APART` from it, one
+SMALL (`S.relic2`, every save; a pre-242 save backfills null and its relic
+takes its def's new footprint, anchored where it lay); a smaller board one
+MEDIUM. The deep rings (`DEEP` per size) shrink with a smaller board, and
+the order kinds are tried in is a hash of the seed and the kind
+(`mulberry32(hashSeed(seed::relic::key))`), never a shuffle off the stream
+(seeds a letter apart dealt the same three kinds). **WHAT A FIND HOLDS** (each
+def's `give`, granted by `Relics.grant`): goods (one roll spread over them),
+units out of the ruins (the player's, `{card: true}`, one to a tile on open
+ground), a wild herd, a hull on the nearest water, a card's blessing cast on
+the spot (`Deck.addTimed` or charges — where cards are off, gold instead), a
+chart (`G.reveal`) or a vision of the rival's hall; `r.got` says it, in the
+toast, the chronicle and the panel. ONE draw of the run's RNG on foot, none
+on a card's roll (Scout's Fire passes `Math.random`, and Pathfinder's Map
+finds a small second relic itself on `Math.random` while it marks the main
+one; `Deck.light` keeps both footprints dark unless told). **NEVER AT
+BOOT**: the art is asked for only for the relics a world hides
+(`Relics.wantArt` from `place`, `loadJSON` and the journey's populate), late
+tier, never counted against the plaque. The journey's game 1 hides the
+Wayside Shrine (1x1) by the south pond — the 7x2 aqueduct no longer fits the
+glen. **The `window.Units` / `window.UI` trap again**: a relic's people and
+its toast ask `typeof Units` / `typeof UI`.
 
 **THE VOTE OFFER IS RETIRED** (build 176 — operator: "146 players saw it, 1
 voted. Remove it"). `js/vote.js`, its tag, `CFG.CARDS.VOTE`, both hooks

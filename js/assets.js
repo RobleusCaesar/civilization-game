@@ -1435,6 +1435,17 @@ const Assets = {
   },
   relicSlotKey(key) { return 'rl|' + key; },
   relicUrl(key) { return this.RELIC_DIR + this.relicStem(key) + '.png?v=' + (CFG.ART_V || 1); },
+  /* asked only for the relics a world hides (Relics.wantArt, from
+     Relics.place and G.loadJSON) — never at boot: thirty pictures, most of
+     them several tiles of art, for one or two that a world can show. Late
+     tier: a relic is found by exploring, so no plaque ever waits for it. */
+  wantRelic(key) {
+    if (!this._relicAsked) this._relicAsked = {};
+    if (this._relicAsked[key] || this.relicArt[key]) return;
+    if (!window.Relics || !Relics.DEFS[key]) return;
+    this._relicAsked[key] = 1;
+    this._tryLoadRelic(key);
+  },
   _tryLoadRelic(key) {
     const img = new Image();
     const k = this.relicSlotKey(key);
@@ -1443,7 +1454,7 @@ const Assets = {
       this.setRelicArt(key, img);
     };
     img.onerror = () => { this.art[k] = null; };
-    this._track(img, true);
+    this._track(img, false, true);
     img.src = this.relicUrl(key);
   },
   setRelicArt(key, img) {
@@ -2732,7 +2743,6 @@ const Assets = {
       for (let i = 1; i <= this.CAMP_PROP_N; i++) this._tryLoadCampProp(tribe, i);
     }
     for (const w of this.wonderKeys()) this._tryLoadWonder(w);
-    for (const k of this.relicKeys()) this._tryLoadRelic(k);
     // (origin icons are ASKED FOR by the draft — Assets.wantOrigins — never probed here)
     for (const tName of this.formationTerrains())
       for (const stem of this.FORMATION_CATALOG[tName]) this._tryLoadFormation(tName, stem);

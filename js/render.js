@@ -17037,8 +17037,12 @@ const R = {
     };
     const units = S.units.slice().sort((a, b) => a.y - b.y);
     const unborn = this.summons.length && this._unborn;   // a card's muster: not out of its light yet
+    /* …and what a RELIC raises above its footprint stands between the
+       people north of it and those on it (Relics.drawUpper, js/relics.js) */
+    const relUp = window.Relics && Relics.drawUpper ? (y) => Relics.drawUpper(g, y) : null;
     for (const u of units) {
       msFlush(u.y);
+      if (relUp) relUp(u.y);
       if (bfx) bfx.flush(g, u.y);                          // the dead and the arrows north of his feet
       if (!G.visibleAt(u.x | 0, u.y | 0)) continue;
       if (unborn && unborn.has(u.id)) continue;
@@ -17171,6 +17175,7 @@ const R = {
       this.occludeByForts(g, u);
     }
     msFlush(1e9);
+    if (relUp) relUp(1e9);
     if (bfx) bfx.flush(g, 1e9);
     /* A UNIT BEHIND A MOUNTAIN IS HIDDEN, NOT LOST. Anyone standing on
        ground the lifted art covers (`_mtnOcc` — walkable tiles only, stamped

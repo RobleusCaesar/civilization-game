@@ -22,6 +22,15 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 242, date: '2026-11-29', title: 'Thirty wonders of a lost age',
+    items: [
+      'The wild country now hides thirty ruins of a vanished people, up from ten, and every one is newly drawn at its true size: an aqueduct towers four people high, two stone kings stand like towers, a whole lost city spreads across the land.',
+      'They come in three sizes. A large world hides one great monument and one small find, a small world one ruin of middling size.',
+      'A find can give more than goods now: warriors who kept watch there, families who come home with you, a herd, a boat, a view of the land around, a glimpse of your rival\'s hall, or a blessing for your fields, your builders or your hands.',
+      'People walking behind a tall ruin are hidden by it, and seen through its arches.',
+    ],
+  },
+  {
     build: 240, date: '2026-11-29', title: 'A line for your builders',
     items: [
       'When nobody is free and you tap Send builder or Repair, the job now joins a line instead of being refused, and its button glows to say it is waiting.',

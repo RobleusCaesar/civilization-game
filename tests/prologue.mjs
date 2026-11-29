@@ -334,9 +334,9 @@ const page = async (q, done) => {
      blow, away from the hunter and so from the hall — three hunts in ten ended
      11+ tiles out, and the lodge with them. The lesson deer falls to the first */
   ck('andFallsToTheFirstBlowWhereItGrazes', g1.deer.oneBlow, JSON.stringify(g1.deer));
-  ck('gameOneHidesARelicThatIsSeenToBeFound', !!g1.relic && g1.relic.key === 'aqueduct' && g1.relic.sight && g1.relic.charted && g1.relic.reach && !g1.relic.found0 && g1.relic.asideBefore === false
+  ck('gameOneHidesARelicThatIsSeenToBeFound', !!g1.relic && g1.relic.key === 'shrine' && g1.relic.sight && g1.relic.charted && g1.relic.reach && !g1.relic.found0 && g1.relic.asideBefore === false
     && g1.relic.found > 0 && g1.relic.gain > 0 && g1.relic.paidOnce, JSON.stringify(g1.relic));
-  ck('andMiraSaysWhatItGave', g1.relic && g1.relic.aside === true && /Broken Aqueduct/.test(g1.relic.text) && g1.relic.text.includes(String(g1.relic.amount)) && g1.relic.words <= 15,
+  ck('andMiraSaysWhatItGave', g1.relic && g1.relic.aside === true && /Wayside Shrine/.test(g1.relic.text) && g1.relic.text.includes(String(g1.relic.amount)) && g1.relic.words <= 15,
     g1.relic && g1.relic.text);
   ck('andGameOnesHallAsksFiveHundredWoodAndStone', g1.hallCost && g1.hallCost.wood === 500 && g1.hallCost.stone === 500, JSON.stringify(g1.hallCost));
   ck('gameThreesYardsStandWhereTheGuideSays', g3.hall === 3 && g3.workshop === 'ok' && g3.stable === 'ok' && g3.camp === 'ok',
