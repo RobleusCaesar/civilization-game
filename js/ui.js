@@ -4333,13 +4333,20 @@ const UI = {
           html += `<button class="abtn ${Bld.canAfford(net) ? '' : 'cant'}" data-act="togate">🚪 Build Gate<small>${Bld.costStr(net)} — replaces this section</small></button>`;
         }
         if (b.key === 'trade' && !b.construction && !b.upgrading) {
-          const spec = Bld.tradeSpec(b), ic = r => Bld.resIcon(r);
+          /* ONE LINE A BUTTON, LIKE EVERY OTHER (tests/trade-post.mjs
+             `theTradeButtonsReadOnOneLine`): a panel button stacks its children
+             in a column, and a good's icon becomes its own <i> (UI.iconHtml),
+             so "🍖 80 → ✨ 8" left bare stood as four rows. Each main line is
+             one <span>; the small line keeps its own row. Every good wears its
+             drawn picture here, gold too (UI.iconHtml paints ✨ as gold only
+             before a number, and "✨ Gold" is a name). */
+          const spec = Bld.tradeSpec(b), ic = r => r === 'gold' ? '<i class="ri" data-r="gold">\u2728</i>' : Bld.resIcon(r);
           // a road to the post brings the caravans home a tenth sooner (Bld.roadBoost)
           const trip = Math.round(spec.delay / Bld.roadMult(b, 'trade') * 10) / 10;
           if (b.caravan) {
             const haul = Bld.caravanHaul(b.caravan);
             const frac = Math.max(0, Math.min(1, 1 - b.caravan.t / (b.caravan.total || 1)));
-            html += `<div class="abtn cant" style="pointer-events:none">🐫 Caravan out — ${ic(haul.pay)} for ${ic(haul.need)} +${haul.amt}` +
+            html += `<div class="abtn cant" style="pointer-events:none"><span>🐫 Caravan out — ${ic(haul.pay)} for ${ic(haul.need)} +${haul.amt}</span>` +
               `<small><span id="carLeft">${Math.ceil(b.caravan.t / Bld.roadMult(b, 'trade'))}d</span> to return</small>` +
               `<div style="height:4px;margin-top:5px;background:rgba(0,0,0,0.4);border-radius:2px;overflow:hidden">` +
               `<div id="carBar" style="height:100%;width:${Math.round(frac * 100)}%;background:var(--gold)"></div></div></div>`;
@@ -4349,7 +4356,7 @@ const UI = {
                wood"), and it keeps the second step down to three choices. */
             html += `<span class="psub">🐫 <b>What do you need?</b> Pick what the caravan brings home — Lv ${b.level} post, ${trip}d each way.</span>`;
             for (const res of CFG.TRADE.goods)
-              html += `<button class="abtn" data-act="tradeneed" data-res="${res}">${ic(res)} ${this.RES_NAME[res]}<small>${res === 'gold' ? 'the dearest thing to buy' : 'paid for in goods or gold'}</small></button>`;
+              html += `<button class="abtn" data-act="tradeneed" data-res="${res}"><span>${ic(res)} ${this.RES_NAME[res]}</span><small>${res === 'gold' ? 'the dearest thing to buy' : 'paid for in goods or gold'}</small></button>`;
           } else {
             // STEP 2 — and what will you pay with? Live rate per pair, then go.
             const need = this.tradeNeed;
@@ -4360,7 +4367,7 @@ const UI = {
               const deal = Bld.tradeDeal(b, need, pay), c = Bld.canTrade(b, need, pay);
               if (!deal) continue;
               html += `<button class="abtn ${c.ok ? '' : 'cant'}" data-act="trade" data-res="${need}" data-pay="${pay}">` +
-                `${ic(pay)} ${deal.pay} → ${ic(need)} ${deal.get}` +
+                `<span>${ic(pay)} ${deal.pay} → ${ic(need)} ${deal.get}</span>` +
                 `<small>${c.ok ? `back in ${trip}d` : c.why}</small></button>`;
               payN++;
             }

@@ -285,7 +285,11 @@ notice and care about — a new feature, a rework, a fix to something they hit
 shared code `?v=` on the script tags. A small one (a word, a button's text, a
 fix nobody would miss, a test or a tool) still BUMPS THE CODE VERSION — the
 `?v=` is what makes a phone fetch the new scripts — and ships without a note;
-the newest note then simply stays the last notable build's.
+the newest note then simply stays the last notable build's. **THE NOTES ARE
+FOR GAMEPLAY** (operator, build 239: "Things that are small refinements like
+this, don't bother. Keep the updates in Settings to game play things that
+affect the players primarily"): a layout or look refinement (a button's lines,
+a menu's order, an icon) ships without one, however visible.
 `tests/patch-notes.mjs` goes red only on a note numbered PAST the code. Lines
 are what a PLAYER would notice, in plain sentences: no camelCase, dotted
 names, brackets or file names (the contract refuses them). A day's work is
@@ -304,7 +308,7 @@ commit if the behaviour is meant to change.
 node tests/combined-arms.mjs   # AI assault composition: feint vs one full attack
 node tests/wall-line.mjs       # a building may NEVER be part of the AI wall line
 node tests/siege-progress.mjs  # a siege round is scored on PENETRATION, not damage
-node tests/trade-post.mjs      # any-resource exchange stays stingy in every direction
+node tests/trade-post.mjs      # any-resource exchange stays stingy in every direction; its panel's buttons read on one line
 node tests/endgame-doom.mjs    # the no-way-back offer fires only when it is true
 node tests/endgame-doom-ai.mjs # the rival finishes a spent town, fog-honestly
 node tests/camp-crew.mjs       # a station's own hands raise its upgrade, then return

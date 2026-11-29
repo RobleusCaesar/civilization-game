@@ -122,6 +122,36 @@ const out = await p.evaluate(() => {
   ck('oneCaravanAtATime', !second, second ? 'a second caravan launched' : 'blocked');
   ck('minimumLoadEnforced', !poor.ok && /Needs/.test(poor.why || ''), poor.why);
 
+  // ---- THE TRADE BUTTONS READ ON ONE LINE, like every other panel button
+  // (operator, build 239: "too much empty space and weirdly few characters
+  // per line"). A panel button is a flex column, so every bare child is its
+  // own row: "🍖 80 → ✨ 8" bare stood as four. Each button carries ONE main
+  // line (one child besides its small line and a bar) and it is one row tall,
+  // at every level, on both steps and with a caravan out. ----
+  const lines = [], rows = [];
+  const look = tag => {
+    for (const btn of document.querySelectorAll('#panel .pactions .abtn')) {
+      if (!/tradeneed|trade$|^$/.test(btn.dataset.act || '') && !btn.textContent.includes('Caravan')) continue;
+      const main = [...btn.childNodes].filter(n => !(n.nodeType === 3 && !n.textContent.trim()))
+        .filter(n => !(n.nodeType === 1 && (n.tagName === 'SMALL' || n.tagName === 'DIV')));
+      const name = tag + ' ' + btn.textContent.trim().replace(/\s+/g, ' ').slice(0, 24);
+      if (main.length !== 1) { lines.push(name + ' (' + main.length + ')'); continue; }
+      const el = main[0], lh = parseFloat(getComputedStyle(btn).fontSize) * 1.6;
+      if (el.nodeType === 1 && el.getBoundingClientRect().height > lh) rows.push(name + ' ' + Math.round(el.getBoundingClientRect().height) + 'px');
+    }
+  };
+  UI.select('bld', post.id);
+  for (let lv = 1; lv <= 3; lv++) {
+    post.level = lv; post.caravan = null; S.res = { food: 5000, wood: 5000, stone: 5000, gold: 5000 };
+    UI.tradeNeed = null; UI.renderPanel(); look('L' + lv + ' need');
+    for (const need of R) { UI.tradeNeed = need; UI.renderPanel(); look('L' + lv + ' ' + need); }
+    UI.tradeNeed = null; Bld.startTrade(post, 'food', 'wood'); UI.renderPanel(); look('L' + lv + ' caravan');
+  }
+  const seen = document.querySelectorAll('#panel .abtn').length;
+  post.caravan = null; UI.tradeNeed = null; UI.deselect();
+  ck('theTradeButtonsReadOnOneLine', seen > 0 && !lines.length && !rows.length,
+    lines.length ? 'several rows: ' + lines.slice(0, 4).join('; ') : rows.length ? 'wraps: ' + rows.slice(0, 4).join('; ') : 'every button one line, L1-L3, both steps and the caravan');
+
   // ---- legacy save: a caravan in flight from the old resource→gold shape ----
   post.caravan = { res: 'wood', gold: 25, t: 0.5, total: 2 };
   S.res = { food: 0, wood: 0, stone: 0, gold: 100 };
