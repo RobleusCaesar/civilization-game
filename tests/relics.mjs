@@ -50,6 +50,10 @@ const out = await p.evaluate(() => {
     Screens._demo = false;
     G.newGame('rq1', 'moderate', 'large');
     const withRelic = S.map.terrain.slice();
+    // a relic that IS a mountain (the Twin Kings) raises its own footprint: those tiles alone may differ
+    const raised = new Set();
+    for (const r of [S.relic, S.relic2]) if (r && Relics.DEFS[r.key].raise)
+      for (let dy = 0; dy < r.h; dy++) for (let dx = 0; dx < r.w; dx++) raised.add(MapGen.idx(r.x + dx, r.y + dy));
     const cardsWith = JSON.stringify(S.draft && S.draft.player && S.draft.player.cards);
     Relics.MAX_PER_MAP = 0;
     G.newGame('rq1', 'moderate', 'large');
@@ -57,17 +61,22 @@ const out = await p.evaluate(() => {
     const cardsWithout = JSON.stringify(S.draft && S.draft.player && S.draft.player.cards);
     Relics.MAX_PER_MAP = 1;
     let same = withRelic.length === withoutRelic.length;
-    for (let i = 0; same && i < withRelic.length; i++) if (withRelic[i] !== withoutRelic[i]) same = false;
-    ck('tileDataIsBitIdenticalOnAndOff', same, withRelic.length + ' tiles compared');
+    for (let i = 0; same && i < withRelic.length; i++)
+      if (withRelic[i] !== withoutRelic[i] && !(raised.has(i) && withRelic[i] === T.MOUNTAIN)) same = false;
+    ck('tileDataIsBitIdenticalOnAndOff', same, withRelic.length + ' tiles compared' + (raised.size ? ', ' + raised.size + ' raised as mountain' : ''));
     ck('andNoRelicExistsWhenTunedOff', true, '');   // (asserted properly below — MAX 0 leaves S.relic null)
     ck('theRunsOwnRngIsUntouched', cardsWith === cardsWithout,
       'the card deal is the canary for a stray draw');
     // placement itself writes nothing: re-run it on the standing map
     const before = S.map.terrain.slice();
     Relics.place();
+    const raised2 = new Set();
+    for (const r of [S.relic, S.relic2]) if (r && Relics.DEFS[r.key].raise)
+      for (let dy = 0; dy < r.h; dy++) for (let dx = 0; dx < r.w; dx++) raised2.add(MapGen.idx(r.x + dx, r.y + dy));
     let same2 = true;
-    for (let i = 0; i < before.length; i++) if (before[i] !== S.map.terrain[i]) { same2 = false; break; }
-    ck('placementWritesNothing', same2, '');
+    for (let i = 0; i < before.length; i++)
+      if (before[i] !== S.map.terrain[i] && !(raised2.has(i) && S.map.terrain[i] === T.MOUNTAIN)) { same2 = false; break; }
+    ck('placementWritesNothing', same2, 'but a raised mountain under its own relic');
   }
 
   // ---- 2. deterministic from the seed ----
@@ -182,9 +191,15 @@ const out = await p.evaluate(() => {
       if (r.x < 3 || r.y < 3 || r.x + r.w > CFG.W - 3 || r.y + r.h > CFG.H - 3 || r.y - Relics.riseTiles(d) < 1)
         bad = bad || `rs${i} ${r.key} on the rim`;
       for (let dy = 0; dy < r.h; dy++) for (let dx = 0; dx < r.w; dx++) {
+        const v = S.map.terrain[MapGen.idx(r.x + dx, r.y + dy)];
+        if (d.raise) { if (v !== T.MOUNTAIN) bad = bad || `rs${i} ${r.key} not raised as mountain`; continue; }
+        if (d.base === 'span') {
+          const end = dx === 0 || dx === r.w - 1;
+          if (end ? v !== T.GRASS : (v !== T.GRASS && v !== T.WATER)) bad = bad || `rs${i} ${r.key} not across water`;
+          continue;
+        }
         const baseT = d.base === 'water' || (d.base === 'shore' && dy === r.h - 1) ? T.WATER : T.GRASS;
-        if (S.map.terrain[MapGen.idx(r.x + dx, r.y + dy)] !== baseT)
-          bad = bad || `rs${i} ${r.key} off its ground`;
+        if (v !== baseT) bad = bad || `rs${i} ${r.key} off its ground`;
       }
       // a monument cut into a mountain has the mountain at its back
       if (d.backTo) {
@@ -332,6 +347,47 @@ const out = await p.evaluate(() => {
     const ck = (n, ok, i) => { res[n] = (ok ? 'PASS' : 'FAIL') + (i ? ' — ' + i : ''); if (!ok) fails.push(n); };
     Screens._demo = false;
     G.newGame('rq-ground', 'moderate', 'xlarge');
+    // ---- a relic that IS a mountain raises its footprint, and the kit leaves it the rock ----
+    {
+      const dk = Relics.DEFS.sentinels;
+      let sp = null;
+      for (const deep of [16, 10, 6, 2]) { sp = Relics._site(dk, mulberry32(11), deep, null); if (sp) break; }
+      ck('theTwinKingsFindAPlace', !!sp, '');
+      if (sp) {
+        const before = S.map.terrain.slice();
+        S.relic = { key: 'sentinels', x: sp.x, y: sp.y, w: dk.w, h: dk.h, found: 0, amount: 0 }; S.relic2 = null;
+        Relics.raiseGround(S.relic, S.map);
+        let raisedAll = true, other = 0;
+        for (let i = 0; i < before.length; i++) {
+          const x = i % CFG.W, y = (i / CFG.W) | 0, inF = x >= sp.x && x < sp.x + dk.w && y >= sp.y && y < sp.y + dk.h;
+          if (inF && (S.map.terrain[i] !== T.MOUNTAIN || S.map.seenTerrain[i] !== T.MOUNTAIN || Path.passable(x, y, 'P'))) raisedAll = false;
+          if (!inF && S.map.terrain[i] !== before[i]) other++;
+        }
+        ck('theKingsStandOnMountainNobodyWalksThrough', raisedAll && other === 0, other + ' other tiles moved');
+        Relics.wantArt();
+        for (let i = 0; i < 100 && !(Assets.relicArt.sentinels && Assets.relicArt.sentinels.width); i++) await new Promise(r => setTimeout(r, 100));
+        const mt = R.mtnTerr(), k0 = MapGen.idx(sp.x, sp.y);
+        ck('andTheMountainKitLeavesThemTheRock', mt[k0] !== T.MOUNTAIN && S.map.terrain[k0] === T.MOUNTAIN, '');
+      }
+      // and the aqueduct stands across water wherever it is seated
+      const da = Relics.DEFS.aqueduct;
+      let ok = 0, tried = 0, seated = 0;
+      for (let s2 = 0; s2 < 6; s2++) {
+        G.newGame('rq-span' + s2, 'moderate', 'xlarge'); tried++;
+        let at = null;
+        for (const deep of [16, 10, 6, 2]) { at = Relics._site(da, mulberry32(5 + s2), deep, null); if (at) break; }
+        if (!at) continue;
+        seated++;
+        const wt = (a, b) => S.map.terrain[MapGen.idx(a, b)] === T.WATER;
+        let through = 0;
+        for (let dx = 1; dx < da.w - 1; dx++)
+          if (wt(at.x + dx, at.y) && wt(at.x + dx, at.y + 1) && (wt(at.x + dx, at.y - 1) || wt(at.x + dx, at.y + 2))) through++;
+        const ends = [0, da.w - 1].every(dx => [0, 1].every(dy => S.map.terrain[MapGen.idx(at.x + dx, at.y + dy)] === T.GRASS));
+        if (through >= 2 && ends) ok++;
+      }
+      ck('theAqueductStridesAcrossWater', seated >= 2 && ok === seated, ok + ' crossings of ' + seated + ' seated, ' + tried + ' worlds');
+      G.newGame('rq-ground', 'moderate', 'xlarge');
+    }
     const key = 'lostcity', d = Relics.DEFS[key];
     let spot = null;
     for (const deep of [16, 10, 6, 2]) { spot = Relics._site(d, mulberry32(7), deep, null); if (spot) break; }

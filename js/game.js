@@ -3183,6 +3183,8 @@ const G = {
         r.x = Math.max(1, Math.min(r.x, CFG.W - 1 - d.w));
         r.y = Math.max(1, Math.min(r.y, CFG.H - 1 - d.h));
       }
+      // a relic that is a mountain (build 244) stands on mountain in an older save too, where it can
+      if (d.raise && Relics.raiseGround) Relics.raiseGround(r, data.map);
     }
     if (!Array.isArray(data.ruins)) data.ruins = [];   // pre-156 saves: the scorch alone, no drawn remains   // pre-burn saves: no smouldering ground
     // pre-sapper saves: no bridges, and rebuild the fast passability mirror

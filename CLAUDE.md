@@ -377,7 +377,7 @@ node tests/moderate-dials.mjs # the retention pass's balance: Moderate's raid ca
 node tests/island-maps.mjs   # the sea is never bulldozed: land-OR-sea reachability, dock-capable coasts on a shared ocean, the island viability floor, per-seat resources+gold
 node tests/amphibious.mjs    # the rival fights across the sea: the sea-only read, TIDEWRACK outranking land plans, the crossing end to end in the real sim, stranded hulls sail home, the coast answers a seen sail
 node tests/tribe-traits.mjs  # each people keeps its home ground (sea=coast, wolf=carved forest alcove, flint=stone, woad=meadow, broken=gold) and its one habit: wolf pack tactics, flint brutes, the Broken's deserter toll, the Woadkin painting, Sea Folk longboat sorties end to end
-node tests/relics.mjs        # the wilderness relics: thirty, ten big, ten medium, ten small, each drawn at its true size on disk; a large board hides a big and a small, the smallest one medium; tile data bit-identical on/off, seed-deterministic placement with manners, discovery grants once and rides the save, every kind of find pays what it says (goods, people, a herd, a boat, a blessing, a chart, a vision) on one draw (none on a card's roll), the AI stays blind, art asked for only the relics a world hides, 404 art falls back to the placeholder
+node tests/relics.mjs        # the wilderness relics: thirty, ten big, ten medium, ten small, each drawn at its true size on disk; the Twin Kings raise their footprint to mountain (never cutting the map) and the kit leaves them the rock, the aqueduct stands across water; their land painted a slice a frame; a large board hides a big and a small, the smallest one medium; tile data bit-identical on/off but the Kings' raised footprint, seed-deterministic placement with manners, discovery grants once and rides the save, every kind of find pays what it says (goods, people, a herd, a boat, a blessing, a chart, a vision) on one draw (none on a card's roll), the AI stays blind, art asked for only the relics a world hides, 404 art falls back to the placeholder
 node tests/variants.mjs      # 16 landform variants: classic byte-identical, every combo×size playable+symmetric, difficulty leans the size, a pinned seed founds that world once, saves carry the world's name
 node tests/animal-art.mjs    # character-class art path: 8-way facing from real displacement (WeakMap, never in a save), strip sheets slice+set playback, per-lookup fallback to the procedural cast; each animal strip holds ITS OWN view (front/rear narrow, profiles wide)
 node tests/archer-art.mjs    # archer line plumbing: military sheet keys {kind}-{p|a}-{tunic} recolored at install, no kind in the boot probe, ranged fight pose vs buildings at reach, deterministic miss overshoot, capped fire-arrow ground strikes
@@ -2920,22 +2920,40 @@ game board, not sitting on top of it… long abandoned roads to a city, or maybe
 the remains of a battle… Make sure all the views are correct"). **THE ART
 CARRIES NO GROUND**: the painted diorama discs (a round of meadow under every
 piece) were cut away to the stone itself, and the redrawn pieces (the Fallen
-Colossus, the Acropolis, the Twin Kings, the Burned Hall, the Ghost Harbor,
-the Trackway) are squared to the front in the house camera — the old
-aqueduct's three-quarter turn is gone. **THE LAND ROUND IT IS PAINTED FROM ITS
+Colossus, the Acropolis, the Burned Hall, the Ghost Harbor, the Trackway,
+and in build 244 the aqueduct) are squared to the front in the house camera —
+the old aqueduct's three-quarter turn is gone. **THE LAND ROUND IT IS PAINTED FROM ITS
 OWN SILHOUETTE**, at the V4/V5 ground's density (two cells a world pixel), in
 two layers laid round the art's ground-pass blit: `under` — worn earth thinning
 raggedly into the meadow (its openness jittered, so it never stops on a tile's
 edge), a contact shadow cast down-right, fallen stone in the art's own colours,
 and each kind's extra (a lost city's and a gate's old ROADS running out over
-the land until the grass takes them back; the aqueduct's broken PIERS carrying
-its line on, foam where one stands in water; a BATTLE's shields, spears and
+the land until the grass takes them back; a BATTLE's shields, spears and
 helms at the King's Gate) — and `front`, grass and weeds over the foot and a
 bush at each end. Only on open ground (never water, a wood, a deposit, a crag
 or a building's plot); hashed off the relic's place, never an RNG; no tile,
-path or save. **THE TWIN KINGS ARE CARVED OUT OF A CRAG** and prefer a mountain
-at their backs (`backTo`, a soft score bonus; made a requirement, it seated on 1 or 2
-boards in 24); the Ghost Harbor stands on a SHORE footprint (`base: 'shore'`:
+path or save. **THE TWIN KINGS ARE A MOUNTAIN** (build 244 — operator: "the
+kings and their mountain need to be re-colored to look like the existing
+mountains and we should just recreate the whole mountain and replace what would
+be a procedurally generated mountain"): their picture is a whole massif drawn
+at the mountain kit's own scale and in its rock (one art pixel a world pixel,
+the 160px master ×4), the kings carved into its face, and their 5×2 footprint
+is RAISED to MOUNTAIN tiles when they are placed (`raise`, `Relics.raiseGround`
+— the map and the player's memory of it, and at load for an older save whose
+Kings stood on grass) — THE ONE RELIC THAT WRITES THE MAP: rock is drawn there,
+so nobody walks there. The raise is refused unless the walkable tiles of the
+ring round the footprint are ONE run (`_ringArc`), so a solid block can never
+cut the map; the mountain kit reads the map without those tiles
+(`R.mtnTerr`, the hole asked of `Relics.mtnHole` once their picture has landed)
+and dresses any range round them, and the Kings still prefer a mountain at
+their backs (`backTo`, a soft bonus). **THE AQUEDUCT CROSSES WATER** (the same
+ruling: "the aqueduct still looks out of place… replace it"): a low single
+arcade seen from above, its channel on top and its middle spans fallen, on a
+`base: 'span'` footprint — both end columns on the banks, and two or more
+columns wet through its depth and on past it, a stream or a cove's mouth, so
+the real water runs through its arches (found over the whole board, `_site`'s
+`every`; about two boards in three hold one, and on the rest another big relic
+is hidden). The Ghost Harbor stands on a SHORE footprint (`base: 'shore'`:
 its last row is water, its quay in it). **A JOB, NEVER A FRAME**: a region is a
 million cells or more (the Lost City's first build measured 555 ms), so
 `_paint` is a generator stepped `BUDGET_MS` (4) a frame across every relic,

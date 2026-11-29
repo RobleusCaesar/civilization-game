@@ -4309,8 +4309,22 @@ const R = {
      terraform tool touches MOUNTAIN), so in practice this is computed once —
      but it is a hash of the actual cells, not a flag, so an editor or a
      future rule that does move one invalidates everything by itself. */
-  mtnKey() {
+  /* the map AS THE MOUNTAIN KIT READS IT: the remembered terrain, less the
+     footprint of a relic that IS a mountain (the Twin Kings: js/relics.js
+     raiseGround) — its own picture is the rock there, so the kit leaves
+     those tiles to it and dresses the range round them. The same array when
+     no such relic stands; a copy otherwise (it is asked only while the
+     layer is built). */
+  mtnTerr() {
     const terr = (S.map.seenTerrain || S.map.terrain);
+    const hole = (typeof Relics !== 'undefined' && Relics.mtnHole) ? Relics.mtnHole() : null;
+    if (!hole) return terr;
+    const c = terr.slice();
+    for (const k of hole) if (c[k] === T.MOUNTAIN) c[k] = T.GRASS;
+    return c;
+  },
+  mtnKey() {
+    const terr = R.mtnTerr();
     let h = 0x811c9dc5 ^ this.landSeed();
     for (let i = 0; i < terr.length; i++) if (terr[i] === T.MOUNTAIN) { h ^= i; h = Math.imul(h, 0x01000193); }
     return (h >>> 0) + ':' + CFG.W + 'x' + CFG.H;
@@ -4329,7 +4343,7 @@ const R = {
      edge of the world should look like; seeded from the void it would taper
      to nothing against a black rim instead. */
   mtnField() {
-    const W = CFG.W, H = CFG.H, terr = (S.map.seenTerrain || S.map.terrain);
+    const W = CFG.W, H = CFG.H, terr = R.mtnTerr();
     const d = new Int32Array(W * H), q = new Int32Array(W * H);
     let head = 0, tail = 0;
     for (let i = 0; i < W * H; i++) {
@@ -4385,7 +4399,7 @@ const R = {
   mtnRegions() {
     const key = this.mtnKey();
     if (this._mtnKey === key && this._mtn) return this._mtn;
-    const W = CFG.W, H = CFG.H, terr = (S.map.seenTerrain || S.map.terrain);
+    const W = CFG.W, H = CFG.H, terr = R.mtnTerr();
     const isM = (x, y) => x >= 0 && y >= 0 && x < W && y < H && terr[y * W + x] === T.MOUNTAIN;
     const F = this.mtnField(), field = F.inD, outD = F.outD;
     /* how far outside the footprint a point lies, in tiles — nearest-cell is
@@ -4632,7 +4646,7 @@ const R = {
       if (!pinRegion || r.cells.length > pinRegion.cells.length) pinRegion = r;
     if (!haveFormations && window.Assets && Assets.terrainImg(T.MOUNTAIN, 0)) return;   // supplied tile art wins
     this.landLattices();
-    const terr = (S.map.seenTerrain || S.map.terrain);
+    const terr = R.mtnTerr();
     for (const r of regions) {
       let art = (r === pinRegion) ? Formations.pinnedStrips(r, pin.stem) : null;
       if (!art && haveFormations) art = Formations.mtnRegionStrips(r);
@@ -4737,7 +4751,7 @@ const R = {
        fit, which is what the small pieces in the kit are for; if none fits,
        the slot stays empty and the ground is simply left open. */
     const TLp = CFG.TILE, Hp = CFG.H;
-    const terrP = (S.map.seenTerrain || S.map.terrain);
+    const terrP = R.mtnTerr();
     const wetAt = new Map();
     const wet = (tx, ty) => {
       if (tx < 0 || ty < 0 || tx >= W || ty >= Hp) return true;
@@ -5078,7 +5092,7 @@ const R = {
   },
   mtnFillPlan(r, plan, seen) {
     const kit = Assets.mtnKit, TL = CFG.TILE, W = CFG.W, H = CFG.H;
-    const terr = (S.map.seenTerrain || S.map.terrain);
+    const terr = R.mtnTerr();
     const pool = [].concat(kit.peak || [], kit.hill || []).filter(p => p.bb);
     if (!pool.length) return plan;
     const need = TL * TL * MTN.KIT_SHOW_MIN;
@@ -5167,7 +5181,7 @@ const R = {
     const TL = CFG.TILE, W = CFG.W, H = CFG.H;
     const plan = planIn || this.mtnFillPlan(r, this.mtnChainPlan(r) || []);
     if (!plan.length) return null;
-    const terrK = (S.map.seenTerrain || S.map.terrain);
+    const terrK = R.mtnTerr();
     const banCache = new Map();
     /* a FILL piece (mtnFillPlan) is dressing rock the chain could not reach,
        and on a coast that rock runs down to the water: it keeps its pixels
@@ -5784,7 +5798,7 @@ const R = {
      tiles — 0 inside. Only the near band needs precision, so a cell more than
      one tile out answers "far" without measuring. */
   mtnOutsideFn() {
-    const W = CFG.W, H = CFG.H, terr = (S.map.seenTerrain || S.map.terrain);
+    const W = CFG.W, H = CFG.H, terr = R.mtnTerr();
     const outD = this._mtnOut;
     return (wx, wy) => {
       const tx = Math.floor(wx), ty = Math.floor(wy);

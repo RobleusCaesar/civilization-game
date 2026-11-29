@@ -1473,6 +1473,8 @@ const Assets = {
     const k = this.relicSlotKey(key);
     this.art[k] = img;
     this.loaded[k] = true;
+    // a relic that IS a mountain takes its tiles from the kit once it can be drawn
+    if (d.raise && typeof R !== 'undefined') R._mtnDirty = true;
     return true;
   },
   removeRelicArt(key) {

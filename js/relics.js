@@ -70,17 +70,17 @@ const Relics = {
   DEFS: {
     /* ---------------- BIG ---------------- */
     aqueduct: { key: 'aqueduct', tier: 'big', name: 'The Broken Aqueduct', land: null, res: 'stone', w: 7, h: 2,
-      base: 'grass', wish: { ts: [2], r: 4 },
+      base: 'span',
       give: { res: { stone: [300, 450] } },
-      flavor: 'Three tiers of arches stride across the land, dressed stone finer than any mason alive could shape, taller than four men stood on each other’s shoulders. One span has fallen. Water still threads along the top, patiently, to a city that is no longer anywhere.' },
+      flavor: 'A long arcade of dressed stone strides across the water, finer than any mason alive could shape, its piers standing in the stream. Its middle spans have fallen into the current. The channel along its top still carries a thread of water, patiently, to a city that is no longer anywhere.' },
     fallen: { key: 'fallen', tier: 'big', name: 'The Fallen Colossus', land: null, res: 'stone', w: 6, h: 3,
       base: 'grass',
       give: { res: { stone: [220, 320], gold: [50, 90] } },
       flavor: 'Two stone legs still stand on their pedestal, broken at the knee. The crowned head lies in the turf a spear-throw away, staring at the sky. Whoever it watched over, it is not watching now.' },
-    sentinels: { key: 'sentinels', tier: 'big', name: 'The Twin Kings', land: null, res: 'gold', w: 6, h: 2,
-      base: 'grass', backTo: { t: 10, rows: 4, bonus: 1.2 },
+    sentinels: { key: 'sentinels', tier: 'big', name: 'The Twin Kings', land: null, res: 'gold', w: 5, h: 2,
+      base: 'grass', raise: true, backTo: { t: 10, rows: 4, bonus: 1.2 },
       give: { units: [{ kind: 'elite', n: 3 }] },
-      flavor: 'Two kings carved out of the mountain itself, each as tall as a tower, one with a hand raised in warning. Three warriors camp at their feet and have for years, keeping a watch nobody asked of them. They will keep it for you now.' },
+      flavor: 'A lone mountain, and two kings carved out of its face, each as tall as a tower, one with a hand raised in warning. Three warriors camp at their feet and have for years, keeping a watch nobody asked of them. They will keep it for you now.' },
     lostcity: { key: 'lostcity', tier: 'big', name: 'The Lost City', land: null, res: 'stone', w: 8, h: 5,
       base: 'grass',
       give: { units: [{ kind: 'villager', n: 4 }], res: { stone: [150, 250] } },
@@ -215,8 +215,65 @@ const Relics = {
       const second = this._pick(['small'], rng, land, main);
       if (second) S.relic2 = second;
     }
+    for (const r of [S.relic, S.relic2]) if (r) this.raiseGround(r, S.map);
     this.wantArt();
     return S.relic;
+  },
+  /* A RELIC THAT IS A MOUNTAIN STANDS ON MOUNTAIN (`raise`: the Twin Kings —
+     operator, build 244: "recreate the whole mountain and replace what would
+     be a procedurally generated mountain"). Its footprint becomes MOUNTAIN
+     tiles, in the map and in the player's memory of it, so the rock it draws
+     is rock nobody walks through; the mountain kit leaves those tiles to it
+     (R.mtnTerr). Asked again at load for a save whose relic stood on grass. */
+  raiseGround(r, map) {
+    const d = this.DEFS[r.key];
+    if (!d || !d.raise || !map || !map.terrain) return false;
+    const idx = MapGen.idx, t = map.terrain;
+    for (let dy = 0; dy < r.h; dy++) for (let dx = 0; dx < r.w; dx++) {
+      const v = t[idx(r.x + dx, r.y + dy)];
+      if (v !== T.GRASS && v !== T.MOUNTAIN) return false;
+    }
+    if (!this._ringArc(r.x, r.y, r.w, r.h, t)) return false;
+    for (let dy = 0; dy < r.h; dy++) for (let dx = 0; dx < r.w; dx++) {
+      const i = idx(r.x + dx, r.y + dy);
+      t[i] = T.MOUNTAIN;
+      if (map.seenTerrain) map.seenTerrain[i] = T.MOUNTAIN;
+    }
+    if (typeof Bld !== 'undefined') Bld._block = null;
+    if (typeof R !== 'undefined') R._mtnDirty = true;
+    return true;
+  },
+  // walkable ground for the raise's seal check: the terrain alone (a building
+  // on it is a building on walkable ground, and sites are kept away anyway)
+  _walkT(v) { return v === T.GRASS || v === T.STUMPS || v === T.BARREN || v === T.PEBBLES || v === T.RUIN || v === T.CAMP || v === T.GOLDORE; },
+  /* A SOLID BLOCK CAN NEVER CUT THE MAP if the walkable tiles of the ring
+     round it are ONE run: whatever path crossed the footprint can go round it
+     along the run. Most of the ring open, and one run of it. */
+  _ringArc(x, y, w, h, t) {
+    const ring = [];
+    for (let dx = -1; dx <= w; dx++) ring.push([x + dx, y - 1]);
+    for (let dy = 0; dy <= h; dy++) ring.push([x + w, y + dy]);
+    for (let dx = w - 1; dx >= -1; dx--) ring.push([x + dx, y + h]);
+    for (let dy = h - 1; dy >= 0; dy--) ring.push([x - 1, y + dy]);
+    const open = ring.map(([a, b]) => MapGen.onBoard(a, b) && this._walkT(t[MapGen.idx(a, b)]) ? 1 : 0);
+    const n = open.reduce((a, b) => a + b, 0);
+    if (n < ring.length * 0.5) return false;
+    if (n === ring.length) return true;
+    let runs = 0;
+    for (let i = 0; i < open.length; i++) if (open[i] && !open[(i + open.length - 1) % open.length]) runs++;
+    return runs === 1;
+  },
+  // the footprints a relic of mountain takes from the mountain kit
+  mtnHole() {
+    let hole = null;
+    for (const r of [S.relic, S.relic2]) {
+      const d = r && this.DEFS[r.key];
+      if (!d || !d.raise) continue;
+      const img = this.art(r.key);
+      if (!img || !img.width) continue;   // no picture yet: the kit dresses it as plain mountain
+      for (let dy = 0; dy < r.h; dy++) for (let dx = 0; dx < r.w; dx++) (hole || (hole = new Set())).add(MapGen.idx(r.x + dx, r.y + dy));
+    }
+    return hole;
   },
   _pick(tiers, rng, land, away) {
     /* the order the kinds are tried in is a HASH of the seed and the kind,
@@ -247,8 +304,12 @@ const Relics = {
     const spanX = W - 2 * M - def.w, spanY = H - 2 * M - def.h;
     if (spanX < 1 || spanY < 1) return null;
     let best = null, bs = -1;
-    for (let t = 0; t < 400; t++) {
-      const x = M + ((rng() * spanX) | 0), y = M + ((rng() * spanY) | 0);
+    /* a crossing is rare ground (a stream or a cove's mouth, banks either
+       side): it is looked for over the whole board, ties broken by the stream */
+    const every = def.base === 'span', N = every ? spanX * spanY : 400, j0 = every ? (rng() * N) | 0 : 0;
+    for (let t = 0; t < N; t++) {
+      const x = every ? M + ((t + j0) % N) % spanX : M + ((rng() * spanX) | 0);
+      const y = every ? M + (((t + j0) % N) / spanX | 0) : M + ((rng() * spanY) | 0);
       if (away && Math.hypot(x + def.w / 2 - away.x - away.w / 2, y + def.h / 2 - away.y - away.h / 2) < this.APART) continue;
       const s = this._score(def, x, y, deep);
       if (s > bs) { bs = s; best = { x, y }; }
@@ -264,10 +325,33 @@ const Relics = {
     /* the ground under it: grass, water (the drowned village), or a SHORE —
        its back row on the bank, its front row in the water (the harbour's
        quay runs out over the real water) */
-    for (let dy = 0; dy < def.h; dy++) for (let dx = 0; dx < def.w; dx++) {
+    if (def.base === 'span') {
+      /* A SPAN strides across water: every tile of it grass or water, both
+         ends of its front row on the bank, three tiles of water or more
+         under it (operator, build 244: the aqueduct "looked placed on the
+         game board" — it stands in a river now, the water under its arches) */
+      for (let dy = 0; dy < def.h; dy++) for (let dx = 0; dx < def.w; dx++) {
+        const v = terr[idx(x + dx, y + dy)];
+        // its two ends stand on the banks; between them, water or grass
+        if ((dx === 0 || dx === def.w - 1) ? v !== T.GRASS : (v !== T.WATER && v !== T.GRASS)) return -1;
+      }
+      /* and the water RUNS UNDER it: columns wet through its whole depth and
+         on past it, north or south — a crossing over a stream or a cove's
+         mouth, never an arcade laid along a shore */
+      const wetT = (a, b) => MapGen.inB(a, b) && terr[idx(a, b)] === T.WATER;
+      let through = 0;
+      for (let dx = 1; dx < def.w - 1; dx++) {
+        let col = true;
+        for (let dy = 0; dy < def.h; dy++) if (!wetT(x + dx, y + dy)) col = false;
+        if (col && (wetT(x + dx, y - 1) || wetT(x + dx, y + def.h))) through++;
+      }
+      if (through < 2) return -1;
+    } else for (let dy = 0; dy < def.h; dy++) for (let dx = 0; dx < def.w; dx++) {
       const want = def.base === 'water' || (def.base === 'shore' && dy === def.h - 1) ? T.WATER : T.GRASS;
       if (terr[idx(x + dx, y + dy)] !== want) return -1;
     }
+    // a relic that raises its own mountain never cuts the map in two
+    if (def.raise && !this._ringArc(x, y, def.w, def.h, terr)) return -1;
     /* a monument cut into a mountain's face wants the mountain at its back:
        `backTo` scores every tile of it in the rows behind (and with `n`,
        demands that many). The Twin Kings' picture is its own cliff, so they
@@ -339,7 +423,7 @@ const Relics = {
   // how many tiles a relic's art rises above its footprint (from its art, else its size)
   /* measured off the shipped art (its height in tiles over the footprint,
      rounded up) — placement runs before any picture is fetched */
-  RISE: { aqueduct: 3, fallen: 1, sentinels: 4, lostcity: 2, amphitheater: 2, acropolis: 2,
+  RISE: { aqueduct: 0, fallen: 1, sentinels: 2, lostcity: 2, amphitheater: 2, acropolis: 2,
     starcircle: 0, dragonbones: 1, leviathan: 1, kingsgate: 3, lonetower: 2, ghostharbor: 1,
     drowned: 0, burnedhall: 0, buriedking: 1, springtemple: 1, barrow: 1, cyclopean: 1,
     trackway: 1, fold: 0, milestone: 0, shrine: 1, hoard: 0, sword: 1, menhir: 2,
@@ -568,8 +652,8 @@ const Relics = {
      silhouette, at the V4/V5 ground's density (two cells a world pixel):
        under  worn earth thinning into the meadow, a contact shadow, fallen
               stone in the art's own colours, and each kind's extra — the old
-              roads out of a city or through a gate, the aqueduct's piers
-              carrying its line on, the litter of a battle at a gate
+              roads out of a city or through a gate, the litter of a battle
+              at a gate
        front  grass, weeds and a bush or two growing up over the foot
      A PICTURE, NEVER A RULE: no tile, path, save or RNG (every choice is a
      hash of the relic's place); it lies only on open ground (never water, a
@@ -578,7 +662,7 @@ const Relics = {
      changes kind. A page that cannot read the picture (file://) seats it on
      its footprint instead. */
   GROUND: {
-    aqueduct: { extra: 'piers', rubble: 1.2 },
+    aqueduct: { rubble: 0.9 },
     fallen: { rubble: 1.3 },
     sentinels: { rubble: 1.4, soil: 'scree' },
     lostcity: { extra: 'roads', rubble: 0.9, roads: [[0, 0.49, -1, 0, 0.21], [1, 0.49, 1, 0, 0.21], [0.5, 1, 0, 1, 0.24]] },
@@ -628,7 +712,7 @@ const Relics = {
     if (!def || !cfg || !v || !v.img || !v.img.width) return null;
     // the key: the picture, the place, and the kind of every tile it reaches
     const TL = CFG.TILE, big = def.tier === 'big';
-    const reach = cfg.extra === 'roads' ? 5 : cfg.extra === 'piers' ? 5 : 0;
+    const reach = cfg.extra === 'roads' ? 5 : 0;
     const mT = big ? 2 : 1;
     const tx0 = r.x - mT - reach, tx1 = r.x + r.w + mT + reach, ty0 = r.y - 1 - (cfg.extra === 'roads' ? reach : 0), ty1 = r.y + r.h + mT + reach;
     const key = r.key + ':' + r.x + ':' + r.y + ':' + v.img.width + 'x' + v.img.height + ':' + (window.Assets && Assets.relicArt && Assets.relicArt[r.key] ? 'a' : 'p');
@@ -867,7 +951,6 @@ const Relics = {
     // ---- 4. each kind's own litter
     const R0 = window.R;
     if (cfg.extra === 'roads') this._roads(r, cfg, v, { W, H, K, ox, oy, TL, u, put, stone, hx, fbm, openC, wetC, GRASS });
-    if (cfg.extra === 'piers') this._piers(r, v, { W, H, K, ox, oy, TL, u, f, put, stone, hx, openC, wetC, darken });
     if (cfg.battle) this._battle(r, { W, H, K, ox, oy, TL, u, put, hx, openC, D, Rm, band });
     if (this._due()) yield;
     // ---- 5. grass and weeds growing up over its foot, and a bush or two
@@ -969,40 +1052,6 @@ const Relics = {
           const c = seam ? stone[0] : hx(along, across, 85) < 0.5 ? stone[2] : stone[1];
           put(u, px, py, sx === 1 && !seam ? stone[3] : c);
         }
-      }
-    }
-  },
-  /* the aqueduct goes on: a line of broken piers carrying it across the land
-     and the water on either side, shorter the further they stand */
-  _piers(r, v, o) {
-    const { W, H, K, ox, oy, TL, u, put, stone, hx, openC, darken } = o;
-    const yB = (r.y + r.h) * TL - 3, step = TL * 1.25;
-    for (const dir of [-1, 1]) for (let k = 1; k <= 3; k++) {
-      const wx = dir < 0 ? r.x * TL - k * step : (r.x + r.w) * TL + (k - 1) * step + TL * 0.25;
-      const tx = Math.floor((wx + 6) / TL), ty = Math.floor((yB - 4) / TL);
-      const wet = this._wet(tx, ty);
-      if (!this._open(tx, ty) && !wet) break;
-      // a stump of the pier: shorter the further it stands, its top broken
-      const hgt = Math.round((34 - k * 9 + hx(k, dir, 91) * 6) * K), wid = 13 * K;
-      const x0 = Math.round((wx - ox) * K), y0 = Math.round((yB - oy) * K);
-      for (let yy = 0; yy < hgt; yy++) for (let xx = 0; xx < wid; xx++) {
-        const top = hgt - Math.floor(hx(xx >> 2, k * 7 + dir, 92) * 9) - Math.round(Math.max(0, (xx - wid * 0.45)) * (0.4 + hx(k, dir, 95) * 0.6));
-        if (yy > top) continue;
-        const course = Math.floor(yy / 7), joint = ((xx + (course & 1) * 6) % 12) === 0, bed = yy % 7 === 0;
-        const edge = xx === 0 || xx === wid - 1 || yy >= top - 1;
-        let c = xx < 4 ? stone[3] : xx > wid - 6 ? stone[1] : stone[2];
-        if (bed || joint) c = darken(c, 0.72);
-        if (edge) c = yy >= top - 1 && xx > 0 && xx < wid - 1 ? stone[3] : stone[0];
-        put(u, x0 + xx, y0 - yy, c);
-      }
-      // where it stands: foam in the water, a heap of its own fallen blocks on land
-      for (let xx = -3; xx < wid + 4; xx++) put(u, x0 + xx, y0 + 1, wet ? [220, 232, 226] : [14, 24, 10], wet ? 0.7 : 0.4);
-      for (let xx = 2; xx < 10; xx++) for (let yy = 0; yy < 3; yy++) put(u, x0 + wid + xx, y0 - yy, [14, 24, 10], 0.22);
-      if (!wet) for (let j = 0; j < 4; j++) {
-        const bw = 5 + Math.floor(hx(k, j, 96) * 5), bh = 3 + Math.floor(hx(k, j, 97) * 3);
-        const bx = x0 - 6 + Math.floor(hx(k, j, 93) * (wid + 12)), by = y0 + 1 + Math.floor(hx(k, j, 94) * 8) - bh;
-        if (!openC(bx, by + bh)) continue;
-        for (let yy = 0; yy < bh; yy++) for (let xx = 0; xx < bw; xx++) put(u, bx + xx, by + yy, yy === 0 ? stone[3] : xx === 0 || xx === bw - 1 || yy === bh - 1 ? stone[0] : stone[2]);
       }
     }
   },
