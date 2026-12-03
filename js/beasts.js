@@ -869,8 +869,8 @@ Object.assign(R, {
     g.restore();
   },
   /* THE HERO MOMENT — the world's own kraken, once a game: the view is
-     carried to it if it rose off the screen (Feel.glideTo — never under
-     reduced motion), the deep's dark closes round the open band (R.stepVignette,
+     carried to it if it rose off the screen (the input module's eased
+     glide — never under reduced motion), the deep's dark closes round the open band (R.stepVignette,
      a falloff, never a wash over the meadow), and its title goes up
      (R.actTitle) — "THE KRAKEN RISES", then what it took. `part` 'dark' is
      laid under the beast, 'title' over it. */
