@@ -1,0 +1,29 @@
+name: Probe Supabase (one-off diagnostic)
+on:
+  push:
+    branches: ['claude/level-2-town-center-image-94iaw0']
+    paths: ['.github/workflows/probe-supabase.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe
+        run: |
+          H=draauhjtgifmelzwlojv.supabase.co
+          K=sb_publishable_tmIxV1PtHcnNrLOEr3K6kQ_ytq9Ghkx
+          O=https://clanfire.online
+          echo "== DNS"; getent hosts $H || true
+          echo "== REST root"; curl -sS -m 30 -i "https://$H/rest/v1/" -H "apikey: $K" | head -c 600; echo
+          echo "== auth health"; curl -sS -m 30 -i "https://$H/auth/v1/health" -H "apikey: $K" | head -c 600; echo
+          for f in analytics_dashboard analytics_summary board_top; do
+            echo "== PREFLIGHT $f"; curl -sS -m 30 -i -X OPTIONS "https://$H/rest/v1/rpc/$f" -H "Origin: $O" -H "Access-Control-Request-Method: POST" -H "Access-Control-Request-Headers: apikey,content-type" | head -c 900; echo
+          done
+          echo "== POST analytics_dashboard (bogus token)"
+          curl -sS -m 90 -i -w '\nTIME %{time_total}s\n' -X POST "https://$H/rest/v1/rpc/analytics_dashboard" -H "Origin: $O" -H "apikey: $K" -H "Content-Type: application/json" -d '{"p_token":"probe-not-the-passphrase","p_from":"2026-11-01T00:00:00Z","p_to":"2026-12-04T00:00:00Z","p_mode":null,"p_device":null,"p_min_seconds":0,"p_everyone":false,"p_tz":"UTC"}' | head -c 1500; echo
+          echo "== POST analytics_summary (bogus token)"
+          curl -sS -m 90 -i -w '\nTIME %{time_total}s\n' -X POST "https://$H/rest/v1/rpc/analytics_summary" -H "Origin: $O" -H "apikey: $K" -H "Content-Type: application/json" -d '{"p_token":"probe-not-the-passphrase"}' | head -c 1500; echo
+          echo "== POST board_top"
+          curl -sS -m 90 -i -w '\nTIME %{time_total}s\n' -X POST "https://$H/rest/v1/rpc/board_top" -H "Origin: $O" -H "apikey: $K" -H "Content-Type: application/json" -d '{}' | head -c 1200; echo
+          echo "== site"; curl -sS -m 30 -o /dev/null -w '%{http_code} analytics.html\n' $O/analytics.html; curl -sS -m 30 $O/js/config.supabase.js | grep -E "url:|anonKey:"
