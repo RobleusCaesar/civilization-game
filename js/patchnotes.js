@@ -22,6 +22,13 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 247, date: '2026-12-03', title: 'A new card: Black Ships',
+    items: [
+      'A new Iron card, Black Ships, raises a level 2 Dock on the open water nearest your town and brings two Fire Warships to its quay, even before your hall is level 2.',
+      'You can win it like any Iron card, or buy and sell it at the Marketplace.',
+    ],
+  },
+  {
     build: 246, date: '2026-11-29', title: 'Three bridges, three clearances',
     items: [
       'Every bridge is newly drawn, from a timber deck on piles to a stone arch to a drawbridge on stone piers and chains, and each one is raised plank by plank and stone by stone and shows its damage as it is hit.',

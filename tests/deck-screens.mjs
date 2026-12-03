@@ -213,7 +213,7 @@ window.__shown = (el) => !!el && el.getClientRects().length > 0 && getComputedSt
     Store.back();
     return out;
   });
-  ck('theCardsLiveInTheMarketplace', a.on && !a.cards && a.inRow && a.label === 'Marketplace' && !a.svg && a.big && !a.emoji && a.toDeck === 36,
+  ck('theCardsLiveInTheMarketplace', a.on && !a.cards && a.inRow && a.label === 'Marketplace' && !a.svg && a.big && !a.emoji && a.toDeck === 37,
     `a Cards plaque ${a.cards}; the Marketplace a hero plate over the Leaderboard ${a.inRow} (big ${a.big}), "${a.label}", icon ${a.svg}, emoji ${a.emoji}; its deck shows ${a.toDeck} cards`);
   // the three, and since build 223 the Store with the purse on it (js/gold.js)
   // the three — the Store a small plate beside the Cards since build 224 (js/gold.js)

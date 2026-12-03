@@ -3,7 +3,7 @@
 
    This file pins:
 
-     THE CATALOG     36 cards, 8/8/7/7/6 by tier, every one with a name, an
+     THE CATALOG     37 cards, 8/8/8/7/6 by tier, every one with a name, an
                      exact effect, a flavor line, a play condition, a kind
                      and a targeting rule — exactly the Gate 1 catalog
      THE SWITCH      CFG.CARDS.ON ships TRUE (public since build 106; it
@@ -97,7 +97,7 @@ const ck = (n, ok, i) => { res[n] = (ok ? 'PASS' : 'FAIL') + (i ? ' — ' + i : 
 
 /* A NEW PLAYER STARTS WITH THE THREE STARTER CARDS — never the catalog. The
    switch ships on (build 106), so a fresh device on the plain link is dealt
-   CFG.CARDS.STARTER and nothing else: the whole set of 36 comes only with the
+   CFG.CARDS.STARTER and nothing else: the whole set of 37 comes only with the
    ?cards=all test link (a test deck, which reports, syncs and posts nothing).
    The cloud's catalog (migration 0008, starter_qty) names the same three. */
 {
@@ -142,7 +142,7 @@ const a = await p.evaluate(() => {
   out.sums = Object.values(D).map(w => w.reduce((s, x) => s + x, 0)).join(',');
   return out;
 });
-ck('theCatalogIs36CardsInFiveTiers', a.total === 36 && a.uniq === 36 && a.counts === '8/8/7/7/6', `${a.total} cards, ${a.uniq} ids, ${a.counts}`);
+ck('theCatalogIs37CardsInFiveTiers', a.total === 37 && a.uniq === 37 && a.counts === '8/8/8/7/6', `${a.total} cards, ${a.uniq} ids, ${a.counts}`);
 ck('everyCardIsFullyDescribed', a.missing.length === 0, a.missing.join(',') || 'name, text, flavor, when, kind, target');
 ck('fourCardsAreAimed', a.targeted === 'dragonfire,scouts_fire,starfall', a.targeted);
 ck('theSwitchShipsOn', a.shipsOn && a.onOn && !a.offOn, a.shipsOn ? 'CFG.CARDS.ON is true, and thrown off the deck is off' : 'CFG.CARDS.ON is FALSE');
@@ -867,8 +867,8 @@ ck('noCardPlayIsADeed', nc.moved.length === 0 && nc.measured.length >= 5 && nc.c
   });
   // …and every card it deals can be played: each has its effect built
   const unbuilt = await p2.evaluate(() => Deck.CATALOG.filter(c => !Deck.FX[c.id]).map(c => c.id));
-  ck('everyCardInTheCatalogIsBuilt', unbuilt.length === 0, unbuilt.join(',') || 'all 36');
-  ck('theTestLinkDealsTheWholeCatalog', a1.on && a1.dev === '1' && a1.total === 36 && a1.all && a1.test,
+  ck('everyCardInTheCatalogIsBuilt', unbuilt.length === 0, unbuilt.join(',') || 'all 37');
+  ck('theTestLinkDealsTheWholeCatalog', a1.on && a1.dev === '1' && a1.total === 37 && a1.all && a1.test,
     `on ${a1.on}, device ${a1.dev}, ${a1.total} cards, one of each ${a1.all}`);
   ck('andResetsTheCollectionFirst', a1.runs === 0 && a1.pity === 0 && a1.queue === 0 && a1.starter && a1.again === false,
     `ledger ${a1.runs}, pity ${a1.pity}, queue ${a1.queue}, starter marked ${a1.starter} (a second ask deals ${a1.again})`);
@@ -917,16 +917,16 @@ ck('noCardPlayIsADeed', nc.moved.length === 0 && nc.measured.length >= 5 && nc.c
     o.switchOn = Deck.total();
     return o;
   });
-  ck('everyLoadOfTheLinkDealsAfresh', a2.reloaded === 36, `${a2.reloaded} after a reload`);
-  ck('andARedealtToyNeverBanksARunTwice', a2.rebank.again && a2.rebank.same && a2.rebank.toy === 36, JSON.stringify(a2.rebank));
-  ck('andTheLinkIsReadWithTheSwitchOn', a2.spent === 35 && a2.switchOn === 36, `${a2.spent} → ${a2.switchOn} with CFG.CARDS.ON`);
+  ck('everyLoadOfTheLinkDealsAfresh', a2.reloaded === 37, `${a2.reloaded} after a reload`);
+  ck('andARedealtToyNeverBanksARunTwice', a2.rebank.again && a2.rebank.same && a2.rebank.toy === 37, JSON.stringify(a2.rebank));
+  ck('andTheLinkIsReadWithTheSwitchOn', a2.spent === 36 && a2.switchOn === 37, `${a2.spent} → ${a2.switchOn} with CFG.CARDS.ON`);
   // a load WITHOUT it keeps the deck it dealt and the device's switch
   await load('');
   const a3 = await p2.evaluate(() => {
     Deck.ensureStarter();
     return { on: Deck.on(), total: Deck.total() };
   });
-  ck('andAPlainLoadKeepsIt', a3.on && a3.total === 36, `on ${a3.on}, ${a3.total}`);
+  ck('andAPlainLoadKeepsIt', a3.on && a3.total === 37, `on ${a3.on}, ${a3.total}`);
   /* ?cards=0 forgets the device switch AND the toy deck (a test deck never
      syncs, so a device left holding one would never sync again) — and hands
      back the REAL collection the link put aside, exactly as it was stored:
@@ -1158,9 +1158,9 @@ ck('noCardPlayIsADeed', nc.moved.length === 0 && nc.measured.length >= 5 && nc.c
     (badE.map(e => `${e.id}: ${e.why}`).join('; ') || `${r.emblem.length} faces, every tier and kind`) +
     `; the old pixel glyph ${r.control ? 'PASSED the probe — it cannot see' : 'is refused'}`);
   ck('andTheFaceNamesItsKindWhereItCanBeRead', !r.word.length && r.small && r.unknown,
-    (r.word.slice(0, 4).join('; ') || 'all 36 at three sizes: one line, inside the art, 7.5px or more') +
+    (r.word.slice(0, 4).join('; ') || 'all 37 at three sizes: one line, inside the art, 7.5px or more') +
     `; a small face ${r.small ? 'wears the emblem alone' : 'WRONG'}; an undiscovered one ${r.unknown ? 'wears nothing' : 'LEAKS its kind'}`);
-  ck('andTheBackOpensItsPlayLineOnTheKind', !r.back.length, r.back.join(', ') || 'all 36');
+  ck('andTheBackOpensItsPlayLineOnTheKind', !r.back.length, r.back.join(', ') || 'all 37');
 }
 
 for (const [k, v] of Object.entries(res)) console.log((v.startsWith('PASS') ? ' ' : '✗') + ' ' + k + ': ' + v);

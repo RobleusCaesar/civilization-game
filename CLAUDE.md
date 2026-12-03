@@ -387,12 +387,13 @@ node tests/wild-grass.mjs    # the meadow + taming on build: cover writes no map
 node tests/frame-hotpath.mjs  # the late-game town costs no more per tile: Bld.at is an index (= the linear definition on every tile), the building loop culls to the camera, the cull changes no pixel; a siege frame redraws only the water that moved, and a fallen building's verge grows back in slices
 node tests/worn-paths.mjs     # the ground wears where WORK walks: distinct days, never a march, never in the fog; a band not a square; repaint == rebake; few roads, worth walking (+10%), the road calls the walker
 node tests/specials.mjs       # the special-event roll: three draws whatever it rolls, weighted, no dead rolls; the kraken is the player's; sons/cache land where a hand can walk; every event scores and reports; the eclipse's moon-shadow, its stare, no stars in the black; the animal strife is fought, wound up, balanced both ways; the dry summer burns each tree as itself and leaves burnt wood (snags where the trees grew, ash, grass) — never stumps, never a lumber camp
-node tests/deck-core.mjs     # the card system's core: the 36 cards as approved, the drop tables, the earn rule (a win always; a defeat on DEEDS across 6 DAYS of orders, never time — a front-loaded burst earns nothing, an ordered kill is a deed, a card hastens only the player's own work), one grant per run, a BIG DEFEAT (final score 20,000+) rolling Bronze or Iron, the collection on the device (never in S), the one door, the lesson's floor, ?cards=all deals all 36 and ?cards=0 gives the real collection back (with anything earned on the test deck banked in it), the kill switch; the origin draft never says "deck"
+node tests/deck-core.mjs     # the card system's core: the 37 cards (the 36 approved and Black Ships), the drop tables, the earn rule (a win always; a defeat on DEEDS across 6 DAYS of orders, never time — a front-loaded burst earns nothing, an ordered kill is a deed, a card hastens only the player's own work), one grant per run, a BIG DEFEAT (final score 20,000+) rolling Bronze or Iron, the collection on the device (never in S), the one door, the lesson's floor, ?cards=all deals all 37 and ?cards=0 gives the real collection back (with anything earned on the test deck banked in it), the kill switch; the origin draft never says "deck"
 node tests/deck-fx.mjs       # the card effects: off changes nothing; every number of every card; a strike never razes a hall; a strike at the rival in the truce warns and ends it, asked of what the PLAYER knows; no card draws the run's RNG
 node tests/deck-ui.mjs       # the in-game deck: off builds nothing; the sheet pauses, jumps by tier, builds each face once; a closer look is six tenths of its old size with its back's words kept; the blow lands on the reticle's cross; a mouse hover only previews, a finger tap lights ✓; a refusal is said once, on the card, and a refused Play promises nothing; a play is over inside 1.2 s and leaves in hard pixels; the landing never washes the meadow; an act that letters its words toasts no rule; every running card is seen or counted, in its own glyph at the device's resolution; every name fits its plate and the back names the card
 node tests/deck-screens.mjs  # the reward screen and the collection: off is today's end scenes; the grant happens once, on open; the ceremony; one space between every part, a phone without the played list or deck tile; an undiscovered card leaks nothing
 node tests/deck-town.mjs     # the town's cards: goods are a gift (never the harvest) and bring the hall on screen, the float says what was TAKEN in whole numbers, the hall holds at a sliver on both roads, watchfires reach only onto ground in sight and the burning arrow is the player's alone, a Master Builders charge is spent at the ✓ alone, Mending skips work sites, an overlay wears the worn picture, the caravan's road is land; the goods come down in the safe view and the bar pays as each piece lands; Stone Skin is stone and the ward's end is news
 node tests/deck-army.mjs     # the army cards: one muster (open ground, one to a tile, no sky-iron, the card's words), every number, war-wolves that answer to the hall and fight what strikes them, ghosts that are not people and keep their post, veterans that never stack, raise neither host nor pack, and wear a rank pip, what is not drawn is not tapped, nothing drawn in the black; every summon on its own place of the fan in its own beam, the cinema cut, the war-wolf's collar, a ghost an inked figure
+node tests/black-ships.mjs   # the Iron card Black Ships: a level 2 Dock, finished and free, on the nearest water within 14 tiles of the hall that every placement rule but the hall's level accepts (never unseen water, a pond too small, another tribe's yard away from your own works), two Fire Warships at its quay (the card's people: they eat and count), no deed, no RNG, the card kept with its reason when there is nowhere; the dock rises through its stages and each hull is unseen until its beam
 node tests/deck-growth.mjs   # richer = more in total (the seam gives 40% more, the ground stripped at its pace); the bounty's ring from the hall's middle, worn as the orbit with nothing grown; quicker hands raise sites, upgrades, the masons and a span, never repair, training, earthworks or the rival's; the blight is the rival's, fog-honest, leaves the truce; Enlightenment to the hall's level, works finished and paid back, nothing scored; YOUR Wonder a quarter cheaper and twice as fast, never finished by a card, the card landing on the works; the land's looks under the people and the fog; nothing drawn in the black; Enlightenment's town rises a beam at a time, the Foundation and Marble say what they gave
 node tests/deck-rival.mjs    # rival and sky: a card's map is never the tribe's eyes (score, foreignHome, aim, PLACEMENT and the grid, the live layers, rim, memory, relic; the world's reveal hands it back); the fire's watch (fed again: 3 more days), the map's mark, the spy's ghosts, silhouettes and their card in their voice; the pact waits for a spared rival but never long, never turns on you, and a no-road band spends its charge; the sun halves their sight, softens every blow, keeps every war band home; the kraken's four hulls, 600 to the shore, the 40% hall, asked of what you know at war and at peace, one beast to a cluster; the truce asked of what the player knows, asked twice, afresh after a put-back; off and idle change nothing; the fire seated off every roof and its find drawing no RNG, the pact's bands wearing a chip and mustering on the rival's side, every act lettered through one title
 node tests/deck-sync.mjs     # the deck's cloud: in order, a duplicate done, an unreached op (and slow_down) kept, a poisoned 4xx stepped past, no_run waits on its evidence (sent first, its owner's, aged out), the record replaces the mirror and a card it takes back is SAID, one mirror per player, two tabs never erase each other, one old save is one run; off (not even a listener) / disk / a test deck never sync; 0008 sealed, idempotent, its resend guard, evidence order, catalog, loss-deeds and pity the game's; the drop tiers read from every migration, 0011 one changed line of the door and its big-loss number the game's
@@ -412,7 +413,7 @@ node tests/art-budget.mjs    # art for what the world can show, and the frame fo
 node tests/roads.mjs         # the road builder: Road beside House arms the line drag; orthogonal tiles only; 10 wood + 5 stone a tile, under a wall's price and time; a villager builds it and the finished site becomes ground (no building, same passability, spent ground paved); the player's units walk faster on it and route onto it, the rival's do not; the worn paths stand down; seamless tiles, turns and crossroads, no two alike, nothing over water; a house takes the ground; a save keeps them; the roads follow the hall's level for nothing (worn track, earth road, kerbed via), the same quickening at each, the menu card with them; every player gate carries the hall's road through its passage and a tile out, never into its flank, nothing laid; CFG.ROADS.ON false brings the worn paths back; a building of the player's a road meets edge-on works a tenth better (stations yield, yards and the hall train, the post's caravans, forts take less, a house holds one more), never on top of a homestead, gone with the road, gold on its panel, promised on the placement chip, one small twinkle
 node tests/pages.mjs         # the Load and Guide pages: the settings page's chrome round their own ids (#loadBack, #loadTitle, #slotList, #btnImportFile, #howPanels, #howDots); a slot is its picture, name and one line with Load, rename and a two-tap delete; Save game from the pause menu; the guide turns like the announcement (BACK, NEXT, a dot a page, arrow keys, Done goes back, opens on page one); the night from the title, the game from the pause menu; the guide's art Scale2x 256px, lazy, never fetched at boot; within their pixels at 3x; fits 320–1440
 node tests/world-board.mjs   # the world board: a podium for the top three and the ranks to tenth, one row per chief, a place is its name, points, difficulty and place alone (no day, wins, origin, card mark, chief count or words below), the filter put away (and still working flipped back on), ONE PAGE WITH ALL TEN (nothing scrolls, the frame as tall as what it holds, centred; a short window presses the rows, puts the hidden device's note away and shrinks the podium, never leaving a rank off — 1280x720 showed nine), your best at the foot past tenth, your own devices left off (0014); before 0014 the table read as ever and nothing new sent; once board_top answers a post carries the origin card and the card mark; a test build posts nothing; vector chrome within its pixels, nothing off the page 320–1440; the board lifts the reward card a tier (top ten half the time, podium always, never past its table's top), end to end
-node tests/test-page.mjs     # the test page is a sandbox: a run founded there starts with 2,000 of every good, the deck is all 36 cards on every load under keys of its own, the live collection never touched; the live site none of it
+node tests/test-page.mjs     # the test page is a sandbox: a run founded there starts with 2,000 of every good, the deck is all 37 cards on every load under keys of its own, the live collection never touched; the live site none of it
 node tests/barb-bands.mjs    # every band its own fight: light / mid / heavy tiers worth their cost by the square law, a strength budget bought by each people's odds (five skirmishers or two brutes), wolves with the Wolfskins and a bear with the Flintfolk (at their camps too, over the quota), harry (hurt ones run, hands first) and press (each fall calls one more up, a few a band), drawn off the seed and never G.rand, in the save
 node tests/barb-art.mjs      # the wild country's people are drawn: every people's raider man, raider woman and brute in eight facings and three poses, a raider drawn in a 28 box and a light skirmisher in a 26 (their strips fill the frame, so at the cast's 32 they stood the brute's height), a brute 80px into a 40 box, a head over the raider by the drawn ink, a strike's bigger frame on the same feet; a band wears its camp's people and its own sex; the title asks for none of them
 node tests/ruins.mjs         # a razed building leaves its own remains on the rubble: charred stakes for a palisade, a rubble heap for stone walls and towers, a burnt hut, a fallen stone house, a wrecked yard, a great hall's shell, a camp's compound; still walkable, no RNG, in every save, gone with the healed ground or under a new building, never from a site called off
@@ -1341,7 +1342,7 @@ they left. Rules:
   turns the deck off). **A NEW PLAYER STARTS WITH THREE CARDS**
   (`CFG.CARDS.STARTER`: Forager's Cache, Fallen Timber, Willing Hands — and
   0008's `starter_qty` names the same three; deck-core
-  `aNewPlayerStartsWithTheThreeStarterCards`); all 36 come only with the
+  `aNewPlayerStartsWithTheThreeStarterCards`); all 37 come only with the
   `?cards=all` test link, a test deck that syncs, reports and posts nothing.
   It is still THE KILL SWITCH. Off, no element, stylesheet, listener or write of the
   DECK exists (`Deck.sync`'s boot `load` listener is registered only when the
@@ -1774,7 +1775,7 @@ many columns as fit at 108px or more): BUY the catalog, each ware wearing its
 price alone, the number red when the purse is short of it (never how much
 more — "Drop the amount of coins you're missing under a card"; the held card
 says only "Not enough gold yet"), SELL every card held with what he pays and
-how many, DECK all 36 (the ones not found dark; a tap says so). **A CARD HELD UP** (operator:
+how many, DECK all 37 (the ones not found dark; a tap says so). **A CARD HELD UP** (operator:
 "you see the front for half a second and then it flips… take up the space
 over the deck… have the shopkeeper comment on the card"): it lifts over the
 case, face up, and after `FLIP_MS` (500) turns to its back (reduced motion:
@@ -3016,7 +3017,7 @@ they left. Rules:
   turns the deck off). **A NEW PLAYER STARTS WITH THREE CARDS**
   (`CFG.CARDS.STARTER`: Forager's Cache, Fallen Timber, Willing Hands — and
   0008's `starter_qty` names the same three; deck-core
-  `aNewPlayerStartsWithTheThreeStarterCards`); all 36 come only with the
+  `aNewPlayerStartsWithTheThreeStarterCards`); all 37 come only with the
   `?cards=all` test link, a test deck that syncs, reports and posts nothing.
   It is still THE KILL SWITCH. Off, no element, stylesheet, listener or write of the
   DECK exists (`Deck.sync`'s boot `load` listener is registered only when the
@@ -3891,6 +3892,35 @@ sprite (`TX.scan`). **AN OVERLAY WEARS THE PICTURE THE BUILDING PASS DREW**
 ghost), from ONE world-pixel mask per sprite (`TX.mask`) coloured through one
 scratch — per-colour full-size copies cost 8.6MB, the canvas memory iOS
 purges the terrain to win back.
+
+**BLACK SHIPS: A HARBOUR AND TWO WARSHIPS** (`Deck.FX.black_ships` in
+js/deckfx-army.js, its art `assets/cards/art/black_ships.png`, migration
+`0021_card_black_ships.sql`, tests/black-ships.mjs — operator, build 247:
+"Create an iron card that is a level two dock with two fire ships that comes
+with it"). The 37th card, Iron, an Army card. It plays at once: a Dock at
+LEVEL 2 (level 2's health, finished, `paid: {}`) on the open water nearest
+the hall — the quay's middle within `RANGE` (14) tiles of the hall's middle,
+nearest first, a row then a column breaking ties — and two Fire Warships
+(`Units.spawn {card}`) on their own water tiles beside it. **THE CARD IS THE
+DOOR, NOTHING ELSE BENDS** (an origin card's gift): the site is one
+`Bld.canPlace('P', 'dock', …)` accepts but for the hall's level (`reqTC`) —
+answered by `siteOk`, which asks the checks canPlace skips after that gate
+(every footprint tile explored; in another tribe's yard only within
+`BUILD_RANGE` of a building of the player's) — and with room for both hulls
+(`berths`). Placed through `Bld.place` free and instant, so it never passes
+`Bld.finish`: no deed, no order day, nothing scored, no RNG drawn. With no
+hall or no such water the card is kept and says why (the sheet's `can()`
+says it first, memoised a second per world and `_blockGen`). THE MOMENT:
+the play lands on the water (`dest`), the dock rises through its own three
+raising stages under the Iron tier's steel column (`show.veil` asks Master
+Builders' `stage` — no stages where js/deckfx-town.js is not loaded), then
+each hull drops in its own beam (`A.arrive`, no clods on water; unseen and
+untappable until then, `R.startSummon` tone 'none') with a ring of foam, a
+splash each and the war horn. **0021 MUST BE PASTED BEFORE THE BUILD THAT
+DEALS IT GOES LIVE, AFTER 0020** (and again after any re-paste of 0008, whose
+seed retires every card it does not list): without it the record refuses to
+grant, buy or sell the card. tests/deck-sync.mjs replays every later file's
+`insert into public.card_catalog` after 0008's seed.
 
 **THE ARMY CARDS ALL COME THROUGH ONE MUSTER** (`Deck.summon` in
 js/deckfx.js, `js/deckfx-army.js`, tests/deck-army.mjs) — every fault the

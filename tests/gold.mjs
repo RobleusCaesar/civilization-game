@@ -518,7 +518,7 @@ const MOCK = `
     out.pausePurse = !!document.querySelector('#scrSetx .sxGold');
     return out;
   });
-  ck('theStoreOpensFromTheTitle', r.plate && r.title === 'menu' && r.fromTitle && r.offers === 'buy,sell,own' && r.items === 36 && r.backHome,
+  ck('theStoreOpensFromTheTitle', r.plate && r.title === 'menu' && r.fromTitle && r.offers === 'buy,sell,own' && r.items === 37 && r.backHome,
     `plate ${r.plate} (${r.title}), opened ${r.fromTitle} on its offers (${r.offers}), Buy with ${r.items} cards, back to the title ${r.backHome}`);
   ck('andNoWareWearsACount', r.marks === 0 && r.bought === 1 && r.marks2 === 0, `${r.marks} of ${r.items} wares wear a count, every card held once; one bought through the stall, then ${r.marks2}`);
   ck('butNeverOverAGame', r.inGameOpen === false && r.inGameShow !== 'store' && !r.pauseDoor && !r.pauseDoorGeneral && r.pausePurse,

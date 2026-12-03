@@ -39,8 +39,9 @@ const Deck = {
     { k: 'imperial', name: 'Imperial',      rarity: 'Epic',      col: '#e9dfc7', glow: 'rgba(255,236,170,0.7)',  rank: 3 },
     { k: 'enlight',  name: 'Mythic',        rarity: 'Legendary', col: '#ffd45e', glow: 'rgba(255,214,94,0.85)',  rank: 4 },
   ],
-  /* The 36 cards, exactly as approved at Gate 1 (assets/masters/cards/
-     catalog-gate1.cjs carries the reasoning behind every number). `target`:
+  /* The 37 cards: the 36 approved at Gate 1 (assets/masters/cards/
+     catalog-gate1.cjs carries the reasoning behind every number) and Black
+     Ships (build 247, the operator's own). `target`:
      'none' plays at once, 'any' aims at any point on the board, 'explored'
      at ground the player has seen. `days` marks a timed card (1 day = 10
      real seconds). `text` is the exact effect, `when` when it may be played. */
@@ -140,6 +141,11 @@ const Deck = {
       text: "A Catapult and a Ballista roll out of your Town Center. Their crews eat like soldiers and count against your population.",
       flavor: "Ropes, timber, and two crews who argue about angles.",
       when: "Your Town Center stands." },
+    { id: "black_ships", tier: "iron", cat: "army", target: "none",
+      name: "Black Ships",
+      text: "A level 2 Dock rises on the open water nearest your Town Center, no level 2 hall needed, and two Fire Warships ride at its quay. Their crews eat like soldiers and count against your population.",
+      flavor: "Two black hulls on the morning tide, and a harbour already built to take them.",
+      when: "Your Town Center stands and open water a dock can stand on lies within 14 tiles of it." },
     { id: "veterans", tier: "iron", cat: "army", target: "none",
       name: "Veterans",
       text: "Every land soldier you have rises one rank. Base and second-rank soldiers become their hall’s champion (Bronze Champion, Fire Archer, Lancer; a Catapult becomes a Trebuchet). Champions and other engines become veterans: +25% health and attack.",

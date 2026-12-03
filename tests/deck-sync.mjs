@@ -1203,20 +1203,31 @@ let deedsCheck = 0;
   await ctx2.close();
   const seed = (code.match(/with seed \(card_key, tier, starter_qty\) as \(values([\s\S]*?)\n\),/) || [])[1] || '';
   const rows = [...seed.matchAll(/\('([a-z0-9_]+)', '([a-z]+)', (\d)\)/g)].map(m => ({ id: m[1], tier: m[2], st: +m[3] }));
-  const sqlCat = rows.map(x => x.id + ':' + x.tier).sort();
-  const sqlStarter = rows.filter(x => x.st > 0).map(x => x.id).sort();
   // THE TABLES AS THE DATABASE HOLDS THEM: every file that seeds
   // card_drop_tiers, replayed in the order they are applied — 0008 deletes
   // all and seeds four, 0011 deletes and re-seeds the big loss alone
   const MIGS = readdirSync(join(root, 'supabase/migrations')).filter(f => /^\d{4}_.*\.sql$/.test(f)).sort();
   const migCode = f => readFileSync(join(root, 'supabase/migrations', f), 'utf8').replace(/--[^\n]*/g, '');
+  // …and every card a LATER file adds to the catalog (0021: Black Ships),
+  // replayed after 0008's seed in the order the files are applied
+  for (const f of MIGS) {
+    if (f <= '0008') continue;
+    for (const m of migCode(f).matchAll(/insert into public\.card_catalog \(card_key, tier, starter_qty, active\) values([\s\S]*?)on conflict/g))
+      for (const r of m[1].matchAll(/\('([a-z0-9_]+)', '([a-z]+)', (\d), true\)/g)) {
+        const was = rows.findIndex(x => x.id === r[1]);
+        if (was >= 0) rows.splice(was, 1);
+        rows.push({ id: r[1], tier: r[2], st: +r[3] });
+      }
+  }
+  const sqlCat = rows.map(x => x.id + ':' + x.tier).sort();
+  const sqlStarter = rows.filter(x => x.st > 0).map(x => x.id).sort();
   const sqlDrops = {};
   for (const f of MIGS) for (const m of migCode(f).matchAll(/delete from public\.card_drop_tiers(?:\s+where tbl = '([a-z_]+)')?\s*;|insert into public\.card_drop_tiers \(tbl, tier\) values([\s\S]*?);/g)) {
     if (m[2] == null) { for (const k of Object.keys(sqlDrops)) if (!m[1] || k === m[1]) delete sqlDrops[k]; continue; }
     for (const r of m[2].matchAll(/\('([a-z_]+)', '([a-z]+)'\)/g)) (sqlDrops[r[1]] = sqlDrops[r[1]] || []).push(r[2]);
   }
   for (const k in sqlDrops) sqlDrops[k] = [...new Set(sqlDrops[k])].sort();
-  ck('theServersCatalogIsTheGames', JSON.stringify(sqlCat) === JSON.stringify(game.cat) && rows.length === 36,
+  ck('theServersCatalogIsTheGames', JSON.stringify(sqlCat) === JSON.stringify(game.cat) && rows.length === 37,
     `${rows.length} in the SQL; differs: ${sqlCat.filter(x => !game.cat.includes(x)).concat(game.cat.filter(x => !sqlCat.includes(x))).join(', ') || 'none'}`);
   ck('andItsStarterHand', JSON.stringify(sqlStarter) === JSON.stringify(game.starter), sqlStarter.join(', '));
   // THE ONE NUMBER, both halves: the deck's own rule (Deck.eligible reads

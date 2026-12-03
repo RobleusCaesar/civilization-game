@@ -1552,7 +1552,7 @@ const CFG = {
      (public since build 106; while it shipped false, `?cards=1` on the URL —
      remembered on the device, `?cards=0` forgets it — turned it on for one
      tester). A new player is dealt STARTER (three cards) and nothing else;
-     all 36 come only with the `?cards=all` test link, a test deck that
+     all 37 come only with the `?cards=all` test link, a test deck that
      syncs, reports and posts nothing. */
   CARDS: {
     ON: true,

@@ -429,7 +429,7 @@ ck('aFullDeckJumpsByTier', sj.tabs === 'enlight,imperial,iron,bronze,stone' && /
   `tabs ${sj.tabs} (${sj.counts}); bronze jumped to ${sj.edge}px from the edge, lit ${sj.lit}`);
 ck('andEveryTabNamesItsTierAcrossTheSheet', sj.names === 'Mythic,Imperial,Iron,Bronze,Stone' && sj.span <= 12 && sj.fits,
   `${sj.names}; the strip ${sj.span}px from the sheet's edge at most; every name whole on a 44px tab: ${sj.fits}`);
-ck('andItsFacesAreBuiltOnce', sj.n === 36 && sj.reused === 36 && sj.rebuilt === 'harvest_festival',
+ck('andItsFacesAreBuiltOnce', sj.n === 37 && sj.reused === 37 && sj.rebuilt === 'harvest_festival',
   `${sj.reused} of ${sj.n} faces handed back on the second open; rebuilt after a change: ${sj.rebuilt || 'none'}`);
 
 /* ================= 5. LIFT, FLIP, PLAY ================= */
@@ -1517,12 +1517,12 @@ for (const [w, h, dpr] of [[320, 568, 2], [390, 844, 3]]) {
    The plate on the back carries the card's name, its tier in small caps above */
 {
   const wrong = plates.flatMap(pl => pl.backs.filter(b => b.name !== b.wantName || b.tier !== b.wantTier).map(b => `${pl.w}: ${b.id} reads "${b.tier ? b.tier + ' / ' : ''}${b.name}"`));
-  ck('theBackPlateNamesTheCard', plates.every(pl => pl.backs.length === 36) && !wrong.length,
-    wrong.length ? wrong.slice(0, 4).join('; ') : `all 36 backs at ${plates.map(pl => pl.w).join(' and ')}: the card's name, the tier in small caps above it`);
+  ck('theBackPlateNamesTheCard', plates.every(pl => pl.backs.length === 37) && !wrong.length,
+    wrong.length ? wrong.slice(0, 4).join('; ') : `all 37 backs at ${plates.map(pl => pl.w).join(' and ')}: the card's name, the tier in small caps above it`);
 }
 const wonderCap = plates[0].caps.find(c => c.id === 'age_of_marble');
-ck('everyNameFitsItsPlate', plates.every(pl => pl.n === 36 && !pl.bad.length) && plates[0].cardW <= 90,
-  plates.map(pl => `${pl.w}px (${pl.cardW}px cards): ${pl.bad.length ? pl.bad.join('; ') : 'all 36 inside, both sides'}`).join(' / '));
+ck('everyNameFitsItsPlate', plates.every(pl => pl.n === 37 && !pl.bad.length) && plates[0].cardW <= 90,
+  plates.map(pl => `${pl.w}px (${pl.cardW}px cards): ${pl.bad.length ? pl.bad.join('; ') : 'all 37 inside, both sides'}`).join(' / '));
 ck('aRefusalTakesAThirdLineNeverAnEllipsis', !!wonderCap && wonderCap.n === 3 && wonderCap.whole && wonderCap.why === 'The Wonder rises only in Calm worlds.' &&
   plates.every(pl => pl.caps.every(c => c.whole)),
   plates.map(pl => `${pl.w}: ` + pl.caps.map(c => `${c.id} ${c.n}${c.whole ? '' : ' CLIPPED'}`).join(', ')).join(' / '));
@@ -1581,7 +1581,7 @@ for (const [w, h, dpr, wasW, wantW] of [[390, 844, 3, 352, 234.67], [390, 844, 2
   }, { enter: enterGame.toString(), w, h, dpr, wasW, wantW }));
   await lctx2.close();
 }
-ck('theCloserLookIsSixTenthsOfWhatItWas', looks.every(l => l.n === 36 && l.widths.length === 1 && Math.abs(+l.widths[0] - l.wantW) < 0.05 && l.ks.every(k => Math.abs(k - Math.round(k)) < 0.01)),
+ck('theCloserLookIsSixTenthsOfWhatItWas', looks.every(l => l.n === 37 && l.widths.length === 1 && Math.abs(+l.widths[0] - l.wantW) < 0.05 && l.ks.every(k => Math.abs(k - Math.round(k)) < 0.01)),
   looks.map(l => `${l.at}: ${l.wasW}px → ${l.widths.join('/')}px (×${l.ks.join('/')})`).join('; '));
 ck('andItsBackKeepsItsWordsAsNearTheirSizeAsTheyFit', looks.every(l => !l.bad.length && l.full >= 5),
   looks.map(l => l.bad.length ? `${l.at}: ${l.bad.slice(0, 3).join('; ')}` :

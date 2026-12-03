@@ -33,6 +33,7 @@
   "card-intro.mjs": 142,
   "chase-commit.mjs": 4,
   "combined-arms.mjs": 4,
+  "black-ships.mjs": 20,
   "deck-army.mjs": 47,
   "deck-core.mjs": 50,
   "deck-fx.mjs": 19,
