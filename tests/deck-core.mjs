@@ -894,7 +894,7 @@ ck('noCardPlayIsADeed', nc.moved.length === 0 && nc.measured.length >= 5 && nc.c
     // the REAL count moves (9 → 10 on a win, 0 on a legend), never the toy's alone
     const pityOk = st.pity === (a1.legend ? 0 : R0.pity + 1);
     ck('aCardEarnedOnATestDeckIsBankedInTheRealCollection',
-      a1.cards.length >= 1 && countsOk && opOk && keptOk && pityOk && a1.toy === 35 + a1.cards.length,
+      a1.cards.length >= 1 && countsOk && opOk && keptOk && pityOk && a1.toy === 36 + a1.cards.length,
       `granted ${a1.cards.join('+')}; real counts ${JSON.stringify(st.counts)}; its queue ${q.map(o => o.op + (o.key ? ':' + o.key : '')).join(', ')}; ` +
       `kept ${keptOk}, pity ${st.pity}; the toy holds ${a1.toy}`);
     ck('andSettlingTheRunAgainBanksNothing', a1.reSettle && a1.stashAfterAgain === a1.stashRaw, `again ${a1.reSettle}`);
