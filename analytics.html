@@ -347,11 +347,22 @@ const answered = r => !!(r && r.data && typeof r.data === 'object' && r.data.ok 
 const badToken = r => !!(r && r.data && typeof r.data === 'object' && r.data.reason === 'bad_token');
 // the door genuinely is not there: a migration not applied yet (an overload, a 300, is a different fault)
 const missing = r => !!r && (r.status === 404 || !!(r.data && typeof r.data === 'object' && r.data.code === 'PGRST202'));
+/* THE DATABASE DID NOT ANSWER: when the Supabase project itself is down, its
+   edge answers 522 ("connection timed out") with no CORS header, which the
+   browser can only report as "Failed to fetch" (Safari: "Load failed") —
+   words that say nothing about where to look (2026-12-03: every door of the
+   project, the public board included, timed out at the edge). A request that
+   never got an answer, or a 5xx with no message of the database's own, is
+   named for what it is. */
+const DOWN = 'the database did not answer. If this lasts more than a few minutes, open the project in the Supabase dashboard and restart it (the game\'s leaderboard and cloud saves need it too). A browser extension that blocks requests can also cause this.';
 function failWhy(r) {
   if (!r) return 'no answer';
   const d = r.data && typeof r.data === 'object' ? r.data : null;
   const m = d && (d.reason || d.message || d.error);
-  return m ? String(m) : r.net ? String(r.net) : r.status ? 'HTTP ' + r.status : 'no answer';
+  if (m) return String(m);
+  if (r.net) return DOWN;
+  if (r.status >= 500) return DOWN + ' (HTTP ' + r.status + ')';
+  return r.status ? 'HTTP ' + r.status : 'no answer';
 }
 const couldNot = r => 'Could not load: ' + failWhy(r);
 

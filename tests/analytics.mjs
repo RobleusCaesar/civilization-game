@@ -1128,7 +1128,8 @@ const bridge = async (ctx, opts) => {
     if (wait) await new Promise(r => setTimeout(r, wait));
     if (ctl.missing.includes(name)) return route.fulfill({ status: 404, contentType: 'application/json', body: '{"code":"PGRST202"}' });
     const f = ctl.fail ? ctl.fail(name, body) : null;
-    if (f) return route.fulfill({ status: f.status, contentType: 'application/json', body: f.body });
+    if (f && f.abort) return route.abort('connectionfailed');
+    if (f) return route.fulfill({ status: f.status, contentType: f.type || 'application/json', body: f.body });
     let r = call(name, body, { 'x-forwarded-for': '198.51.100.7' });
     if (r && r.error && !('ok' in r)) return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: r.error }) });
     if (ctl.mutate) r = ctl.mutate(name, body, r);
@@ -1158,6 +1159,26 @@ const unlock = async (p, pass) => {
   await unlock(p, 'wrong');
   const g = await p.evaluate(() => ({ gate: !document.getElementById('gate').hidden, err: document.getElementById('gateErr').textContent }));
   ck('theGateRefusesAWrongPassphrase', g.gate && /not accepted/.test(g.err), JSON.stringify(g));
+  await ctx.close();
+}
+{
+  /* A DATABASE THAT DOES NOT ANSWER IS NAMED, NEVER "Failed to fetch"
+     (2026-12-03: the project's edge answered 522 with no CORS header to every
+     door, and the gate said only "Could not load: Failed to fetch") */
+  const { ctx, p, ctl } = await openPage();
+  ctl.fail = () => ({ abort: true });
+  await unlock(p, PASS);
+  const g = await p.evaluate(() => ({ gate: !document.getElementById('gate').hidden, err: document.getElementById('gateErr').textContent }));
+  ck('aDatabaseThatDoesNotAnswerIsNamed', g.gate && /Could not load: the database did not answer/.test(g.err) && /Supabase dashboard/.test(g.err) && !/Failed to fetch/.test(g.err),
+    g.err.slice(0, 160));
+  ctl.fail = () => ({ status: 522, type: 'text/html', body: '<html><title>522: Connection timed out</title></html>' });
+  await unlock(p, PASS);
+  const g2 = await p.evaluate(() => ({ gate: !document.getElementById('gate').hidden, err: document.getElementById('gateErr').textContent }));
+  ck('andSoIsAnEdgeErrorWithNoMessage', g2.gate && /the database did not answer/.test(g2.err) && /HTTP 522/.test(g2.err), g2.err.slice(0, 160));
+  ctl.fail = null;
+  await unlock(p, PASS);
+  const g3 = await p.evaluate(() => ({ app: !document.getElementById('app').hidden }));
+  ck('andOnceItAnswersTheSamePassphraseGetsIn', g3.app, JSON.stringify(g3));
   await ctx.close();
 }
 {

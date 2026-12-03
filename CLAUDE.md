@@ -7047,7 +7047,12 @@ been pasted). The rules that came out of it: **ONE ROW MAY NOT BLANK THE
 DASHBOARD** — every cast of client-written JSON is guarded (a `{"tutorial":
 2}` row raised inside `analytics__games` and took every door with it), and
 the page treats only `ok: true` as an answer, saying "Could not load: …" in
-the section that failed and never drawing a dash for a number. **THE ROW'S
+the section that failed and never drawing a dash for a number. **A DATABASE THAT
+DOES NOT ANSWER IS NAMED** (`DOWN` in `failWhy`; 2026-12-03, every door of
+the project timed out at Supabase's edge with a 522 and no CORS header, so
+the gate read only "Failed to fetch"): a request that got no answer, or a
+5xx with no message of the database's own, says the database did not answer
+and to restart the project in the Supabase dashboard. **THE ROW'S
 TIME IS THE SERVER'S**: the BEFORE INSERT trigger sets `created_at := now()`
 for anon/authenticated, so no client can back-date a row or name a release's
 moment, and the page uses a build's first-seen moment only if it parses and
