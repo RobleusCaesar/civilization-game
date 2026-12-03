@@ -354,7 +354,8 @@ const G = {
       S.specialDay = 0;   // the day the armed event FIRED (G.specialFired) — telemetry
       // the kraken's visit comes DELAY days after the first hull on open water
       S.kraken = { avail: S.special === 'kraken', done: {}, ev: null, launch: 0, day: 0,
-                   delay: KR.delayMin + Math.floor(u2 * (KR.delayMax - KR.delayMin + 1)) };
+                   delay: KR.delayMin + Math.floor(u2 * (KR.delayMax - KR.delayMin + 1)),
+                   lore: false, omens: 0, omen: null };
     }
     // the black dragon waits for a dark hour at the player's gates
     S.dragon = { avail: S.special === 'dragon', done: false, ev: null, ash: [], fire: [] };
@@ -682,10 +683,11 @@ const G = {
       // ORIGIN CARDS: the Seer's far-seeing eye never closes
       const sn = S.boons && S.boons.P && S.boons.P.seer;
       if (sn) mark(sn.x, sn.y, 3);
-      // the kraken took the boat that was the only eye on that water: the
-      // player saw it rise, so they watch it to the end (EVT-05)
+      // the kraken took the boats that were the only eyes on that water: the
+      // player saw it rise, so they watch it to the end (EVT-05) — the whole
+      // beast and every hull in its reach
       const kev = S.kraken && S.kraken.ev;
-      if (kev && kev.owner === 'P') mark(kev.x | 0, kev.y | 0, 3);
+      if (kev && kev.owner === 'P') mark((kev.bx != null ? kev.bx : kev.x) | 0, (kev.by != null ? kev.by : kev.y) | 0, Math.ceil(CFG.KRAKEN.reach || 3));
       // the animal strife is heard across the valley: its ground is in sight while it rages
       const sf = S.strife;
       if (sf && sf.phase === 'fight') mark(sf.x, sf.y, CFG.STRIFE.watchR);
@@ -1173,32 +1175,196 @@ const G = {
 
     /* the kraken stirs (SPECIAL EVENT, tests/specials.mjs): THE PLAYER'S
        alone — it used to spend its one visit on whichever tribe's boat came
-       first, and half the time that was a rival boat off-screen. It rises
-       under any of the player's HULLS on OPEN WATER (G.openWaterAt), DELAY
-       days after the first one was put there, so the visit lands while the
-       player is still at sea rather than on an absolute day most fleets
-       never reached. One visit per game. */
+       first, and half the time that was a rival boat off-screen. DELAY days
+       after the player first puts a HULL on OPEN WATER (G.openWaterAt) it
+       rises where their hulls are thickest, and every hull in its reach goes
+       down (G.krakenRise). It is FORETOLD: a rumour on its day, then the
+       omens (G.krakenOmen) at their shares of the delay, and it never rises
+       before CFG.KRAKEN.omens of them have been shown — an omen owed on the
+       day of the rise comes first and the rise waits a day. One visit per
+       game. No omen and no rise draws the run's RNG (every choice is a hash
+       of the seed). */
     if (S.kraken && S.kraken.avail && !S.kraken.ev) {
-      const K = S.kraken;
+      const K = S.kraken, KR = CFG.KRAKEN;
+      if (K.omens == null) K.omens = 0;
+      if (!K.lore && S.day >= this.krakenLoreDay(S.seed)) {
+        K.lore = true;
+        this.log('🌊 The old fishers say something sleeps under the open water, older than the clan. None of them row past the shallows.', 'note', 7000);
+      }
       const onOpen = u => u.owner === 'P' && Units.isNaval(u) && u.hp > 0 && this.openWaterAt(u.x | 0, u.y | 0);
       if (!K.launch) {
         if (S.units.some(onOpen)) { K.launch = S.day; K.day = S.day + (K.delay || 12); }
-      } else if (S.day >= K.day) {
-        // the softest hull on open water is the one the deep takes
-        const soft = { fishboat: 0, transport: 1, bombard: 2, fireship: 3 };
-        const boat = S.units.filter(onOpen).sort((a, b) => (soft[a.kind] ?? 2) - (soft[b.kind] ?? 2) || a.id - b.id)[0];
-        if (boat) {
+      } else {
+        const at = KR.omenAt || [], n = K.omens;
+        // an omen on its share of the delay — and past the rise day only the ones still OWED
+        const due = n < at.length && S.day < K.day && S.day >= K.launch + Math.max(1, Math.round((K.delay || 12) * at[n]));
+        const owed = S.day >= K.day && n < (KR.omens || 0);
+        if (due || owed) this.krakenOmen();
+        else if (S.day >= K.day && this.krakenRise()) {
           K.avail = false;                                    // ONE visit per game — the deep is spent
           K.done.P = true;
-          // the boat is HELD for the rise: a hull sailing on would be taken
-          // tiles away from the monster that took it
-          boat.path = null; boat.task = null;
-          K.ev = { x: boat.x, y: boat.y, boatId: boat.id, owner: 'P', phase: 'rise', t: 0 };
           this.specialFired();
-          this.log('🐙 Something vast stirs beneath the water…', true);
         }
       }
     }
+  },
+
+  // the day the old fishers' rumour is told, hashed off the SEED STRING
+  krakenLoreDay(seed) {
+    const [a, b] = CFG.KRAKEN.loreDay || [6, 16];
+    return a + Math.abs(hashSeed(String(seed == null ? '' : seed) + '::kraken-lore') | 0) % (b - a + 1);
+  },
+  // a hash in 0..1 of the seed and a word — the deep's choices draw no RNG
+  _kh(word) { return (Math.abs(hashSeed(String(S.seed == null ? '' : S.seed) + '::kraken::' + word) | 0) % 100000) / 100000; },
+
+  /* THE OMENS (CFG.KRAKEN.omenAt): told in the chronicle whatever the camera
+     sees, and shown on the water where the player is looking (js/beasts.js
+     draws S.kraken.omen; it lives `dur` seconds of sim time). In turn:
+       0  a SHADOW wider than any boat passes slowly under the open water
+       1  RINGS spread on still water by a boat, and the tip of an arm breaks
+          the surface and slides back under
+       2  a fishing boat is LOST without a trace (the one farthest out, while
+          the player has another — rings on the water where it was), or else
+          one cuts its nets and FLEES for home
+     An omen with no hull to show it by falls back to the shadow. */
+  krakenOmen() {
+    const K = S.kraken, KR = CFG.KRAKEN, n = K.omens | 0;
+    K.omens = n + 1;
+    const open = u => Units.isNaval(u) && u.hp > 0 && this.openWaterAt(u.x | 0, u.y | 0);
+    const mine = S.units.filter(u => u.owner === 'P' && open(u)).sort((a, b) => a.id - b.id);
+    const pick = (list, w) => list.length ? list[Math.floor(this._kh(w + n) * list.length) % list.length] : null;
+    const boats = S.units.filter(u => u.owner === 'P' && u.kind === 'fishboat' && u.hp > 0).sort((a, b) => a.id - b.id);
+    let kind = n === 0 ? 'shadow' : n === 1 ? 'ripple' : 'boat';
+    let at = null;
+    if (kind === 'boat') {
+      // the one farthest out from the hall: the deep keeps to the deep
+      const tc = Bld.tcOf('P');
+      const far = u => tc ? Math.hypot(u.x - Bld.cx(tc), u.y - Bld.cy(tc)) : 0;
+      const lost = boats.length >= 2 ? boats.filter(open).sort((a, b) => far(b) - far(a) || a.id - b.id)[0] : null;
+      if (lost) {
+        const x = lost.x, y = lost.y;
+        lost.krakenTaken = true;                  // no wreck, no line of its own: it is simply gone
+        Units.damage(lost, 99999, 0, 'K');
+        this.log('🌊 A fishing boat out on the deep water was there, and then it was not. No wreck, no oars, only rings on still water.', true, 7000);
+        K.omen = { n, kind: 'ripple', x, y, t: 0, dur: KR.rippleS, arm: false };
+        return;
+      }
+      const flee = pick(boats.filter(open), 'flee');
+      const dock = flee && S.buildings.filter(b => b.owner === 'P' && b.key === 'dock' && !b.construction)
+        .sort((a, b) => Math.hypot(Bld.cx(a) - flee.x, Bld.cy(a) - flee.y) - Math.hypot(Bld.cx(b) - flee.x, Bld.cy(b) - flee.y))[0];
+      if (flee) {
+        if (dock) Units.moveTo(flee, Bld.cx(dock), Bld.cy(dock)); else { flee.task = null; flee.path = null; }
+        this.log('🎣 Your fishermen cut their nets and rowed for home. They will not say what touched the hull.', true, 7000);
+        K.omen = { n, kind: 'ripple', x: flee.x, y: flee.y, t: 0, dur: KR.rippleS, arm: false };
+        return;
+      }
+      kind = 'ripple';
+    }
+    const by = pick(mine, 'by');
+    if (kind === 'ripple' && by) {
+      // a tile or two off the boat, on open water
+      const a = this._kh('a' + n) * Math.PI * 2;
+      for (const d of [2.2, 1.6, 2.8, 1.2]) {
+        const x = by.x + Math.cos(a) * d, y = by.y + Math.sin(a) * d;
+        if (this.openWaterAt(x | 0, y | 0) && MapGen.onBoard(x | 0, y | 0)) { at = { x, y }; break; }
+      }
+      if (!at) at = { x: by.x, y: by.y + 0.6 };
+      this.log('🌊 Rings spread across still water by your boat, and something pale broke the surface, then slid back under without a sound.', true, 7000);
+      K.omen = { n, kind: 'ripple', x: at.x, y: at.y, t: 0, dur: KR.rippleS, arm: true };
+      return;
+    }
+    // THE SHADOW: under open water by the player's hulls, else the nearest open water to home
+    const src = by || pick(mine, 'sh') || (() => { const tc = Bld.tcOf('P'); return tc ? { x: Bld.cx(tc), y: Bld.cy(tc) } : null; })();
+    if (src) at = MapGen.findNear(src.x | 0, src.y | 0, 12, (x, y) => MapGen.onBoard(x, y) && this.openWaterAt(x, y));
+    if (at) at = { x: at.x + 0.5, y: at.y + 0.5 };
+    const ang = this._kh('dir' + n) * Math.PI * 2;
+    this.log('🌊 A shadow wider than any boat slid beneath the water, slow and deep, and was gone.' + (mine.length ? ' Your crews fell silent.' : ''), true, 7000);
+    K.omen = at ? { n, kind: 'shadow', x: at.x, y: at.y, dx: Math.cos(ang), dy: Math.sin(ang), t: 0, dur: KR.shadowS } : null;
+  },
+
+  /* THE RISE (CFG.KRAKEN): where the player's hulls on open water are
+     thickest — the one with the most hulls of any owner about it, the lowest
+     id on a tie — the body comes up in the most open water within reach of
+     it that keeps the most hulls in its reach (G.krakenBodyAt), and every
+     hull in that reach, any owner's, is HELD for the rise and taken at the
+     slam (G.krakenTake). False when the player has no hull out there. */
+  krakenRise() {
+    const K = S.kraken, KR = CFG.KRAKEN, reach = KR.reach;
+    const open = u => Units.isNaval(u) && u.hp > 0 && this.openWaterAt(u.x | 0, u.y | 0);
+    const mine = S.units.filter(u => u.owner === 'P' && open(u));
+    if (!mine.length) return false;
+    const all = S.units.filter(u => Units.isNaval(u) && u.hp > 0);
+    let best = null;
+    for (const a of mine) {
+      const n = all.filter(o => Math.hypot(o.x - a.x, o.y - a.y) <= reach * 1.5).length;
+      if (!best || n > best.n || (n === best.n && a.id < best.a.id)) best = { a, n };
+    }
+    const body = this.krakenBodyAt(best.a.x, best.a.y, all);
+    const held = all.filter(o => Math.hypot(o.x - body.x, o.y - body.y) <= reach);
+    for (const h of held) { h.path = null; h.task = null; }
+    K.ev = { x: best.a.x, y: best.a.y, bx: body.x, by: body.y, boatId: best.a.id, held: held.map(h => h.id),
+             owner: 'P', phase: 'rise', t: 0, slammed: false, took: [] };
+    this.log('🐙 THE KRAKEN RISES FROM THE DEEP!', true, 6000);
+    return true;
+  },
+  /* where the body comes up: a little way out from its prey, toward the
+     most open water — never on the shore it is reaching across, and never
+     hanging off the edge of the world (the art's rules, js/beasts.js, a pure
+     function of the terrain, so the sim can stand on it). Every candidate
+     middle within 3 tiles is scored by the wet ground under the BODY'S OWN
+     WATER (KRAKEN.hull: an ellipse ~6 tiles by 5, its middle a little below
+     the frame's), less a little for distance, plus the hulls (`hulls`, any
+     owner) it would have in its reach. THE WHOLE DRAWN BODY STANDS ON THE
+     BOARD: water is counted only on the board (MapGen.onBoard), and a
+     candidate whose drawn box would hang past the board's edge ranks below
+     every one that does not. */
+  krakenBodyAt(x, y, hulls) {
+    const C = CFG.KRAKEN, W = CFG.W, H = CFG.H, [rx, ry, dn] = C.hull, half = C.half;
+    const wet = (wx, wy) => MapGen.onBoard(Math.floor(wx), Math.floor(wy)) && this.wetAt(wx, wy);
+    let best = null;
+    for (let dy = -3; dy <= 3; dy += 0.5) for (let dx = -3; dx <= 3; dx += 0.5) {
+      const d = Math.hypot(dx, dy);
+      if (d > 3) continue;
+      const cx = x + dx, cy = y + dy;
+      let n = 0, m = 0;
+      for (let oy = -Math.ceil(ry); oy <= Math.ceil(ry); oy += 0.5) for (let ox = -Math.ceil(rx); ox <= Math.ceil(rx); ox += 0.5) {
+        if ((ox / rx) * (ox / rx) + (oy / ry) * (oy / ry) > 1) continue;
+        m++; if (wet(cx + ox, cy + dn + oy)) n++;
+      }
+      // the board is tiles 1..W-1 (the rim is off-map void)
+      const over = Math.max(0, 1 - (cx - half)) + Math.max(0, cx + half - (W - 1)) +
+                   Math.max(0, 1 - (cy - half)) + Math.max(0, cy + half - (H - 1));
+      let k = 0;
+      if (hulls) for (const u of hulls) if (Math.hypot(u.x - cx, u.y - cy) <= C.reach) k++;
+      const sc = n / m - d * 0.04 - (over > 0 ? 2 + over : 0) + k * 0.15;
+      if (!best || sc > best.sc) best = { x: cx, y: cy, sc };
+    }
+    return best ? { x: best.x, y: best.y } : { x, y };
+  },
+  /* THE TAKE, on the slam: every hull still within reach of the body — and
+     every hull held for the rise — goes down, whoever's it is. Each one's
+     own death line is the deep's (u.krakenTaken); the chronicle names the
+     player's losses. */
+  krakenTake(ev) {
+    const KR = CFG.KRAKEN, held = new Set(ev.held || []), mine = [], theirs = [];
+    for (const u of S.units.slice()) {
+      if (!Units.isNaval(u) || u.hp <= 0) continue;
+      if (!held.has(u.id) && Math.hypot(u.x - ev.bx, u.y - ev.by) > KR.reach) continue;
+      (u.owner === 'P' ? mine : theirs).push(u);
+    }
+    const took = [];
+    for (const u of mine.concat(theirs)) {
+      took.push(u.id);
+      u.krakenTaken = true;
+      Units.damage(u, 99999, 0, 'K');
+    }
+    ev.took = took;
+    const nm = u => ((CFG.UNITS[u.kind] && CFG.UNITS[u.kind].name) || 'boat').toLowerCase();
+    const list = a => a.length === 1 ? a[0] : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+    if (mine.length) this.log('🐙 The kraken drags ' + (mine.length === 1 ? 'your ' + nm(mine[0]) : mine.length + ' of your ships') +
+      ' under' + (mine.length > 1 ? ': ' + list(mine.map(nm)) : '') + (theirs.length ? ', and ' + theirs.length + ' more besides' : '') + '!', true, 7000);
+    else if (theirs.length) this.log('🐙 The kraken drags ' + theirs.length + ' ship' + (theirs.length === 1 ? '' : 's') + ' under!', true, 6000);
+    else this.log('🐙 The kraken lashes the empty water…', true);
   },
 
   /* THE DRY SUMMER (CFG.WILDFIRE, tests/specials.mjs). The day and the wind
@@ -1882,48 +2048,42 @@ const G = {
     return t === T.WATER || t === T.MOAT;
   },
 
-  // the kraken's three acts: rise under the boat, thrash (the fleet answers,
-  // or doesn't), sink back into the deep. Real-time, a few seconds in all.
+  /* THE KRAKEN'S ACT, on sim time (CFG.KRAKEN's beats): RISE (the whole
+     beast comes up out of its own sea), STRIKE (every arm rears and comes
+     down — the TAKE lands `slam` into it, G.krakenTake), THRASH (it looms
+     over the wreck), SINK. Every hull it held stays held until the slam: an
+     order cannot sail one out of its reach. No fleet drives it off; the
+     village that lives through it scores the tale (krakenSlain). The omen on
+     the water runs its own clock here too. */
   krakenTick(dt) {
-    const ev = S.kraken && S.kraken.ev;
+    const K = S.kraken;
+    if (!K) return;
+    if (K.omen) { K.omen.t += dt; if (K.omen.t > (K.omen.dur || 0)) K.omen = null; }
+    const ev = K.ev;
     if (!ev) return;
-    ev.t += dt;
-    if (ev.phase === 'rise') {
-      // held while it rises; if an order moves it anyway, the deep follows
-      const held = Units.get(ev.boatId);
-      if (held) { held.path = null; ev.x = held.x; ev.y = held.y; }
+    const C = CFG.KRAKEN;
+    if (ev.bx == null) {                       // an act from before the whole beast rose (an older save)
+      const b = this.krakenBodyAt(ev.x, ev.y);
+      ev.bx = b.x; ev.by = b.y;
+      ev.held = ev.boatId >= 0 ? [ev.boatId] : [];
+      ev.slammed = ev.phase !== 'rise'; ev.took = ev.took || [];
+      if (ev.phase === 'rise') ev.t = Math.min(ev.t, C.rise);
     }
-    if (ev.phase === 'rise' && ev.t > 1.6) {
-      const boat = Units.get(ev.boatId);
-      if (boat) {
-        const name = (CFG.UNITS[boat.kind] && CFG.UNITS[boat.kind].name) || 'boat';
-        boat.krakenTaken = true;   // its own death line would only repeat this one
-        Units.damage(boat, 99999, 0, 'K');
-        if (ev.owner === 'P') this.log('🐙 A kraken drags your ' + name.toLowerCase() + ' under!', true);
-      }
-      ev.phase = 'thrash'; ev.t = 0;
-    } else if (ev.phase === 'thrash' && ev.t > 2.2) {
-      // the fleet that answers: the two fighting hulls, within a reach of the
-      // spot (the retired 'warship' is recrewed to fireship on load)
-      const ships = S.units.filter(u => u.owner === ev.owner &&
-        (u.kind === 'fireship' || u.kind === 'bombard') &&
-        Math.hypot(u.x - ev.x, u.y - ev.y) <= CFG.KRAKEN.fleetR);
-      if (ships.length >= 2) {
-        // two hulls together can beat it back — one barely stays afloat
-        ships[0].hp = Math.max(8, Math.round(ships[0].maxhp * 0.15));
-        if (ev.owner === 'P') {
-          this.log('⚔ Your warships drive the kraken back into the deep — one barely afloat!', 'note', 6000);
-          if (S.stats) S.stats.krakenSlain = 1;   // a tale worth 500 points
-        }
-      } else if (ships.length === 1) {
-        Units.damage(ships[0], 99999, 0, 'K');
-        if (ev.owner === 'P') this.log('🐙 The kraken wrecks your lone warship and slips beneath the waves!', true);
-      } else if (ev.owner === 'P') {
-        this.log('🐙 The kraken sinks back into the deep…', 'note');
-      }
-      ev.phase = 'sink'; ev.t = 0;
-    } else if (ev.phase === 'sink' && ev.t > 1.6) {
-      S.kraken.ev = null;
+    ev.t += dt;
+    const hold = () => { for (const id of ev.held || []) { const u = Units.get(id); if (u) { u.path = null; if (u.task && u.task.type === 'move') u.task = null; } } };
+    if (ev.phase === 'rise') {
+      hold();
+      if (ev.t > C.rise) { ev.phase = 'strike'; ev.t = 0; }
+    } else if (ev.phase === 'strike') {
+      if (!ev.slammed) hold();
+      if (!ev.slammed && ev.t >= C.slam) { ev.slammed = true; this.krakenTake(ev); }
+      if (ev.t > C.strike) { ev.phase = 'thrash'; ev.t = 0; }
+    } else if (ev.phase === 'thrash') {
+      if (ev.t > C.thrash) { ev.phase = 'sink'; ev.t = 0; }
+    } else if (ev.phase === 'sink' && ev.t > C.sink) {
+      K.ev = null;
+      if (ev.owner === 'P' && S.stats) S.stats.krakenSlain = 1;   // the village lived through it: a tale worth 500 points
+      if (ev.owner === 'P') this.log('🐙 The kraken sinks back into the deep. The water is still again.', 'note', 6000);
     }
   },
 
@@ -3271,6 +3431,9 @@ const G = {
       data.kraken.delay = 12; data.kraken.launch = 0; data.kraken.day = 0;
       if (data.kraken.ev && data.kraken.ev.owner !== 'P') data.kraken.ev = null;
     }
+    // a save from before the omens: the rumour told, the omens owed (the rise
+    // waits for them — G.specialsDaily), nothing on the water
+    if (data.kraken.omens === undefined) { data.kraken.omens = 0; data.kraken.lore = !!data.kraken.launch; data.kraken.omen = null; }
     if (data.plague.from === undefined) data.plague.from = CFG.PLAGUE.from;
     if (!data.wildfire) data.wildfire = { avail: false, done: true, day: 0, warned: false, phase: null, burning: {}, burnt: 0, t: 0, spreadT: 0, wind: [1, 0] };
     /* THE MIGRATION WAS RETIRED for the animal strife (operator, on the

@@ -17150,6 +17150,8 @@ const R = {
     this.drawLivingWater(g, dt);
     // …and a hull under way leaves a wake on that surface (R.drawWakes)
     this.drawWakes(g, dt);
+    // …and something under it: the kraken's omen (js/beasts.js), under the boats, clipped to the board
+    if (S.kraken && S.kraken.omen && this.drawKrakenOmen) this.clipBoard(g, () => this.drawKrakenOmen(g, dt));
 
     /* THE MOUNTAINS DRAW HERE, interleaved with the units by ground row —
        the whole point of cutting each region into row strips (buildMtnLayer).

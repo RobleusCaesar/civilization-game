@@ -22,6 +22,15 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 248, date: '2026-12-03', title: 'The kraken rises whole',
+    items: [
+      'The kraken now rises as one whole beast out of the sea, rears every arm and brings them down on the water.',
+      'When it strikes, every ship within its reach goes under, yours and anyone else\'s. No fleet can drive it off.',
+      'It is foretold first: a rumour among the fishers, a vast shadow passing under the water, an arm breaking the surface by a boat, and a fishing boat that flees home or never comes back.',
+      'Kraken\'s Call plays the giant kraken out of the real sea, and each beast takes every one of their ships around it.',
+    ],
+  },
+  {
     build: 247, date: '2026-12-03', title: 'A new card: Black Ships',
     items: [
       'A new Iron card, Black Ships, raises a level 2 Dock on the open water nearest your town and brings two Fire Warships to its quay, even before your hall is level 2.',

@@ -40,7 +40,7 @@ const Score = {
       const pct = Math.round(100 * seen / S.map.explored.length);
       add('🗺', `Map explored — ${pct}%`, pct * C.perExploredPct);
     }
-    if (st.krakenSlain) add('🐙', 'Drove off the kraken', C.kraken);
+    if (st.krakenSlain) add('🐙', 'Lived through the kraken', C.kraken);
     if (st.dragonSeen) add('🐉', 'Saved by the black dragon', C.dragon);
     if (st.sonsAnswered) add('🐎', 'The sons came home', C.sons);
     if (st.cacheDug) add('🪙', 'Dug up the old hoard', C.cache);

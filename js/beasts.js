@@ -14,10 +14,20 @@
      dragon-fly      8 x 256px  one full wing beat, facing EAST, looping
      dragon-breath   9 x 256px  0 the glide, 2-5 rearing back, 6-8 the jaws
                                 open on the flame (looped while it breathes)
-     kraken-thrash   8 x 224px  the head out of the sea in its own ring of
-                                foam, tentacles writhing, looping
-     kraken-tentacle 13 x 160px one tentacle: rears (0-6), SLAMS (7-8, the
-                                splash), and rises again (9-12)
+     kraken-thrash   8 x 224px  the whole beast up out of the sea in its own
+                                ring of foam, its arms writhing, looping
+     kraken-rise    13 x 224px  the WHOLE BEAST surfacing: the dome breaks
+                                the water, the sea pours off it, the arms
+                                come up and the eyes open (played backwards,
+                                it goes down)
+     kraken-strike  12 x 224px  every arm rears up over its head (0-4) and
+                                comes DOWN on the water (5-6, the slam: the
+                                take), then it heaves back up (7-11) — the
+                                animation's own spray crowns read as ICE and
+                                were cut: the slam throws WATER (krakenSurf)
+     kraken-tentacle 13 x 160px one arm alone: rears (0-6), slams (7-8) and
+                                rises again (9-12) — the OMEN's arm breaking
+                                the surface by a boat, never the attack
    A missing strip keeps the old procedural creature (drawDragonOld /
    drawKrakenOld) — the painter stands down for art that isn't there.
 
@@ -62,6 +72,7 @@ const Beasts = {
     tentBase: [80, 132],  // where a tentacle leaves the water, in its frame
     frame: 224,           // the kraken-thrash frame (px), foam ring and all — the body's drawn box is frame × scale
     fps: 9,
+    strikeFps: 8,         // the strike strip: 12 frames over CFG.KRAKEN.strike, the arms down on frame 5 at CFG.KRAKEN.slam
     offset: 1.7,          // tiles from its prey to the body's middle, out toward open water
     waterline: 6,         // the beast breaks the surface this far below its frame's middle (art px)
     sinkPx: 96,           // …and comes up from this far under it (art px)
@@ -146,26 +157,53 @@ const Beasts = {
     if (kind === 'dragon') { const f = Assets.fxFrames('dragon-fly'); return f && f.length >= 8 ? f : null; }
     const k = Assets.fxFrames('kraken-thrash'); return k && k.length >= 8 ? k : null;
   },
-  // the act is on screen and the art is not: it is wanted NOW (Assets.wantFx's high road)
-  want(kind) { if (typeof Assets !== 'undefined' && Assets.wantFx) Assets.wantFx(kind, { prio: 'high' }); },
-  /* A TENTACLE'S STRIKE, frame by frame on the kraken-tentacle strip, `t`
-     seconds from the moment it breaks the surface, the blow landing at
-     `hit`: up out of its own splash (8→12), rearing (0→6), the PLUNGE (7)
-     just before the blow, the SPLASH (8) on it, up out of that again (9→12)
-     and down the way it came (11→8). Never a pop in or out of the sea.
-     Answers -1 while it is under. */
-  strikeFrame(t, hit) {
-    if (t < 0) return -1;
-    if (t < 0.32) return 8 + Math.min(4, (t / 0.08) | 0);
-    if (t < hit - 0.12) return Math.min(6, ((t - 0.32) / Math.max(0.1, hit - 0.44) * 7) | 0);
-    if (t < hit) return 7;
-    const e = t - hit;
-    if (e < 0.26) return 8;
-    if (e < 0.58) return 9 + Math.min(3, ((e - 0.26) / 0.08) | 0);
-    if (e < 0.9) return 11 - Math.min(3, ((e - 0.58) / 0.08) | 0);
+  /* THE WHOLE BEAST'S STRIPS: the loop it writhes on (always, or no kraken is
+     drawn at all), the rise and the strike where they have landed — a strip
+     still on the wire stands down to the loop, never to a stamped arm */
+  krakenArt() {
+    const th = this.ready('kraken');
+    if (!th) return null;
+    const ok = (n, k) => { const f = Assets.fxFrames(n); return f && f.length >= k ? f : null; };
+    return { thrash: th, rise: ok('kraken-rise', 13), strike: ok('kraken-strike', 12) };
+  },
+  /* WHICH FRAME THE BODY WEARS at a beat of its act (CFG.KRAKEN's beats —
+     the world's kraken and Kraken's Call alike): {f, rise, sea}, `rise` 0..1
+     how far up out of its waterline it stands (the art surfaces by itself:
+     only the strip's ends slide), `sea` how much of its own whirl of water is
+     laid. RISE plays the rise strip, STRIKE the strike strip (its frame 5,
+     the arms down, lands on the slam), THRASH the loop, SINK the rise strip
+     backwards. Null with no art. */
+  krakenPose(ph, t) {
+    const A = this.krakenArt(), C = CFG.KRAKEN, K = this.KRAKEN;
+    if (!A) return null;
+    const at = (fr, i) => fr[Math.max(0, Math.min(fr.length - 1, Math.floor(i)))];
+    const loop = t2 => A.thrash[((Math.max(0, t2) * K.fps) | 0) % A.thrash.length];
+    if (ph === 'rise') {
+      if (A.rise) return { f: at(A.rise, t / C.rise * A.rise.length), rise: 1, sea: Math.min(1, t / 0.3) };
+      return { f: loop(t), rise: this.smooth((t - 0.1) / 1.1), sea: this.smooth((t - 0.1) / 1.1) };
+    }
+    if (ph === 'strike') return { f: A.strike ? at(A.strike, t * K.strikeFps) : loop(C.rise + t), rise: 1, sea: 1 };
+    if (ph === 'thrash') return { f: loop(t), rise: 1, sea: 1 };
+    if (ph === 'sink') {
+      const k = t / C.sink;
+      if (A.rise) return { f: at(A.rise, (1 - Math.min(1, k / 0.8)) * A.rise.length),
+                           rise: k < 0.8 ? 1 : 1 - this.smooth((k - 0.8) / 0.2), sea: 1 - this.smooth((k - 0.55) / 0.45) };
+      return { f: loop(t), rise: 1 - this.smooth(t / 1.3), sea: 1 - this.smooth(t / 1.3) };
+    }
+    return null;
+  },
+  // seconds since the act's slam (the take), or -1 before it
+  sinceSlam(ev) {
+    const C = CFG.KRAKEN;
+    if (!ev) return -1;
+    if (ev.phase === 'strike') return ev.t >= C.slam ? ev.t - C.slam : -1;
+    if (ev.phase === 'thrash') return C.strike - C.slam + ev.t;
+    if (ev.phase === 'sink') return C.strike - C.slam + C.thrash + ev.t;
     return -1;
   },
-  STRIKE_AFTER: 0.9,      // how long a strike lasts past its blow (strikeFrame)
+  // the act is on screen and the art is not: it is wanted NOW (Assets.wantFx's high road)
+  want(kind) { if (typeof Assets !== 'undefined' && Assets.wantFx) Assets.wantFx(kind, { prio: 'high' }); },
+  // the omen's lone arm (R.drawKrakenOmen) has landed
   tentReady() {
     const f = typeof Assets !== 'undefined' && Assets.fxFrames && Assets.fxFrames('kraken-tentacle');
     return !!(f && f.length >= 13);
@@ -719,86 +757,219 @@ Object.assign(R, {
     g.globalAlpha = 1;
   },
 
-  /* THE KRAKEN. Its act (G.krakenTick) has three beats on one hull: RISE
-     (1.6s — it comes up out of the sea beside the boat while a tentacle
-     rears over it and slams down on the beat the boat is taken), THRASH
-     (2.2s — the whole beast heaving, tentacles lashing), SINK (1.6s). The
-     body rises out of its own ring of foam a little way out from its prey,
-     toward the open water; the sea round it darkens and rings of foam roll
-     out. Drawn only where the player can see (the event is fog-honest).
-     `ev` is any act of that shape ({phase, t, x, y} — the event's own, or one
-     of Kraken's Call's risings); with none given it is the event's. */
+  /* THE KRAKEN — THE WHOLE BEAST (operator, build 248: "Animate the entire
+     kraken… you just stamped a new animated tentacle on… have it destroy all
+     ships in the vicinity… When it does surface make it a hero moment and
+     terrifying and exciting"). Its act (G.krakenTick, CFG.KRAKEN's beats)
+     is drawn as ONE creature on its own frames: it RISES (kraken-rise: the
+     dome breaks the water, the sea pours off it, the arms come up, the eyes
+     open), STRIKES (kraken-strike: every arm rears over its head and comes
+     down on the water — the slam is the take, and every hull it held is
+     seized where it floats and dragged in under the beast), looms writhing
+     (kraken-thrash) and sinks (the rise backwards). No arm is ever drawn
+     apart from the body. `ev` is any act of that shape ({phase, t, x, y,
+     bx, by} — the world's own, or one of Kraken's Call's clusters); with
+     none given it is the world's, and the world's is a HERO MOMENT (the
+     view carried to it if it is off the screen, the deep's dark round the
+     open band, its title, the roar). Drawn only where the player can see
+     (the event is fog-honest; its spot is lit while it plays). `opts.held`
+     names the hulls a card's beast holds. */
   drawKrakenAct(g, dt, ev, opts) {
+    const world = !ev;
     ev = ev || (S.kraken && S.kraken.ev);
     if (!ev) return;
-    if (!G.visibleAt(ev.x | 0, ev.y | 0)) return;
-    if (!Beasts.ready('kraken')) { Beasts.want('kraken'); this.drawKrakenOld(g, ev); return; }
     const st = Beasts.st(ev);
-    if (!st.body) st.body = this.krakenBodyAt(ev.x, ev.y);
-    /* the arm that takes the boat breaks the surface 0.35s into the rise and
-       its blow lands on the take — the rise's end (1.6s), when the act's
-       tick drags the boat under (Beasts.strikeFrame) */
-    let rise, arm = -1;
-    if (ev.phase === 'rise') { rise = Beasts.smooth((ev.t - 0.1) / 1.1); arm = ev.t - 0.35; }
-    else if (ev.phase === 'thrash') { rise = 1; arm = 1.25 + ev.t; }
-    else rise = 1 - Beasts.smooth(ev.t / 1.3);
+    if (ev.bx == null && !st.body) st.body = this.krakenBodyAt(ev.x, ev.y);
+    const bx = ev.bx != null ? ev.bx : st.body.x, by = ev.bx != null ? ev.by : st.body.y;
+    if (!G.visibleAt(bx | 0, by | 0) && !G.visibleAt(ev.x | 0, ev.y | 0)) return;
+    if (!Beasts.ready('kraken')) { Beasts.want('kraken'); this.drawKrakenOld(g, { phase: ev.phase, t: ev.t, x: bx, y: by }); return; }
+    const A = Beasts.krakenArt();
+    if (!A.rise || !A.strike) Beasts.want('kraken');
+    this.krakenKeep(ev, st, bx, by, opts && opts.held);
+    if (world) this.krakenHero(g, ev, st, bx, by, 'dark');
     if (!st.roared) {
       st.roared = true;
       if (typeof Sound !== 'undefined') Sound.play('kraken');
-      if (Beasts.inView(ev.x, ev.y, 2)) this.shakeAt(5, 1.4);
+      if (Beasts.inView(bx, by, 2)) this.shakeAt(5, 1.4);
     }
-    this.drawKrakenBody(g, st.body.x, st.body.y, rise, ev.t + (ev.phase === 'thrash' ? 1.6 : ev.phase === 'sink' ? 3.8 : 0));
-    const tent = arm >= 0 ? Beasts.strikeFrame(arm, 1.25) : -1;
-    // (a card's take draws its own seized hull from the blow on — `untilTake`)
-    if (opts && opts.untilTake && arm >= 1.25) {
-      if (!st.slammed.boat) { st.slammed.boat = true; if (arm < 1.25 + 0.3) this.krakenSlam(ev.x, ev.y); }
-    } else if (tent >= 0) {
-      this.drawTentacle(g, ev.x, ev.y, tent, st.body.x < ev.x ? 1 : -1, arm - 1.25);
-      // the blow — heard and felt once, and only as it lands (an act first
-      // seen half over does not slam on sight)
-      if (tent === 8 && arm >= 1.25 && !st.slammed.boat) {
-        st.slammed.boat = true;
-        if (arm < 1.25 + 0.3) this.krakenSlam(ev.x, ev.y);
-      }
+    if (ev.phase === 'strike' && !st.roar2) { st.roar2 = true; if (typeof Sound !== 'undefined') Sound.play('roar'); }
+    const P = Beasts.krakenPose(ev.phase, ev.t);
+    if (P) this.drawKrakenBody(g, bx, by, P.rise, ev.t + (ev.phase === 'strike' ? 1.6 : ev.phase === 'thrash' ? 3.1 : ev.phase === 'sink' ? 4.7 : 0), P.f, P.sea);
+    // THE SLAM — heard and felt once, as it lands (an act first seen half over does not slam on sight)
+    const ts = Beasts.sinceSlam(ev);
+    if (ts >= 0 && !st.slammed.body) { st.slammed.body = true; if (ts < 0.3) this.krakenSlam(bx, by, true); }
+    if (ts >= 0 && ts < this.SPLASH.life) this.krakenSurf(g, bx, by, ts, ev);
+    this.krakenSeized(g, ev, st, bx, by, ts);
+    if (world) this.krakenHero(g, ev, st, bx, by, 'title');
+  },
+  // where the body comes up — the sim's own answer (G.krakenBodyAt, a pure
+  // function of the terrain), so the beast drawn is the beast that takes
+  krakenBodyAt(x, y, hulls) { return G.krakenBodyAt(x, y, hulls); },
+  /* THE HULLS IT HOLDS, as they last stood (their own pictures, render state
+     on the act): every hull of any owner within its reach while the arms are
+     still up, and every hull it was named to hold — so the take is SEEN on
+     the very boats it took, after they have left the world */
+  krakenKeep(ev, st, bx, by, named) {
+    if (Beasts.sinceSlam(ev) >= 0 || !this.unitSprite) return;
+    const reach = CFG.KRAKEN.reach, held = new Set((named || ev.held || []));
+    const H = st.hulls || (st.hulls = new Map());
+    for (const u of S.units) {
+      if (!Units.isNaval(u) || u.hp <= 0) continue;
+      if (!held.has(u.id) && Math.hypot(u.x - bx, u.y - by) > reach) continue;
+      try {
+        const img = this.unitSprite(u), B = this.unitBox(u), D = this.frameBox(u, img, B);
+        H.set(u.id, { img, D, x: u.x, y: u.y, top: this.frameTop(u.y, B, D) - u.y * CFG.TILE });
+      } catch (e) {}
     }
   },
-  // where the body comes up: a little way out from its prey, toward the
-  // most open water — never on the shore it is reaching across, and never
-  // hanging off the edge of the world
-  krakenBodyAt(x, y) {
-    /* the most open water in reach of its prey: every candidate middle
-       within 3 tiles scored by the wet ground under the BODY'S OWN WATER —
-       the ellipse its drawn beast stands in (KRAKEN.hull: ~6 tiles by 5,
-       its middle a little below the frame's), so a narrow sea puts it
-       square over the channel rather than half up the shore, and open sea
-       puts it a stride out — less a little for distance.
-       THE WHOLE DRAWN BODY STANDS ON THE BOARD: water is counted only on
-       the board (MapGen.onBoard — G.wetAt asks inB, which counts the rim,
-       and an island map's ocean runs right into it), and a candidate whose
-       drawn box (KRAKEN.frame × scale) would hang past the board's edge
-       ranks below every one that does not. Only where no middle in reach
-       keeps all of it on the board (a hull in a corner) does the least
-       overhang win, and R.clipBoard keeps that overhang out of the black. */
-    const C = Beasts.KRAKEN, W = CFG.W, H = CFG.H, [rx, ry, dn] = C.hull;
-    const half = (C.frame || 224) * C.scale / 2 / CFG.TILE;
-    const wet = (wx, wy) => MapGen.onBoard(Math.floor(wx), Math.floor(wy)) && G.wetAt(wx, wy);
-    let best = null;
-    for (let dy = -3; dy <= 3; dy += 0.5) for (let dx = -3; dx <= 3; dx += 0.5) {
-      const d = Math.hypot(dx, dy);
-      if (d > 3) continue;
-      const cx = x + dx, cy = y + dy;
-      let n = 0, m = 0;
-      for (let oy = -Math.ceil(ry); oy <= Math.ceil(ry); oy += 0.5) for (let ox = -Math.ceil(rx); ox <= Math.ceil(rx); ox += 0.5) {
-        if ((ox / rx) * (ox / rx) + (oy / ry) * (oy / ry) > 1) continue;
-        m++; if (wet(cx + ox, cy + dn + oy)) n++;
+  /* EVERY HULL IT TOOK, SEIZED: from the slam it heels over toward the beast
+     in hard steps, is dragged in toward the body and down through the surface
+     — cut off at its own waterline, the way a hull goes under — the blow
+     throwing up a splash of water where it floated and a second as the sea
+     closes over it. A hull it held that still floats was not taken. */
+  SEIZE: { tilt: [0.12, 0.24, 0.36, 0.48], under: 1.05, drag: 0.42 },
+  krakenSeized(g, ev, st, bx, by, ts) {
+    if (ts < 0 || !st.hulls) return;
+    const TL = CFG.TILE, Z = this.SEIZE, snap = Beasts.snap;
+    for (const [id, H] of st.hulls) {
+      if (Units.get(id)) continue;
+      if (!G.visibleAt(H.x | 0, H.y | 0)) continue;
+      const q = Math.max(0, Math.min(1, (ts - 0.1) / Z.under)), e = q * q * (3 - 2 * q);
+      const px = H.x + (bx - H.x) * Z.drag * e, py = H.y + (by + 0.5 - H.y) * Z.drag * e;
+      const side = bx > H.x ? 1 : -1, hx = snap(px * TL), wl = snap(py * TL + TL * 0.3), down = snap(TL * 0.95 * q * q);
+      this.drawSplash(g, snap(H.x * TL), snap(H.y * TL + TL * 0.3), ts, TL * 1.05, id);
+      if (q < 1) {
+        const tilt = ts < 0.1 ? 0 : side * Z.tilt[Math.min(3, (q * 4) | 0)];
+        g.save();
+        g.beginPath(); g.rect(hx - TL * 2, wl - TL * 3, TL * 4, TL * 3); g.clip();   // under its waterline it is gone
+        g.translate(hx, wl + down);
+        g.rotate(tilt);
+        g.drawImage(H.img, -H.D / 2, H.top - TL * 0.3, H.D, H.D);
+        g.restore();
       }
-      // the board is tiles 1..W-1 (the rim is off-map void)
-      const over = Math.max(0, 1 - (cx - half)) + Math.max(0, cx + half - (W - 1)) +
-                   Math.max(0, 1 - (cy - half)) + Math.max(0, cy + half - (H - 1));
-      const sc = n / m - d * 0.04 - (over > 0 ? 2 + over : 0);
-      if (!best || sc > best.sc) best = { x: cx, y: cy, sc };
+      this.drawSplash(g, hx, wl, ts - (0.1 + Z.under * 0.8), TL * 0.75, id + 7);
     }
-    return best ? { x: best.x, y: best.y } : { x, y };
+  },
+  /* THE WATER ITS ARMS BRING DOWN: on the slam a splash where each great arm
+     lands either side of it and one before it, and white water rolling out
+     over the sea — on the water only (the traced coast's own outline) */
+  krakenSurf(g, bx, by, ts, ev) {
+    const TL = CFG.TILE, water = this.waterBodyPath ? this.waterBodyPath() : null, snap = Beasts.snap;
+    g.save();
+    if (water) g.clip(water);
+    const seed = ((bx * 7 + by * 13) | 0) + 3;
+    for (const [ox, oy, k] of [[-2.7, 0.9, 1.25], [2.7, 0.9, 1.25], [-1.4, 2.0, 1.0], [1.4, 2.0, 1.0], [0, 2.4, 0.9]])
+      if (G.wetAt(bx + ox, by + oy)) this.drawSplash(g, snap((bx + ox) * TL), snap((by + oy) * TL), ts - Math.abs(ox) * 0.02, TL * k, seed + ((ox * 5 + oy * 3) | 0));
+    for (let r = 0; r < 3; r++) {
+      const q = (ts - r * 0.12) / 0.9;
+      if (q <= 0 || q >= 1) continue;
+      const rad = TL * (2.2 + 3.6 * (1 - (1 - q) * (1 - q)));
+      this.fxFoam(g, bx * TL, by * TL + TL * 0.6, rad, rad * 0.42, 0.95 * (1 - q), { css: 2.2 - q, seed: seed + r * 11, spin: ts * 0.2, col: '#ffffff', deep: '#b9def0' });
+    }
+    g.restore();
+  },
+  /* THE HERO MOMENT — the world's own kraken, once a game: the view is
+     carried to it if it rose off the screen (Feel.glideTo — never under
+     reduced motion), the deep's dark closes round the open band (R.stepVignette,
+     a falloff, never a wash over the meadow), and its title goes up
+     (R.actTitle) — "THE KRAKEN RISES", then what it took. `part` 'dark' is
+     laid under the beast, 'title' over it. */
+  krakenHero(g, ev, st, bx, by, part) {
+    const C = CFG.KRAKEN, total = C.rise + C.strike + C.thrash + C.sink;
+    const T = ev.phase === 'rise' ? ev.t : ev.phase === 'strike' ? C.rise + ev.t
+      : ev.phase === 'thrash' ? C.rise + C.strike + ev.t : C.rise + C.strike + C.thrash + ev.t;
+    if (!st.hero) {
+      st.hero = true;
+      if (T < 0.6 && typeof Feel !== 'undefined' && Feel.glideTo && !Beasts.inView(bx, by, -2)) Feel.glideTo(bx, by);
+    }
+    if (!Beasts.inView(bx, by, 4)) return;
+    const sm = x => Beasts.smooth(x);
+    if (part === 'dark') {
+      const k = sm(T / 0.7) * (1 - sm((T - (total - 1.1)) / 1.1));
+      if (k > 0.01 && this.stepVignette) this.stepVignette(g, '2,12,30', 0.9 * k, [0.12, 0.3, 0.46, 0.62], 0.09, this.openBand ? this.openBand() : undefined);
+      return;
+    }
+    const t0 = C.rise * 0.55, t1 = C.rise + C.strike + C.thrash;
+    if (T < t0 || T > t1 + 0.4 || !this.actTitle) return;
+    const a = Math.min(1, (T - t0) / 0.35) * Math.min(1, (t1 + 0.4 - T) / 0.5);
+    const took = Beasts.sinceSlam(ev) >= 0 ? (ev.took || []).length : -1;
+    const sub = took < 0 ? 'Out of the deep, for every ship in its reach'
+      : took ? took + ' ship' + (took === 1 ? '' : 's') + ' dragged under' : 'It lashes the empty water';
+    // over the beast when there is room above its crown, else under its foot (device px)
+    const TL = CFG.TILE, z = (this.cam && this.cam.z || 1) * (this.dpr || 1), dpr = this.dpr || 1;
+    const crown = ((by - 3.4) * TL - this.cam.y) * z, foot = ((by + 3.2) * TL - this.cam.y) * z;
+    const low = crown < this.actTitleTop() + 110 * dpr && foot + 70 * dpr < this.cv.height - (this.bottomReserve || 0) * dpr;
+    this.actTitle(g, 'THE KRAKEN RISES', sub, a, { y: low ? foot + 8 * dpr : 0 });
+  },
+  /* THE OMENS (G.krakenOmen, S.kraken.omen): drawn on the water where the
+     player is looking, under the boats (R.draw, right after the living
+     water), on sim time — a picture only. A SHADOW wider than any boat
+     passes slowly under the open water (the beast's own silhouette, soft and
+     deep, turned along its way); RINGS spread on still water and, beside a
+     boat, the tip of an arm breaks the surface, curls and slides back under. */
+  drawKrakenOmen(g, dt) {
+    const o = S.kraken && S.kraken.omen;
+    if (!o || o.kind === 'lost') return;
+    const TL = CFG.TILE, C = CFG.KRAKEN, k = o.t / (o.dur || 1);
+    const water = this.waterBodyPath ? this.waterBodyPath() : null;
+    if (o.kind === 'shadow') {
+      const fr = Beasts.ready('kraken');
+      if (!fr) { Beasts.want('kraken'); return; }
+      const x = o.x + o.dx * (k - 0.5) * 8, y = o.y + o.dy * (k - 0.5) * 8;
+      if (!G.visibleAt(x | 0, y | 0) && !G.visibleAt(o.x | 0, o.y | 0)) return;
+      const st = Beasts.st(o);
+      if (!st.heard && Beasts.inView(x, y, 2)) { st.heard = true; if (typeof Sound !== 'undefined') Sound.play('kraken'); }
+      const sp = Beasts.split(fr[((o.t * 3) | 0) % fr.length]), sh = Beasts.softShadow(sp ? sp.dry : fr[0]);
+      const a = 0.36 * Beasts.smooth(k / 0.22) * Beasts.smooth((1 - k) / 0.22);
+      if (a <= 0.005) return;
+      g.save();
+      if (water) g.clip(water);
+      g.globalAlpha = a;
+      g.imageSmoothingEnabled = true;
+      g.translate(x * TL, y * TL);
+      g.rotate(Math.atan2(o.dy, o.dx) + Math.PI / 2);
+      const sw = 1 + 0.05 * Math.sin(o.t * 2.2);
+      g.scale(sw * 0.92, 0.92 / sw);
+      g.drawImage(sh, -sh.width / 2, -sh.height / 2);
+      g.restore();
+      return;
+    }
+    // RINGS on still water, rolling out
+    if (!G.visibleAt(o.x | 0, o.y | 0)) return;
+    const cx = o.x * TL, cy = o.y * TL + TL * 0.35, st = Beasts.st(o);
+    g.save();
+    if (water) g.clip(water);
+    for (let r = 0; r < 4; r++) {
+      const q = (o.t - r * 0.55) / 2.4;
+      if (q <= 0 || q >= 1) continue;
+      const rad = TL * (0.35 + 2.3 * q);
+      this.fxFoam(g, cx, cy, rad, rad * 0.42, 0.75 * (1 - q), { css: 1.4 - q * 0.6, seed: r * 5 + 2, spin: o.t * 0.1, col: '#dff0f8', deep: '#9fcbe2' });
+    }
+    g.restore();
+    if (!o.arm) return;
+    // …and the tip of an arm breaks the surface, curls, and slides back under
+    const fr = typeof Assets !== 'undefined' && Assets.fxFrames && Assets.fxFrames('kraken-tentacle');
+    if (!fr || fr.length < 13) { Beasts.want('kraken'); return; }
+    const u = Beasts.smooth((o.t - 0.9) / 0.45) * (1 - Beasts.smooth((o.t - 3.0) / 0.6));
+    if (u <= 0.01) {
+      if (o.t > 0.9 && !st.broke) { st.broke = true; }
+      return;
+    }
+    if (!st.broke) { st.broke = true; if (typeof Sound !== 'undefined' && Beasts.inView(o.x, o.y, 1)) Sound.play('splash'); }
+    const K = Beasts.KRAKEN, sc = K.tentScale, i = (((o.t - 0.9) * 6) | 0) % 12, fi = i <= 6 ? i : 12 - i;
+    const img = fr[fi], bx = Beasts.snap(cx), wl = Beasts.snap(cy);
+    const showH = img.height * sc * 0.5;                     // only the tip ever shows: half the arm at most
+    const sink = Beasts.snap((1 - u) * showH + img.height * sc * 0.5 - (K.tentBase[1] - 132));
+    g.save();
+    g.beginPath(); g.rect(bx - TL * 4, wl - TL * 6, TL * 8, TL * 6); g.clip();   // above the waterline only
+    g.translate(bx, wl + sink);
+    if ((o.n | 0) % 2) g.scale(-1, 1);
+    g.drawImage(img, -K.tentBase[0] * sc, -K.tentBase[1] * sc, img.width * sc, img.height * sc);
+    g.restore();
+    g.save();
+    if (water) g.clip(water);
+    this.fxFoam(g, bx, wl, TL * (0.55 + 0.1 * Math.sin(o.t * 9)), TL * 0.24, 0.85 * u, { css: 1.4, seed: 9, spin: o.t * 0.6 });
+    g.restore();
   },
   /* THE BODY at (x, y) in tiles, `rise` 0 (under) → 1 (up), its own clock t.
      It COMES UP OUT OF ITS WATERLINE, never through a hole: its sea (the
@@ -810,10 +981,11 @@ Object.assign(R, {
      water is the traced coast's own outline (R.waterBodyPath), so its edge
      is the shore the player sees. On a page whose canvas cannot be read the
      frame is laid whole, clipped the same way. */
-  drawKrakenBody(g, x, y, rise, t) {
+  drawKrakenBody(g, x, y, rise, t, f0, sea) {
     const C = Beasts.KRAKEN, TL = CFG.TILE, fr = Beasts.ready('kraken');
     if (!fr || rise <= 0.001) return;
-    const f = fr[((t * C.fps) | 0) % fr.length], sc = C.scale;   // whole and fixed: it surfaces, it never grows
+    if (sea == null) sea = rise;
+    const f = f0 || fr[((t * C.fps) | 0) % fr.length], sc = C.scale;   // whole and fixed: it surfaces, it never grows
     const cx = Beasts.snap(x * TL), cy = Beasts.snap(y * TL), w = f.width * sc, h = f.height * sc;
     const sp = Beasts.split(f), water = this.waterBodyPath ? this.waterBodyPath() : null;
     const step = a => Math.round(Math.max(0, Math.min(1, a)) * 4) / 4;
@@ -821,14 +993,14 @@ Object.assign(R, {
     const onWater = fn => { g.save(); if (water) g.clip(water); try { fn(); } finally { g.restore(); } };
     // 1. its sea: the whirl it churns up, on the water only
     onWater(() => {
-      g.globalAlpha = step(rise * 1.6);
+      g.globalAlpha = step(sea * 1.6);
       g.drawImage(sp ? sp.wet : f, cx - w / 2, cy - h / 2, w, h);
       // rings of foam rolling out from where it breaks the surface — broken
       // white water at the device's own resolution (R.fxFoam), thinning as
       // each rolls out, never a ring of 2px dots
       g.globalAlpha = 1;
       for (let r = 0; r < 3; r++) {
-        const q = ((t * 0.55 + r / 3) % 1), rad = w * (0.3 + q * 0.42), a = 0.9 * (1 - q) * Math.min(1, rise * 1.4);
+        const q = ((t * 0.55 + r / 3) % 1), rad = w * (0.3 + q * 0.42), a = 0.9 * (1 - q) * Math.min(1, sea * 1.4);
         if (a < 0.02) continue;
         this.fxFoam(g, cx, wl, rad, rad * 0.42, a, { css: 1.7 - q * 0.8, seed: r * 7 + 3, spin: t * 0.06 * (r % 2 ? -1 : 1), deep: r % 2 ? '#9fcbe2' : '#b9def0' });
       }
@@ -905,33 +1077,12 @@ Object.assign(R, {
       this.fxDrop(g, px, py, vx, -vy + sz * 10.4 * t, r, q < 0.45 ? FOAM[2] : FOAM[1], q < 0.7 ? 1 : 1 - (q - 0.7) / 0.3);
     }
   },
-  /* ONE TENTACLE on its strike: frame f of the strip (0 rearing … 8 the
-     slam's splash … 12 rising again), its base on the water at (x, y) in
-     tiles, side ±1 mirrors it so it reaches in from the body's side. The
-     strip's own splash crowns (frames 7-10) were pale jagged shards that
-     read as ICE: on those frames only the arm is drawn (Beasts.split) and
-     the blow throws WATER (R.drawSplash), `sT` seconds since it landed. */
-  drawTentacle(g, x, y, f, side, sT) {
-    const C = Beasts.KRAKEN, TL = CFG.TILE;
-    const fr = typeof Assets !== 'undefined' && Assets.fxFrames('kraken-tentacle');
-    if (!fr || fr.length < 13) return;
-    const i = Math.max(0, Math.min(12, f | 0)), sc = C.tentScale;
-    const sp = i >= 7 && i <= 10 ? Beasts.split(fr[i]) : null;
-    const img = sp ? sp.dry : fr[i];
-    const bx = Beasts.snap(x * TL), by = Beasts.snap(y * TL + TL * 0.35);
-    g.save();
-    g.translate(bx, by);
-    if (side < 0) g.scale(-1, 1);
-    g.drawImage(img, -C.tentBase[0] * sc, -C.tentBase[1] * sc, img.width * sc, img.height * sc);
-    g.restore();
-    // (a blow that lands on the shore throws the shore up instead — the caller's debris)
-    if (sp && sT != null && G.wetAt(x, y + 0.35)) this.drawSplash(g, bx, by, sT, TL * 0.9, (x * 13 + y * 7) | 0);
-  },
-  // the blow lands: a wall of water, the camera jolts, the birds go up
-  krakenSlam(x, y) {
+  // the blow lands: a wall of water, the camera jolts, the birds go up —
+  // the whole beast's slam (`big`) harder and wider than an arm's
+  krakenSlam(x, y, big) {
     if (typeof Sound !== 'undefined') Sound.play('splash');
-    if (Beasts.inView(x, y, 1)) this.shakeAt(7, 0.7);
-    if (this.startle) this.startle(x, y, 10);
+    if (Beasts.inView(x, y, big ? 3 : 1)) this.shakeAt(big ? 11 : 7, big ? 1.0 : 0.7);
+    if (this.startle) this.startle(x, y, big ? 16 : 10);
   },
   drawKrakenOld(g, ev) {
     const TL = CFG.TILE;

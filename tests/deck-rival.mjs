@@ -77,7 +77,8 @@
                        pass entered with no card in play; R.drawKraken is the
                        one kraken drawing for the world's act and the card's
                        (R.drawKrakenAct asked first where the beast art has
-                       landed); one beast to a cluster
+                       landed); one whole beast to a cluster, holding its
+                       hulls, and no arm drawn apart from a body
      AT THE DEVICE'S   (the operator's ruling, 2026-10-27: "can you improve
      OWN RESOLUTION    the quality of the map special effects… higher pixel
                        count" — it supersedes the hard-pixel rule for every
@@ -1143,9 +1144,9 @@ await p.evaluate(() => {
     S.kraken.ev = null; S.deck.kraken = K0;
     // nothing is struck at the play: the deep rises on sim time
     out.untouched = H.every(h => h.hp === 5000) && ships.every(s => s.hp > 0);
-    // a save mid-act, with the first ship rising (the map's acts wait out the
-    // sky's moment: the first rises at FIRST, 2.8s — this is 3.2s in)
-    for (let i = 0; i < 64; i++) Deck.krakenTick(0.05);
+    // a save mid-act, with the first beast rising (the giant kraken comes up
+    // at FIRST, 0.4s, under the dark of the deep's moment — this is 1.2s in)
+    for (let i = 0; i < 24; i++) Deck.krakenTick(0.05);
     G.loadJSON(G.saveJSON());
     out.midSave = !!S.deck.kraken && S.deck.kraken.acts[0].phase === 'rise';
     // what is seen: the deep where it rises
@@ -1456,24 +1457,25 @@ await p.evaluate(() => {
       out.drawKraken = { card: viaCard, world: dk - viaCard };
       S.kraken.ev = null;
     } finally { R.drawKraken = dkF; if (dkA) R.drawKrakenAct = dkA; }
-    // ONE BEAST TO A CLUSTER: two hulls side by side are one beast and an
-    // arm (the naive draw raised a body per act — two half-stacked beasts)
+    // ONE WHOLE BEAST TO A CLUSTER: two hulls side by side share one body (the
+    // naive draw raised a body per act — two half-stacked beasts), and it
+    // holds both; no arm is ever drawn apart from a body
     {
       const fx = Deck.FX.krakens_call;
-      const mk = (id, x, y) => ({ id, x, y, at: 0, phase: 'thrash', t: 0.3 });
-      const K = { t: 3, n: 1, hit: true, took: 0, struck: 0, razed: 0, acts: [mk(9001, 14.5, 31.5), mk(9002, 16, 31.5), mk(9003, 26.5, 31.5)], coast: [] };
-      for (const a of K.acts) G.vis[MapGen.idx(a.x | 0, a.y | 0)] = 1;
-      let body = 0, arm = 0; const dkF2 = R.drawKraken, dkA2 = R.drawKrakenAct, gr = fx.grab;
+      const mk = (id, x, y, bx, by) => ({ id, x, y, bx, by, at: 0, phase: 'thrash', t: 0.3 });
+      const K = { t: 3, n: 1, hit: true, took: 0, struck: 0, razed: 0,
+        acts: [mk(9001, 14.5, 31.5, 15, 31), mk(9002, 16, 31.5, 15, 31), mk(9003, 26.5, 31.5, 26.5, 31)], coast: [] };
+      for (const a of K.acts) { G.vis[MapGen.idx(a.x | 0, a.y | 0)] = 1; G.vis[MapGen.idx(a.bx | 0, a.by | 0)] = 1; }
+      let body = 0, held = []; const dkF2 = R.drawKraken, dkA2 = R.drawKrakenAct;
       R.drawKraken = function () { body++; return dkF2.apply(this, arguments); };
-      if (dkA2) R.drawKrakenAct = function () { body++; return dkA2.apply(this, arguments); };
-      fx.grab = function () { arm++; return gr.apply(this, arguments); };
-      try { R.g.save(); fx.draw(R.g, 1 / 30, K); R.g.restore(); } finally { R.drawKraken = dkF2; if (dkA2) R.drawKrakenAct = dkA2; fx.grab = gr; }
+      if (dkA2) R.drawKrakenAct = function (g, dt, ev, o) { body++; held.push((o && o.held || []).join('+')); return dkA2.apply(this, arguments); };
+      try { R.g.save(); fx.draw(R.g, 1 / 30, K); R.g.restore(); } finally { R.drawKraken = dkF2; if (dkA2) R.drawKrakenAct = dkA2; }
       // …and the beast art's own act drawing is asked first where it has landed
       let viaAct = 0; const had = R.drawKrakenAct;
       R.drawKrakenAct = function () { viaAct++; };
       try { R.g.save(); fx.draw(R.g, 1 / 30, Object.assign({}, K, { acts: K.acts.map(a => Object.assign({}, a)) })); R.g.restore(); }
       finally { if (had) R.drawKrakenAct = had; else delete R.drawKrakenAct; }
-      out.cluster = { body, arm, act: viaAct };
+      out.cluster = { body, held, arm: ['grab', 'grabArt', 'tentacle'].filter(k => typeof fx[k] === 'function').length, act: viaAct };
     }
     out.inS = /cardShows|_sky|silhouette|_host|head/.test(JSON.stringify(S.deck));
     return out;
@@ -1483,8 +1485,8 @@ await p.evaluate(() => {
   ck('everyRunningLookDraws', !r.live && Object.values(r.lives).every(v => v === 'ok'), r.live || JSON.stringify(r.lives));
   ck('thePactsSignalFireBurnsBesideTheHall', r.fireBeside);
   ck('theKrakenIsDrawnInOnePlace', r.drawKraken.card > 0 && r.drawKraken.world > 0, JSON.stringify(r.drawKraken));
-  ck('oneBeastToACluster', r.cluster.body === 2 && r.cluster.arm === 1 && r.cluster.act === 2,
-    `three hulls, two of them side by side: ${r.cluster.body} bodies and ${r.cluster.arm} arm (the naive draw: 3 bodies); with the beast art, its act drawing is asked ${r.cluster.act} times`);
+  ck('oneBeastToACluster', r.cluster.body === 2 && r.cluster.arm === 0 && r.cluster.act === 2 && r.cluster.held.join(',') === '9001+9002,9003',
+    `three hulls, two of them side by side: ${r.cluster.body} bodies holding ${r.cluster.held.join(' / ')} (the naive draw: 3 bodies); ${r.cluster.arm} arms drawn apart from a body; with the beast art, its act drawing is asked ${r.cluster.act} times`);
   ck('theShowsAreRenderStateOnly', !r.inS);
 }
 

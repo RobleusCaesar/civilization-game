@@ -1204,8 +1204,24 @@ const CFG = {
   },
   /* the kraken's visit: rolled DELAY days after the player first puts a
      hull on open water (edge-connected, or a body of `bodyMin`+ tiles), and
-     open water must lie within `near` of the hall for the map to stage it */
-  KRAKEN: { delayMin: 4, delayMax: 20, bodyMin: 60, near: 16, fleetR: 6 },
+     open water must lie within `near` of the hall for the map to stage it.
+     THE WHOLE BEAST RISES AND EVERY HULL IN ITS REACH GOES DOWN (operator,
+     build 248: "Animate the entire kraken, and have it destroy all ships in
+     the vicinity… Target all ships in the vicinity equally"): `reach` tiles
+     from the body's middle, any owner, no fleet drives it off. Its beats
+     (seconds): it rises, it strikes (every arm comes down `slam` into the
+     strike, and that is the take), it looms, it sinks. And it is FORETOLD
+     ("add 2-3 hints that a kraken is in the water… set the tone and keep the
+     player on edge"): a rumour on `loreDay` (hashed off the seed between the
+     two), then an omen at each share of the delay in `omenAt` — a shadow
+     passing under the water, a tentacle breaking the surface by a boat, a
+     fishing boat fleeing home or lost without a trace — and the beast never
+     rises before `omens` of them have been shown. */
+  KRAKEN: { delayMin: 10, delayMax: 22, bodyMin: 60, near: 16,
+            reach: 4.5, rise: 1.6, strike: 1.5, slam: 0.65, thrash: 1.6, sink: 1.6,
+            hull: [3.1, 2.6, 0.5], half: 3.5,
+            omenAt: [0.3, 0.6, 0.85], omens: 2, loreDay: [6, 16],
+            shadowS: 7, rippleS: 4.5 },
   /* WORN PATHS (tests/worn-paths.mjs): the ground wears where the town's
      WORK walks — a villager on its way to gather, work a plot, build or
      claim a seam — and never where an army marches. A tile counts the

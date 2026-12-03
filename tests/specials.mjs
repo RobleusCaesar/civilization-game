@@ -121,58 +121,134 @@ const out = await p.evaluate(() => {
     }
 
     // ---------------- 2. THE KRAKEN ----------------
+    /* THE WHOLE BEAST (operator, build 248: "Animate the entire kraken, and
+       have it destroy all ships in the vicinity… add 2-3 hints that a kraken
+       is in the water… Target all ships in the vicinity equally"): the
+       player's alone, it comes DELAY days after their first hull on open
+       water — FORETOLD first (a rumour, then an omen at each share of the
+       delay: a shadow under the water, an arm breaking the surface by a boat,
+       a fishing boat lost or fleeing), never rising before CFG.KRAKEN.omens
+       of them have been shown — and then it rises where the hulls are
+       thickest and EVERY hull in its reach, any owner's, goes down on the
+       slam. No fleet drives it off; the village that lives through it scores
+       the tale. */
     {
       fresh('spx-kraken'); flat();
-      const tc = Bld.tcOf('P');
+      const tc = Bld.tcOf('P'), KR = CFG.KRAKEN;
       water(0, 0, tc.x - 8, H() - 1);                       // open sea to the west, edge-connected
-      const sx = tc.x - 13, sy = tc.y;
+      const sx = tc.x - 16, sy = tc.y;
       S.special = 'kraken';
-      S.kraken = { avail: true, done: {}, ev: null, launch: 0, day: 0, delay: 5 };
+      S.kraken = { avail: true, done: {}, ev: null, launch: 0, day: 0, delay: 10, lore: false, omens: 0, omen: null };
+      S.day = 2; G.specialsDaily();
+      const quietEarly = !S.kraken.lore;
+      const loreDay = G.krakenLoreDay(S.seed);
+      S.day = loreDay; toasts.length = 0; G.specialsDaily();
+      const lore = S.kraken.lore && S.log[0] && /sleeps under the open water/.test(S.log[0].msg);
+      ck('anOldRumourIsToldEarly', quietEarly && lore && loreDay >= KR.loreDay[0] && loreDay <= KR.loreDay[1] && G.krakenLoreDay(S.seed) === loreDay,
+        JSON.stringify({ quietEarly, lore, loreDay }));
       S.day = 40;
       const rival = Units.spawn('fishboat', 'A', sx - 2, sy + 3);
       G.specialsDaily();
       const ignoresRival = !S.kraken.launch && !S.kraken.ev;
       const raft = Units.spawn('transport', 'P', sx, sy);
       G.specialsDaily();
-      const launched = S.kraken.launch === 40 && S.kraken.day === 45;
-      S.day = 44; G.specialsDaily(); const early = !S.kraken.ev;
-      S.day = 45; G.specialsDaily();
+      const launched = S.kraken.launch === 40 && S.kraken.day === 50;
+      ck('theKrakenIsThePlayersAndItsClockStartsAtTheLaunch', ignoresRival && launched, JSON.stringify({ ignoresRival, launched, K: S.kraken }));
+
+      // THE OMENS: at 30%, 60% and 85% of the delay — days 43, 46 and 49
+      const rng0 = S.rngState, seen = [];
+      for (let d = 41; d <= 49; d++) {
+        S.day = d; toasts.length = 0; G.specialsDaily();
+        if (S.kraken.omen && S.kraken.omen.n === S.kraken.omens - 1 && !seen.some(o => o.n === S.kraken.omen.n))
+          seen.push({ d, n: S.kraken.omen.n, kind: S.kraken.omen.kind, arm: !!S.kraken.omen.arm, x: S.kraken.omen.x, y: S.kraken.omen.y, said: toasts.slice() });
+        if (S.kraken.omen) G.krakenTick(30);                 // every omen plays out and is gone before the next
+      }
+      const o0 = seen[0], o1 = seen[1];
+      const shadowOk = o0 && o0.d === 43 && o0.kind === 'shadow' && G.openWaterAt(o0.x | 0, o0.y | 0) && o0.said.some(m => /shadow/.test(m));
+      const armOk = o1 && o1.d === 46 && o1.kind === 'ripple' && o1.arm && Math.hypot(o1.x - raft.x, o1.y - raft.y) <= 3.2 && o1.said.some(m => /broke the surface/.test(m));
+      ck('theDeepIsForetoldAShadowThenAnArmByTheBoat', shadowOk && armOk && S.kraken.omens === 3 && !S.kraken.ev && S.rngState === rng0,
+        JSON.stringify({ seen: seen.map(o => [o.d, o.kind, o.arm]), omens: S.kraken.omens, rng: S.rngState === rng0 }));
+      ck('andAnOmenPlaysOutAndIsGone', !S.kraken.omen, JSON.stringify(S.kraken.omen));
+
+      // THE THIRD OMEN with two fishing boats out: one is lost without a trace
+      {
+        const keep = { units: S.units, K: JSON.stringify(S.kraken) };
+        S.units = [];
+        const f1 = Units.spawn('fishboat', 'P', sx, sy), f2 = Units.spawn('fishboat', 'P', sx - 4, sy + 6);
+        S.kraken = Object.assign(JSON.parse(keep.K), { omens: 2, omen: null });
+        toasts.length = 0;
+        const killedLines = [];
+        const lg = G.log; G.log = function (m) { if (/was killed|lost/i.test(m) && !/never came back|was not/.test(m)) killedLines.push(m); return lg.apply(this, arguments); };
+        try { S.day = 49; G.specialsDaily(); } finally { G.log = lg; }
+        const left = [f1, f2].filter(f => Units.get(f.id)).length;
+        const said = toasts.some(m => /then it was not|never came back/.test(m));
+        ck('aFishingBoatIsLostWithoutATrace', left === 1 && said && !killedLines.length && S.kraken.omens === 3,
+          JSON.stringify({ left, toasts, killedLines }));
+        // …and with one, it cuts its nets and makes for home instead
+        S.units = []; S.kraken = Object.assign(JSON.parse(keep.K), { omens: 2, omen: null });
+        const lone = Units.spawn('fishboat', 'P', sx, sy); lone.task = { type: 'fish', x: sx, y: sy };
+        toasts.length = 0; S.day = 49; G.specialsDaily();
+        ck('orAFishingBoatFleesHome', !!Units.get(lone.id) && (!lone.task || lone.task.type !== 'fish') && toasts.some(m => /rowed for home/.test(m)),
+          JSON.stringify({ task: lone.task, toasts }));
+        S.units = keep.units; S.kraken = JSON.parse(keep.K);
+      }
+
+      // NEVER BEFORE TWO OMENS: an act owed on the rise day comes first, a day at a time
+      {
+        const keep = JSON.stringify(S.kraken);
+        S.kraken = Object.assign(JSON.parse(keep), { omens: 0, omen: null, ev: null });
+        S.day = 50; G.specialsDaily(); const a1 = !S.kraken.ev && S.kraken.omens === 1;
+        S.day = 51; G.specialsDaily(); const a2 = !S.kraken.ev && S.kraken.omens === 2;
+        S.day = 52; G.specialsDaily(); const a3 = !!S.kraken.ev;
+        ck('itNeverRisesBeforeItIsForetold', a1 && a2 && a3, JSON.stringify({ a1, a2, a3 }));
+        S.kraken = JSON.parse(keep); S.specialDay = 0;
+      }
+
+      // THE RISE: where the hulls are thickest; every hull in its reach held, any owner's
+      S.units = [];
+      const near = [Units.spawn('transport', 'P', sx, sy), Units.spawn('fireship', 'P', sx + 2, sy + 1),
+                    Units.spawn('fishboat', 'P', sx - 1, sy - 2), Units.spawn('fishboat', 'A', sx + 1, sy - 1)];
+      const lone = Units.spawn('fishboat', 'P', sx - 6, sy + 12);
+      S.kraken.ev = null; S.kraken.avail = true;
+      toasts.length = 0; S.day = 50; G.specialsDaily();
       const ev = S.kraken.ev;
-      const tookRaft = !!ev && ev.boatId === raft.id && ev.owner === 'P' && !!Units.get(rival.id);
-      ck('theKrakenIsThePlayersAndComesAfterTheLaunch', ignoresRival && launched && early && tookRaft && S.specialDay === 45,
-        JSON.stringify({ ignoresRival, launched, early, tookRaft, specialDay: S.specialDay }));
+      const held = ev && near.every(u => ev.held.includes(u.id)) && !ev.held.includes(lone.id);
+      const spot = ev && near.every(u => Math.hypot(u.x - ev.bx, u.y - ev.by) <= KR.reach) && G.wetAt(ev.bx, ev.by);
+      ck('itRisesWhereTheShipsAreThickestAndHoldsEveryHullInItsReach', !!ev && held && spot && S.specialDay === 50 && toasts.some(m => /KRAKEN RISES/.test(m)),
+        JSON.stringify({ ev, specialDay: S.specialDay, toasts }));
 
-      // the boat is held; if it moves anyway the deep follows it
-      raft.path = [{ x: sx - 4, y: sy }];
+      // held: an order given in the rise is undone; nothing goes down before the slam
+      near[0].path = [{ x: sx - 4, y: sy }]; near[0].task = { type: 'move', x: sx - 4, y: sy };
       G.krakenTick(0.4);
-      const held = raft.path === null;
-      raft.x += 1.5; G.krakenTick(0.4);
-      const follows = Math.abs(ev.x - raft.x) < 1e-6;
+      const stays = near[0].path === null;
+      G.krakenTick(KR.rise - 0.4 + 0.05);                    // into the strike
+      G.krakenTick(KR.slam - 0.2);                            // the arms still up
+      const allUp = ev.phase === 'strike' && near.every(u => Units.get(u.id));
       toasts.length = 0;
-      G.krakenTick(1.0);                                     // past the rise: the raft goes under
-      const gone = !Units.get(raft.id);
-      G.updateVisibility();
-      const watched = G.visibleAt(ev.x | 0, ev.y | 0);
-      const said = toasts.filter(m => /kraken/i.test(m));
+      G.krakenTick(0.3);                                       // the slam
+      const gone = near.every(u => !Units.get(u.id)), spared = !!Units.get(lone.id);
       const noEcho = !toasts.some(m => /was killed/.test(m));
-      ck('theBoatIsHeldAndTheSpotStaysInSight', held && follows && gone && watched && said.length === 1 && noEcho,
-        JSON.stringify({ held, follows, gone, watched, toasts }));
-      G.krakenTick(5); G.krakenTick(5);
-      ck('andItComesOncePerGame', !S.kraken.ev && !S.kraken.avail && S.kraken.done.P, JSON.stringify(S.kraken));
+      const said = toasts.find(m => /drags 3 of your ships under/.test(m));
+      ck('everyShipInItsReachGoesDownOnTheSlamWhoeverItIs', stays && allUp && gone && spared && noEcho && !!said && ev.took.length === 4,
+        JSON.stringify({ stays, allUp, gone, spared, toasts, took: ev.took }));
+      G.updateVisibility();
+      ck('andTheWholeActStaysInSight', G.visibleAt(ev.bx | 0, ev.by | 0) && near.every(u => G.visibleAt(u.x | 0, u.y | 0)), JSON.stringify({ bx: ev.bx, by: ev.by }));
+      S.stats.krakenSlain = 0;
+      G.krakenTick(KR.strike); G.krakenTick(KR.thrash + 0.05); G.krakenTick(KR.sink + 0.05);
+      ck('andItComesOncePerGameAndTheVillageThatLivesThroughItTellsTheTale',
+        !S.kraken.ev && !S.kraken.avail && S.kraken.done.P && S.stats.krakenSlain === 1 && S.log[0] && /sinks back into the deep/.test(S.log[0].msg),
+        JSON.stringify({ K: S.kraken, slain: S.stats.krakenSlain }));
+      S.day = 60; G.specialsDaily();
+      ck('andNothingMoreComesOfIt', !S.kraken.ev && !S.kraken.omen, JSON.stringify(S.kraken));
 
-      // the fleet answers: a fire warship and a bombard within reach
-      S.units = []; S.stats.krakenSlain = 0;
-      const fb = Units.spawn('fishboat', 'P', sx, sy);
-      const f1 = Units.spawn('fireship', 'P', sx + 2, sy + 4);
-      const f2 = Units.spawn('bombard', 'P', sx - 3, sy - 4);
-      S.kraken = { avail: true, done: {}, ev: null, launch: 30, day: 30, delay: 5 };
-      S.day = 50; G.specialsDaily();
-      const victim = S.kraken.ev && S.kraken.ev.boatId === fb.id;
-      toasts.length = 0;
-      G.krakenTick(2.0); G.krakenTick(2.5);
-      ck('andTheFightingHullsAnswerIt', victim && S.stats.krakenSlain === 1 && !!Units.get(f1.id) && !!Units.get(f2.id) &&
-        toasts.some(m => /drive the kraken back/.test(m)),
-        JSON.stringify({ victim, slain: S.stats.krakenSlain, toasts }));
+      // an act from before the whole beast (an older save) carries on
+      S.units = [];
+      const old = Units.spawn('fishboat', 'P', sx, sy);
+      S.kraken.ev = { x: old.x, y: old.y, boatId: old.id, owner: 'P', phase: 'rise', t: 1.0 };
+      G.krakenTick(0.05);
+      const fixed = S.kraken.ev && S.kraken.ev.bx != null && S.kraken.ev.held.includes(old.id);
+      for (let i = 0; i < 200 && S.kraken.ev; i++) G.krakenTick(0.05);
+      ck('anOlderActCarriesOnAsTheWholeBeast', fixed && !S.kraken.ev && !Units.get(old.id), JSON.stringify({ fixed }));
     }
 
     // ---------------- 3. THE SONS, THE CACHE, THE PLAGUE ----------------
@@ -709,11 +785,11 @@ const out = await p.evaluate(() => {
       const round = S.kraken.launch === 33 && S.kraken.day === 41 && S.specialDay === 41 && S.stats.cacheDug === 1 &&
         JSON.stringify([S.kraken.delay, S.plague.from]) === want;
       const legacy = JSON.parse(G.saveJSON());
-      delete legacy.kraken.delay; delete legacy.kraken.launch; legacy.kraken.day = { P: 60, A: 90 };
+      delete legacy.kraken.delay; delete legacy.kraken.launch; delete legacy.kraken.omens; delete legacy.kraken.omen; delete legacy.kraken.lore; legacy.kraken.day = { P: 60, A: 90 };
       delete legacy.plague.from; delete legacy.specialDay;
       for (const k of ['sonsAnswered', 'cacheDug', 'winterEndured', 'plagueEndured']) delete legacy.stats[k];
       G.loadJSON(JSON.stringify(legacy));
-      const back = S.kraken.delay > 0 && S.kraken.launch === 0 && S.kraken.day === 0 && S.plague.from === CFG.PLAGUE.from &&
+      const back = S.kraken.delay > 0 && S.kraken.launch === 0 && S.kraken.day === 0 && S.kraken.omens === 0 && S.kraken.omen === null && S.plague.from === CFG.PLAGUE.from &&
         S.specialDay === 0 && S.stats.sonsAnswered === 0 && S.stats.cacheDug === 0;
       ck('savesCarryItAndOldSavesAreBackfilled', round && back, JSON.stringify({ round, back }));
     }

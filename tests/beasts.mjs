@@ -2,12 +2,13 @@
 
    This file pins:
 
-     THE ART LANDS     the four strips are declared in Assets.FX_SETS under
+     THE ART LANDS     the six strips are declared in Assets.FX_SETS under
                        the special events' own names (so the rolled event's
                        wantFx asks for them), they are on disk at the frame
                        counts the drawing reads, and they load and slice
      EVERY BEAT DRAWS  the dragon flying in, breathing and leaving, the kraken
-                       rising, thrashing and sinking, both facings, on the
+                       rising, striking, looming and sinking — the WHOLE beast
+                       on its own frames — and its omens, both facings, on the
                        art and on the procedural fallback, without a throw
      A PICTURE ONLY    drawing them writes nothing into S (the act, the save)
                        and draws nothing from the run's RNG
@@ -18,8 +19,7 @@
                        of fire the act lays: the jaws hang just behind it,
                        facing either way
      OPEN WATER        the kraken comes up where the water is, not on the
-                       shore it reaches across, and within a tentacle's reach
-                       of its prey
+                       shore it reaches across, and within reach of its prey
      THEY ARE HEARD    a roar, a breath, the deep's groan and the slam
      ITS VICTIMS BURN  in the burning-town flame sprites; the stand-in is
                        stepped tongues, never a translucent box on the body
@@ -50,11 +50,14 @@
                        blurred soft
      KRAKEN'S CALL     over a narrow sea, nothing of the frame's own sea and
                        nothing of the beast below its waterline lands on the
-                       land (the card's act and the world's); its blows throw
-                       water, never pale shards; every hull it takes is drawn
-                       seized, heeling over, into a splash; the view goes in
-                       on the deep, the sky's head stands on real water in
-                       the open band, and the view is handed back after
+                       land (the card's act and the world's); the strike's
+                       frames carry no shard of ice and its slam throws water;
+                       every hull it takes is drawn seized, heeling over, into
+                       a splash; the view goes in on the deep, the giant beast
+                       comes up out of real water in the open band (no second
+                       beast in the sky), and the view is handed back after
+     ONE CREATURE      no arm is ever drawn apart from the body in the act —
+                       the lone arm is the omen's alone
 
    Run after touching: js/beasts.js, the dragon/kraken blocks of R.draw,
    Assets.FX_SETS / wantFx / whenFx, Deck.wantArt, DeckUI._run's landing,
@@ -78,7 +81,7 @@ const ck = (n, ok, i) => { res[n] = (ok ? 'PASS' : 'FAIL') + (i ? ' — ' + i : 
 
 // ---------------- 0. the files themselves (no browser) ----------------
 {
-  const want = { 'dragon-fly': [8, 256], 'dragon-breath': [9, 256], 'kraken-thrash': [8, 224], 'kraken-tentacle': [13, 160] };
+  const want = { 'dragon-fly': [8, 256], 'dragon-breath': [9, 256], 'kraken-thrash': [8, 224], 'kraken-rise': [13, 224], 'kraken-strike': [12, 224], 'kraken-tentacle': [13, 160] };
   const bad = [];
   for (const [name, [n, f]] of Object.entries(want)) {
     const p = join(root, 'assets/fx', name + '.png');
@@ -103,11 +106,11 @@ await p.evaluate(() => { Boot.force(); Screens._demo = false; G.newGame('beasts'
   const decl = await p.evaluate(() => ({
     d: JSON.stringify(Assets.FX_SETS.dragon), k: JSON.stringify(Assets.FX_SETS.kraken),
   }));
-  ck('theRolledEventAsksForItsOwnArt', decl.d === '["dragon-fly","dragon-breath"]' && decl.k === '["kraken-thrash","kraken-tentacle"]', JSON.stringify(decl));
+  ck('theRolledEventAsksForItsOwnArt', decl.d === '["dragon-fly","dragon-breath"]' && decl.k === '["kraken-thrash","kraken-rise","kraken-strike","kraken-tentacle"]', JSON.stringify(decl));
   await p.evaluate(() => { Assets.wantFx('dragon'); Assets.wantFx('kraken'); });
-  const ok = await p.waitForFunction(() => ['dragon-fly', 'dragon-breath', 'kraken-thrash', 'kraken-tentacle'].every(n => Assets.fxFrames(n)), null, { timeout: 60000 }).then(() => true, () => false);
-  const n = await p.evaluate(() => ['dragon-fly', 'dragon-breath', 'kraken-thrash', 'kraken-tentacle'].map(k => (Assets.fxFrames(k) || []).length).join(','));
-  ck('andTheStripsLoadAndSlice', ok && n === '8,9,8,13', n);
+  const ok = await p.waitForFunction(() => ['dragon-fly', 'dragon-breath', 'kraken-thrash', 'kraken-rise', 'kraken-strike', 'kraken-tentacle'].every(n => Assets.fxFrames(n)), null, { timeout: 60000 }).then(() => true, () => false);
+  const n = await p.evaluate(() => ['dragon-fly', 'dragon-breath', 'kraken-thrash', 'kraken-rise', 'kraken-strike', 'kraken-tentacle'].map(k => (Assets.fxFrames(k) || []).length).join(','));
+  ck('andTheStripsLoadAndSlice', ok && n === '8,9,8,13,12,13', n);
 }
 
 // ---------------- 2. every beat draws, art or not; a picture only ----------------
@@ -129,11 +132,18 @@ await p.evaluate(() => { Boot.force(); Screens._demo = false; G.newGame('beasts'
         g.save(); try { R.drawDragonAct(g, 1 / 60); if (R.drawFireTongue) R.drawFireTongue(g, S.dragon.fire[0], 1, 1); } catch (e) { errs.push('dragon ' + ph + t + ': ' + e.message); } g.restore();
         if (JSON.stringify(S.dragon) !== snap) errs.push('dragon act written by its picture (' + ph + ' ' + t + ')');
       }
-      for (const [ph, ts] of [['rise', [0, 0.4, 1.0, 1.55]], ['thrash', [0, 0.3, 1.2, 2.1]], ['sink', [0, 0.6, 1.5]]]) for (const t of ts) {
+      for (const [ph, ts] of [['rise', [0, 0.4, 1.0, 1.55]], ['strike', [0, 0.3, 0.7, 1.2]], ['thrash', [0, 0.3, 1.2, 2.1]], ['sink', [0, 0.6, 1.5]]]) for (const t of ts) {
         S.kraken = krakenAt(ph, t);
         const snap = JSON.stringify(S.kraken);
         g.save(); try { R.drawKrakenAct(g, 1 / 60); } catch (e) { errs.push('kraken ' + ph + t + ': ' + e.message); } g.restore();
         if (JSON.stringify(S.kraken) !== snap) errs.push('kraken act written by its picture (' + ph + ' ' + t + ')');
+      }
+      // …and its omens on the water: the shadow passing under, the rings and the arm
+      for (const [kind, arm] of [['shadow', false], ['ripple', true], ['ripple', false]]) for (const t of [0.2, 1.2, 2.0, 3.2, 5]) {
+        S.kraken = { ev: null, omen: { n: 1, kind, arm, x: w.x + 0.5, y: w.y + 0.5, dx: 0.6, dy: 0.8, t, dur: 7 } };
+        const snap = JSON.stringify(S.kraken);
+        g.save(); try { R.drawKrakenOmen(g, 1 / 60); } catch (e) { errs.push('omen ' + kind + t + ': ' + e.message); } g.restore();
+        if (JSON.stringify(S.kraken) !== snap) errs.push('omen written by its picture (' + kind + ' ' + t + ')');
       }
     };
     G.freeVis = true;
@@ -143,10 +153,10 @@ await p.evaluate(() => { Boot.force(); Screens._demo = false; G.newGame('beasts'
     const withArt = errs.length;
     // …and on the procedural fallback, with the strips taken away
     const kept = {};
-    for (const n of ['dragon-fly', 'dragon-breath', 'kraken-thrash', 'kraken-tentacle']) { kept[n] = Assets.fx[n]; delete Assets.fx[n]; Assets._fxAsked[n] = true; }
+    for (const n of ['dragon-fly', 'dragon-breath', 'kraken-thrash', 'kraken-rise', 'kraken-strike', 'kraken-tentacle']) { kept[n] = Assets.fx[n]; delete Assets.fx[n]; Assets._fxAsked[n] = true; }
     drawAll();
     Object.assign(Assets.fx, kept);
-    S.dragon.ev = null; S.kraken.ev = null;
+    S.dragon.ev = null; S.kraken.ev = null; S.kraken.omen = null;
     return { errs, withArt, rng: S.rngState === before };
   });
   ck('everyBeatOfBothBeastsDraws', r.errs.length === 0, r.errs.slice(0, 4).join(' | '));
@@ -159,12 +169,13 @@ await p.evaluate(() => { Boot.force(); Screens._demo = false; G.newGame('beasts'
    rows unevenly, and animated it shimmers: the dragon breathed between 0.98x
    and 1.22x with its altitude, the kraken grew through 0.78 x (0.7..1) as it
    rose, a tentacle stood at 0.95x. Every beast frame drawn through every beat
+   (the kraken's rise, strike, loom and sink, and the omen's lone arm)
    of both acts, both facings, is measured as it lands on the canvas (the
    destination over the source, through the context's own transform): one
    scale per strip, a whole number, the same in every beat. */
 {
   const r = await p.evaluate(() => {
-    const names = ['dragon-fly', 'dragon-breath', 'kraken-thrash', 'kraken-tentacle'];
+    const names = ['dragon-fly', 'dragon-breath', 'kraken-thrash', 'kraken-rise', 'kraken-strike', 'kraken-tentacle'];
     const of = new Map();
     for (const n of names) for (const f of Assets.fxFrames(n) || []) {
       of.set(f, n);
@@ -194,11 +205,15 @@ await p.evaluate(() => { Boot.force(); Screens._demo = false; G.newGame('beasts'
         card: ph === 'leave' ? { x: tc.x + 2, y: tc.y + 2 } : null } };
       g.save(); try { R.drawDragonAct(g, 1 / 60); } catch (e) {} g.restore();
     }
-    for (const [ph, ts] of [['rise', [0.05, 0.2, 0.4, 0.7, 1.0, 1.3, 1.55]], ['thrash', [0, 0.3, 1.2, 2.1]], ['sink', [0, 0.3, 0.6, 1.0, 1.5]]]) for (const t of ts) {
+    for (const [ph, ts] of [['rise', [0.05, 0.2, 0.4, 0.7, 1.0, 1.3, 1.55]], ['strike', [0, 0.2, 0.45, 0.7, 1.0, 1.4]], ['thrash', [0, 0.3, 1.2, 2.1]], ['sink', [0, 0.3, 0.6, 1.0, 1.5]]]) for (const t of ts) {
       S.kraken = { ev: { phase: ph, t, x: w.x + 0.5, y: w.y + 0.5, boatId: -1, owner: 'P' } };
       g.save(); try { R.drawKrakenAct(g, 1 / 60); } catch (e) {} g.restore();
     }
-    S.dragon.ev = null; S.kraken.ev = null;
+    for (const t of [1.0, 1.3, 1.8, 2.4, 3.1]) {
+      S.kraken = { ev: null, omen: { n: 1, kind: 'ripple', arm: true, x: w.x + 0.5, y: w.y + 0.5, t, dur: 4.5 } };
+      g.save(); try { R.drawKrakenOmen(g, 1 / 60); } catch (e) {} g.restore();
+    }
+    S.dragon.ev = null; S.kraken.ev = null; S.kraken.omen = null;
     const out = {};
     for (const n of names) out[n] = seen[n] ? [...seen[n]] : [];
     return out;
@@ -238,7 +253,7 @@ await p.evaluate(() => { Boot.force(); Screens._demo = false; G.newGame('beasts'
     return { at, wet: n / m, reach: Math.hypot(at.x - prey.x, at.y - prey.y) };
   });
   ck('theKrakenComesUpInOpenWater', r.wet >= 0.9 && r.at.x > 20.5, JSON.stringify(r));
-  ck('withinATentaclesReachOfItsPrey', r.reach <= 3.05, 'reach ' + r.reach.toFixed(2));
+  ck('withinReachOfItsPrey', r.reach <= 3.05, 'reach ' + r.reach.toFixed(2));
 }
 
 // ---------------- 5. they are heard ----------------
@@ -358,7 +373,7 @@ await p.evaluate(() => { Boot.force(); Screens._demo = false; G.newGame('beasts'
       for (const [id, kind] of [['krakens_call', 'kraken'], ['dragonfire', 'dragon']]) {
         const fx = Deck.FX[id], ap = fx.apply;
         fx.apply = function () {
-          const at = window.__atPlay[id] = { art: !!Beasts.ready(kind), second: kind === 'kraken' ? !!Beasts.tentReady() : !!Assets.fxFrames('dragon-breath'), t: performance.now() };
+          const at = window.__atPlay[id] = { art: !!Beasts.ready(kind), second: kind === 'kraken' ? !!(Beasts.krakenArt() && Beasts.krakenArt().rise && Beasts.krakenArt().strike) : !!Assets.fxFrames('dragon-breath'), t: performance.now() };
           const r = ap.apply(this, arguments);
           at.ok = !!(r && r.ok);
           return r;
@@ -369,7 +384,7 @@ await p.evaluate(() => { Boot.force(); Screens._demo = false; G.newGame('beasts'
       Screens.enterGame();
     });
     await q.waitForFunction(() => Screens.current === 'playing', null, { timeout: 240000 });
-    const asked = await q.evaluate(() => ['dragon-fly', 'dragon-breath', 'kraken-thrash', 'kraken-tentacle'].map(n => Assets._fxAsked[n]).join(','));
+    const asked = await q.evaluate(() => ['dragon-fly', 'dragon-breath', 'kraken-thrash', 'kraken-rise', 'kraken-strike', 'kraken-tentacle'].map(n => Assets._fxAsked[n]).join(','));
     // a sea along the far edge with two of the rival's hulls on it, in sight
     await q.evaluate(() => {
       const W = CFG.W, H = CFG.H, tcP = Bld.tcOf('P');
@@ -396,8 +411,8 @@ await p.evaluate(() => { Boot.force(); Screens._demo = false; G.newGame('beasts'
     await q.waitForFunction(() => window.__atPlay.dragonfire && !(S.dragon && S.dragon.ev), null, { timeout: 30000 }).catch(() => {});
     r7 = await q.evaluate(() => ({ at: window.__atPlay, fall: window.__fall }));
     r7.asked = asked;
-    ck('theHeldBeastsAreAskedForAtHighPriority', asked === 'high,high,high,high' &&
-      ['dragon-fly', 'dragon-breath', 'kraken-thrash', 'kraken-tentacle'].every(n => prio[n] === 'High'),
+    ck('theHeldBeastsAreAskedForAtHighPriority', asked === 'high,high,high,high,high,high' &&
+      ['dragon-fly', 'dragon-breath', 'kraken-thrash', 'kraken-rise', 'kraken-strike', 'kraken-tentacle'].every(n => prio[n] === 'High'),
       'asked ' + asked + ', on the wire ' + JSON.stringify(prio));
     const ac = r7.at;
     ck('andOnAPhonesColdCacheBothActsOpenOnTheDrawnBeasts',
@@ -775,9 +790,11 @@ await p.evaluate(() => { Boot.force(); Screens._demo = false; G.newGame('beasts'
                               near-white) lands on land, and nothing of the
                               beast below its waterline does — the card's
                               act and the world's alike (R.drawKrakenBody)
-         WATER, NOT ICE       the arm's blow frames (7-10) carry no pale
-                              shard; a blow on the sea throws a splash in the
-                              water's own ramp (R.drawSplash)
+         WATER, NOT ICE       no frame of the strike carries the animation's
+                              own spray crowns (pale shards that read as ice:
+                              no more near-white than the beast's own loop
+                              holds); the slam on the sea throws splashes in
+                              the water's own ramp (R.krakenSurf → drawSplash)
          HULL BY HULL         every hull the deep takes is drawn after the
                               take — its own sprite, heeling over — with a
                               splash where it goes down
@@ -787,8 +804,9 @@ await p.evaluate(() => { Boot.force(); Screens._demo = false; G.newGame('beasts'
                               light cell filled in its acts; the beast's own
                               cells (its arm, the eye in its socket) are art
          FRAMED, HANDED BACK  from a player's zoom of 0.8 the view goes in on
-                              the deep (1.3+); the sky's head comes up out of
-                              real water, its waterline in the open band; and
+                              the deep (1.3+); the giant beast comes up out of
+                              real water, its waterline in the open band, and no
+                              second beast is drawn in the sky over it; and
                               after the act the view is handed back */
     const k10 = await q.evaluate(() => {
       const out = {};
@@ -841,8 +859,17 @@ await p.evaluate(() => { Boot.force(); Screens._demo = false; G.newGame('beasts'
       R.unitSprite = function (u) { const im = us.apply(this, arguments); if (u && u.owner === 'A' && Units.isNaval(u) && im) hullImg.add(im); return im; };
       const di = g.drawImage, seizedAt = {}, splashes = {}, ds = R.drawSplash;
       let tNow = 0;
+      // every frame of the beast (and its halves): none may be drawn by the sky's show
+      const beastImg = new Set();
+      for (const n of ['kraken-thrash', 'kraken-rise', 'kraken-strike', 'kraken-tentacle']) for (const f of Assets.fxFrames(n) || []) {
+        beastImg.add(f); const sp = Beasts.split(f); if (sp) { beastImg.add(sp.dry); beastImg.add(sp.wet); }
+      }
+      let inShow = 0; out.skyBeast = 0;
+      const shw = KC.show, shd = shw && shw.draw;
+      if (shd) shw.draw = function () { inShow++; try { return shd.apply(this, arguments); } finally { inShow--; } };
       const nearHull = wx => hulls.find(h => Math.abs(h.x * TL - wx) < TL * 1.3);
       g.drawImage = function (img, ...rest) {
+        if (inShow && beastImg.has(img)) out.skyBeast++;
         if (hullImg.has(img)) {
           const Tm = this.getTransform();
           if (Math.abs(Tm.b) > 0.01) {
@@ -901,9 +928,10 @@ await p.evaluate(() => { Boot.force(); Screens._demo = false; G.newGame('beasts'
           if (Deck.view && Deck.view.tick) Deck.view.tick(dt);
           probeOn = i % 4 === 2;
           R.draw(dt);
-          const s = R.cardShows.find(z => z.id === 'krakens_call');
           if (tNow >= 1.3 && tNow <= 3.4) zs.push(R.cam.z);
-          if (s && s.wlY != null && tNow >= 1.5 && tNow <= 3.2) sky.push(s.wlY / dpr);
+          // the first beast's waterline on the screen while it stands up out of the sea (css px)
+          const a0 = S.deck.kraken && S.deck.kraken.acts.find(a => a.phase !== 'wait' && a.phase !== 'done');
+          if (a0 && tNow >= 1.5 && tNow <= 3.2) { sky.push(((a0.by * TL + Beasts.KRAKEN.waterline) - R.cam.y) * R.cam.z); out.first = out.first || { bx: a0.bx, by: a0.by }; }
           if (!S.deck.kraken && !(Deck.view && Deck.view.s) && !R.cardShows.length) break;
         }
         out.taken = hulls.filter(h => !S.units.includes(h)).map(h => h.id);
@@ -911,7 +939,7 @@ await p.evaluate(() => { Boot.force(); Screens._demo = false; G.newGame('beasts'
         out.splashed = out.taken.map(id => (splashes[id] || []).length);
         out.zMin = zs.length ? +Math.min(...zs).toFixed(3) : null;
         out.sky = sky.length ? { lo: Math.round(Math.min(...sky)), hi: Math.round(Math.max(...sky)) } : null;
-        out.headOnWater = !!(out.at && out.at.wl != null && G.wetAt(out.at.x, out.at.wl - 0.15));
+        out.headOnWater = !!(out.first && G.wetAt(out.first.bx, out.first.by + Beasts.KRAKEN.waterline / TL));
         out.back = Math.abs(R.cam.z - home.z) < 0.01 && Math.abs(R.cam.x - home.x) < 2 && Math.abs(R.cam.y - home.y) < 2;
         out.cardBody = { ...body };
         // THE WORLD'S KRAKEN over the same channel, rising and mid-thrash
@@ -925,24 +953,13 @@ await p.evaluate(() => { Boot.force(); Screens._demo = false; G.newGame('beasts'
         }
         S.kraken.ev = null;
         out.worldBody = { ...body };
-      } finally { for (const un of wraps.reverse()) un(); R.drawKrakenBody = dkb; R.unitSprite = us; g.drawImage = di; if (ds) R.drawSplash = ds; probeOn = false; if (S.kraken) S.kraken.ev = null; }
+      } finally { if (shd) shw.draw = shd; for (const un of wraps.reverse()) un(); R.drawKrakenBody = dkb; R.unitSprite = us; g.drawImage = di; if (ds) R.drawSplash = ds; probeOn = false; if (S.kraken) S.kraken.ev = null; }
       out.water = water;
-      // WATER, NOT ICE: the arm's blow frames, laid on the board one by one
       const world = () => g.setTransform(R.cam.z * dpr, 0, 0, R.cam.z * dpr, -R.cam.x * R.cam.z * dpr, -R.cam.y * R.cam.z * dpr);
-      const pale = [];
-      for (let f = 7; f <= 10; f++) {
-        R.draw(0);
-        g.save(); world();
-        const a = g.getImageData(0, 0, CW, CH).data;
-        R.drawTentacle(g, cx0 + 4.5, row - 2.5, f, 1);
-        const z = g.getImageData(0, 0, CW, CH).data;
-        g.restore();
-        let n = 0;
-        for (let i = 0; i < z.length; i += 4) if ((z[i] !== a[i] || z[i + 1] !== a[i + 1] || z[i + 2] !== a[i + 2]) && z[i] > 196 && z[i + 1] > 196 && z[i + 2] > 196) n++;
-        pale.push(n);
-      }
-      out.pale = pale;
-      // …and a blow on the sea throws the water's own colours
+      // WATER, NOT ICE: no frame of the strike carries the animation's spray crowns
+      const paleOf = fr => { const d = fr.getContext('2d').getImageData(0, 0, fr.width, fr.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] >= 128 && d[i] > 196 && d[i + 1] > 196 && d[i + 2] > 196) n++; return n; };
+      out.pale = { strike: Assets.fxFrames('kraken-strike').map(paleOf), loop: Math.max(...Assets.fxFrames('kraken-thrash').map(paleOf)) };
+      // …and the slam on the sea throws the water's own colours
       {
         R.draw(0);
         g.save(); world();
@@ -950,7 +967,7 @@ await p.evaluate(() => { Boot.force(); Screens._demo = false; G.newGame('beasts'
         let calls = 0;
         const ds2 = R.drawSplash;
         if (ds2) R.drawSplash = function () { calls++; return ds2.apply(this, arguments); };
-        try { R.drawTentacle(g, cx0 + 0.5, row - 0.5, 8, 1, 0.12); } finally { if (ds2) R.drawSplash = ds2; }
+        try { R.krakenSurf(g, cx0 + 0.5, row - 0.5, 0.12, {}); } finally { if (ds2) R.drawSplash = ds2; }
         const z = g.getImageData(0, 0, CW, CH).data;
         g.restore();
         const hex = i => '#' + [z[i], z[i + 1], z[i + 2]].map(v => v.toString(16).padStart(2, '0')).join('');
@@ -967,16 +984,16 @@ await p.evaluate(() => { Boot.force(); Screens._demo = false; G.newGame('beasts'
         `the card's act: ${k.cardBody.seaOnLand} sea-coloured px on land of ${k.cardBody.px} (${k.cardBody.calls} draws); the world's: ${k.worldBody.seaOnLand} of ${k.worldBody.px}`);
       ck('andItRisesOutOfItsWaterlineNeverThroughTheLand', k.cardBody.belowOnLand === 0 && k.worldBody.belowOnLand === 0 && k.worldBody.px > 0,
         `below its waterline on land: the card's ${k.cardBody.belowOnLand}, the world's ${k.worldBody.belowOnLand}`);
-      ck('theBlowThrowsWaterNeverIce', k.pale.every(n => n === 0) && k.seaBlow.calls === 1 && k.seaBlow.ramp > 0,
-        `pale shard px on frames 7-10: ${k.pale.join('/')}; a blow on the sea: ${k.seaBlow.calls} splash, ${k.seaBlow.ramp} px in the water's ramp`);
+      ck('theBlowThrowsWaterNeverIce', k.pale.strike.every(n => n <= k.pale.loop * 1.15) && k.seaBlow.calls >= 1 && k.seaBlow.ramp > 0,
+        `near-white px on the strike's frames ${k.pale.strike.join('/')} (the loop's most ${k.pale.loop}; the cut spray crowns held 9,000-16,000); the slam on the sea: ${k.seaBlow.calls} splashes, ${k.seaBlow.ramp} px in the water's ramp`);
       ck('everyHullTakenIsSeenSeizedAndGoesDownInASplash', k.taken.length === 3 && k.seized.every(n => n >= 3) && k.splashed.every(n => n >= 3),
         `taken ${k.taken.length}; heeling-over draws after the take ${k.seized.join('/')}; splash frames ${k.splashed.join('/')}`);
       ck('theWaterItThrowsIsDrawnAtTheDevicesOwnResolution', k.water.smooth > 0 && k.water.cells === 0,
         `${k.water.smooth} smooth foam and spray draws; ${k.water.cells} light cells filled in the deep's acts`);
       ck('theViewGoesInOnTheDeepAndIsHandedBack', k.knows && k.zMin != null && k.zMin >= 1.25 && k.back,
         `knows ${k.knows}; zoom through the sky's moment from 0.8: ${k.zMin}; handed back ${k.back}`);
-      ck('theHeadComesUpOutOfRealWaterInTheOpenBand', k.headOnWater && k.sky && k.band && k.sky.lo >= k.band.top && k.sky.hi <= k.band.bot,
-        `the head's waterline on water ${k.headOnWater}; on screen at ${JSON.stringify(k.sky)} css px, the open band ${JSON.stringify(k.band)}`);
+      ck('theGiantBeastComesUpOutOfRealWaterInTheOpenBand', k.headOnWater && k.sky && k.band && k.sky.lo >= k.band.top && k.sky.hi <= k.band.bot && k.skyBeast === 0,
+        `its waterline on water ${k.headOnWater}; on screen at ${JSON.stringify(k.sky)} css px, the open band ${JSON.stringify(k.band)}; beasts drawn in the sky ${k.skyBeast}`);
     }
   } finally {
     await cx2.close();

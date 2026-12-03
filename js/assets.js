@@ -566,7 +566,7 @@ const Assets = {
     // THE MONSTERS (js/beasts.js): asked at HIGH priority — the rolled event
     // at newGame/loadJSON, a card the moment the player HOLDS it (Deck.wantArt)
     dragon: ['dragon-fly', 'dragon-breath'],
-    kraken: ['kraken-thrash', 'kraken-tentacle'],
+    kraken: ['kraken-thrash', 'kraken-rise', 'kraken-strike', 'kraken-tentacle'],
     wildfire: ['smoke'].concat(
       ...['dome-l-a', 'dome-l-b', 'dome-l-c', 'dome-l-d', 'dome-s-a', 'dome-s-b', 'dome-s-c', 'dome-s-d']
         .map(p => ['burn-' + p, 'char-' + p])),

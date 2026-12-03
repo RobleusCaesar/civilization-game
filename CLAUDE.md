@@ -386,7 +386,7 @@ node tests/audio.mjs         # the game's voice: nothing fetched before a gestur
 node tests/wild-grass.mjs    # the meadow + taming on build: cover writes no map arrays, kept ground DERIVED from standing buildings (grows back on raze, byte-identical), the flatten fires from Bld.finish alone, the 32px cover-art door snaps alpha binary
 node tests/frame-hotpath.mjs  # the late-game town costs no more per tile: Bld.at is an index (= the linear definition on every tile), the building loop culls to the camera, the cull changes no pixel; a siege frame redraws only the water that moved, and a fallen building's verge grows back in slices
 node tests/worn-paths.mjs     # the ground wears where WORK walks: distinct days, never a march, never in the fog; a band not a square; repaint == rebake; few roads, worth walking (+10%), the road calls the walker
-node tests/specials.mjs       # the special-event roll: three draws whatever it rolls, weighted, no dead rolls; the kraken is the player's; sons/cache land where a hand can walk; every event scores and reports; the eclipse's moon-shadow, its stare, no stars in the black; the animal strife is fought, wound up, balanced both ways; the dry summer burns each tree as itself and leaves burnt wood (snags where the trees grew, ash, grass) — never stumps, never a lumber camp
+node tests/specials.mjs       # the special-event roll: three draws whatever it rolls, weighted, no dead rolls; the kraken is the player's, foretold by a rumour and two or three omens (a shadow under the water, an arm by a boat, a fishing boat lost or fleeing) and never risen before two, then takes every ship in its reach on its slam, any owner's, no fleet driving it off; sons/cache land where a hand can walk; every event scores and reports; the eclipse's moon-shadow, its stare, no stars in the black; the animal strife is fought, wound up, balanced both ways; the dry summer burns each tree as itself and leaves burnt wood (snags where the trees grew, ash, grass) — never stumps, never a lumber camp
 node tests/deck-core.mjs     # the card system's core: the 37 cards (the 36 approved and Black Ships), the drop tables, the earn rule (a win always; a defeat on DEEDS across 6 DAYS of orders, never time — a front-loaded burst earns nothing, an ordered kill is a deed, a card hastens only the player's own work), one grant per run, a BIG DEFEAT (final score 20,000+) rolling Bronze or Iron, the collection on the device (never in S), the one door, the lesson's floor, ?cards=all deals all 37 and ?cards=0 gives the real collection back (with anything earned on the test deck banked in it), the kill switch; the origin draft never says "deck"
 node tests/deck-fx.mjs       # the card effects: off changes nothing; every number of every card; a strike never razes a hall; a strike at the rival in the truce warns and ends it, asked of what the PLAYER knows; no card draws the run's RNG
 node tests/deck-ui.mjs       # the in-game deck: off builds nothing; the sheet pauses, jumps by tier, builds each face once; a closer look is six tenths of its old size with its back's words kept; the blow lands on the reticle's cross; a mouse hover only previews, a finger tap lights ✓; a refusal is said once, on the card, and a refused Play promises nothing; a play is over inside 1.2 s and leaves in hard pixels; the landing never washes the meadow; an act that letters its words toasts no rule; every running card is seen or counted, in its own glyph at the device's resolution; every name fits its plate and the back names the card
@@ -404,7 +404,7 @@ node tests/patch-notes.mjs   # a release players would notice adds a player-faci
 node tests/title.mjs         # the night title, PUBLIC since build 106: every device in every case of the link and the storage, the glen retired (the markup IS the night, one fetch for both pictures), the splash IS the title's scene, vector plaques built to their box (the Leaderboard navy, the one Marketplace plate gold under New Game and as tall, a Continue with nothing to continue put away, Load gone to the Settings' Load & Save tab, the menu in the middle), the art by filename with its hand-kept ?v=, the fit at seven sizes
 node tests/card-intro.mjs    # the card announcement: the switch ships on, and thrown off builds nothing (no element, stylesheet, listener, write or art fetch); once per device over the title after the splash (a blocked storage: once a session), never over a run, the reward screen or the lesson; X/Escape/backdrop close; five screens by NEXT/BACK/dots/arrows/swipe; real catalog faces at whole device pixels; the operator's words word for word, every number the rule's own, every tier's line backed by its own tier's cards; the chrome is vector or 3x its CSS size; the prizes wear no beast; the tiers a level screen of their own; the X clear of the laurels; no spark behind the copy; fits 320–1920 at rest; a wide panel at seven tenths; the defeat shield broken with blood behind it; reopened from the collection
 node tests/draft-cards.mjs   # the trial and origin cards: no card art at boot, every card made ready while the title is read (the New Game tap builds nothing and its first frame wears every frame and picture; the draft finds its pictures waiting), both card screens on the night painting with the world under it undrawn, vector frames handed over as one SVG picture each, icons at the screen's own pixels, every origin's words fit at three sizes, the burn's fine fire on a held clock (every frame drawn, a rising front, the card gone, the canvas gone, torn down on leaving, a fade under reduced motion), and the wood face standing in without the title's helpers
-node tests/beasts.mjs        # the dragon and the kraken: drawn strips on demand — asked high the moment a card is held, the landing waits ≤0.6 s for them — every beat draws (art or fallback), one whole scale, a picture never writes S or draws the RNG, the jaws over the fire, the kraken in open water and wholly on the board, its sea on the sea; the card's dragon in from the board's side, nothing in the black
+node tests/beasts.mjs        # the dragon and the kraken: drawn strips on demand — asked high the moment a card is held, the landing waits ≤0.6 s for them — every beat draws (art or fallback), one whole scale, a picture never writes S or draws the RNG, the jaws over the fire, the kraken in open water and wholly on the board, its sea on the sea, the WHOLE beast rising, striking (no ice in its frames, water off its slam) and sinking, every hull it takes seized, the card's giant kraken out of real water with no second beast in the sky; the card's dragon in from the board's side, nothing in the black
 node tests/terrain-v4.mjs    # the V4 ground: a played world wears it, the title's demo does not; four ways back (?terrain=classic, ?terrain=v4 undoes it, CFG.TERRAIN.V4 off, a worker fault); no rule moves; a chunk is a pure function of the world (and of a save); an edit paints what a rebuild would — the core's chunks AND the game's own layer over them; nothing in the black; the worn roads still show; a healthy V4 layer is not a purge; js/terrain-core.js is its source built; V5: a played world wears the region its landform calls for, changes no rule, shows a player no switch (and the testers' land switch is put away for now); ?biome=v4 is V4 byte for byte (remembered until ?biome=auto), CFG.TERRAIN.V5 off and a field fault stand it down; the cached fields are never stale and an edit near food or a new building paints what a rebuild would
 node tests/feedback.mjs      # a toast holds for its words; a refusal's repeat answers; a toast with no level shows nowhere; every toast shows at once; the first blow alarms; unseen news is a note
 node tests/hud-info.mjs      # the four goods and the people on ONE row, one width; food's net in its note (never the bar) and its number red only when it runs dry within days; numbers shorten DOWN (12.4k) and the note says them whole; every chip answers a tap; nothing spills at 320; no two targets overlap; a spent tile is news
@@ -1082,14 +1082,41 @@ contract runs each seed at chance 0 and 1 and demands the same `S.rngState`.
 GENERATION FACTS (terrain and the halls as founded — no G.rand, no play
 state), and an event the map can never stage is never rolled; today only the
 kraken has one (`openWater`: open water within `KRAKEN.near` of the hall with
-a shore the village can reach). **THE KRAKEN IS THE PLAYER'S**: any own HULL
-on OPEN water (`G.openWaterAt` — a body reaching the edge, or `bodyMin` 60+
-tiles: a great lake hides it, a pond never does), `delay` days (4–20, rolled
-by u2) after the first hull was put there, the softest hull taken; the boat is
-HELD for the rise (it used to sail on and be killed tiles from the monster);
-the spot is a vision source while the act plays (the boat was the only eye on
-that water); the fire warship and the bombard answer it within `fleetR`; one
-toast, the hull's own "was killed" line suppressed (`u.krakenTaken`).
+a shore the village can reach). **THE KRAKEN IS THE PLAYER'S**: its clock
+starts at the player's first HULL on OPEN water (`G.openWaterAt` — a body
+reaching the edge, or `bodyMin` 60+ tiles: a great lake hides it, a pond never
+does) and it comes `delay` days (10–22, rolled by u2) later. **IT TAKES EVERY
+SHIP IN ITS REACH** (`G.krakenRise` / `krakenBodyAt` / `krakenTake`, build 248
+— operator: "the last time I saw it was between three of my ships it surfaced
+and went back under and either only destroyed one ship or no ships. It should
+destroy any ship in the vicinity… Target all ships in the vicinity equally"):
+it rises where the player's hulls on open water are thickest (the hull with
+the most hulls of any owner about it, the lowest id on a tie), its body comes
+up in the most open water within 3 tiles of it that keeps the most hulls in
+`reach` (4.5 tiles of its middle — `G.krakenBodyAt`, the sim's own answer,
+which `R.krakenBodyAt` asks), every hull in that reach, ANY owner's, is HELD
+(`ev.held`: no order sails one out) and all of them go down on the strike's
+slam (`ev.took`); no fleet drives it off (the old `fleetR` answer is gone),
+and the village that lives through it scores the tale (`krakenSlain`,
+"Lived through the kraken", 500). Its beats are `CFG.KRAKEN`'s, sim time:
+`rise` 1.6, `strike` 1.5 (the slam at `slam` 0.65), `thrash` 1.6, `sink` 1.6;
+an older save's act (no `bx`) carries on as the whole beast. The spot and its
+reach are a vision source while the act plays; one toast names the player's
+losses, each hull's own "was killed" line suppressed (`u.krakenTaken`).
+**AND IT IS FORETOLD** (`G.krakenOmen` / `krakenLoreDay`, `S.kraken.lore` /
+`omens` / `omen`, in every save, `loadJSON` backfills — "add 2-3 hints that a
+kraken is in the water… keep the player on edge"): a rumour on a day hashed
+off the seed (`loreDay` 6–16), then an omen at each share of the delay
+(`omenAt` 0.3 / 0.6 / 0.85): a SHADOW wider than any boat passes slowly under
+the open water by their hulls (the beast's own silhouette, soft, turned along
+its way), RINGS on still water and the tip of an ARM breaking the surface by a
+boat, then a fishing boat LOST without a trace (the farthest out, while the
+player has another) or one that cuts its nets and FLEES home to its dock. Each
+is a line in the chronicle whatever the camera sees, and drawn on the water
+under the boats (`R.drawKrakenOmen`, from `R.draw` right after the wakes); an
+omen's day past the rise day is told only if still OWED, and it never rises
+before `omens` (2) have been shown. No omen and no rise draws the run's RNG
+(every pick is a hash of the seed).
 `G._waterBodies` labels every body once per day AND per map — the old edge
 cache keyed on the day alone, and every world starts on day 1. **THE HELP
 LANDS WHERE A HAND CAN WALK**: the sons' border stretch and the cache's bury
@@ -4089,9 +4116,9 @@ tests/beasts.mjs — operator: "DRASTICALLY make the Dragon and Kraken look
 better… they should feel like the ultimate prizes of the game when you play
 those cards"). The two monsters were four-frame procedural sprites; each is
 now a PixelLab creature on strips fetched ON DEMAND (`Assets.FX_SETS.dragon`
-= dragon-fly ×8 / dragon-breath ×9 at 256px, `.kraken` = kraken-thrash ×8 at
-224px / kraken-tentacle ×13 at 160px — square frames, so `setFxArt` slices
-them) and at HIGH priority (`Assets.wantFx(set, {prio: 'high'})`): the
+= dragon-fly ×8 / dragon-breath ×9 at 256px, `.kraken` = kraken-thrash ×8,
+kraken-rise ×13 and kraken-strike ×12 at 224px and kraken-tentacle ×13 at
+160px — square frames, so `setFxArt` slices them) and at HIGH priority (`Assets.wantFx(set, {prio: 'high'})`): the
 rolled event's at newGame/loadJSON (`G.warmFx`), a card's the moment the
 player HOLDS it (`Deck.wantArt`, off the card's `art`) — asked at the aim, on
 a phone's cold cache it queued behind the boot and both acts opened on the
@@ -4129,9 +4156,36 @@ into the BEAST and its disc of SEA and foam; the sea is laid only on the
 traced water (`R.waterBodyPath`) and the beast comes up out of its waterline
 — laid whole the disc was a navy coin on the meadow, and the old widening
 hole cut a hard circle out of the beast. It surfaces over the most open water
-within 3 tiles of its prey, counted on the board alone (`R.krakenBodyAt` asks
-`MapGen.onBoard`, §8); a tentacle rears and slams on the beat the boat is
-taken, and every hull taken is SEEN seized and pulled under in a splash.
+within 3 tiles of its prey, counted on the board alone (`G.krakenBodyAt` asks
+`MapGen.onBoard`, §8). **THE WHOLE BEAST IS ANIMATED, NEVER A STAMPED ARM**
+(build 248 — operator: "you just stamped a new animated tentacle on… Animate
+the entire kraken"; `Beasts.krakenArt` / `krakenPose` / `sinceSlam`,
+`R.krakenKeep` / `krakenSeized` / `krakenSurf` / `krakenHero`): it RISES on
+kraken-rise (the dome breaks the water, the sea pours off it, the arms come
+up, the eyes open), STRIKES on kraken-strike (every arm rears over its head
+and comes DOWN, frame 5 on the slam; the animation's own spray crowns read as
+ICE and were cut — `theBlowThrowsWaterNeverIce` holds every strike frame to
+the loop's near-white — and the slam throws WATER, splashes where each arm
+lands and white water rolling out), looms on kraken-thrash and SINKS on the
+rise backwards. Every hull it held is kept as it last stood (its own picture)
+and from the slam is drawn SEIZED — heeling over, dragged in toward the body,
+down through its waterline into a splash. The lone arm (kraken-tentacle) is
+the omen's alone. The world's kraken is a HERO MOMENT: the view is carried to
+it if it rose off the screen (`Feel.glideTo`), the deep's dark closes round
+the open band (`R.stepVignette`), "THE KRAKEN RISES" goes up and then what it
+took (`R.actTitle`, under the beast when its crown would sit under the
+title), the groan, the roar on the strike and a heavier slam
+(`R.krakenSlam(x, y, true)`). **KRAKEN'S CALL PLAYS THE GIANT KRAKEN** ("Just
+play the giant kraken and animation when the card is played"): its acts are
+CLUSTERS (`CLUSTER` 7: one body's spot `bx/by` and one clock for every hull of
+a cluster, `FIRST` 0.4 s, the next cluster `GAP` later), each the same whole
+beast through `R.drawKrakenAct(g, dt, act, {held, card})`, its slam taking the
+cluster's hulls; a shore with no ship on it still sees the beast rise off its
+first stretch of coast, and the shore is battered on the first slam
+(`coastAt()`) by the wave it throws up (`surge`, splashes and the shore's
+clods — no arm). The sky's show is the dark and the words alone: with the
+strips landed it draws no second beast over the map (`skyOld`, the procedural
+head, stands in only while they travel).
 **THEY ARE HEARD**: `roar`, `breath`, `kraken`, `splash` are synthesized
 voices (the beasts carry no recording). **A PAINTER STANDS DOWN**: with a strip missing,
 `drawDragonOld` / `drawKrakenOld` (the procedural creatures) draw instead.
