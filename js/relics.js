@@ -1195,9 +1195,15 @@ const Relics = {
         continue;
       }
       const gr = this.ground(r, v);
-      if (gr) this._layer(g, gr, gr.under, v.vis);
+      const RW = window.R && R.relayWood ? R : null;      // the tall wood in front of it stays in front (R.relayWood)
+      if (gr) {
+        this._layer(g, gr, gr.under, v.vis);
+        const u = gr.under;
+        if (RW && u) RW.relayWood(g, u._ox, u._oy, u._ox + u.width / 2, u._oy + u.height / 2);
+      }
       this._blit(g, v, v.top, v.y + v.h);
       if (gr) this._layer(g, gr, gr.front, v.vis);
+      if (RW) RW.relayWood(g, v.x, v.top, v.x + v.w, v.y + v.h, v.y + v.h);
       if (v.y < v.top) this._up.push({ v, row: r.y });
       this._fronts(r, v);
     }

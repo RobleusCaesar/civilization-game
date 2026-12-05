@@ -530,13 +530,17 @@ const out = await p.evaluate(() => {
       const si = sy * CFG.W + sx, day0 = S.day;
       const camp = Bld.stationGround('lumber', sx, sy);
       const hot = R.snagAt(si), smoulder = Bld.canPlace('P', 'house', sx, sy, { noCost: true, noSeal: true });
-      // every snag stands where a tree grew; a sparse field of them, never none
-      let samePlaces = 0, tiles = 0, snags = 0, grew = 0;
+      // every snag stands where a tree grew; a sparse field of them, never none.
+      // THE TALL WOOD (build 249): a tile holds two or three tall trees, so a
+      // tile may be left bare ash (a snag on every tile stood a thicket of
+      // black trunks, half the wood) — the field as a whole is never bare
+      let samePlaces = 0, tiles = 0, snags = 0, grew = 0, ash = 0;
       for (const k in before) { if (!before[k] || !(S.map.burnt && S.map.burnt[k] != null)) continue; tiles++;
         const was = new Set(before[k].split(' ')), now = R.snagLayoutAt(k % CFG.W, (k / CFG.W) | 0, S.map.terrain).map(t => t.wx + ',' + t.wy);
         snags += now.length; grew += was.size;
-        if (now.length && now.every(p => was.has(p))) samePlaces++; }
-      const same = samePlaces === tiles, share = snags / Math.max(1, grew);
+        if (!now.length) ash++;
+        else if (now.every(p => was.has(p))) samePlaces++; }
+      const same = samePlaces === tiles - ash && samePlaces >= tiles / 3, share = snags / Math.max(1, grew);
       S.day = day0 + C.smoulderDays;
       const cold = R.snagAt(si), cooled = Bld.canPlace('P', 'house', sx, sy, { noCost: true, noSeal: true });
       S.day = day0 + R.snagEnd(si);
@@ -548,7 +552,7 @@ const out = await p.evaluate(() => {
           && fallen === null && grass,
         JSON.stringify({ stumps, marked, back, burntN, why: camp.why, hot, smoulder: smoulder.code, cold, cooled: cooled.ok || cooled.code, fallen, grass }));
       ck('andItsTreesStandWhereTheyGrew', same && tiles >= 10 && share > 0.18 && share < 0.45,
-        JSON.stringify({ samePlaces, tiles, snags, grew, share: +share.toFixed(2) }));
+        JSON.stringify({ samePlaces, tiles, bareAsh: ash, snags, grew, share: +share.toFixed(2) }));
 
       // Calm burns the wood and spares the town
       fresh('spx-fire2'); flat(); S.mode = 'calm';

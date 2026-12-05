@@ -73,6 +73,8 @@ const PATHS = [
   // the bridges' pictures and the generator that draws them (build 246)
   [/^(assets\/bridge\/|tools\/bridge-art\/)/, ['bridges.mjs', 'boats-moat-scuttle.mjs', 'bridge-resource-shore.mjs', 'drawbridge.mjs']],
   [/^assets\/(fire|masters\/(tc|fire))\//, ['hall-fire.mjs', 'burn-down.mjs', 'building-fire.mjs', 'ruins.mjs']],
+  // the tall wood's trees and their fire (build 249)
+  [/^assets\/(terrain\/trees\/dome-|fx\/(burn|char)-dome-|masters\/trees\/)/, ['tall-wood.mjs', 'tree-fall.mjs', 'specials.mjs', 'resource-front.mjs', 'land.mjs', 'art-pipeline.mjs']],
   [/^assets\//, ['art-pipeline.mjs', 'animal-art.mjs', 'build-stages.mjs', 'fort-states.mjs', 'land.mjs', 'mountain.mjs']],
   [/^tools\/(terrain-core\.src\.js|build-terrain-core\.cjs)$/, ['terrain-v4.mjs']],
   [/^tools\/ai-harness/, ['rival-scorecard.mjs', 'ai-coverage.mjs']],

@@ -37,25 +37,23 @@ s = s.replace('src="js/', 'src="' + t + '/js/')
 open(dst, 'w').write(s)
 print('index.html:', n, 'script tags into', t + '/js/')
 PY
-# ROUTE: the tower pictures redrawn in build 146 (the free-standing Watchtower
-# and the wall towers, every state) are fetched from the test folder
-python3 - "$DST/$T/js/assets.js" "$T" <<'PY'
+# ROUTE: the tall wood's trees redrawn in build 249 (the dome catalog, every
+# tier, and each piece's burning loop and snag) are fetched from the test
+# folder. (Build 146's tower pictures, routed here before, have long been
+# released: the live files are the same pictures.)
+python3 - "$DST/$T/js/assets.js" "$T" <<'PY2'
 import sys
 p, t = sys.argv[1:3]; s = open(p).read()
-pre = "(id === 'tower' ? '" + t + "/' : '') + "
 reps = [
-  ("artUrl(id, lv) { return this.ART_DIR +", "artUrl(id, lv) { return " + pre + "this.ART_DIR +"),
-  ("stageUrl(id, lv, n) { return this.ART_DIR +", "stageUrl(id, lv, n) { return " + pre + "this.ART_DIR +"),
-  ("img.src = this.ART_DIR + (String(id) + '-l' + lv + '-d' + k", "img.src = " + pre + "this.ART_DIR + (String(id) + '-l' + lv + '-d' + k"),
-  ("fortUrl(lv, piece) { return this.FORT_DIR +", "fortUrl(lv, piece) { return (piece === 'tower' ? '" + t + "/' : '') + this.FORT_DIR +"),
-  ("img.src = this.FORT_DIR + (piece + '-l' + lv + '-' + st", "img.src = (piece === 'tower' ? '" + t + "/' : '') + this.FORT_DIR + (piece + '-l' + lv + '-' + st"),
+  ("treeUrl(style, size, letter) { return this.TREES_DIR +", "treeUrl(style, size, letter) { return (style === 'dome' ? '" + t + "/' : '') + this.TREES_DIR +"),
+  ("fxUrl(name) { return this.FX_DIR +", "fxUrl(name) { return (/^(burn|char)-dome-/.test(name) ? '" + t + "/' : '') + this.FX_DIR +"),
 ]
 for a, b in reps:
   assert s.count(a) == 1, ('assets.js changed — re-point ROUTE', a, s.count(a))
   s = s.replace(a, b)
-open(p, 'w').write(s); print('assets.js: tower pictures from', t + '/')
-PY
-mkdir -p "$DST/$T/assets/buildings" "$DST/$T/assets/fort"
-cp "$SRC"/assets/buildings/tower-l*.png "$DST/$T/assets/buildings/"
-cp "$SRC"/assets/fort/tower-l*.png "$DST/$T/assets/fort/"
+open(p, 'w').write(s); print('assets.js: the tall wood from', t + '/')
+PY2
+mkdir -p "$DST/$T/assets/terrain/trees" "$DST/$T/assets/fx"
+cp "$SRC"/assets/terrain/trees/dome-*.png "$DST/$T/assets/terrain/trees/"
+cp "$SRC"/assets/fx/burn-dome-*.png "$SRC"/assets/fx/char-dome-*.png "$DST/$T/assets/fx/"
 echo "$T: $(find "$DST/$T/assets" -name '*.png' | wc -l) routed pictures, build $(grep -o 'js/config.js?v=[0-9]*' "$DST/$T/index.html" | head -1 | cut -d= -f2)"

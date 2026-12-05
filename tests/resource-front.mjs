@@ -10,10 +10,14 @@
    Served over HTTP (a page from disk taints the terrain cache, and the
    depth is read off its pixels). Pinned:
 
-     HE STANDS BEHIND IT   a gatherer working a stone pile, a wood, a berry
-                           bush or an orchard tree from the NORTH is drawn
-                           with his feet DEPTH of a tile below the top of that
-                           art in his columns, the step held to [-UP, DOWN]
+     HE STANDS BEHIND IT   a gatherer working a stone pile, a berry bush or
+                           an orchard tree from the NORTH is drawn with his
+                           feet DEPTH of a tile below the top of that art in
+                           his columns, the step held to [-UP, DOWN]
+     THE TALL WOOD         a woodcutter working the wood from the north keeps
+                           his own lean into the stand, and the trees whose
+                           feet are south of his (R.occludeByTrees) are laid
+                           over HIS OWN PIXELS and nothing round him
      THE ART COVERS HIM    the art is laid back over him from his knees down,
                            and not one pixel above his knees changes
      ONLY FROM THE NORTH   a man east of the same pile, or south of it, keeps
@@ -24,14 +28,15 @@
      THE FLOOR STAYS UNDER  the band above the south tile is never laid over a
        HIM                 tile that paints a floor of its own (picked-bare
                            soil): every unit on it kept from the waist down,
-                           and the floor is never read as the art's top
+                           and the floor is never read as the art's top; the
+                           tall wood lays trees, never the ground under them
      A SPECK IS NOT A WALL a scree pebble in his columns does not lift him
      A PICTURE ONLY        no S field moves; the taps (R.unitHit) are the sim's
      CLASSIC STANDS DOWN   under ?terrain=classic (an opaque cache) nothing is
                            measured or laid
 
    Run after touching: R.workLean, R.resBehind / resTopAt, R.occludeByResource,
-   the unit pass in R.draw, Units.assignGather. */
+   R.occludeByTrees, the unit pass in R.draw, Units.assignGather. */
 import { join, dirname } from 'node:path';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -123,7 +128,7 @@ await p.evaluate(() => { S.paused = true; R.rebuildTerrain(); R._resTops = null;
 
 const v = await p.evaluate((ids) => {
   const U = id => S.units.find(u => u.id === id);
-  const out = { v4: !!(TerrainX.on && TerrainX._painted), poses: {}, lean: {}, occ: {} };
+  const out = { v4: !!(TerrainX.on && TerrainX._painted), stamp: !!R._stampMode(), poses: {}, lean: {}, occ: {}, trees: {} };
   const TL = CFG.TILE, K = R.RES_BEHIND;
   for (const [k, id] of Object.entries(ids)) {
     const u = U(id); if (!u) continue;
@@ -132,6 +137,8 @@ const v = await p.evaluate((ids) => {
     out.lean[k] = { y: u.y, ly: l ? l.y : null, rb: rb ? rb.y : null,
       top: R.resTopAt(u.task.x, u.task.y, u.x * TL), foot0: u.y * TL + TL / 2 - CFG.SPRITE_LIFT };
     out.occ[k] = R.occludeByResource(document.createElement('canvas').getContext('2d'), u);
+    const tr = R.occludeByTrees(document.createElement('canvas').getContext('2d'), u);
+    out.trees[k] = tr ? { n: tr.n, cover: +tr.cover.toFixed(2) } : null;
   }
   out.K = K; out.TL = TL;
   return out;
@@ -141,7 +148,7 @@ ck('theSceneIsTheV4Layer', v.v4, 'the cache is the V4 layer over transparent gro
 ck('theReportedCaseIsOnTheMap', sc.pile != null, 'a stone pile on the stand\'s top row at x=' + sc.pile);
 
 // HE STANDS BEHIND IT
-for (const k of ['pile', 'wood', 'fruit', 'fruit2']) {
+for (const k of ['pile', 'fruit', 'fruit2']) {
   const L = v.lean[k]; if (!L) { ck(k + 'GathererStandsBehindIt', false, 'no gatherer'); continue; }
   const want = L.top + v.K.DEPTH * v.TL;
   const dy = (L.ly - L.y) * v.TL, lo = -v.K.UP * v.TL - 0.01, hi = v.K.DOWN * v.TL + 0.01;
@@ -151,10 +158,23 @@ for (const k of ['pile', 'wood', 'fruit', 'fruit2']) {
   ck(k + 'GathererStandsBehindIt', ok, `art top ${L.top}, feet drawn at ${feet.toFixed(1)} (want ${want.toFixed(1)}), step ${dy.toFixed(1)}px, pose ${v.poses[k]}`);
 }
 ck('theMinerGoesBehindThePile', v.lean.pile && v.lean.pile.ly > v.lean.pile.y + 0.05, `drawn ${v.lean.pile && v.lean.pile.ly && v.lean.pile.ly.toFixed(2)} vs stands ${v.lean.pile && v.lean.pile.y.toFixed(2)}`);
+// THE TALL WOOD: the woodcutter keeps his own lean into the stand (no step
+// behind the art: a tree is taller than its tile now), and the trees whose
+// feet are south of his are laid over him
+ck('theSceneWearsTheTallWood', v.stamp, 'the forest is the drawn catalog');
+{
+  const L = v.lean.wood;
+  ck('theWoodcutterLeansIntoTheTallWood', !!L && L.ly != null && Math.abs((L.ly - L.y) - 0.34) < 0.011,
+    L ? `drawn ${L.ly && L.ly.toFixed(3)} vs stands ${L.y.toFixed(3)} (a 0.34 lean)` : 'no woodcutter');
+  ck('andTheTreesBeforeHimAreLaidOverHim', !!v.trees.wood && v.trees.wood.n >= 1, JSON.stringify(v.trees.wood));
+  ck('andTheResourceBandStandsDownForTheWood', v.occ.wood === 0, 'band rects ' + v.occ.wood);
+}
 // ONLY FROM THE NORTH
 ck('aManEastOfItKeepsHisStand', v.lean.east.rb === null && v.lean.east.ly === null, JSON.stringify(v.lean.east));
 ck('aManSouthOfItIsNotCovered', v.occ.south === 0 && v.lean.south.rb === null, `laid ${v.occ.south}`);
-ck('everyNorthGathererIsCovered', ['pile', 'wood', 'fruit', 'fruit2'].every(k => v.occ[k] >= 1), JSON.stringify(v.occ));
+ck('everyNorthGathererIsCovered', ['pile', 'fruit', 'fruit2'].every(k => v.occ[k] >= 1) && !!v.trees.wood && v.trees.wood.n >= 1,
+  JSON.stringify(v.occ) + ' trees ' + JSON.stringify(v.trees));
+ck('aManEastOrSouthOfTheWoodHasNoTreeOverHim', ['east', 'south'].every(k => !v.trees[k] || v.trees[k].n === 0), JSON.stringify(v.trees));
 
 // THE ART COVERS HIM, FROM THE KNEES DOWN — the frame drawn twice, with and without
 const px = await p.evaluate((ids) => {
@@ -165,6 +185,8 @@ const px = await p.evaluate((ids) => {
   const grab = () => { R.draw(0); return g2.getImageData(0, 0, c.width, c.height).data; };
   const on = grab();
   R.occludeByResource = () => 0; const off = grab(); R.occludeByResource = real;
+  const realT = R.occludeByTrees;
+  R.occludeByTrees = () => null; const offT = grab(); R.occludeByTrees = realT;
   const on2 = grab();
   performance.now = now;
   const out = {};
@@ -184,12 +206,27 @@ const px = await p.evaluate((ids) => {
       if (y < sy(knee) - 1) above++; else below++;
     }
     out[k] = { above, below, noise };
+    // the trees laid over him: inside his own frame (and the shadow at his
+    // feet, which the unit pass lays with him), and not one pixel round it
+    const img = R.unitSprite(u), D = R.frameBox(u, img, B), fx0 = l.x * TL - D / 2, fy0 = R.frameTop(l.y, B, D);
+    const shx = l.x * TL, shy = l.y * TL + 11, rx = 8 * B / TL, ry = 3 * B / TL;
+    const shadow = (x, y) => x >= sx(shx - rx) - 1 && x <= sx(shx + rx) + 1 && y >= sy(shy - ry) - 1 && y <= sy(shy + ry) + 1;
+    let inF = 0, outF = 0;
+    for (let y = sy(fy0 - TL); y < sy(fy0 + D + TL); y++) for (let x = sx(fx0 - TL); x < sx(fx0 + D + TL); x++) {
+      if (x < 0 || y < 0 || x >= c.width || y >= c.height) continue;
+      const i = (y * c.width + x) * 4;
+      if (on[i] === offT[i] && on[i + 1] === offT[i + 1] && on[i + 2] === offT[i + 2]) continue;
+      if ((x >= sx(fx0) - 1 && x <= sx(fx0 + D) + 1 && y >= sy(fy0) - 1 && y <= sy(fy0 + D) + 1) || shadow(x, y)) inF++; else outF++;
+    }
+    out[k].trees = { inF, outF };
   }
   return out;
 }, sc.ids);
-// the pile (the reported case) always, and the art reaches the legs of most
-// of the others (a narrow trunk or a gap in a crown may miss a pair of legs)
-ck('theArtIsLaidOverHisLegs', px.pile && px.pile.below > 20 && ['wood', 'fruit', 'fruit2'].filter(k => px[k] && px[k].below > 20).length >= 2, JSON.stringify(px));
+// the pile (the reported case) and the forage always (the wood is the tall
+// wood's: its trees, below)
+ck('theArtIsLaidOverHisLegs', px.pile && px.pile.below > 20 && ['fruit', 'fruit2'].every(k => px[k] && px[k].below > 20), JSON.stringify(px));
+ck('theTallWoodCoversTheWoodcutter', px.wood && px.wood.trees.inF > 20, JSON.stringify(px.wood && px.wood.trees));
+ck('andOnlyHisOwnPixels', Object.values(px).every(o => o.trees.outF === 0), JSON.stringify(Object.fromEntries(Object.entries(px).map(([k, o]) => [k, o.trees]))));
 ck('andNothingAboveHisKnees', Object.values(px).every(o => o.above === 0), JSON.stringify(Object.fromEntries(Object.entries(px).map(([k, o]) => [k, o.above]))));
 ck('andTheFrameIsStill', Object.values(px).every(o => o.noise === 0), 'two identical draws differ by ' + Object.values(px).map(o => o.noise).join('/'));
 
@@ -290,7 +327,7 @@ ck('aPictureOnly', pure.same && pure.hit < 1e-9, JSON.stringify(pure));
    floor's first row), and he still goes behind the wood. The control lays
    the band anyway (R.floorAt answering no) and must see it bury him. */
 const soil = await p.evaluate((ids) => {
-  const u = S.units.find(o => o.id === ids.wood), TL = CFG.TILE;
+  const u = S.units.find(o => o.id === ids.fruit), TL = CFG.TILE;
   if (!u || !u.task) return { missing: true };
   const own = u.x | 0, row = u.y | 0, i = MapGen.idx(own, row), was = S.map.terrain[i];
   const c = R.canvas || document.getElementById('c'), g2 = c.getContext('2d'), dpr = c.width / R.viewW();
@@ -324,10 +361,39 @@ const soil = await p.evaluate((ids) => {
 }, sc.ids);
 ck('theSpentSoilHeStandsOnIsAFloor', soil.floor === true, JSON.stringify(soil));
 ck('andItIsNeverLaidOverHim', !!soil.fixed && soil.fixed.laid === 0, JSON.stringify(soil.fixed));
-ck('andTheArtsTopIsTheWoodsNotTheFloors', !!soil.fixed && soil.fixed.top != null && soil.fixed.top >= soil.ty * soil.TL - 0.5,
-  `top ${soil.fixed && soil.fixed.top} against the wood's own top ${soil.ty * soil.TL}`);
-ck('andHeStillGoesBehindTheWood', !!soil.fixed && soil.fixed.ly > soil.y + 0.05, `drawn ${soil.fixed && soil.fixed.ly} vs stands ${soil.y}`);
+ck('andTheArtsTopIsTheBushsNotTheFloors', !!soil.fixed && soil.fixed.top != null && soil.fixed.top >= soil.ty * soil.TL - 0.5,
+  `top ${soil.fixed && soil.fixed.top} against the bush's own top ${soil.ty * soil.TL}`);
+ck('andHeStillGoesBehindTheBush', !!soil.fixed && soil.fixed.ly > soil.y + 0.05, `drawn ${soil.fixed && soil.fixed.ly} vs stands ${soil.y}`);
 ck('andTheProbeCanSeeTheFloorBuryHim', !!soil.control && soil.control.laid > 40, JSON.stringify(soil.control));
+
+/* …and THE TALL WOOD LAYS TREES, NEVER THE GROUND: the woodcutter's own tile
+   turned to spent soil, the trees laid over him change exactly what they
+   changed on the grass — nothing of the floor rides with them. */
+const woodSoil = await p.evaluate((ids) => {
+  const u = S.units.find(o => o.id === ids.wood);
+  if (!u) return { missing: true };
+  const own = u.x | 0, row = u.y | 0, i = MapGen.idx(own, row), was = S.map.terrain[i];
+  const c = R.canvas || document.getElementById('c'), g2 = c.getContext('2d');
+  const now = performance.now, t0 = now.call(performance), realT = R.occludeByTrees;
+  const count = () => {
+    R.draw(0); const on = g2.getImageData(0, 0, c.width, c.height).data;
+    R.occludeByTrees = () => null; R.draw(0); const off = g2.getImageData(0, 0, c.width, c.height).data; R.occludeByTrees = realT;
+    let d = 0;
+    for (let k = 0; k < on.length; k += 4) if (on[k] !== off[k] || on[k + 1] !== off[k + 1] || on[k + 2] !== off[k + 2]) d++;
+    return d;
+  };
+  performance.now = () => t0;
+  try {
+    const grass = count();
+    S.map.terrain[i] = S.map.seenTerrain[i] = T.BARREN; R.drawTileAt(own, row);
+    const spent = count();
+    return { grass, spent };
+  } finally {
+    R.occludeByTrees = realT; performance.now = now;
+    S.map.terrain[i] = S.map.seenTerrain[i] = was; R.drawTileAt(own, row);
+  }
+}, sc.ids);
+ck('theTallWoodLaysTreesNeverTheGround', woodSoil.grass > 20 && woodSoil.grass === woodSoil.spent, JSON.stringify(woodSoil));
 await p.close();
 
 // CLASSIC STANDS DOWN

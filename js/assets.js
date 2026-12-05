@@ -542,10 +542,15 @@ const Assets = {
                  crater-hot.png    one 4x4-tile ground decal at 1:1
                  crater-cold.png   (128x128), the site's 2x2 its centre
        wildfire  burn-{piece}.png  THAT tree piece ablaze, by the piece's
-                                   own name (dome-l-a … dome-s-d): a loop of
-                                   64px frames at 2:1, foot on the bottom row
-                 char-{piece}.png  the snag it leaves standing: two 32px
-                                   frames at 1:1, [cold, hot]
+                                   own name (dome-s-a … dome-xl-c, the tall
+                                   wood's twelve): a loop of eight square
+                                   frames at 2:1 — 2 x max(w + 6, h + 10) of
+                                   the piece — the piece's centre line on the
+                                   frame's, its foot on the bottom row
+                 char-{piece}.png  the snag it leaves standing: two square
+                                   frames at 1:1, [cold, hot], each as big as
+                                   the piece's longer side (odd), the snag
+                                   bottom-centred on the piece's own foot
                  smoke.png         (shared)
 
      Every file is a horizontal strip of SQUARE frames (a single image is a
@@ -568,7 +573,8 @@ const Assets = {
     dragon: ['dragon-fly', 'dragon-breath'],
     kraken: ['kraken-thrash', 'kraken-rise', 'kraken-strike', 'kraken-tentacle'],
     wildfire: ['smoke'].concat(
-      ...['dome-l-a', 'dome-l-b', 'dome-l-c', 'dome-l-d', 'dome-s-a', 'dome-s-b', 'dome-s-c', 'dome-s-d']
+      ...['dome-s-a', 'dome-s-b', 'dome-s-c', 'dome-s-d', 'dome-l-a', 'dome-l-b', 'dome-l-c', 'dome-l-d', 'dome-l-e',
+        'dome-xl-a', 'dome-xl-b', 'dome-xl-c']
         .map(p => ['burn-' + p, 'char-' + p])),
   },
   fx: {},                         // name -> [frame canvases…]
@@ -1161,6 +1167,14 @@ const Assets = {
          the mountain master and are already on the world’s rock, so they
          ship exactly as authored. */
       if (key.startsWith('stone-')) { this._treesMuted[key] = this.trees[key].slice(); continue; }
+      /* …NOR IS THE TALL WOOD (dome-*, 2026-12). Its pieces were drawn ON the
+         world's forest palette (the leaf ramp and its two darker and two
+         lighter steps, the wood and ink of the trunks), so they need no
+         dragging onto it — and the mute's family test calls a near-black
+         outline WARM and lands it on the wood ramp: every trunk came back
+         orange and every crown lost its dark rim. Shipped as authored, which
+         is also what the burning loops and the snags were made from. */
+      if (key.startsWith('dome-')) { this._treesMuted[key] = this.trees[key].slice(); continue; }
       this._treesMuted[key] = this.trees[key].map((c, i) => {
         const m = this._muteCanvas(c, k, ramps);
         m._cfName = c._cfName; m._cfFlip = c._cfFlip;     // the piece's name survives the mute
@@ -1324,16 +1338,18 @@ const Assets = {
     let style = kind === 'round' ? 'dome' : kind;
     if ((style === 'conifer' || style === 'oak' || style === 'birch')
       && !this.trees[style + '-l'] && !this.trees[style + '-s']) style = 'dome';
-    // rr >= 8, not 7: the l stamp sits at the very top of the procedural
-    // 9-22px distribution, so it stays the OCCASIONAL big tree (the Gate B
-    // stand-down's scale audit — most slots take the small)
-    const a = this._muted(style + '-' + (rr >= 8 ? 'l' : 's'))
-      || this._muted(style + '-' + (rr >= 8 ? 's' : 'l'));
+    /* THE TIER IS THE LAYOUT'S (R.TREE_TIER): rr under 8 the young tree,
+       up to 11 the grown one, 12 and over the ELDER — which stands in the
+       closed cores of the tall wood now, not on the rare tiles alone. A
+       tier the catalog lacks for this style takes the nearest it has. */
+    const want = rr >= 12 ? ['xl', 'l', 's'] : rr >= 8 ? ['l', 's', 'xl'] : ['s', 'l', 'xl'];
+    let a = null;
+    for (const sz of want) { a = this._muted(style + '-' + sz); if (a && a.length) break; }
     if (!a || !a.length) return null;
     return a[(h >>> 0) % a.length];
   },
-  /* the ELDER: the xl dome, reserved for the rare character tiles — the
-     only slot that may draw it, and never served by treePiece above. */
+  /* the ELDER alone: the xl dome — the procedural wood's rare character
+     tiles draw it through this door (treePiece serves it to the tall wood). */
   treeXl(h) {
     const a = this._muted('dome-xl');
     return a && a.length ? a[(h >>> 0) % a.length] : null;

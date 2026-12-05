@@ -1557,6 +1557,18 @@ const UI = {
     }
     return plain;
   },
+  /* A TAP ON A CROWN IS A TAP ON ITS TREE (the tall wood, R.treeTileAt): a
+     tree rises over the tile behind its foot, so the ground under the finger
+     may be open while what the player pointed at is the tree. The tree's
+     own forest tile when it is a resource the selection could gather —
+     explored, standing, and on the lesson's ground — else null. Asked only
+     where the tapped tile is no resource of its own. wx, wy in tiles. */
+  treeTap(wx, wy) {
+    const t = typeof R !== 'undefined' && R.treeTileAt ? R.treeTileAt(wx * CFG.TILE, wy * CFG.TILE) : null;
+    if (!t) return null;
+    const i = MapGen.idx(t.x, t.y);
+    return S.map.explored[i] && CFG.GATHER[S.map.terrain[i]] && S.map.resAmount[i] > 0 && this.lessonOk(t.x, t.y) ? t : null;
+  },
   snapNear(wx, wy, okFn, snapR = 0.45) {
     const tx = Math.floor(wx), ty = Math.floor(wy);
     let best = null, bd = snapR;
@@ -2070,7 +2082,7 @@ const UI = {
     }
     if (!explored) return this.partyWalk(mem, o);
     // a resource — the tile itself, or the one the finger clearly aimed at
-    const gt = CFG.GATHER[tT] ? tile : this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] &&
+    const gt = CFG.GATHER[tT] ? tile : this.treeTap(wx, wy) || this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] &&
       CFG.GATHER[S.map.terrain[MapGen.idx(x, y)]] && S.map.resAmount[MapGen.idx(x, y)] > 0 && this.lessonOk(x, y), o.drag ? 0.42 : undefined);
     if (gt) return this.partyGather(mem, gt);
     if (!o.drag && Bld.seamAt(tile.x, tile.y)) return this.partySeam(mem, tile);
@@ -2500,7 +2512,7 @@ const UI = {
       // walk below — the drag is movement-first, and the work is impossible)
       let rt = CFG.GATHER[S.map.terrain[MapGen.idx(tile.x, tile.y)]] && S.map.resAmount[MapGen.idx(tile.x, tile.y)] > 0
         ? { x: tile.x, y: tile.y }
-        : this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] &&
+        : this.treeTap(wx, wy) || this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] &&
             CFG.GATHER[S.map.terrain[MapGen.idx(x, y)]] && S.map.resAmount[MapGen.idx(x, y)] > 0 && this.lessonOk(x, y), 0.42);
       if (rt) {
         const wk = this.gatherable(sel, rt.x, rt.y) ? rt : this.gatherFallback(sel, rt.x, rt.y);
@@ -2809,7 +2821,7 @@ const UI = {
           // the tapped tile itself, or — forgiving a sliver of a miss — the
           // nearest gatherable neighbour the finger clearly aimed at
           const gt = CFG.GATHER[S.map.terrain[MapGen.idx(tile.x, tile.y)]] ? tile
-            : this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] &&
+            : this.treeTap(wx, wy) || this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] &&
                 CFG.GATHER[S.map.terrain[MapGen.idx(x, y)]] && S.map.resAmount[MapGen.idx(x, y)] > 0 && this.lessonOk(x, y));
           if (gt) {
             if (this.levyBlocks(sel)) return;
@@ -2925,6 +2937,12 @@ const UI = {
         this.toast('Idle villager sent to gather');
         return;
       }
+    }
+    // …and on a CROWN rising over the ground behind its tree (UI.treeTap)
+    if (explored && !this.sel && !S.levy && !CFG.GATHER[S.map.terrain[MapGen.idx(tile.x, tile.y)]]) {
+      const tr = this.treeTap(wx, wy);
+      const idle = tr && S.units.find(u => u.owner === 'P' && Units.isVillager(u) && !u.task && !u.tUnit);
+      if (idle && Units.assignGather(idle, tr.x, tr.y)) { this.toast('Idle villager sent to gather'); return; }
     }
     // …and the same convenience on a gold seam nobody has claimed yet
     if (explored && !this.sel && Bld.seamAt(tile.x, tile.y) && !Bld.at(tile.x, tile.y)) {

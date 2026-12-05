@@ -363,6 +363,7 @@ node tests/mountain.mjs        # a mountain is an extruded OBJECT: lifted top, c
 node tests/muster-horn.mjs   # one tap calls the workforce in, one tap sends it back to its posts
 node tests/levy.mjs          # the village under arms: derived membership, soldier's upkeep, works nothing, holds the town
 node tests/tree-fall.mjs     # a felled wood goes over on screen — every tree about its own foot
+node tests/tall-wood.mjs     # the trees outgrow the people: every piece of the catalog 1.25 / 1.5 / 1.8 villagers and a crown on a trunk; every trunk on its own forest tile, its crown north at most the spill and nothing south of its foot; a man behind the wood has the trees in front of him laid over HIS OWN PIXELS (his ring and a tower in front of the tree untouched), a man in front none, a house behind the wood its crowns; a road, a carcass and a yard behind the wood lie under its crowns; a tap on a crown is a tap on its tree; a picture only; no catalog, no change
 node tests/rival-geo.mjs      # the chief reads its map: never razes its hall, the cork round a whole footprint, a cut section is a gate, no builder to works that kill, the dock scored off the map, the search by sea, only those who can walk march, the hurt mend
 node tests/ai-coverage.mjs    # the rival keeps up: every building and unit in AI.KNOWS, training lines off the config, personas and cards ask only for what exists, every mode carries the dials, the sea is the pathfinder's sea, every landform read and thought on
 node tests/rival-scorecard.mjs # a whole game on every landform through tools/ai-harness.mjs, against universal gates
@@ -418,7 +419,7 @@ node tests/barb-bands.mjs    # every band its own fight: light / mid / heavy tie
 node tests/barb-art.mjs      # the wild country's people are drawn: every people's raider man, raider woman and brute in eight facings and three poses, a raider drawn in a 28 box and a light skirmisher in a 26 (their strips fill the frame, so at the cast's 32 they stood the brute's height), a brute 80px into a 40 box, a head over the raider by the drawn ink, a strike's bigger frame on the same feet; a band wears its camp's people and its own sex; the title asks for none of them
 node tests/ruins.mjs         # a razed building leaves its own remains on the rubble: charred stakes for a palisade, a rubble heap for stone walls and towers, a burnt hut, a fallen stone house, a wrecked yard, a great hall's shell, a camp's compound; still walkable, no RNG, in every save, gone with the healed ground or under a new building, never from a site called off
 node tests/hall-fire.mjs     # the Town Center burns in its own art: catch, blaze and gutted by the burn phase, at its own level, landing on the finished picture; asked the first time a hall is hurt, never at boot or by the demo; one picture for every caller, no flame sprite over it; the smoke and sparks draw no RNG and nothing in the black; it falls in its own place and the ground waits for it; a fall the player sees holds the end screen a beat (a hidden page, a new world, an unseen fall, no fall art: at once), in the defeat's words or the victory's
-node tests/resource-front.mjs  # a gatherer working a resource from the NORTH is drawn behind it: his feet a set depth below the art's top in his columns (measured off the V4 cache, specks ignored, the step held), the art laid back over him from the knees down and never above; from the side or the south nothing changes, at every frame of the swing (a man's and a woman's, each drawn in turn); the floor he stands on (picked-bare soil) is never laid over him, nor read as the art's top; the classic renderer stands down; a picture only
+node tests/resource-front.mjs  # a gatherer working a resource from the NORTH is drawn behind it: his feet a set depth below the art's top in his columns (measured off the V4 cache, specks ignored, the step held), the art laid back over him from the knees down and never above; from the side or the south nothing changes, at every frame of the swing (a man's and a woman's, each drawn in turn); the floor he stands on (picked-bare soil) is never laid over him, nor read as the art's top; the classic renderer stands down; a picture only; the tall wood is its own (a woodcutter keeps his lean and the trees in front of him are laid over his own pixels, never the ground under them)
 node tests/dock-shore.mjs      # a dock stands on its shore: the fuller flank is the shore, a half-land flank slides the jetty onto the land, the picture seated so its sill or footing stands on the bank at every level and facing, a site the same; a picture only
 node tests/building-fire.mjs # every other building burns in its own art (R.FIRE_ART: 13 kinds, 37 levels): catch, blaze and gutted by the burn phase, every strip on disk at its size, each loop starting on its still, no paper-white flash; nothing asked at boot, by the demo or by a whole town, a hurt building asks for its own strips once; a site, an upgrade or a redrawn picture keeps the old look; it lands on the finished picture at every kind and level; one picture for every caller, no flame sprite over it, the rival's too; smoke and embers draw no RNG, write nothing and stay under their caps, nothing in the black, and a burning house puffs no hearth smoke; a house falls in its own place onto its own pinned ruin, the footing and the remains waiting for it
 node tests/battle-fx.mjs     # the fight as a picture: off draws nothing; no S write, no RNG, nothing in the black or the fog; capped; the impact frame on the blow; strikes rotate, never twice running, a wind-up never past its blow; the dead lie where they were drawn, then go (ash for the burned, nothing in the fog, arrows only from a bow); a miss stands in the ground; a stone digs a crater, a bolt none, a house flinches; nothing on a building's own art; its own random stream, never the page's; strips lazy, the dye's two blues, the table the disk, deaths lie down
@@ -1220,10 +1221,15 @@ hands over to the baked snag.
 **THE BURNT WOOD** (`S.map.burnt`, idx → day, in every save; `R.burntGround`):
 a burnt tile is `T.RUIN` — walkable, nobody's worked ground, NEVER stumps —
 on its OWN clock back to GRASS (`ashDays`), never back to forest.
-`R.SNAG_KEEP` (0.28, the stand's tallest always) of its trees stand as
-snags in exactly the places they grew (`R.snagAt`/`snagTrees`, baked with
-the forest stamps, so they overhang and occlude like crowns); the rest
-crumble into the fire as they die. Smouldering (`smoulderDays`, `'hot'`):
+A share of its trees stand as snags in exactly the places they grew
+(`R.snagAt`/`snagTrees`, baked with the forest stamps, so they overhang and
+occlude like crowns), each kept by its own hash, the bigger the likelier —
+`R.SNAG_KEEP` (0.34) of the grown trees, twice that of the elders, half of
+the young — and the rest crumble into the fire as they die. The tall wood
+(build 249) holds two or three tall trees a tile, and the old rule (the
+stand's tallest always, a snag on every burnt tile) stood a thicket of black
+trunks there: a burnt tile may be left bare ash now, about a quarter to a
+third of the wood standing (specials.mjs holds the share to 0.18-0.45). Smouldering (`smoulderDays`, `'hot'`):
 embers on the snags and coals in the char, thin wisps (`R.drawSmoulder`),
 and it refuses building (`Bld.ashAt`, code `ash`). Then cold; the snags
 topple into the ash at `R.snagEnd` (`snagDays` ±2 by the tile hash, the
@@ -5856,7 +5862,11 @@ frame); anything else is read off the cache, kept per tile for 1.5 s, and a
 cache the page cannot read answers by the painter's floors (spent soil, a
 trench, a mound). The contract turns the woodcutter's tile to spent soil and
 holds the band at 0 pixels laid, with a control that lays it anyway and must
-see it bury him. **ONLY THE V4 LAYER**: there the cache holds the
+see it bury him. **THE TALL WOOD IS NOT THIS RULE'S** (build 249): while the
+drawn tree catalog stands, a tree is taller than its tile and the wood is
+laid over a man by `R.occludeByTrees` (**THE TALL WOOD**), so the band and the
+step behind the art pass the forest over — a woodcutter keeps his lean into
+the stand; the stones and the forage keep this rule. **ONLY THE V4 LAYER**: there the cache holds the
 objects over transparent ground; the classic painters' cache is opaque ground
 and would lay a square of grass over him, so under `?terrain=classic` (and on
 a page from disk, whose tainted cache cannot be read) nothing is measured and
@@ -10999,6 +11009,102 @@ clock are all exactly as they were.
 `G` is a script-level `const`, so `window.G` is **undefined** and the guard
 silently disabled the whole feature (the same trap `window.Sprites` and
 `window.S` set). Reference `G` bare.
+
+**THE TALL WOOD** (`LAND.TREE_BOX` / `TREE_COL` / `TREE_ROW` / `TREE_JIT` /
+`TREE_SPILL_N` / `TREE_SPILL_LANE` / `TREE_SPILL_SIDE` / `TREE_ELDER`,
+`R.TREE_TIER` / `forestLayoutAt` / `treeHue` / `groundNorth`,
+`R.occludeByTrees` / `occludeBldByTrees` / `relayWood` / `_treesOver` /
+`_layThrough` / `treeTileAt` / `TREE_HIDE`, `Assets.treePiece`,
+`UI.treeTap`; tests/tall-wood.mjs — operator, build 249: "The first thing my
+daughter said when she played the game was that the trees were the same size
+as the people… update the designs of the trees so they look larger and like
+actual trees. Don't lose any functionality around sprites for cutting down
+trees, populating, etc… There can be zero regression in quality"). A
+villager is drawn 28 world px tall; the old catalog's grown tree stood 22 and
+its young one 10, so a wood read as a hedge the people stood shoulder to
+shoulder with. **A TREE IS AS TALL AS A TREE**: the drawn catalog
+(`assets/terrain/trees/dome-{s,l,xl}-*.png`, twelve pieces: four young, five
+grown, three elders, each mirrored at install) is drawn at one art pixel a
+world pixel — a young tree 36-37 px tall (1.3 villagers), a grown one 43-47
+(1.5-1.7), an elder 52-53 (1.9) — each a crown with depth (a lit cap upper
+left, a dark underside, a rim of ink) on a trunk with root flare, its foot at
+the bottom centre. tall-wood.mjs holds every piece to 1.25 / 1.5 / 1.8
+villagers and to a trunk (its narrowest low row a quarter of its crown or
+less). Shipped as drawn: the pieces were drawn ON the world's forest palette,
+and the tree mute passes `dome-*` over (its family test called a near-black
+outline warm, and every trunk came back orange). Each tree wears a hue by the
+ground at its foot (`R.treeHue`), the one picture the bake, the fall, the
+fire and the occlusion all lay.
+**THE TRUNK ON ITS TILE, THE CROWN IN THE AIR**: a tree taller than its tile
+rises into the tile NORTH of its foot, the way every three-quarter view draws
+a tree, and the trunk always stands on its own forest tile (the tile is what
+blocks and what is felled: no rule moves). The wood stands on a WORLD lattice
+(a point every `TREE_COL` 21 px along rows `TREE_ROW` 15 apart, every other
+row offset half a column, each point wandering `TREE_JIT` 4), a point
+belonging to the tile its trunk lands in, so no tile grid shows through and no
+stand repeats in step; a tile keeps a share of its points that grows with how
+enclosed it is, and a point's own hash picks its tier (`R.TREE_TIER`: elders,
+`TREE_ELDER` 0.12 of them, and grown trees in a closed core, grown and young
+on the fringe, a young stand one fringe tile in four). WHERE A CROWN MAY GO:
+north, freely over wood or ground that blocks, `TREE_SPILL_N` (20) px over
+open ground or a shore, `TREE_SPILL_LANE` (6) over a lane (open ground with
+wood on two sides, so the way through stays in sight); east and west
+`TREE_SPILL_SIDE` (6) px over open ground (2 over a lane), none over water; a
+trunk keeps 8 px off a water side or a south shore; a tree that breaks a rule
+steps down a tier and is dropped only when even a young one cannot stand. The
+layout culls and caps on `TREE_BOX` alone (s [31, 37], l [51, 47], xl
+[59, 53]), never on the art, so a tile lays out the same whether its pieces
+have landed or not. **NO CHARACTER TILES**: a rare tile is always ringed by
+wood and the crowns in front close over its floor, so `forestRareAt` answers
+none while the catalog stands; the elder stands in every closed core instead.
+**THE WOOD IS BAKED LAST, AND A REPAINT REACHES FURTHER NORTH**: a crown over
+the tile behind it lies over that tile's ground and decals, so the wood is the
+bake's last layer and the last pass of every repaint (after the coast); a
+repaint's ground reset reaches one ring further north where a tall wood stands
+within two tiles (`R.groundNorth`), `forestStampsNear` lays the stands south
+of the band (their crowns rise into it), and the V4 shade window and the
+chunks round an edit reach four tiles (terrain.js `noteEdit`). Cache ==
+rebake holds (land.mjs).
+**WHAT STANDS BEHIND A TREE IS DRAWN BEHIND IT** (`R.occludeByTrees` after
+every unit, `R.occludeBldByTrees` after every building): the wood is in the
+terrain cache, which draws before every unit, so a man north of a tree would
+be painted over its crown. After each unit, every tree (a snag, a burning
+tree) whose FOOT lies south of his and whose picture reaches him is laid back
+over him THROUGH HIS OWN PICTURE (`_layThrough`: the trees laid in the
+stream's order onto a scratch at device pixels, then `destination-in` with his
+frame and the shadow at his feet), so his ring, his bar and a tower standing
+in front of the tree keep every pixel (a whole-box clip painted the crowns
+over the ring; tall-wood's probe sees it). A man mostly hidden (`TREE_HIDE`
+0.5 of his frame's opaque pixels, sampled on a 6x9 grid, under an opaque tree
+pixel) comes back as the mountain's quiet silhouette with his ring and bar,
+and forts in front of him are laid again after the trees. A building wears
+the crowns rising in front of it over its own picture. **THE GROUND STAYS
+UNDER THE CROWNS** (`R.relayWood`): every layer drawn on the ground after the
+cache — the roads and the gate roads, a span's ends, the footings, the ruins,
+a relic's land and its foot, a carcass, an ash heap, the fog's remembered
+ghosts — asks for the crowns rising over it back (only the trees whose picture
+leaves the wood's own tiles). The deposit stones keep the resource-front
+rule; the wood leaves it (`occludeByResource` and `workLean`'s `resBehind`
+pass the forest over while the catalog stands: a woodcutter keeps his lean
+into the stand and the trees in front of him cover him). A picture only:
+`R.unitHit`, the paths and every rule are untouched.
+**A TAP ON THE CROWN IS A TAP ON THE TREE** (`R.treeTileAt`, the frontmost
+tree whose opaque picture is under the point; `UI.treeTap`): a crown rises
+over open ground, so a finger on grass may be pointing at a tree. Asked only
+where the tapped tile holds no resource of its own — by the gather order
+(tap, drag, a work party), the nothing-selected convenience, the cursor's axe
+(`Feel.intent`) and the hover note (`Feel.infoAt`), on the lesson's ground
+alone. **IT STILL FALLS, BURNS AND GROWS BACK**: `startTreeFall` fells each
+tree as its own piece (the layout read before the tile flips); the dry summer
+burns each piece in its own art — `assets/fx/burn-{piece}.png` (eight square
+frames at 2:1, 2·max(w + 6, h + 10) of the piece, its centre line on the
+frame's, its foot on the bottom row) and `char-{piece}.png` ([cold, hot]
+square frames at 1:1, as big as the piece's longer side, odd, the snag
+bottom-centred on its foot), all twelve in `Assets.FX_SETS.wildfire`, made
+from the pieces themselves (ART_PLAN); the stumps, the regrowth, a lumber
+camp's ground and the gather are the tile's, as ever. **NO CATALOG, NO
+CHANGE**: with the catalog empty (a 404, a cached older page) the procedural
+wood of **A WOOD IS FOUR TREES** stands and nothing is occluded or relaid.
 
 **THE GROUND MAY NOT SPEAK THE RESOURCE LANGUAGE** (`R.DECAL_RESERVED`, pinned
 by `noGroundSurfaceMakesAFalsePromise`): the map has a colour LANGUAGE and

@@ -1,0 +1,344 @@
+/* THE TALL WOOD — the trees outgrow the people (operator, 2026-12: "The first
+   thing my daughter said when she played the game was that the trees were
+   the same size as the people… update the designs of the trees so they look
+   larger and like actual trees. Don't lose any functionality around sprites
+   for cutting down trees, populating, etc… There can be zero regression in
+   quality"). The wood's catalog (assets/terrain/trees/dome-{s,l,xl}-*.png)
+   was drawn again, taller than its tile; everything that stands near a tree
+   now has to agree with where its crown is. Served over HTTP (pixels are
+   read off the canvas). Pinned:
+
+     A TREE OUTGROWS A MAN  every piece of the catalog stands taller than a
+                            villager as drawn: a young tree 1.25x, a grown one
+                            1.5x, an elder 1.8x; and each is a crown on a
+                            trunk (its narrowest low row a quarter of its
+                            crown or less)
+     THE TRUNK ON ITS TILE  every tree's foot is inside its own forest tile;
+                            its picture rises north at most TREE_SPILL_N past
+                            the tile over open ground and hangs at most
+                            TREE_SPILL_SIDE past it east or west; nothing of
+                            it lies south of its foot
+     BEHIND A TREE, BEHIND IT  a villager north of the wood has the trees in
+                            front of him laid over HIS OWN PIXELS and the
+                            shadow at his feet (R.occludeByTrees), and over
+                            nothing round him: the ring of the man in hand
+                            stays whole, and so does a tower standing in front
+                            of the same tree (the old whole-box way painted
+                            the crowns over the ring: the probe sees that)
+     IN FRONT, IN FRONT     a villager south of the wood has no tree over him
+     A HOUSE BEHIND THE WOOD  wears the crowns rising in front of it
+                            (R.occludeBldByTrees)
+     THE GROUND STAYS UNDER  a road and a carcass north of the wood lie under
+                            the crowns rising over them (R.relayWood): every
+                            crown pixel over the road is the crown's, the
+                            road there or not; with the relay stood down the
+                            road is seen over the crowns
+     A TAP ON THE CROWN     a tap on a crown rising over the tile behind its
+                            foot is a tap on that tree (R.treeTileAt,
+                            UI.treeTap): a villager in hand is sent to fell it
+     A PICTURE ONLY         no S field moves for any of it
+     NO CATALOG, NO CHANGE  with the catalog emptied nothing is occluded or
+                            relaid (the procedural wood is the A/B baseline)
+
+   Run after touching: the tree catalog, R.forestLayoutAt, R._treesOver /
+   occludeByTrees / occludeBldByTrees / relayWood / treeTileAt, the unit and
+   building passes in R.draw, the ground layers (roads, footings, ruins,
+   relics, corpses, ash, the fog's ghosts), UI.treeTap. */
+import { join, dirname } from 'node:path';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+let pw;
+try { pw = (await import('playwright')).default; }
+catch { pw = (await import('/opt/node22/lib/node_modules/playwright/index.js')).default; }
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+const res = {}, fails = [];
+const ck = (name, ok, detail) => { res[name] = (ok ? 'PASS' : 'FAIL') + (detail ? ' — ' + detail : ''); if (!ok) fails.push(name); };
+
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.json': 'application/json', '.css': 'text/css',
+  '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg' };
+const srv = createServer(async (rq, rs) => {
+  try {
+    const u = decodeURIComponent(rq.url.split('?')[0]);
+    const f = join(root, u === '/' ? 'index.html' : u.replace(/^\/+/, ''));
+    if (!f.startsWith(root)) { rs.writeHead(403); rs.end(); return; }
+    const body = await readFile(f);
+    rs.writeHead(200, { 'content-type': types[f.slice(f.lastIndexOf('.'))] || 'application/octet-stream' });
+    rs.end(body);
+  } catch (e) { rs.writeHead(404); rs.end(); }
+});
+await new Promise(r => srv.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${srv.address().port}/index.html`;
+
+const b = await pw.chromium.launch();
+const errs = [];
+const p = await b.newPage({ viewport: { width: 1200, height: 700 } });
+p.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+await p.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort());   // nothing leaves the machine
+await p.goto(base);
+await p.waitForFunction(() => window.Screens && Screens.current === 'title', null, { timeout: 60000 });
+
+/* the scene: a wood two rows deep on open meadow (x 10..19, y 14..15), a
+   villager north of it and one south of it, a house and a road behind it, a
+   carcass behind it; and a copse (x 22..27, y 14..16) with a watchtower in
+   a notch at (24, 15), IN FRONT of the tree at (24, 14) — its picture rises
+   over that tree — and a villager behind the same tree */
+const sc = await p.evaluate(() => {
+  G.newGame('tallwood-1', 'moderate', 'medium'); Screens._demo = false;
+  const X0 = 6, X1 = 32, Y0 = 9, Y1 = 21;
+  S.buildings = S.buildings.filter(o => o.x + Bld.size(o) < X0 - 2 || o.x > X1 + 2 || o.y + Bld.size(o) < Y0 - 2 || o.y > Y1 + 2);
+  S.units = []; S.garrison = []; S.corpses = []; S.ruins = []; S.ashes = [];
+  const forest = (x, y) => (y >= 14 && y <= 15 && x >= 10 && x <= 19) ||
+    (y >= 14 && y <= 16 && x >= 22 && x <= 27 && !(x === 24 && y === 15));
+  for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) {
+    const i = MapGen.idx(x, y), t = forest(x, y) ? T.FOREST : T.GRASS;
+    S.map.terrain[i] = S.map.seenTerrain[i] = t; S.map.resAmount[i] = t === T.FOREST ? 100 : 0;
+    S.map.explored[i] = 1;
+  }
+  S.map.roads = S.map.roads || {};
+  for (const x of [17, 18]) S.map.roads[MapGen.idx(x, 13)] = 1;
+  Bld.place('P', 'house', 14, 13, { free: true, instant: true });
+  Bld.place('P', 'tower', 24, 15, { free: true, instant: true });
+  S.corpses.push({ x: 19.5, y: 13.55, kind: 'deer', day: S.day });
+  const vil = (x, y) => { const u = Units.spawn('villager', 'P', x, y); u.task = null; u.path = null; u.x = x; u.y = y; return u.id; };
+  const ids = { north: vil(11.5, 13.8), south: vil(11.5, 16.5), beside: vil(24.5, 13.5) };
+  Bld._block = null; R.rebuildTerrain();
+  Screens.show('playing'); G.freeVis = true; G.updateVisibility();
+  for (const id of ['topbar', 'bottombar', 'miniWrap', 'miniToggle', 'toasts']) { const e = document.getElementById(id); if (e) e.style.display = 'none'; }
+  R.cam.z = 2; R.centerOn(18, 14.5);
+  return { ids };
+});
+await p.waitForFunction(() => window.Assets && Assets.allArtReady && Assets.allArtReady(), null, { timeout: 90000 }).catch(() => {});
+await p.waitForFunction(() => window.TerrainX && TerrainX.ready, null, { timeout: 60000 }).catch(() => {});
+await p.evaluate(() => new Promise(r => setTimeout(r, 800)));
+await p.evaluate(() => { S.paused = true; R.rebuildTerrain(); for (let k = 0; k < 4; k++) R.draw(0); });
+
+// ---- A TREE OUTGROWS A MAN ----
+const size = await p.evaluate((ids) => {
+  const ink = (c) => {
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, rows = [];
+    for (let y = 0; y < c.height; y++) { let x0 = -1, x1 = -1, n = 0; for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 127) { if (x0 < 0) x0 = x; x1 = x; n++; } rows.push({ x0, x1, n }); }
+    const top = rows.findIndex(r => r.n > 0); let bot = -1; for (let y = c.height - 1; y >= 0; y--) if (rows[y].n) { bot = y; break; }
+    return { rows, top, bot, h: bot - top + 1 };
+  };
+  const u = S.units.find(o => o.id === ids.north);
+  const img = R.unitSprite(u), B = R.unitBox(u), D = R.frameBox(u, img, B);
+  const vi = ink(img), villager = +(vi.h * D / img.height).toFixed(1);
+  const out = { villager, sheet: !!(img.width >= 64), pieces: {} };
+  for (const tier of ['s', 'l', 'xl']) for (const c of (Assets.trees['dome-' + tier] || [])) {
+    if (c._cfFlip) continue;                        // the mirrored twin is the same tree
+    const k = ink(c), crown = Math.max(...k.rows.map(r => r.n ? r.x1 - r.x0 + 1 : 0));
+    let trunk = 1e9;
+    for (let y = k.bot - 2; y >= k.bot - Math.round(k.h * 0.3); y--) if (k.rows[y].n) trunk = Math.min(trunk, k.rows[y].n);
+    out.pieces[c._cfName || (tier + Object.keys(out.pieces).length)] = { tier, h: k.h, crown, trunk };
+  }
+  return out;
+}, sc.ids);
+{
+  const need = { s: 1.25, l: 1.5, xl: 1.8 }, ps = Object.entries(size.pieces);
+  const tiers = new Set(ps.map(([, v]) => v.tier));
+  ck('theCatalogHasEveryAge', ['s', 'l', 'xl'].every(t => tiers.has(t)) && ps.length >= 10, ps.length + ' pieces: ' + [...tiers].join(' '));
+  ck('theVillagerIsTheDrawnMan', size.sheet && size.villager > 20 && size.villager < 34, 'a villager stands ' + size.villager + ' world px');
+  const short = ps.filter(([, v]) => v.h < need[v.tier] * size.villager);
+  ck('aTreeOutgrowsAMan', !short.length,
+    short.length ? short.map(([k, v]) => `${k} ${v.h}px < ${need[v.tier]}x ${size.villager}`).join('; ')
+      : ps.map(([k, v]) => `${k} ${(v.h / size.villager).toFixed(2)}x`).join(' '));
+  const stump = ps.filter(([, v]) => !(v.trunk * 4 <= v.crown));
+  ck('andIsACrownOnATrunk', !stump.length, stump.map(([k, v]) => `${k} trunk ${v.trunk} crown ${v.crown}`).join('; ') || 'every piece');
+}
+
+// ---- THE TRUNK ON ITS TILE ----
+const lay = await p.evaluate(() => {
+  const TL = CFG.TILE, terr = S.map.seenTerrain, bad = [];
+  let n = 0, spillN = 0, spillS = 0;
+  for (let ty = 14; ty <= 16; ty++) for (let tx = 10; tx <= 27; tx++) {
+    if (terr[MapGen.idx(tx, ty)] !== T.FOREST) continue;
+    for (const t of R.forestLayoutAt(tx, ty, terr, false, true)) {
+      n++;
+      const art = R._treeArt(t); if (!art) { bad.push(`${tx},${ty} no art`); continue; }
+      const x0 = t.wx - (art.width >> 1), x1 = x0 + art.width, y0 = t.wy - art.height;
+      if (t.wx < tx * TL || t.wx >= (tx + 1) * TL || t.wy < ty * TL || t.wy > (ty + 1) * TL) bad.push(`${tx},${ty} foot ${t.wx},${t.wy}`);
+      const openN = terr[MapGen.idx(tx, ty - 1)] !== T.FOREST, openW = terr[MapGen.idx(tx - 1, ty)] !== T.FOREST, openE = terr[MapGen.idx(tx + 1, ty)] !== T.FOREST;
+      if (openN && ty * TL - y0 > LAND.TREE_SPILL_N + 0.5) bad.push(`${tx},${ty} rises ${ty * TL - y0}px north`);
+      if (openW && tx * TL - x0 > LAND.TREE_SPILL_SIDE + 0.5) bad.push(`${tx},${ty} hangs ${tx * TL - x0}px west`);
+      if (openE && x1 - (tx + 1) * TL > LAND.TREE_SPILL_SIDE + 0.5) bad.push(`${tx},${ty} hangs ${x1 - (tx + 1) * TL}px east`);
+      spillN = Math.max(spillN, ty * TL - y0);
+    }
+  }
+  return { n, bad, spillN };
+});
+ck('everyTrunkStandsOnItsOwnTile', lay.n > 20 && !lay.bad.length, lay.n + ' trees; ' + (lay.bad.slice(0, 4).join('; ') || 'all within their caps') + '; tallest rise ' + lay.spillN + 'px');
+
+// ---- BEHIND A TREE, BEHIND IT; IN FRONT, IN FRONT; A HOUSE BEHIND THE WOOD ----
+const occ = await p.evaluate((ids) => {
+  const TL = CFG.TILE, c = R.canvas || document.getElementById('c'), g2 = c.getContext('2d');
+  const dpr = c.width / R.viewW();
+  const sx = w => Math.round((w - R.cam.x) * R.cam.z * dpr), sy = w => Math.round((w - R.cam.y) * R.cam.z * dpr);
+  const now = performance.now, t0 = now.call(performance);
+  performance.now = () => t0;
+  const realT = R.occludeByTrees, realB = R.occludeBldByTrees;
+  const grab = () => { R.draw(0); return g2.getImageData(0, 0, c.width, c.height).data; };
+  const diff = (a, b2, X0, Y0, X1, Y1, skip) => {
+    let n = 0;
+    for (let y = Math.max(0, Y0); y < Math.min(c.height, Y1); y++) for (let x = Math.max(0, X0); x < Math.min(c.width, X1); x++) {
+      if (skip && skip(x, y)) continue;
+      const i = (y * c.width + x) * 4;
+      if (a[i] !== b2[i] || a[i + 1] !== b2[i + 1] || a[i + 2] !== b2[i + 2]) n++;
+    }
+    return n;
+  };
+  const out = {};
+  const wasSel = UI.sel;
+  UI.select('unit', ids.north);            // his gold ring on the ground round him: drawn over the cache
+  try {
+    const on = grab();
+    R.occludeByTrees = () => null; const offU = grab(); R.occludeByTrees = realT;
+    R.occludeBldByTrees = () => 0; const offB = grab(); R.occludeBldByTrees = realB;
+    const again = grab();
+    out.still = diff(on, again, 0, 0, c.width, c.height);
+    const frame = (u) => {
+      const l = R.workLean(u) || u, B = R.unitBox(u), img = R.unitSprite(u), D = R.frameBox(u, img, B);
+      const fx = l.x * TL - D / 2, fy = R.frameTop(l.y, B, D);
+      // …and the shadow the unit pass lays at his feet, which the wood in front covers with him
+      const shx = l.x * TL, shy = l.y * TL + 11, rx = 8 * B / TL, ry = 3 * B / TL;
+      const S0 = { X0: sx(shx - rx) - 1, Y0: sy(shy - ry) - 1, X1: sx(shx + rx) + 1, Y1: sy(shy + ry) + 1 };
+      return { X0: sx(fx) - 1, Y0: sy(fy) - 1, X1: sx(fx + D) + 1, Y1: sy(fy + D) + 1, B, foot: l.y * TL + TL / 2 - CFG.SPRITE_LIFT, wx: l.x * TL,
+        his: (x, y) => (x >= sx(fx) - 1 && x < sx(fx + D) + 1 && y >= sy(fy) - 1 && y < sy(fy + D) + 1) || (x >= S0.X0 && x < S0.X1 && y >= S0.Y0 && y < S0.Y1) };
+    };
+    for (const k of ['north', 'south', 'beside']) {
+      const u = S.units.find(o => o.id === ids[k]), f = frame(u);
+      const r = realT.call(R, document.createElement('canvas').getContext('2d'), u);
+      const inF = diff(on, offU, f.X0, f.Y0, f.X1, f.Y1);
+      const ring = diff(on, offU, f.X0 - 70, f.Y0 - 70, f.X1 + 70, f.Y1 + 70, f.his);
+      out[k] = { n: r ? r.n : 0, cover: r ? +r.cover.toFixed(2) : 0, inF, ring };
+    }
+    // the house behind the wood
+    const h = S.buildings.find(o => o.key === 'house' && o.x === 14 && o.y === 13);
+    const pr = R._picRect(h);
+    out.house = { n: realB.call(R, document.createElement('canvas').getContext('2d'), h), px: diff(on, offB, sx(pr.x0), sy(pr.y0), sx(pr.x1), sy(pr.y1)) };
+    // the tower in front of the tree behind which the other man stands keeps its picture
+    const ub = S.units.find(o => o.id === ids.beside), fb = frame(ub), tw = S.buildings.find(o => o.key === 'tower');
+    // the tower's own picture, where the building pass laid it
+    const ar = R.artRect(R.wornSprite(tw), tw.x * TL, tw.y * TL, TL, TL);
+    const TX0 = sx(ar.x), TY0 = sy(ar.y), TX1 = sx(ar.x + ar.w), TY1 = sy(ar.y + ar.h);
+    out.towerArt = diff(on, offU, TX0, TY0, TX1, TY1, fb.his);
+    out.towerFoot = { front: (tw.y + 1) * TL, top: Math.round(ar.y) };
+    // THE CONTROL: the old way — the trees laid over the man's whole box, not
+    // his pixels — paints the crowns over the ring round the man in hand
+    const u = S.units.find(o => o.id === ids.north), f = frame(u);
+    R.draw(0);
+    const before = g2.getImageData(0, 0, c.width, c.height).data;
+    const m = g2.getTransform && g2.getTransform();
+    g2.save();
+    g2.setTransform(R.cam.z * dpr, 0, 0, R.cam.z * dpr, -R.cam.x * R.cam.z * dpr, -R.cam.y * R.cam.z * dpr);
+    R._treesOver(g2, { x0: f.wx - f.B, y0: f.foot - f.B * 1.8, x1: f.wx + f.B, y1: f.foot + 3 }, f.foot, null);
+    g2.restore();
+    const after = g2.getImageData(0, 0, c.width, c.height).data;
+    out.control = diff(before, after, f.X0 - 70, f.Y0 - 70, f.X1 + 70, f.Y1 + 70, f.his);
+    out.mWasIdentity = !!m;
+  } finally { R.occludeByTrees = realT; R.occludeBldByTrees = realB; performance.now = now; UI.sel = wasSel; }
+  return out;
+}, sc.ids);
+ck('theFrameIsStill', occ.still === 0, 'two identical draws differ by ' + occ.still);
+ck('aManBehindTheWoodIsBehindIt', occ.north.n >= 1 && occ.north.inF > 20, JSON.stringify(occ.north));
+ck('andOnlyHisOwnPixelsAreCovered', occ.north.ring === 0 && occ.beside.ring === 0, `round him ${occ.north.ring}, beside the tower ${occ.beside.ring}`);
+ck('aTowerInFrontOfTheTreeKeepsItsPixels', occ.beside.n >= 1 && occ.beside.ring === 0 && occ.towerArt === 0,
+  JSON.stringify(occ.beside) + ' tower pixels changed ' + occ.towerArt + ' ' + JSON.stringify(occ.towerFoot));
+ck('andTheProbeSeesTheOldBoxPaintOverHisRing', occ.control > 0, occ.control + ' pixels round him painted by the whole-box way');
+ck('aManInFrontOfTheWoodIsInFrontOfIt', occ.south.n === 0 && occ.south.inF === 0, JSON.stringify(occ.south));
+ck('aHouseBehindTheWoodWearsItsCrowns', occ.house.n >= 1 && occ.house.px > 10, JSON.stringify(occ.house));
+
+// ---- THE GROUND STAYS UNDER ----
+const ground = await p.evaluate(() => {
+  const TL = CFG.TILE, c = R.canvas || document.getElementById('c'), g2 = c.getContext('2d');
+  const dpr = c.width / R.viewW(), Z = R.cam.z * dpr;
+  const sx = w => Math.round((w - R.cam.x) * R.cam.z * dpr), sy = w => Math.round((w - R.cam.y) * R.cam.z * dpr);
+  const now = performance.now, t0 = now.call(performance), realR = R.relayWood;
+  performance.now = () => t0;
+  const out = { calls: [] };
+  try {
+    // the crowns over the road's two tiles, alone on a clear canvas
+    const cv = document.createElement('canvas'); cv.width = c.width; cv.height = c.height;
+    const q = cv.getContext('2d');
+    q.setTransform(Z, 0, 0, Z, -R.cam.x * Z, -R.cam.y * Z);
+    const nR = R.relayWood(q, 17 * TL, 13 * TL, 19 * TL, 14 * TL);
+    const crown = q.getImageData(0, 0, cv.width, cv.height).data;
+    const X0 = sx(17 * TL), X1 = sx(19 * TL), Y0 = sy(13 * TL), Y1 = sy(14 * TL);
+    // every ground layer's ask, in one draw
+    R.relayWood = function (g, x0, y0, x1, y1, mf) { const n = realR.call(this, g, x0, y0, x1, y1, mf); out.calls.push({ x0: Math.round(x0), y0: Math.round(y0), x1: Math.round(x1), y1: Math.round(y1), n }); return n; };
+    R.draw(0);
+    const withRoad = g2.getImageData(0, 0, c.width, c.height).data;
+    R.relayWood = () => 0; R.draw(0);
+    const noRelay = g2.getImageData(0, 0, c.width, c.height).data;
+    R.relayWood = realR;
+    const keep = Object.assign({}, S.map.roads);
+    S.map.roads = {}; R.draw(0);
+    const noRoad = g2.getImageData(0, 0, c.width, c.height).data;
+    S.map.roads = keep;
+    let crownPx = 0, same = 0, hidden = 0, roadPx = 0;
+    for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) {
+      const i = (y * c.width + x) * 4;
+      const road = withRoad[i] !== noRoad[i] || withRoad[i + 1] !== noRoad[i + 1] || withRoad[i + 2] !== noRoad[i + 2];
+      if (crown[i + 3] > 127) {
+        crownPx++;
+        if (!road) same++;
+        if (noRelay[i] !== withRoad[i] || noRelay[i + 1] !== withRoad[i + 1] || noRelay[i + 2] !== withRoad[i + 2]) hidden++;
+      } else if (road) roadPx++;
+    }
+    out.road = { nR, crownPx, same, hidden, roadPx };
+  } finally { R.relayWood = realR; performance.now = now; }
+  out.corpse = out.calls.filter(k => k.x0 < 19.5 * TL && k.x1 > 19.5 * TL && k.y0 < 13.55 * TL && k.y1 > 13.5 * TL && k.n > 0).length;
+  out.houseYard = out.calls.filter(k => k.x0 <= 14 * TL && k.x1 >= 15 * TL && k.y1 > 13.5 * TL && k.n > 0).length;
+  out.calls = out.calls.length;
+  return out;
+});
+ck('aRoadBehindTheWoodLiesUnderItsCrowns', ground.road.nR >= 1 && ground.road.crownPx > 30 && ground.road.same === ground.road.crownPx && ground.road.roadPx > 30,
+  JSON.stringify(ground.road));
+ck('andTheProbeSeesTheRoadOverThemWithoutTheRelay', ground.road.hidden > 10, ground.road.hidden + ' crown pixels under the road with the relay stood down');
+ck('aCarcassBehindTheWoodLiesUnderItsCrowns', ground.corpse >= 1, ground.calls + ' relays this frame, ' + ground.corpse + ' over the carcass');
+ck('andAHousesYardLiesUnderThem', ground.houseYard >= 1, ground.houseYard + ' over the house\'s yard');
+
+// ---- A TAP ON THE CROWN ----
+const tap = await p.evaluate((ids) => {
+  const TL = CFG.TILE, terr = S.map.seenTerrain;
+  // an opaque crown pixel rising over the tile north of (12, 14)
+  let pick = null;
+  for (const t of R.forestLayoutAt(12, 14, terr, false, true)) {
+    const art = R._treeArt(t); if (!art) continue;
+    const ox = t.wx - (art.width >> 1), oy = t.wy - art.height;
+    for (let y = oy; y < 14 * TL - 2 && !pick; y++) for (let x = ox; x < ox + art.width && !pick; x++)
+      if (x >= 12 * TL + 4 && x < 13 * TL - 4 && y >= 13 * TL && R._artAlpha(art, x - ox, y - oy)) pick = { x, y };
+  }
+  if (!pick) return { none: true };
+  const tile = R.treeTileAt(pick.x + 0.5, pick.y + 0.5);
+  const air = R.treeTileAt(12 * TL + 16.5, 12 * TL + 4.5);     // a tile clear of any crown
+  const u = S.units.find(o => o.id === ids.north);
+  const snap = JSON.stringify(S.units.map(o => [o.id, o.x, o.y]));
+  UI.select('unit', u.id);
+  const sxy = { x: (pick.x + 0.5 - R.cam.x) * R.cam.z, y: (pick.y + 0.5 - R.cam.y) * R.cam.z };
+  UI.handleTap(sxy.x, sxy.y);
+  const task = u.task ? { type: u.task.type, x: u.task.x, y: u.task.y } : null;
+  return { pick, tile, air, task, pure: snap === JSON.stringify(S.units.map(o => [o.id, o.x, o.y])) };
+}, sc.ids);
+ck('aTapOnTheCrownIsATapOnTheTree', !!tap.tile && tap.tile.y === 14 && tap.tile.x >= 11 && tap.tile.x <= 13, JSON.stringify({ pick: tap.pick, tile: tap.tile }));
+ck('andOpenAirIsNoTree', tap.air === null, JSON.stringify(tap.air));
+ck('aVillagerInHandIsSentToFellIt', !!tap.task && tap.task.type === 'gather' && tap.task.y === 14, JSON.stringify(tap.task));
+ck('aPictureOnly', tap.pure, 'no unit moved for the occlusion or the tap\'s reading');
+
+// ---- NO CATALOG, NO CHANGE ----
+const off = await p.evaluate((ids) => {
+  const keep = Assets.trees;
+  try {
+    Assets.trees = {};
+    const u = S.units.find(o => o.id === ids.north);
+    return { stamp: R._stampMode(), occ: R.occludeByTrees(document.createElement('canvas').getContext('2d'), u),
+      relay: R.relayWood(document.createElement('canvas').getContext('2d'), 0, 0, 2000, 2000), tap: R.treeTileAt(12 * 32 + 16, 13 * 32 + 20) };
+  } finally { Assets.trees = keep; }
+}, sc.ids);
+ck('noCatalogNoTallWood', !off.stamp && off.occ === null && off.relay === 0 && off.tap === null, JSON.stringify(off));
+
+ck('noPageErrors', errs.length === 0, errs.slice(0, 3).join(' | '));
+await b.close(); srv.close();
+console.log(JSON.stringify(res, null, 1));
+if (fails.length) { console.log('FAILURES: ' + fails.join(', ')); process.exit(1); }

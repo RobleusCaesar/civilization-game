@@ -1933,6 +1933,68 @@ slot; one hash-chosen ring slot on each rare tile stands a snag when one
 exists; the rare 'log' feature takes the log piece. All fall back to
 the procedural drawings piece-by-piece.
 
+### Tree pieces, the tall wood (build 249 — supersedes the sizes above)
+
+THE BRIEF. "The trees were the same size as the people" (the operator's
+daughter, at first sight). A villager is drawn 28 world px tall; the Gate B
+catalog's grown tree stood 22 and its young one 10. The dome catalog was drawn
+again, TALLER THAN ITS TILE, and the sizes and tier rules above no longer hold
+for it: a young tree (`dome-s-a..d`) 27-31 x 36-37 world px, a grown one
+(`dome-l-a..e`) 29-51 x 43-47, an elder (`dome-xl-a..c`) 53-59 x 52-53 — 1.3,
+1.5-1.7 and 1.9 villagers — each shipped at ONE ART PIXEL A WORLD PIXEL (no
+downscale: the box filter ate the crown's lit edges and the trunk at 2:1), and
+the elder now stands in every closed core, served through `treePiece` (rr 12
+and over), not on the rare tiles alone (the tall wood has no character tiles).
+tests/tall-wood.mjs holds each tier to 1.25 / 1.5 / 1.8 villagers and to a
+trunk (its narrowest low row a quarter of its crown or less).
+
+HOW THEY WERE MADE. PixelLab `create_image_pro`, no background, on a fixed
+16-colour palette ("Clanfire forest": the leaf ramp #1d3a17 #2e5c25 #3c6f2d
+#417a33 #569244 with #102209 below and #6da04a #86b55a above, the trunks'
+wood #2a1d0c #3e2c14 #5c421f #6e5024 #8a6b3a #a5854d, and the ink #14100a
+#241d15), canvases 40 (young), 56 (grown) and 64 (elder), the first approved
+grown oak as the style image for every later piece. The brief that worked:
+"a single [young / mature / ancient elder] broadleaf oak tree … seen from a
+high three-quarter top-down camera (front view tilted down, like a classic
+top-down strategy game). The whole tree fills the canvas from top to bottom: a
+[thin / sturdy / thick gnarled] brown trunk with a little root flare standing
+at the bottom centre … a leafy crown built from several overlapping rounded
+leaf clusters with depth. Lit from the upper left … Dark outline. Only a thin
+dark shadow line directly under the trunk base, no big ellipse. Transparent
+background, no grass, no ground tile, no base plate." ("Only a small contact
+shadow" still came back as a wide dark ellipse; the words "no big ellipse" are
+what stopped it.) Each candidate was cleaned by a scratch script (`prep.mjs`
+in the session, the recipe is the record): alpha made binary at half, the
+dark ground-shadow pixels in the lowest fifth with no lit pixel beside them
+removed (keeping a one-pixel dark rim against the roots), a dark pixel left
+hanging below the lowest lit pixel of its column removed, 8-connected specks
+under six pixels removed, the picture trimmed with the trunk's foot on the
+bottom centre column. Masters in `assets/masters/trees/`.
+
+SHIPPED AS DRAWN. The pieces are drawn ON the world's forest palette, so the
+installer's tree mute passes `dome-*` over: its family test calls a
+near-black outline WARM and lands it on the wood ramp — every trunk came back
+orange and every crown lost its dark rim. `R.treeHue` gives each tree its
+ground's hue at runtime, as the procedural wood had.
+
+THEIR FIRE (`assets/fx/burn-{piece}.png`, `char-{piece}.png`). Each piece's
+burning loop is eight square frames at 2:1, the frame 2 x max(w + 6, h + 10)
+of the piece, the piece's centre line on the frame's and its foot on the
+bottom row; its snag is two square frames at 1:1 ([cold, hot]), as big as the
+piece's longer side (odd), bottom-centred on the piece's own foot. Both were
+made FROM THE PIECE, doubled onto the frame's canvas: a PixelLab edit set it
+ablaze (the burning still), the eight-frame loop was animated from that still,
+then cropped back to the frame with binary alpha and checked that the tree
+does not move under its flames (the trunk's rows against frame 0, and a
+frame-to-frame shift search); the snag is an edit of the piece too, charred
+black, and its hot frame (embers lit) is held to the cold one's silhouette so
+the swap between them moves no pixel. The snag is halved by a 2x2 MAX-POOL
+(any opaque pixel keeps the cell, an ember's colour where the block holds one,
+else its darkest), so one-pixel branches survive. Masters in
+`assets/masters/trees/` (`burn-*` the stills, `char-*-{cold,hot}` the 2x
+snags); the scripts were scratch (`fire-prep.mjs`, `loop.mjs`, `charfin.mjs`,
+`fire-pack.mjs` in the session).
+
 ## THE FOREST STYLE CARD — reuse this for every future land mass
 
 Everything needed to author new vegetation (another biome's trees, an
@@ -1941,7 +2003,9 @@ orchard, scrub for a new continent) in the shipped forest's voice:
 - MASTERS. `assets/masters/tree-dome-48.png` is the canopy voice;
   `assets/masters/mountain-peak-256.png` the rock voice. Reference these
   directly in generation (labelled refs) — never a chain off a variant.
-- SCALE. Author at 2 art-px per world-px, ship at world scale by integer
+- SCALE. (The tall wood, build 249, ships its trees at one art pixel a
+  world pixel instead: see its section above.) Author at 2 art-px per
+  world-px, ship at world scale by integer
   box-downscale. A large tree is ~44px art on a 48 canvas → 22px world;
   small = the large's exact 2:1 downscale (hand-repair lost trunk/specular
   pixels, never regenerate); an elder ~60px art → 30px world.
