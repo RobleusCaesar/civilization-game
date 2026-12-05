@@ -17093,7 +17093,6 @@ const R = {
     const gvx0 = ((this.cam.x / TL) | 0) - 3, gvy0 = ((this.cam.y / TL) | 0) - 3;
     const gvx1 = ((this.cam.x + this.viewW() / this.cam.z) / TL) | 0;
     const gvy1 = ((this.cam.y + this.viewH() / this.cam.z) / TL) | 0;
-    const stampW = this._stampMode();       // the tall wood: what lies on the ground asks for its crowns back (relayWood)
     this.clipBoard(g, () => { for (const k in S.map.seenB) {
       const i = +k, gx = i % CFG.W, gy = (i / CFG.W) | 0;
       if (gx < gvx0 || gx > gvx1 || gy < gvy0 || gy > gvy1) continue;
@@ -17113,11 +17112,12 @@ const R = {
       if (snap.key === 'tower') this.drawTowerBond(g, { x: gx, y: gy, construction: 0, level: snap.level }, gx * TL, gy * TL, gs);
       this.blitBld(g, spr, gx * TL, gy * TL, gs, gs);
       // …and the tall wood standing in front of it is still in front of it (relayWood)
-      if (stampW) {
+      if (this._stampMode()) {
         const ar = spr && spr._cfArt ? this.artRect(spr, gx * TL, gy * TL, gs, gs) : { x: gx * TL, y: gy * TL, w: gs, h: gs };
         this.relayWood(g, ar.x, ar.y, ar.x + ar.w, ar.y + ar.h, gy * TL + gs);
       }
     } });
+    const stampW = this._stampMode();       // the tall wood: what lies on the ground asks for its crowns back (relayWood)
 
     // fallen game (tests/wild-life.mjs) — a carcass for CORPSE_DAYS.meat
     // days, then bleached bones until .bone: the standing cue for where a
