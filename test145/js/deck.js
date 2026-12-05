@@ -39,8 +39,9 @@ const Deck = {
     { k: 'imperial', name: 'Imperial',      rarity: 'Epic',      col: '#e9dfc7', glow: 'rgba(255,236,170,0.7)',  rank: 3 },
     { k: 'enlight',  name: 'Mythic',        rarity: 'Legendary', col: '#ffd45e', glow: 'rgba(255,214,94,0.85)',  rank: 4 },
   ],
-  /* The 36 cards, exactly as approved at Gate 1 (assets/masters/cards/
-     catalog-gate1.cjs carries the reasoning behind every number). `target`:
+  /* The 37 cards: the 36 approved at Gate 1 (assets/masters/cards/
+     catalog-gate1.cjs carries the reasoning behind every number) and Black
+     Ships (build 247, the operator's own). `target`:
      'none' plays at once, 'any' aims at any point on the board, 'explored'
      at ground the player has seen. `days` marks a timed card (1 day = 10
      real seconds). `text` is the exact effect, `when` when it may be played. */
@@ -65,7 +66,7 @@ const Deck = {
       text: "+60 gold.",
       flavor: "Thumb-sized, river-polished, and worth a quarrel.",
       when: "Always." },
-    { id: "willing_hands", tier: "stone", cat: "army", target: "none",
+    { id: "willing_hands", tier: "stone", cat: "buff", target: "none",
       name: "Willing Hands",
       text: "+3 villagers at your Town Center. They may take you over the population cap; training waits until there is room again.",
       flavor: "Strangers at the fire, asking for a roof and a job. In that order.",
@@ -140,6 +141,11 @@ const Deck = {
       text: "A Catapult and a Ballista roll out of your Town Center. Their crews eat like soldiers and count against your population.",
       flavor: "Ropes, timber, and two crews who argue about angles.",
       when: "Your Town Center stands." },
+    { id: "black_ships", tier: "iron", cat: "army", target: "none",
+      name: "Black Ships",
+      text: "A level 2 Dock rises on the open water nearest your Town Center, no level 2 hall needed, and two Fire Warships ride at its quay. Their crews eat like soldiers and count against your population.",
+      flavor: "Two black hulls on the morning tide, and a harbour already built to take them.",
+      when: "Your Town Center stands and open water a dock can stand on lies within 14 tiles of it." },
     { id: "veterans", tier: "iron", cat: "army", target: "none",
       name: "Veterans",
       text: "Every land soldier you have rises one rank. Base and second-rank soldiers become their hall’s champion (Bronze Champion, Fire Archer, Lancer; a Catapult becomes a Trebuchet). Champions and other engines become veterans: +25% health and attack.",
@@ -978,8 +984,8 @@ const Deck = {
      silhouette (the art's placeholder, the aim bar's thumbnail). */
   KINDS: {
     econ:   { name: 'Goods',    say: 'Goods: food, wood, stone or gold for your stores' },
-    army:   { name: 'Army',     say: 'Army: soldiers, beasts or hands for your side' },
-    buff:   { name: 'Blessing', say: 'Blessing: your town works, builds or holds better' },
+    army:   { name: 'Army',     say: 'Army: soldiers, war-beasts or siege engines for your side' },
+    buff:   { name: 'Blessing', say: 'Blessing: more hands, or your town works, builds or holds better' },
     intel:  { name: 'Scouting', say: 'Scouting: reveals the land or the rival' },
     curse:  { name: 'Curse',    say: 'Curse: weakens the rival' },
     wonder: { name: 'Wonder',   say: 'Wonder: speeds your Wonder' },

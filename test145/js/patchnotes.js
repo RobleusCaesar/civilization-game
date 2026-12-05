@@ -22,6 +22,57 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 249, date: '2026-12-05', title: 'Trees as tall as trees',
+    items: [
+      'The forests are drawn again, and their trees now tower over your people: a young tree stands taller than a villager, a grown one nearly twice as tall, and great old trees fill the heart of every wood.',
+      'Anyone walking behind a tree is hidden behind it, and when the leaves cover most of them you still see their outline.',
+      'Tap a treetop to send a villager to fell that tree, even where its crown hangs over the grass behind it.',
+      'A forest fire burns every new tree in its own flames and leaves a sparser field of charred trunks standing in the ash.',
+    ],
+  },
+  {
+    build: 248, date: '2026-12-03', title: 'The kraken rises whole',
+    items: [
+      'The kraken now rises as one whole beast out of the sea, rears every arm and brings them down on the water.',
+      'When it strikes, every ship within its reach goes under, yours and anyone else\'s. No fleet can drive it off.',
+      'It is foretold first: a rumour among the fishers, a vast shadow passing under the water, an arm breaking the surface by a boat, and a fishing boat that flees home or never comes back.',
+      'Kraken\'s Call plays the giant kraken out of the real sea, and each beast takes every one of their ships around it.',
+    ],
+  },
+  {
+    build: 247, date: '2026-12-03', title: 'A new card: Black Ships',
+    items: [
+      'A new Iron card, Black Ships, raises a level 2 Dock on the open water nearest your town and brings two Fire Warships to its quay, even before your hall is level 2.',
+      'You can win it like any Iron card, or buy and sell it at the Marketplace.',
+    ],
+  },
+  {
+    build: 246, date: '2026-11-29', title: 'Three bridges, three clearances',
+    items: [
+      'Every bridge is newly drawn, from a timber deck on piles to a stone arch to a drawbridge on stone piers and chains, and each one is raised plank by plank and stone by stone and shows its damage as it is hit.',
+      'A timber bridge sits low on the water, and boats can no longer pass under it. Reinforce it to a stone arch and boats sail through.',
+      'The third level is a drawbridge. Haul it up and nobody crosses, your own people included, while boats still pass beneath.',
+      'A drawbridge bridge just outside a drawbridge gate is joined to it: the gate\'s lever raises and lowers both at once.',
+    ],
+  },
+  {
+    build: 242, date: '2026-11-29', title: 'Thirty wonders of a lost age',
+    items: [
+      'The wild country now hides thirty ruins of a vanished people, up from ten, and every one is newly drawn at its true size: an aqueduct towers four people high, two stone kings stand like towers, a whole lost city spreads across the land.',
+      'They come in three sizes. A large world hides one great monument and one small find, a small world one ruin of middling size.',
+      'A find can give more than goods now: warriors who kept watch there, families who come home with you, a herd, a boat, a view of the land around, a glimpse of your rival\'s hall, or a blessing for your fields, your builders or your hands.',
+      'People walking behind a tall ruin are hidden by it, and seen through its arches.',
+    ],
+  },
+  {
+    build: 240, date: '2026-11-29', title: 'A line for your builders',
+    items: [
+      'When nobody is free and you tap Send builder or Repair, the job now joins a line instead of being refused, and its button glows to say it is waiting.',
+      'A villager who finishes building, upgrading or repairing walks straight to the next job in the line. Villagers out gathering keep gathering.',
+      'A soft bell rings once every job in the line is done. Tap the glowing button again to take a job out of the line.',
+    ],
+  },
+  {
     build: 236, date: '2026-11-28', title: 'Cards say what kind they are',
     items: [
       'Every card wears a clear emblem in its top corner for its kind: Army, Goods, Blessing, Scouting, Curse, Strike or Wonder.',

@@ -679,7 +679,14 @@ const Footing = (() => {
     const vis = [];
     for (const b of blds) { if (!seen(b)) continue; const lk = F.look(b); if (lk !== 'none') { vis.push(b); entry(b, lk); } }
     F.tick(F.BUDGET_MS);
-    for (const b of vis) { const e = F._c.get(b.id); if (e) blit(g, e.L[0]); }
+    for (const b of vis) {
+      const e = F._c.get(b.id);
+      if (!e) continue;
+      blit(g, e.L[0]);
+      // THE TALL WOOD: a crown rising over the yard from the wood south of it stands over it (R.relayWood)
+      const L = e.L[0];
+      if (L && R.relayWood) R.relayWood(g, L.x, L.y, L.x + L.w, L.y + L.h);
+    }
     if (F._frame % 300 === 0) for (const [id, e] of F._c) if (F._frame - e.used > 600) F._c.delete(id);
   };
   F.back = function (g, b) { if (!F.on()) return; const e = F._c.get(b.id); if (e && F.look(b) !== 'none') blit(g, e.L[1]); };

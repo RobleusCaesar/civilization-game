@@ -480,7 +480,7 @@ const Scenarios = {
       if (u && a.hp > 0) { u.maxhp = a.hp; u.hp = a.hp; }
     }
     // a relic waiting to be found (game 1's since build 210 — the old one went with build 184's map)
-    S.relic = null;
+    S.relic = null; S.relic2 = null;
     if (sc.relic && window.Relics && Relics.DEFS && Relics.DEFS[sc.relic.key]) {
       const d = Relics.DEFS[sc.relic.key];
       /* `sight`: a journey world opens with its map revealed, so a relic there is
@@ -489,6 +489,7 @@ const Scenarios = {
          a landmark that asks to be walked to */
       S.relic = { key: sc.relic.key, x: sc.relic.x, y: sc.relic.y, w: d.w || 1, h: d.h || 1, found: 0, amount: 0, sight: true };
     }
+    if (window.Relics && Relics.wantArt) Relics.wantArt();
     /* AUTHORED RUINS: what a razed building leaves, drawn by the ruins pass
        (js/ruins.js) on its rubble ground ('x'). Authored rubble is put on no
        clock (G.scheduleRevert is never asked), so it stands for the world's

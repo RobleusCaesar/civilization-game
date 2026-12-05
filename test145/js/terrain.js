@@ -528,14 +528,17 @@
         for (const k of Object.keys(this.F)) { const a = this._Fsnap && this._Fsnap[k], b = this.F[k]; if (!a || a.length !== b.length) { grow(0, 0); grow(W - 1, H - 1); continue; } for (let i = 0; i < b.length; i++) if (Math.abs(a[i] - b[i]) > 1e-4) grow(i % W, (i / W) | 0); }
         if (waterMoved) for (const [x, y, o, n_] of changed) grow(x, y);
         if (x1 >= 0) near(x0, y0, x1 + 1, y1 + 1, 12); }
-      for (const [x, y] of changed) near(x, y, x, y, 3);
+      // a tree is taller than its tile (the tall wood): a stand laid out again two
+      // tiles from the edit throws its crown and its shade up to two rows NORTH
+      // of itself, so the chunks four tiles round an edit may move
+      for (const [x, y] of changed) near(x, y, x, y, 4);
       for (const b of bChanged.concat(gone)) { const s_ = b.s || Bld.size(b); near(b.x, b.y, b.x + s_, b.y + s_, 2); }
       /* the shade mask is the game's own wood and rock stamps, and a stand lays its
          trees out against the ground round it — so ANY changed tile can move the
          shade beside it (a dig into the water re-laid the trees on its bank), not
          just a felled or quarried one; the window is the changed tiles and a margin */
       const woody = changed;
-      if (woody.length) { let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1; for (const [x, y] of woody) { x0 = Math.min(x0, x - 2); y0 = Math.min(y0, y - 2); x1 = Math.max(x1, x + 3); y1 = Math.max(y1, y + 3); } const [sx, sy, w, h] = this.buildShade([x0, y0, x1, y1]); const d = new Uint8Array(w * h); for (let y = 0; y < h; y++) d.set(this.shade.subarray((sy + y) * this.shW + sx, (sy + y) * this.shW + sx + w), y * w); patch.shadeWin = [sx, sy, w, h, d]; }
+      if (woody.length) { let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1; for (const [x, y] of woody) { x0 = Math.min(x0, x - 3); y0 = Math.min(y0, y - 4); x1 = Math.max(x1, x + 4); y1 = Math.max(y1, y + 3); } const [sx, sy, w, h] = this.buildShade([x0, y0, x1, y1]); const d = new Uint8Array(w * h); for (let y = 0; y < h; y++) d.set(this.shade.subarray((sy + y) * this.shW + sx, (sy + y) * this.shW + sx + w), y * w); patch.shadeWin = [sx, sy, w, h, d]; }
       this.sendPatch(patch);
       for (const k of hit) { this.dirty.add(k); this.gen.set(k, (this.gen.get(k) || 0) + 1); this.pending.delete(k); }
       this.snapshot();

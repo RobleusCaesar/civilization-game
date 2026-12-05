@@ -1557,6 +1557,18 @@ const UI = {
     }
     return plain;
   },
+  /* A TAP ON A CROWN IS A TAP ON ITS TREE (the tall wood, R.treeTileAt): a
+     tree rises over the tile behind its foot, so the ground under the finger
+     may be open while what the player pointed at is the tree. The tree's
+     own forest tile when it is a resource the selection could gather —
+     explored, standing, and on the lesson's ground — else null. Asked only
+     where the tapped tile is no resource of its own. wx, wy in tiles. */
+  treeTap(wx, wy) {
+    const t = typeof R !== 'undefined' && R.treeTileAt ? R.treeTileAt(wx * CFG.TILE, wy * CFG.TILE) : null;
+    if (!t) return null;
+    const i = MapGen.idx(t.x, t.y);
+    return S.map.explored[i] && CFG.GATHER[S.map.terrain[i]] && S.map.resAmount[i] > 0 && this.lessonOk(t.x, t.y) ? t : null;
+  },
   snapNear(wx, wy, okFn, snapR = 0.45) {
     const tx = Math.floor(wx), ty = Math.floor(wy);
     let best = null, bd = snapR;
@@ -2070,7 +2082,7 @@ const UI = {
     }
     if (!explored) return this.partyWalk(mem, o);
     // a resource — the tile itself, or the one the finger clearly aimed at
-    const gt = CFG.GATHER[tT] ? tile : this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] &&
+    const gt = CFG.GATHER[tT] ? tile : this.treeTap(wx, wy) || this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] &&
       CFG.GATHER[S.map.terrain[MapGen.idx(x, y)]] && S.map.resAmount[MapGen.idx(x, y)] > 0 && this.lessonOk(x, y), o.drag ? 0.42 : undefined);
     if (gt) return this.partyGather(mem, gt);
     if (!o.drag && Bld.seamAt(tile.x, tile.y)) return this.partySeam(mem, tile);
@@ -2500,7 +2512,7 @@ const UI = {
       // walk below — the drag is movement-first, and the work is impossible)
       let rt = CFG.GATHER[S.map.terrain[MapGen.idx(tile.x, tile.y)]] && S.map.resAmount[MapGen.idx(tile.x, tile.y)] > 0
         ? { x: tile.x, y: tile.y }
-        : this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] &&
+        : this.treeTap(wx, wy) || this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] &&
             CFG.GATHER[S.map.terrain[MapGen.idx(x, y)]] && S.map.resAmount[MapGen.idx(x, y)] > 0 && this.lessonOk(x, y), 0.42);
       if (rt) {
         const wk = this.gatherable(sel, rt.x, rt.y) ? rt : this.gatherFallback(sel, rt.x, rt.y);
@@ -2809,7 +2821,7 @@ const UI = {
           // the tapped tile itself, or — forgiving a sliver of a miss — the
           // nearest gatherable neighbour the finger clearly aimed at
           const gt = CFG.GATHER[S.map.terrain[MapGen.idx(tile.x, tile.y)]] ? tile
-            : this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] &&
+            : this.treeTap(wx, wy) || this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] &&
                 CFG.GATHER[S.map.terrain[MapGen.idx(x, y)]] && S.map.resAmount[MapGen.idx(x, y)] > 0 && this.lessonOk(x, y));
           if (gt) {
             if (this.levyBlocks(sel)) return;
@@ -2903,7 +2915,7 @@ const UI = {
     if (hitBld) { this.select('bld', hitBld.id); return; }
     if (hitBridge) { this.selectBridge(hitBridge.x, hitBridge.y); return; }
     // a DISCOVERED wilderness relic reads like a building: tap it, read it
-    if (window.Relics && Relics.hitAt(tile.x, tile.y)) { this.select('relic', 0); return; }
+    if (window.Relics && Relics.hitAt(tile.x, tile.y)) { this.select('relic', Relics.which(tile.x, tile.y)); return; }
     // near-miss: a tap a sliver off a building's plot still opens it (resource
     // tiles keep their tap — the idle-villager convenience below wants them)
     if (!(explored && CFG.GATHER[S.map.terrain[MapGen.idx(tile.x, tile.y)]])) {
@@ -2925,6 +2937,12 @@ const UI = {
         this.toast('Idle villager sent to gather');
         return;
       }
+    }
+    // …and on a CROWN rising over the ground behind its tree (UI.treeTap)
+    if (explored && !this.sel && !S.levy && !CFG.GATHER[S.map.terrain[MapGen.idx(tile.x, tile.y)]]) {
+      const tr = this.treeTap(wx, wy);
+      const idle = tr && S.units.find(u => u.owner === 'P' && Units.isVillager(u) && !u.task && !u.tUnit);
+      if (idle && Units.assignGather(idle, tr.x, tr.y)) { this.toast('Idle villager sent to gather'); return; }
     }
     // …and the same convenience on a gold seam nobody has claimed yet
     if (explored && !this.sel && Bld.seamAt(tile.x, tile.y) && !Bld.at(tile.x, tile.y)) {
@@ -3042,6 +3060,11 @@ const UI = {
     this.panelHidden = false;   // a fresh selection brings its panel back
     this.tacticsOpen = false;   // …and starts the Tactics expander closed
     this.renderPanel();
+  },
+  // what a bridge lets through, in a few words (the panel's sub line)
+  bridgeLine(br) {
+    return Bld.bridgeLifts(br) ? (Bld.bridgeUp(br) ? 'hauled up — ships pass, nobody crosses' : 'down — people cross, ships pass under')
+      : Bld.bridgeSails(br) ? 'people cross, ships sail under' : 'people cross — too low for ships';
   },
   selectBridge(x, y) {
     this.sel = { type: 'bridge', x, y };
@@ -3497,9 +3520,11 @@ const UI = {
     const posts = Units.hornPosts('P');
     return posts ? posts + ' to their posts' : S.garrison.length + ' sheltered — send them out';
   },
+  // works nobody is on: waiting in the builder queue, or for a tap (Bld.queued)
+  waitWord(b) { return Bld.hasWorker(b) ? '' : Bld.queued(b) ? ' (queued for a builder)' : ' (awaiting builder)'; },
   panelSig() {
     if (!this.sel) return '';
-    if (this.sel.type === 'relic') return 'relic' + ((S.relic && S.relic.found) || 0);
+    if (this.sel.type === 'relic') { const r = window.Relics && Relics.at ? Relics.at(this.sel.id) : S.relic; return 'relic' + this.sel.id + ((r && r.found) || 0); }
     if (this.sel.type === 'bld') {
       const b = Bld.get(this.sel.id);
       if (!b) return 'gone';
@@ -3509,7 +3534,7 @@ const UI = {
       // those in place so the layout doesn't jump every time you queue a unit
       let sig = ['b', b.id, b.level, b.construction > 0, b.upgrading > 0,
         !!Bld.cancelWork(b), this.confirmCancel === b.id,
-        b.level < 3 && Bld.canUpgrade(b).ok, b.hp < b.maxhp, Bld.hasWorker(b),
+        b.level < 3 && Bld.canUpgrade(b).ok, b.hp < b.maxhp, Bld.hasWorker(b), Bld.queued(b),
         d.needsWorker ? Bld.workersAssigned(b) + '/' + Bld.workersActive(b) : '-',
         !!b.rally, this.confirmDemolish === b.id,
         // the gate lever reads the OPPOSITE of the door's state, so the
@@ -3570,7 +3595,7 @@ const UI = {
       const wk = br.upgrading > 0 ? br.upgrading.toFixed(1) + ':' +
         S.units.filter(u2 => u2.owner === 'P' && u2.task && u2.task.type === 'terraform' &&
           u2.task.job === 'bridgeup' && u2.task.x === br.x && u2.task.y === br.y).length : '';
-      return ['br', br.owner, br.level, br.hp < br.maxhp, Bld.canUpgradeBridge(br), wk, this.confirmDemolish === 'bridge',
+      return ['br', br.owner, br.level, br.hp < br.maxhp, Bld.canUpgradeBridge(br), wk, this.confirmDemolish === 'bridge', Bld.bridgeUp(br), !!Bld.bridgeGate(br),
         this.confirmCancel === 'bridge'].join('|');
     }
     const u = Units.get(this.sel.id);
@@ -4096,10 +4121,11 @@ const UI = {
       let sub = `HP ${Math.ceil(b.hp)}/${b.maxhp}`;
       // days at the pace the works really go (a running card's quicker hands — Units.buildRate)
       if (b.construction > 0)
-        sub += ` — ${Math.ceil(b.construction / Units.buildRate(b))}d of work left${Bld.hasWorker(b) ? '' : ' (awaiting builder)'}`;
+        sub += ` — ${Math.ceil(b.construction / Units.buildRate(b))}d of work left${this.waitWord(b)}`;
       else if (b.upgrading > 0)
-        sub += ` — upgrading ${Math.ceil(b.upgrading / Units.buildRate(b))}d left${Bld.hasWorker(b) ? '' : ' (awaiting builder)'}`;
+        sub += ` — upgrading ${Math.ceil(b.upgrading / Units.buildRate(b))}d left${this.waitWord(b)}`;
       else if (b.hp < b.maxhp && Bld.hasWorker(b)) sub += ' — under repair';
+      else if (b.hp < b.maxhp && Bld.queued(b)) sub += ' — repair queued for a builder';
       if (b.owner === 'P' && !b.construction && Bld.def(b.key).needsWorker) {
         const w = Bld.workersActive(b), max = Bld.maxWorkers(b);
         sub += w ? ` — 🧑‍🌾 ${w}/${max} working` : ' — ⚠️ NO WORKER, no production';
@@ -4151,7 +4177,7 @@ const UI = {
     }
     if (this.sel.type === 'group') return this.groupClass(this.sel.ids) === 'mil'
       ? this.groupComposition(this.sel.ids) : this.partyLine(this.sel.ids);   // a party says what it is doing
-    if (this.sel.type === 'bridge') { const br = Bld.bridgeAt(this.sel.x, this.sel.y); return br ? `HP ${Math.ceil(br.hp)}/${br.maxhp} · a crossing over water` : ''; }
+    if (this.sel.type === 'bridge') { const br = Bld.bridgeAt(this.sel.x, this.sel.y); return br ? `HP ${Math.ceil(br.hp)}/${br.maxhp} · ${this.bridgeLine(br)}` : ''; }
     const u = Units.get(this.sel.id);
     return u ? `HP ${Math.ceil(u.hp)}/${u.maxhp} · ATK ${this.atkShown(u)} · DEF ${Units.effDef(u)}` : '';
   },
@@ -4170,14 +4196,16 @@ const UI = {
        line recording what was found there. Reachable any time after the
        discovery, not just at the moment of it. */
     if (this.sel.type === 'relic') {
-      const r = S.relic, def = r && Relics.DEFS[r.key];
+      const r = Relics.at ? Relics.at(this.sel.id) : S.relic, def = r && Relics.DEFS[r.key];
       if (!r || !r.found || !def) { this.deselect(); return; }
+      const size = def.tier === 'big' ? 'A great work of a vanished people' : def.tier === 'small' ? 'A small thing left by a vanished people' : 'A work of a vanished people';
+      const got = r.got || ('+' + r.amount + ' ' + def.res);   // an older save's find was goods alone
       html += `<div class="phead"><canvas id="pIcon"></canvas><div>
         <div class="ptitle">${def.name}</div>
-        <div class="psub">A work of a vanished people</div></div>
+        <div class="psub">${size}</div></div>
         <button class="abtn" id="panelClose">✕</button></div>`;
       html += `<div class="psub" style="padding:4px 10px 2px;line-height:1.5">${def.flavor}</div>`;
-      html += `<div class="psub" style="padding:6px 10px 8px;color:var(--gold)">Found here on day ${r.found} — +${r.amount} ${def.res}.</div>`;
+      html += `<div class="psub" style="padding:6px 10px 8px;color:var(--gold)">Found here on day ${r.found}: ${got}.</div>`;
       panel.innerHTML = this.iconHtml(html);
       const ic = document.getElementById('pIcon');
       if (ic) this.iconInto(ic, Relics.art(r.key));
@@ -4226,8 +4254,16 @@ const UI = {
         // the yard's tool row is laid AFTER every action (the hall's Back to
         // work and wall works included), so the buttons pack two to a row
         let tools = '';
+        /* QUEUED FOR A BUILDER (Bld.enqueue): with no idle hand, Send builder
+           puts the works in the builder queue, and the button stays lit
+           while they wait, saying so; a tap on it then sends an idle hand if
+           one has come free, else takes the works out of the line. */
+        const inQ = !worker && Bld.queued(b);
+        const sendBtn = (icon, word, why) => inQ
+          ? `<button class="abtn sel" data-act="sendworker">⏳ ${word} queued<small>the next free builder comes</small></button>`
+          : `<button class="abtn" data-act="sendworker">${icon} ${word === 'Builder' ? 'Send builder' : word}<small>${why}</small></button>`;
         const worksRow = () =>
-          (!worker ? `<button class="abtn" data-act="sendworker">👷 Send builder<small>needs an idle villager</small></button>` : '') +
+          (!worker ? sendBtn('👷', 'Builder', 'needs an idle villager') : '') +
           this.cancelWorkButton(b);
         if (works === 'site') html += worksRow();
         // not while the works stand: the crew is on the scaffold, and comes
@@ -4235,7 +4271,7 @@ const UI = {
         if (!b.construction && !b.upgrading && d.needsWorker && Bld.workersAssigned(b) < Bld.maxWorkers(b))
           html += `<button class="abtn" data-act="staff">🧑‍🌾 Station worker<small>${Bld.workersAssigned(b)}/${Bld.maxWorkers(b)} assigned</small></button>`;
         if (!b.construction && !b.upgrading && b.hp < b.maxhp && !worker)
-          html += `<button class="abtn" data-act="sendworker">🔨 Repair<small>a villager does the work</small></button>`;
+          html += sendBtn('🔨', 'Repair', 'a villager does the work');
         if (works === 'upgrade') html += worksRow();
         else if (b.level < 3 && !b.construction && d.levels[b.level] && b.key !== 'wall' && b.key !== 'gate') {
           const up = Bld.canUpgrade(b);
@@ -4244,8 +4280,11 @@ const UI = {
           // Defender, then Axeman | Champion (TWO TO A ROW, index.html)
           html += `<button class="abtn ${up.ok ? '' : 'cant'}" data-act="upgrade">⬆ Upgrade to Lv ${b.level + 1}<small>${Bld.costStr(cost)}${up.ok ? '' : ' — ' + up.why}</small></button>`;
         }
-        if ((b.key === 'wall' || b.key === 'gate') && !b.construction && b.level < 3)
-          html += `<span class="psub">Walls upgrade together — use the Town Center.</span>`;
+        // a full-row hint breaks the row it stands in (TWO TO A ROW): it goes
+        // after every action, so Repair pairs with the gate's lever or Build
+        // Gate (build 241)
+        const wallNote = (b.key === 'wall' || b.key === 'gate') && !b.construction && b.level < 3
+          ? `<span class="psub">Walls upgrade together — use the Town Center.</span>` : '';
         /* THE GATE LEVER (tests/drawbridge.mjs). One button on every finished
            gate, and it says what pulling it will DO — open the door when it
            is shut, shut it when it is open — so the gate's state is readable
@@ -4253,11 +4292,16 @@ const UI = {
            swings its door leaves, L2 winches a portcullis (or, in a
            north-south line, swings doors — Bld.gateLeaves), L3 hauls the
            drawbridge. Sealed is sealed for EVERYONE, the owner included. */
+        // a level-3 bridge joined to this gate's drawbridge (Bld.bridgeGate)
+        // goes up and down with it: the lever says so
+        const gSpan = b.key === 'gate' && b.level >= 3 && Bld.drawbridgeSpan ? Bld.drawbridgeSpan(b) : null;
+        const gJoin = gSpan && Bld.bridgeAt(gSpan.x, gSpan.y);
+        const gBoth = !!(gJoin && Bld.bridgeGate(gJoin) === b);
         if (Bld.canGateToggle(b))
           html += b.level >= 3
             ? (b.raised
-              ? `<button class="abtn" data-act="drawbridge">⬇ Lower the drawbridge<small>the gate opens — your people pass again</small></button>`
-              : `<button class="abtn" data-act="drawbridge">⬆ Raise the drawbridge<small>shuts the gate fast — to your own people too</small></button>`)
+              ? `<button class="abtn" data-act="drawbridge">⬇ Lower the drawbridge<small>${gBoth ? 'the gate and the bridge beyond it open' : 'the gate opens — your people pass again'}</small></button>`
+              : `<button class="abtn" data-act="drawbridge">⬆ Raise the drawbridge<small>${gBoth ? 'shuts the gate and the bridge beyond it' : 'shuts the gate fast — to your own people too'}</small></button>`)
             : !Bld.gateLeaves(b)
               ? (b.raised
                 ? `<button class="abtn" data-act="drawbridge">⬆ Raise the portcullis<small>the gate opens — your people pass again</small></button>`
@@ -4333,13 +4377,20 @@ const UI = {
           html += `<button class="abtn ${Bld.canAfford(net) ? '' : 'cant'}" data-act="togate">🚪 Build Gate<small>${Bld.costStr(net)} — replaces this section</small></button>`;
         }
         if (b.key === 'trade' && !b.construction && !b.upgrading) {
-          const spec = Bld.tradeSpec(b), ic = r => Bld.resIcon(r);
+          /* ONE LINE A BUTTON, LIKE EVERY OTHER (tests/trade-post.mjs
+             `theTradeButtonsReadOnOneLine`): a panel button stacks its children
+             in a column, and a good's icon becomes its own <i> (UI.iconHtml),
+             so "🍖 80 → ✨ 8" left bare stood as four rows. Each main line is
+             one <span>; the small line keeps its own row. Every good wears its
+             drawn picture here, gold too (UI.iconHtml paints ✨ as gold only
+             before a number, and "✨ Gold" is a name). */
+          const spec = Bld.tradeSpec(b), ic = r => r === 'gold' ? '<i class="ri" data-r="gold">\u2728</i>' : Bld.resIcon(r);
           // a road to the post brings the caravans home a tenth sooner (Bld.roadBoost)
           const trip = Math.round(spec.delay / Bld.roadMult(b, 'trade') * 10) / 10;
           if (b.caravan) {
             const haul = Bld.caravanHaul(b.caravan);
             const frac = Math.max(0, Math.min(1, 1 - b.caravan.t / (b.caravan.total || 1)));
-            html += `<div class="abtn cant" style="pointer-events:none">🐫 Caravan out — ${ic(haul.pay)} for ${ic(haul.need)} +${haul.amt}` +
+            html += `<div class="abtn cant" style="pointer-events:none"><span>🐫 Caravan out — ${ic(haul.pay)} for ${ic(haul.need)} +${haul.amt}</span>` +
               `<small><span id="carLeft">${Math.ceil(b.caravan.t / Bld.roadMult(b, 'trade'))}d</span> to return</small>` +
               `<div style="height:4px;margin-top:5px;background:rgba(0,0,0,0.4);border-radius:2px;overflow:hidden">` +
               `<div id="carBar" style="height:100%;width:${Math.round(frac * 100)}%;background:var(--gold)"></div></div></div>`;
@@ -4349,7 +4400,7 @@ const UI = {
                wood"), and it keeps the second step down to three choices. */
             html += `<span class="psub">🐫 <b>What do you need?</b> Pick what the caravan brings home — Lv ${b.level} post, ${trip}d each way.</span>`;
             for (const res of CFG.TRADE.goods)
-              html += `<button class="abtn" data-act="tradeneed" data-res="${res}">${ic(res)} ${this.RES_NAME[res]}<small>${res === 'gold' ? 'the dearest thing to buy' : 'paid for in goods or gold'}</small></button>`;
+              html += `<button class="abtn" data-act="tradeneed" data-res="${res}"><span>${ic(res)} ${this.RES_NAME[res]}</span><small>${res === 'gold' ? 'the dearest thing to buy' : 'paid for in goods or gold'}</small></button>`;
           } else {
             // STEP 2 — and what will you pay with? Live rate per pair, then go.
             const need = this.tradeNeed;
@@ -4360,7 +4411,7 @@ const UI = {
               const deal = Bld.tradeDeal(b, need, pay), c = Bld.canTrade(b, need, pay);
               if (!deal) continue;
               html += `<button class="abtn ${c.ok ? '' : 'cant'}" data-act="trade" data-res="${need}" data-pay="${pay}">` +
-                `${ic(pay)} ${deal.pay} → ${ic(need)} ${deal.get}` +
+                `<span>${ic(pay)} ${deal.pay} → ${ic(need)} ${deal.get}</span>` +
                 `<small>${c.ok ? `back in ${trip}d` : c.why}</small></button>`;
               payN++;
             }
@@ -4368,7 +4419,7 @@ const UI = {
             html += `<button class="abtn" data-act="tradeback">← Pick something else</button>`;
           }
         }
-        html += tools;
+        html += wallNote + tools;
       } else {
         html += `<span class="psub">Enemy structure — order defenders to attack it.</span>`;
       }
@@ -4418,8 +4469,13 @@ const UI = {
         }
         else if (btn.dataset.act === 'sendworker') {
           const v = Units.nearestIdleVillager(b2.x, b2.y);
-          if (!v) this.toast(S.levy ? '⚔ The levy is under arms — stand it down first' : 'No idle villager — free one up first', true);
-          else if (Units.assignBuild(v, b2)) this.toast('Villager on the way');
+          if (v && Units.assignBuild(v, b2)) { Bld.dequeue(b2); this.toast('Villager on the way'); }
+          else if (S.levy) this.toast('⚔ The levy is under arms — stand it down first', true);
+          else if (Bld.queued(b2)) { Bld.dequeue(b2); this.toast('Taken out of the builder queue', 'note'); }
+          // no idle hand: the works wait in line for the next builder who finishes (Bld.serveQueue)
+          else if (Bld.enqueue(b2)) this.toast('No idle villager — queued: the next builder who finishes comes here', 'note');
+          this.renderPanel();
+          return;
         }
         else if (btn.dataset.act === 'staff') {
           if (Bld.workersAssigned(b2) >= Bld.maxWorkers(b2)) { this.toast('Fully staffed', true); return; }
@@ -4549,16 +4605,25 @@ const UI = {
       const br = Bld.bridgeAt(this.sel.x, this.sel.y);
       if (!br) { this.deselect(); return; }
       const own = br.owner === 'P', lv = br.level || 1;
-      const names = ['Timber Bridge', 'Stone-Pier Bridge', 'Stone Arch Bridge'];
+      const names = CFG.BRIDGE.levels.map(l => l.name);
       const works = br.upgrading > 0;
+      const joinedGate = Bld.bridgeGate(br), up = Bld.bridgeUp(br);
       const onWorks = works && S.units.filter(u => u.owner === 'P' && u.task &&
         u.task.type === 'terraform' && u.task.job === 'bridgeup' &&
         u.task.x === br.x && u.task.y === br.y).length;
       html += `<div class="phead"><canvas id="pIcon"></canvas><div>
         <div class="ptitle">${own ? '' : 'Rival '}${names[lv - 1]} <span style="color:var(--gold)">Lv ${lv}</span></div>
-        <div class="psub">HP ${Math.ceil(br.hp)}/${br.maxhp} · a crossing over water</div></div>
+        <div class="psub">HP ${Math.ceil(br.hp)}/${br.maxhp} · ${this.bridgeLine(br)}</div></div>
         ${own ? this.killBtn('brdemo', this.confirmDemolish === 'bridge', '🔥', 'Demolish — sever the crossing') : ''}<button class="abtn" id="panelClose">✕</button></div>
-        <div class="pactions">${own && this.confirmDemolish === 'bridge' ? this.killPlank('brdemo', 'Confirm — sever it', 'nothing comes back') : ''}<span class="psub">${own ? 'Reinforce for more stone and HP, or demolish to sever the crossing. Guard it — the enemy can hack it down.' : 'A rival crossing. Send soldiers here to sever it.'}</span>`;
+        <div class="pactions">${own && this.confirmDemolish === 'bridge' ? this.killPlank('brdemo', 'Confirm — sever it', 'nothing comes back') : ''}<span class="psub">${!own ? 'A rival crossing. Send soldiers here to sever it.'
+          : lv === 1 ? 'Too low for ships to pass. Reinforce it to a stone arch and they sail under; guard it — the enemy can hack it down.'
+          : lv === 2 ? 'Ships sail under the arch. Reinforce it to a drawbridge you can haul up to stop anyone crossing.'
+          : joinedGate ? 'Joined to the gatehouse behind it: the gate\'s drawbridge lever raises and lowers this span too.'
+          : 'Haul it up and nobody crosses, your own people included; ships pass under it either way.'}</span>`;
+      if (own && !works && Bld.canBridgeToggle(br))
+        html += up
+          ? `<button class="abtn" data-act="brlift">⬇ Lower the bridge<small>the crossing opens — people pass again</small></button>`
+          : `<button class="abtn" data-act="brlift">⬆ Raise the bridge<small>nobody crosses — your own people too</small></button>`;
       if (own && works) {
         // the works are standing: show the clock, and say plainly whose hands
         // it is waiting on. A span is reinforced by SAPPERS, like it was built.
@@ -4583,14 +4648,30 @@ const UI = {
       html += '</div>';
       panel.innerHTML = this.iconHtml(html);
       const ic = panel.querySelector('#pIcon');
-      if (ic) { ic.width = ic.height = 44; const g2 = ic.getContext('2d'); g2.imageSmoothingEnabled = false;
+      // the span's own picture, fitted to the icon (R.bridgePic); the old
+      // plank sketch until it has landed
+      const bp = ic && window.R && R.bridgePic ? R.bridgePic(br) : null;
+      if (ic && bp) {
+        ic.width = ic.height = 88; ic.style.width = ic.style.height = '44px';
+        const g2 = ic.getContext('2d'); g2.imageSmoothingEnabled = true; g2.imageSmoothingQuality = 'high';
+        const k = Math.min(88 / bp.w, 88 / bp.h);
+        g2.drawImage(bp.img, bp.sx, bp.sy, bp.sw, bp.sh, (88 - bp.w * k) / 2, (88 - bp.h * k) / 2, bp.w * k, bp.h * k);
+      } else if (ic) { ic.width = ic.height = 44; const g2 = ic.getContext('2d'); g2.imageSmoothingEnabled = false;
         g2.fillStyle = lv >= 3 ? '#8f8f86' : '#6e5024'; g2.fillRect(4, 15, 36, 14);
         g2.fillStyle = lv >= 3 ? '#adada2' : '#8a6b3a'; g2.fillRect(4, 15, 36, 3);
         if (lv >= 2) { g2.fillStyle = '#6f6f66'; g2.fillRect(4, 14, 5, 16); g2.fillRect(35, 14, 5, 16); }
         g2.fillStyle = own ? '#4a90c2' : '#c2564a'; g2.fillRect(4, 13, 36, 2); g2.fillRect(4, 29, 36, 2); }
       const close = panel.querySelector('#panelClose'); if (close) close.addEventListener('click', () => this.deselect());
-      const up = panel.querySelector('[data-act="brup"]');
-      if (up) up.addEventListener('click', () => {
+      const lift = panel.querySelector('[data-act="brlift"]');
+      if (lift) lift.addEventListener('click', () => {
+        const b2 = Bld.bridgeAt(this.sel.x, this.sel.y); if (!b2) return;
+        if (!Bld.toggleBridge(b2)) { this.toast('The bridge works are still going — no lever to work yet', true); return; }
+        G.noteAct();
+        this.toast(b2.raised ? 'Bridge up — nobody crosses, ships pass' : 'Bridge down — the crossing is open');
+        this.renderPanel();
+      });
+      const upB = panel.querySelector('[data-act="brup"]');
+      if (upB) upB.addEventListener('click', () => {
         const b2 = Bld.bridgeAt(this.sel.x, this.sel.y); if (!b2) return;
         // orders the WORKS — the stone is paid now, the span is raised over the
         // next few days by a sapper standing at it (no more instant arches)

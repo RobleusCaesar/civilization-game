@@ -1,5 +1,5 @@
 "use strict";
-/* THE CARD SYSTEM — ARMY — everything a card summons or raises: Willing Hands, War Band, Hunter's Pack, Iron Legion, Siege Train, Veterans, The Legion Marches, Trebuchet Battery, Ancestors' Host (tests/deck-army.mjs).
+/* THE CARD SYSTEM — ARMY — everything a card summons or raises: Willing Hands, War Band, Hunter's Pack, Iron Legion, Siege Train, Black Ships, Veterans, The Legion Marches, Trebuchet Battery, Ancestors' Host (tests/deck-army.mjs).
    The contract every entry keeps is in js/deckfx.js (the engine) and
    js/deck.js (Deck.play, the one door); a card's own moment in the world
    is its `show` (R.startCardShow, js/render.js).
@@ -1945,6 +1945,159 @@ if (typeof Sound !== 'undefined' && Sound._VOICES) {
               A.streak(g, x0, y0, x, y, w * 0.2, w, tone, k % 3 === 0 ? a : 0.85 * a);
             }
           }
+        },
+      },
+    },
+
+    /* IRON — Black Ships (operator, build 247: "an iron card that is a level
+       two dock with two fire ships that comes with it"): a Dock raised at
+       LEVEL 2 on the open water nearest the hall (RANGE tiles at most, quay
+       middle to hall middle), and two Fire Warships at its quay.
+       THE CARD IS THE DOOR, as an origin card's gift is: the dock stands
+       without the hall's Lv 2 gate (and so the warships without their own
+       yard's storey), and nothing else bends — the site is one every other
+       rule of Bld.canPlace accepts (open water, a walkable shore, ground the
+       player has seen, never another tribe's yard, never a lesson's
+       refusal), and the hulls need room at the quay. The dock is placed free
+       and instant (a gift: it never passes Bld.finish, so it is no deed and
+       scores nothing); the hulls are the card's people (Units.spawn {card}),
+       so they eat like warships and count, as the card says.
+       THE MOMENT: the play lands on the water (dest); the dock goes up
+       through its own three raising stages under the Iron tier's steel light
+       (show.veil, Master Builders' stages in js/deckfx-town.js — the dock
+       simply stands where that file is not loaded), then each warship drops
+       into the water in its own beam (A.arrive), throwing a ring of foam. */
+    black_ships: {
+      at: 'tc', KIND: 'fireship', N: 2, LEVEL: 2, RANGE: 14,
+      RISE: 0.36,             // the share of the show the dock's three stages take
+      SHIPS: [0.95, 1.45],    // seconds after the play each hull drops in
+      NO_HALL: 'Your Town Center must stand.',
+      NO_WATER: 'No open water for a dock within 14 tiles of your Town Center.',
+      // up to n tiles of open water a hull may ride on beside a quay at (x, y)
+      // — never the quay itself, which is not placed yet when a site is weighed
+      berths(x, y, n) {
+        const sz = Bld.size('dock'), out = [], W = CFG.W, taken = new Set();
+        for (let k = 0; k < n; k++) {
+          const s = MapGen.findNear(x, y, Bld.SPAWN_R, (tx, ty) =>
+            !(tx >= x && tx < x + sz && ty >= y && ty < y + sz) && !taken.has(ty * W + tx) && Bld.spawnRoom('P', 'water', tx, ty));
+          if (!s) break;
+          taken.add(s.y * W + s.x); out.push(s);
+        }
+        return out;
+      },
+      // Bld.canPlace's own answer, but for the hall's level (the card's door)
+      siteOk(x, y) {
+        const c = Bld.canPlace('P', 'dock', x, y, { noCost: true, noSeal: true });
+        if (!c.ok && c.code !== 'reqTC') return false;
+        if (!c.ok) {
+          // the gate came before the checks it skipped: ask them here
+          const sz = Bld.size('dock');
+          for (let dy = 0; dy < sz; dy++) for (let dx = 0; dx < sz; dx++)
+            if (!S.map.explored[MapGen.idx(x + dx, y + dy)]) return false;
+          // in another tribe's yard only beside an anchor of the player's own
+          // (canPlace: the dock's free pass withdrawn there, BUILD_RANGE decides)
+          if (Bld.foreignHome('P', x, y) && !Bld.list('P').some(z => (z.key === 'warcamp' || !z.outpost) &&
+            Math.hypot(z.x - x, z.y - y) <= CFG.BUILD_RANGE)) return false;
+        }
+        return this.berths(x, y, this.N).length >= this.N;
+      },
+      // the nearest such site to the hall, nearest first, a row then a column breaking ties
+      find() {
+        const tc = Bld.tcOf('P');
+        if (!tc) return null;
+        const hx = Bld.cx(tc), hy = Bld.cy(tc), R0 = this.RANGE, cand = [];
+        for (let y = Math.floor(hy - R0 - 1); y <= hy + R0; y++) for (let x = Math.floor(hx - R0 - 1); x <= hx + R0; x++) {
+          if (!MapGen.onBoard(x, y) || S.map.terrain[MapGen.idx(x, y)] !== T.WATER) continue;
+          const d = Math.hypot(x + 1 - hx, y + 1 - hy);
+          if (d <= R0) cand.push({ x, y, d });
+        }
+        cand.sort((a, b) => a.d - b.d || a.y - b.y || a.x - b.x);
+        for (const c of cand) if (this.siteOk(c.x, c.y)) return { x: c.x, y: c.y };
+        return null;
+      },
+      // asked every time the sheet is drawn: kept for a second per world and town
+      site() {
+        const now = typeof performance !== 'undefined' ? performance.now() : 0, k = this._memo;
+        if (k && k.S === S && k.gen === Bld._blockGen && now - k.t < 1000) return k.site;
+        const site = this.find();
+        this._memo = { S, gen: Bld._blockGen, t: now, site };
+        return site;
+      },
+      dest() { const s = this.site(); return s ? { x: s.x + 1, y: s.y + 1 } : null; },
+      can() {
+        if (!Bld.tcOf('P')) return { ok: false, why: this.NO_HALL };
+        return this.site() ? { ok: true } : { ok: false, why: this.NO_WATER };
+      },
+      apply() {
+        if (!Bld.tcOf('P')) return { ok: false, why: this.NO_HALL };
+        this._memo = null;
+        const s = this.find();
+        if (!s) return { ok: false, why: this.NO_WATER };
+        const spots = this.berths(s.x, s.y, this.N);
+        const b = Bld.place('P', 'dock', s.x, s.y, { free: true, instant: true, noAutoAssign: true });
+        if (!b) return { ok: false, why: this.NO_WATER };
+        const def = Bld.def('dock'), lv = Math.min(this.LEVEL, def.levels.length), spec = def.levels[lv - 1];
+        b.level = lv; b.maxhp = spec.hp; b.hp = spec.hp;
+        // the yard's ranks at its new storey are fetched as a raised storey's are (build 207)
+        if (window.Assets && Assets.wantYard) Assets.wantYard(b);
+        G.reveal(s.x + 1, s.y + 1, spec.vision || 6);
+        const units = [];
+        spots.forEach((sp, i) => {
+          const u = Units.spawn(this.KIND, 'P', sp.x, sp.y, { card: true });
+          const d = this.SHIPS[i] != null ? this.SHIPS[i] : this.SHIPS[this.SHIPS.length - 1] + i * 0.5;
+          units.push({ id: u.id, x: u.x, y: u.y, d });
+          // unseen until its own beam lands (the show draws the beam: tone 'none')
+          if (window.R && R.startSummon) R.startSummon(u.x, u.y, d * 1000, u.id, 'none');
+        });
+        show('black_ships', { bid: b.id, x: s.x + 1, y: s.y + 1, units });
+        sound('cardBuild');
+        const n = units.length, hulls = n === 1 ? 'a Fire Warship rides' : (n === 2 ? 'two' : n) + ' Fire Warships ride';
+        Deck.say('⚓ Black Ships: a level ' + lv + ' Dock stands on the water by your town, and ' + hulls + ' at its quay.');
+        return { ok: true, x: s.x + 1, y: s.y + 1, dock: b.id, units: units.map(m => m.id),
+          msg: 'Black Ships: a level ' + lv + ' Dock on your nearest water, and ' + hulls + ' at its quay.' };
+      },
+      show: {
+        ms: 2600, layers: ['ground', 'world'],
+        // the dock's three raising stages in its own place, as Master Builders raises a building
+        veil(g, b, s, p, bx, by, bw) {
+          const MB = Deck.FX.master_builders;
+          if (!s.bid || p >= this.RISE || !MB || !MB.stage) return false;
+          return MB.stage(g, b, Math.min(2, Math.floor(p / (this.RISE / 3))), bx, by, bw);
+        },
+        draw(g, s, p, dt, layer) {
+          const TL = CFG.TILE;
+          // the hulls: each in its own steel beam, no clods on the water
+          A.arrive(g, s, layer, 'steel', 1.6, { clods: false });
+          if (layer !== 'world') return;
+          A.beats(s, s.t, s.units.map(m => m.d).concat(s.units.length ? [s.units[s.units.length - 1].d + 0.3] : []), 3, 0.25,
+            s.units.map(() => 'splash').concat(['cardWarHorn']));
+          const b = Bld.get(s.bid), v = R.viewTiles();
+          if (!b || !A.near(v, s.x, s.y, 4)) return;
+          const sz = Bld.size(b), mid = s.x * TL, foot = (b.y + sz) * TL, top = b.y * TL - TL * 1.5;
+          R.clipBoard(g, () => {
+            // the column of the Iron tier's light over the rising dock, slammed
+            // down, held over its stages, then drawn in to a thread
+            const ST = this.RISE, up = Math.min(1, p / 0.06), down = p < ST + 0.1 ? 1 : Math.max(0, 1 - (p - ST - 0.1) / 0.25);
+            if (down > 0) {
+              const colTop = top - TL * 3, h = (foot - colTop) * (1 - Math.pow(1 - up, 3));
+              R.fxBeam(g, mid, colTop + h, colTop, sz * TL * 0.5 * (0.15 + 0.85 * down), 0.95 * (0.4 + 0.6 * down), 'steel', { core: 1.2, fade: 0.32, foot: up >= 1 ? 0.5 * down : 0 });
+            }
+            // a ring of the light runs out over the water as the dock stands
+            if (p > ST) {
+              const q = (p - ST) / (1 - ST);
+              if (q < 1) R.fxRing(g, mid, foot - TL * 0.4, sz * TL * (0.55 + q * 0.9), 0.9 * (1 - q), 'steel', { squash: 0.42, css: 2.4 * (1 - q * 0.5) });
+            }
+            // and each hull throws a ring of white foam as it drops in
+            for (const m of s.units) {
+              const q = (s.t - m.d) / 0.55;
+              if (q < 0 || q >= 1) continue;
+              const u = live(m.id), x = (u ? u.x : m.x) * TL, y = (u ? u.y : m.y) * TL + TL * 0.25;
+              for (const [lag, k] of [[0, 1], [0.18, 0.7]]) {
+                const qq = (q - lag) / (1 - lag);
+                if (qq > 0 && qq < 1) R.fxRing(g, x, y, TL * (0.35 + qq * 0.9) * k, 0.85 * (1 - qq), 'white', { squash: 0.45, css: 2 * (1 - qq * 0.5) });
+              }
+            }
+          });
         },
       },
     },

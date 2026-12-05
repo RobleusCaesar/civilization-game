@@ -542,10 +542,15 @@ const Assets = {
                  crater-hot.png    one 4x4-tile ground decal at 1:1
                  crater-cold.png   (128x128), the site's 2x2 its centre
        wildfire  burn-{piece}.png  THAT tree piece ablaze, by the piece's
-                                   own name (dome-l-a … dome-s-d): a loop of
-                                   64px frames at 2:1, foot on the bottom row
-                 char-{piece}.png  the snag it leaves standing: two 32px
-                                   frames at 1:1, [cold, hot]
+                                   own name (dome-s-a … dome-xl-c, the tall
+                                   wood's twelve): a loop of eight square
+                                   frames at 2:1 — 2 x max(w + 6, h + 10) of
+                                   the piece — the piece's centre line on the
+                                   frame's, its foot on the bottom row
+                 char-{piece}.png  the snag it leaves standing: two square
+                                   frames at 1:1, [cold, hot], each as big as
+                                   the piece's longer side (odd), the snag
+                                   bottom-centred on the piece's own foot
                  smoke.png         (shared)
 
      Every file is a horizontal strip of SQUARE frames (a single image is a
@@ -566,16 +571,17 @@ const Assets = {
     // THE MONSTERS (js/beasts.js): asked at HIGH priority — the rolled event
     // at newGame/loadJSON, a card the moment the player HOLDS it (Deck.wantArt)
     dragon: ['dragon-fly', 'dragon-breath'],
-    kraken: ['kraken-thrash', 'kraken-tentacle'],
+    kraken: ['kraken-thrash', 'kraken-rise', 'kraken-strike', 'kraken-tentacle'],
     wildfire: ['smoke'].concat(
-      ...['dome-l-a', 'dome-l-b', 'dome-l-c', 'dome-l-d', 'dome-s-a', 'dome-s-b', 'dome-s-c', 'dome-s-d']
+      ...['dome-s-a', 'dome-s-b', 'dome-s-c', 'dome-s-d', 'dome-l-a', 'dome-l-b', 'dome-l-c', 'dome-l-d', 'dome-l-e',
+        'dome-xl-a', 'dome-xl-b', 'dome-xl-c']
         .map(p => ['burn-' + p, 'char-' + p])),
   },
   fx: {},                         // name -> [frame canvases…]
   _fxAsked: {},                   // name -> the priority it was asked at (truthy once asked)
   _fxDone: {},                    // name -> true once it has landed OR failed (fxSetDone)
   _fxWait: [],                    // [{special, fn}] — whenFx's waiters
-  fxUrl(name) { return this.FX_DIR + name + '.png?v=' + (CFG.ART_V || 1); },
+  fxUrl(name) { return (/^(burn|char)-dome-/.test(name) ? 'test145/' : '') + this.FX_DIR + name + '.png?v=' + (CFG.ART_V || 1); },
   /* `opts.prio` 'high' puts the request at the FRONT of the wire. The late
      tier's 'low' is right for an event weeks away and wrong for art the
      player is about to SEE: on a phone's cold cache a low request queues
@@ -789,7 +795,7 @@ const Assets = {
   TREE_STYLES: ['dome', 'oak', 'conifer', 'birch', 'stump', 'snag', 'log',
     'orchard', 'berry', 'stone', 'gold'],
   trees: {}, treesRev: 0,
-  treeUrl(style, size, letter) { return this.TREES_DIR + style + '-' + size + '-' + letter + '.png?v=' + (CFG.ART_V || 1); },
+  treeUrl(style, size, letter) { return (style === 'dome' ? 'test145/' : '') + this.TREES_DIR + style + '-' + size + '-' + letter + '.png?v=' + (CFG.ART_V || 1); },
   _tryTrees() {
     for (const style of this.TREE_STYLES) for (const size of ['s', 'l', 'xl'])
       this._tryTreePiece(style, size, 0);   // xl exists only for dome (the elder) — 404s are free
@@ -1161,6 +1167,14 @@ const Assets = {
          the mountain master and are already on the world’s rock, so they
          ship exactly as authored. */
       if (key.startsWith('stone-')) { this._treesMuted[key] = this.trees[key].slice(); continue; }
+      /* …NOR IS THE TALL WOOD (dome-*, 2026-12). Its pieces were drawn ON the
+         world's forest palette (the leaf ramp and its two darker and two
+         lighter steps, the wood and ink of the trunks), so they need no
+         dragging onto it — and the mute's family test calls a near-black
+         outline WARM and lands it on the wood ramp: every trunk came back
+         orange and every crown lost its dark rim. Shipped as authored, which
+         is also what the burning loops and the snags were made from. */
+      if (key.startsWith('dome-')) { this._treesMuted[key] = this.trees[key].slice(); continue; }
       this._treesMuted[key] = this.trees[key].map((c, i) => {
         const m = this._muteCanvas(c, k, ramps);
         m._cfName = c._cfName; m._cfFlip = c._cfFlip;     // the piece's name survives the mute
@@ -1324,16 +1338,18 @@ const Assets = {
     let style = kind === 'round' ? 'dome' : kind;
     if ((style === 'conifer' || style === 'oak' || style === 'birch')
       && !this.trees[style + '-l'] && !this.trees[style + '-s']) style = 'dome';
-    // rr >= 8, not 7: the l stamp sits at the very top of the procedural
-    // 9-22px distribution, so it stays the OCCASIONAL big tree (the Gate B
-    // stand-down's scale audit — most slots take the small)
-    const a = this._muted(style + '-' + (rr >= 8 ? 'l' : 's'))
-      || this._muted(style + '-' + (rr >= 8 ? 's' : 'l'));
+    /* THE TIER IS THE LAYOUT'S (R.TREE_TIER): rr under 8 the young tree,
+       up to 11 the grown one, 12 and over the ELDER — which stands in the
+       closed cores of the tall wood now, not on the rare tiles alone. A
+       tier the catalog lacks for this style takes the nearest it has. */
+    const want = rr >= 12 ? ['xl', 'l', 's'] : rr >= 8 ? ['l', 's', 'xl'] : ['s', 'l', 'xl'];
+    let a = null;
+    for (const sz of want) { a = this._muted(style + '-' + sz); if (a && a.length) break; }
     if (!a || !a.length) return null;
     return a[(h >>> 0) % a.length];
   },
-  /* the ELDER: the xl dome, reserved for the rare character tiles — the
-     only slot that may draw it, and never served by treePiece above. */
+  /* the ELDER alone: the xl dome — the procedural wood's rare character
+     tiles draw it through this door (treePiece serves it to the tall wood). */
   treeXl(h) {
     const a = this._muted('dome-xl');
     return a && a.length ? a[(h >>> 0) % a.length] : null;
@@ -1434,7 +1450,40 @@ const Assets = {
     return d ? ('relic-' + d.w + 'x' + d.h + '-' + key + '-a') : null;
   },
   relicSlotKey(key) { return 'rl|' + key; },
+  /* THE BRIDGES ARE DRAWN (tests/bridges.mjs, tools/bridge-art/make.mjs):
+     assets/bridge/bridge-l{lv}-{h|v}.png the finished span, -b1..-b3 its
+     raising stages, -d1/-d2 battered and broken, and for the drawbridge
+     -lift.png (six frames from down to up, a row a damage state) and -piers.png
+     (the span joined to a gate, whose own drawbridge is its deck). Asked the
+     first time a span — or a sapper's span going up — is drawn, never at boot;
+     late tier. A picture not yet here (or a 404) answers null and the
+     procedural deck stands in. */
+  BRIDGE_DIR: 'assets/bridge/',
+  bridgeArt: {},
+  bridgeUrl(name) { return this.BRIDGE_DIR + name + '.png?v=' + (CFG.ART_V || 1); },
+  wantBridge(name) {
+    const a = this.bridgeArt[name];
+    if (a !== undefined) return a || null;
+    this.bridgeArt[name] = 0;
+    const img = new Image();
+    img.onload = () => { this.bridgeArt[name] = img; };
+    img.onerror = () => { this.bridgeArt[name] = null; };
+    this._track(img, false, true);
+    img.src = this.bridgeUrl(name);
+    return null;
+  },
   relicUrl(key) { return this.RELIC_DIR + this.relicStem(key) + '.png?v=' + (CFG.ART_V || 1); },
+  /* asked only for the relics a world hides (Relics.wantArt, from
+     Relics.place and G.loadJSON) — never at boot: thirty pictures, most of
+     them several tiles of art, for one or two that a world can show. Late
+     tier: a relic is found by exploring, so no plaque ever waits for it. */
+  wantRelic(key) {
+    if (!this._relicAsked) this._relicAsked = {};
+    if (this._relicAsked[key] || this.relicArt[key]) return;
+    if (!window.Relics || !Relics.DEFS[key]) return;
+    this._relicAsked[key] = 1;
+    this._tryLoadRelic(key);
+  },
   _tryLoadRelic(key) {
     const img = new Image();
     const k = this.relicSlotKey(key);
@@ -1443,7 +1492,7 @@ const Assets = {
       this.setRelicArt(key, img);
     };
     img.onerror = () => { this.art[k] = null; };
-    this._track(img, true);
+    this._track(img, false, true);
     img.src = this.relicUrl(key);
   },
   setRelicArt(key, img) {
@@ -1462,6 +1511,8 @@ const Assets = {
     const k = this.relicSlotKey(key);
     this.art[k] = img;
     this.loaded[k] = true;
+    // a relic that IS a mountain takes its tiles from the kit once it can be drawn
+    if (d.raise && typeof R !== 'undefined') R._mtnDirty = true;
     return true;
   },
   removeRelicArt(key) {
@@ -2313,7 +2364,7 @@ const Assets = {
   },
   stageOwner(id, lv) { const k = this.slotKey(id, lv); return this.STAGE_SHARE[k] || k; },
   stageName(id, lv, n) { return (String(id) + '-l' + lv + '-b' + n + '.png').toLowerCase(); },
-  stageUrl(id, lv, n) { return (id === 'tower' ? 'test145/' : '') + this.ART_DIR + this.stageName(id, lv, n) + '?v=' + (CFG.ART_V || 1); },
+  stageUrl(id, lv, n) { return this.ART_DIR + this.stageName(id, lv, n) + '?v=' + (CFG.ART_V || 1); },
   stages: {},
   // the drawable for a slot's stage (n is 1-based), or null to fall back
   stageArt(id, lv, n) {
@@ -2409,7 +2460,7 @@ const Assets = {
   },
   fort: {},
   fortName(lv, piece) { return (piece + '-l' + lv + '.png').toLowerCase(); },
-  fortUrl(lv, piece) { return (piece === 'tower' ? 'test145/' : '') + this.FORT_DIR + this.fortName(lv, piece) + '?v=' + (CFG.ART_V || 1); },
+  fortUrl(lv, piece) { return this.FORT_DIR + this.fortName(lv, piece) + '?v=' + (CFG.ART_V || 1); },
   _tryFort(lv, piece) {
     const img = new Image();
     img.onload = () => {
@@ -2562,7 +2613,7 @@ const Assets = {
     img.onerror = () => { /* no art for this state — the old look stands */ };
     // NOT world art: the title's demo town stands finished and unhurt
     this._track(img, false);
-    img.src = (piece === 'tower' ? 'test145/' : '') + this.FORT_DIR + (piece + '-l' + lv + '-' + st + '.png').toLowerCase() + '?v=' + (CFG.ART_V || 1);
+    img.src = this.FORT_DIR + (piece + '-l' + lv + '-' + st + '.png').toLowerCase() + '?v=' + (CFG.ART_V || 1);
   },
   /* A BUILDING'S OWN DAMAGE, assets/buildings/{id}-l{lv}-d{1,2}.png: the
      battered and the broken look on the finished art's canvas, replacing
@@ -2583,7 +2634,7 @@ const Assets = {
     };
     img.onerror = () => { /* no damage art — darkOf/ruinOf stand */ };
     this._track(img, false);
-    img.src = (id === 'tower' ? 'test145/' : '') + this.ART_DIR + (String(id) + '-l' + lv + '-d' + k + '.png').toLowerCase() + '?v=' + (CFG.ART_V || 1);
+    img.src = this.ART_DIR + (String(id) + '-l' + lv + '-d' + k + '.png').toLowerCase() + '?v=' + (CFG.ART_V || 1);
   },
 
   artIds() { return Object.keys(CFG.BUILDINGS).filter(k => this.EXCLUDE.indexOf(k) < 0); },
@@ -2596,7 +2647,7 @@ const Assets = {
   slotKey(id, lv) { return id + '-l' + lv; },
   // the canonical filename — ALWAYS lowercase; Pages serves case-sensitively
   artName(id, lv) { return (String(id) + '-l' + lv + '.png').toLowerCase(); },
-  artUrl(id, lv) { return (id === 'tower' ? 'test145/' : '') + this.ART_DIR + this.artName(id, lv) + '?v=' + (CFG.ART_V || 1); },
+  artUrl(id, lv) { return this.ART_DIR + this.artName(id, lv) + '?v=' + (CFG.ART_V || 1); },
 
   /* EVERY REQUEST IS COUNTED. Art used to arrive whenever it arrived, and
      the world was built and shown with whatever had landed — the procedural
@@ -2732,7 +2783,6 @@ const Assets = {
       for (let i = 1; i <= this.CAMP_PROP_N; i++) this._tryLoadCampProp(tribe, i);
     }
     for (const w of this.wonderKeys()) this._tryLoadWonder(w);
-    for (const k of this.relicKeys()) this._tryLoadRelic(k);
     // (origin icons are ASKED FOR by the draft — Assets.wantOrigins — never probed here)
     for (const tName of this.formationTerrains())
       for (const stem of this.FORMATION_CATALOG[tName]) this._tryLoadFormation(tName, stem);
