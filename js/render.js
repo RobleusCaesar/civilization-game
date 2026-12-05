@@ -8339,11 +8339,15 @@ const R = {
     if (r.n && this._bHasFort) this.redrawFront(g, clip, r.row + 1, true);
     return r;
   },
-  // a building: trees whose foot lies south of its front edge, over its picture
+  // a building: trees whose foot lies south of its front edge, over its picture.
+  // A site or the masons' works is drawn in its TARGET level's frame (blitStage,
+  // the derived stages): measured off the target's art, never the old level's
+  // picture — the sequence never runs backwards (tests/build-stages.mjs)
   occludeBldByTrees(g, b) {
     if (!this._stampMode()) return 0;
     const TL = CFG.TILE, front = (b.y + Bld.size(b)) * TL;
-    const r = this._picRect(b);
+    const works = b.construction > 0 || b.upgrading > 0;
+    const r = this._picRect(b, works ? this.bldSprite(b, b.upgrading > 0 ? b.level + 1 : b.level) : null);
     return this._treesOver(g, r, front - 0.5, null).n;
   },
   occludeByResource(g, u) {
@@ -8498,11 +8502,11 @@ const R = {
   // where a building's picture can land, in world px: its footprint, its
   // art's own rect (tall art overhangs up), a fortification's whole FORT_GEO
   // frame (the arms reach into the next tiles) and a gate's deck
-  _picRect(b) {
+  _picRect(b, pic) {
     const TL = CFG.TILE, bs = Bld.size(b), bx = b.x * TL, by = b.y * TL, bw = bs * TL;
     let x0 = bx, y0 = by, x1 = bx + bw, y1 = by + bw;
     const add = (r) => { if (!r) return; x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); };
-    const spr = this.wornSprite(b);
+    const spr = pic || this.wornSprite(b);
     if (spr && spr._cfArt) add(this.artRect(spr, bx, by, bw, bw));
     if (b.key === 'wall' || b.key === 'gate' || b.key === 'tower') {
       const f = Sprites.wallMask && Sprites.wallMask[0] && Sprites.wallMask[0][5];
