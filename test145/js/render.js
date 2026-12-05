@@ -8339,11 +8339,15 @@ const R = {
     if (r.n && this._bHasFort) this.redrawFront(g, clip, r.row + 1, true);
     return r;
   },
-  // a building: trees whose foot lies south of its front edge, over its picture
+  // a building: trees whose foot lies south of its front edge, over its picture.
+  // A site or the masons' works is drawn in its TARGET level's frame (blitStage,
+  // the derived stages): measured off the target's art, never the old level's
+  // picture — the sequence never runs backwards (tests/build-stages.mjs)
   occludeBldByTrees(g, b) {
     if (!this._stampMode()) return 0;
     const TL = CFG.TILE, front = (b.y + Bld.size(b)) * TL;
-    const r = this._picRect(b);
+    const works = b.construction > 0 || b.upgrading > 0;
+    const r = this._picRect(b, works ? this.bldSprite(b, b.upgrading > 0 ? b.level + 1 : b.level) : null);
     return this._treesOver(g, r, front - 0.5, null).n;
   },
   occludeByResource(g, u) {
@@ -8498,11 +8502,11 @@ const R = {
   // where a building's picture can land, in world px: its footprint, its
   // art's own rect (tall art overhangs up), a fortification's whole FORT_GEO
   // frame (the arms reach into the next tiles) and a gate's deck
-  _picRect(b) {
+  _picRect(b, pic) {
     const TL = CFG.TILE, bs = Bld.size(b), bx = b.x * TL, by = b.y * TL, bw = bs * TL;
     let x0 = bx, y0 = by, x1 = bx + bw, y1 = by + bw;
     const add = (r) => { if (!r) return; x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h); };
-    const spr = this.wornSprite(b);
+    const spr = pic || this.wornSprite(b);
     if (spr && spr._cfArt) add(this.artRect(spr, bx, by, bw, bw));
     if (b.key === 'wall' || b.key === 'gate' || b.key === 'tower') {
       const f = Sprites.wallMask && Sprites.wallMask[0] && Sprites.wallMask[0][5];
@@ -17093,7 +17097,6 @@ const R = {
     const gvx0 = ((this.cam.x / TL) | 0) - 3, gvy0 = ((this.cam.y / TL) | 0) - 3;
     const gvx1 = ((this.cam.x + this.viewW() / this.cam.z) / TL) | 0;
     const gvy1 = ((this.cam.y + this.viewH() / this.cam.z) / TL) | 0;
-    const stampW = this._stampMode();       // the tall wood: what lies on the ground asks for its crowns back (relayWood)
     this.clipBoard(g, () => { for (const k in S.map.seenB) {
       const i = +k, gx = i % CFG.W, gy = (i / CFG.W) | 0;
       if (gx < gvx0 || gx > gvx1 || gy < gvy0 || gy > gvy1) continue;
@@ -17113,11 +17116,12 @@ const R = {
       if (snap.key === 'tower') this.drawTowerBond(g, { x: gx, y: gy, construction: 0, level: snap.level }, gx * TL, gy * TL, gs);
       this.blitBld(g, spr, gx * TL, gy * TL, gs, gs);
       // …and the tall wood standing in front of it is still in front of it (relayWood)
-      if (stampW) {
+      if (this._stampMode()) {
         const ar = spr && spr._cfArt ? this.artRect(spr, gx * TL, gy * TL, gs, gs) : { x: gx * TL, y: gy * TL, w: gs, h: gs };
         this.relayWood(g, ar.x, ar.y, ar.x + ar.w, ar.y + ar.h, gy * TL + gs);
       }
     } });
+    const stampW = this._stampMode();       // the tall wood: what lies on the ground asks for its crowns back (relayWood)
 
     // fallen game (tests/wild-life.mjs) — a carcass for CORPSE_DAYS.meat
     // days, then bleached bones until .bone: the standing cue for where a
