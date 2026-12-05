@@ -452,6 +452,29 @@ const LAND = {
      the water, each tile on its own staggered clock, so the lake breathes
      without anything leaping out of it. */
   CANOPY_SPILL: 0,      // px a crown may hang past the wood’s edge onto WALKABLE ground — 0, never (ground that BLOCKS is not constrained at all)
+  /* --- THE TALL WOOD (operator, 2026-12: "The first thing my daughter said
+     when she played the game was that the trees were the same size as the
+     people"). A villager stands 28 world px; the old catalog's biggest tree
+     stood 22 and its small one 10. A tree is now drawn as tall as a tree:
+     a young one about a villager and a half, a grown one about twice, an
+     elder well over it — and, being taller than its tile, its crown rises
+     into the tile NORTH of its foot, the way every three-quarter view draws
+     a tree. The trunk always stands on its own forest tile (the tile is
+     what blocks and what is felled); the crown is in the air above.
+     Whatever stands BEHIND a tree is drawn behind it (R.occludeByTrees,
+     after every unit and every building), and a unit mostly hidden comes
+     back as a quiet silhouette, the mountain's rule. Each tier's art fits
+     its box — [width, height] in world px, the foot at the bottom centre;
+     the layout culls and caps on these numbers alone, never on the art,
+     so a tile lays out the same whether its pieces have landed or not. */
+  TREE_BOX: { s: [31, 37], l: [51, 47], xl: [59, 53] },
+  TREE_COL: 21,         // the wood stands on a WORLD lattice: a tree every TREE_COL px along a row…
+  TREE_ROW: 15,         // …rows TREE_ROW px apart, each other row offset half a column (no tile grid to see)
+  TREE_JIT: 4,          // px each lattice point wanders
+  TREE_SPILL_N: 20,     // px a crown may rise past its tile's north edge over OPEN ground (or a shore)
+  TREE_SPILL_LANE: 6,   // …over a LANE (open ground with wood on two sides): the way through stays visible
+  TREE_SPILL_SIDE: 6,   // px a crown may hang past its tile's east or west edge over open ground (2 over a lane)
+  TREE_ELDER: 0.12,     // share of a closed core's trees that are elders
   RIPPLE: 0.20,         // alpha of the ring at its birth; 0 switches it off
   RIPPLE_GATE: 5,       // one water tile in this many ever ripples
   RIPPLE_EVERY: 7,      // seconds between one tile's own rings
@@ -1694,10 +1717,24 @@ const R = {
       const nx = x + ox, ny = y + oy;
       if (!MapGen.inB(nx, ny)) continue;
       const t = terr[MapGen.idx(nx, ny)], d = Math.max(Math.abs(ox), Math.abs(oy));
-      if (t === T.FOREST && d <= 2) r = Math.max(r, 3);
+      if (d <= 2 && this._woodAt(nx, ny, t)) r = Math.max(r, 3);
       else if (t === T.HILLS && d <= R0) r = Math.max(r, R0 + 1);
     }
     return r;
+  },
+  /* …AND HOW MUCH FURTHER NORTH (the tall wood): a stand laid out again two
+     tiles from the change throws its crowns up to two rows north of its own
+     tile — so the ground a repaint resets reaches one ring further NORTH
+     than groundRing when wood (or a burnt wood's snags) stands within two. */
+  groundNorth(x, y, terr) {
+    for (let oy = -2; oy <= 2; oy++) for (let ox = -2; ox <= 2; ox++) {
+      const nx = x + ox, ny = y + oy;
+      if (MapGen.inB(nx, ny) && this._woodAt(nx, ny, terr[MapGen.idx(nx, ny)])) return 1;
+    }
+    return 0;
+  },
+  _woodAt(x, y, t) {
+    return t === T.FOREST || (t === T.RUIN && !!this.snagAt(y * CFG.W + x));
   },
   _oreCarries(x, y, terr) {
     const hills = (x2, y2) => MapGen.inB(x2, y2) && terr[MapGen.idx(x2, y2)] === T.HILLS;
@@ -1997,6 +2034,12 @@ const R = {
     return (hp % 6) & 1 ? 'berry' : 'orchard';
   },
   forestRareAt(x, y, terr) {
+    /* THE TALL WOOD HAS NO CHARACTER TILES. A rare tile is always ringed by
+       wood (cnt === 8), so the crowns of the tile in front of it — rising a
+       tile and more — close over whatever lay on its floor (the fallen log,
+       the stumps, the brambles); what the rare tiles carried that can be
+       seen, the ELDER, stands in every closed core now (LAND.TREE_ELDER). */
+    if (this._stampMode()) return null;
     const h = (x * 73856093 ^ y * 19349663) >>> 0;
     let cnt = 0;
     for (const [ox, oy] of NEIGH8)
@@ -2004,128 +2047,146 @@ const R = {
     const hp = (h ^ (h >>> 13)) >>> 0;
     return (cnt === 8 && hp % 11 === 0) ? Sprites.terrainRare[T.FOREST][hp % Sprites.terrainRare[T.FOREST].length] : null;
   },
-  /* one tile's trees, in world pixels: pure in (landSeed, tile, neighbour
-     count, lattice) — the bake, the incremental repaint and the tree-fall
-     all call this and always agree. Foot anchors (wy is where trunk meets
-     ground); pickRr carries the dense-area small-pieces rule decided at
-     layout time, where the density is known. */
-  forestLayoutAt(tx, ty, terr, noRare) {
+  /* one tile's trees, in world pixels: pure in (landSeed, tile, the ground
+     two tiles round it) — the bake, the incremental repaint, the shade, the
+     fire, the snags, the fall and the occlusion all call this and always
+     agree. Foot anchors (wy is where trunk meets ground); pickRr carries the
+     tier (TREE_TIER: s under 8, l up to 11, xl from 12) and rr the
+     procedural stand-in's crown, for a slot whose piece has not landed.
+
+     THE TALL WOOD (LAND.TREE_BOX and below). The trees stand on a WORLD
+     lattice — a point every TREE_COL px along rows TREE_ROW px apart, each
+     other row offset half a column, every point wandering TREE_JIT — and a
+     point belongs to the tile its trunk lands in, so no tile grid shows
+     through the wood and a stand never repeats in step. A tile keeps a
+     share of its points that grows with how enclosed it is (a lone tree, a
+     fringe of two or three, a closed core), and a point's own hash picks
+     its tier: elders and grown trees in the core, grown trees and young
+     ones on the fringe, a young stand one fringe tile in four.
+
+     WHERE A CROWN MAY GO. The trunk stands on its own tile, always; the
+     crown is in the air. North, it may rise into the tile behind it: freely
+     over wood or ground that blocks, TREE_SPILL_N px over open ground or a
+     shore, TREE_SPILL_LANE over a lane (open ground with wood on two sides,
+     so the way through stays in sight). East and west it may hang
+     TREE_SPILL_SIDE px over open ground (2 over a lane), none over water
+     (the beach is not a canopy's), and a trunk keeps SETBACK px off a
+     water side or a south shore. A tree that breaks a rule steps down a
+     tier (elder, grown, young) and is dropped only when even a young tree
+     will not stand there; a tile left with none still shows one (below). */
+  TREE_TIER: { s: 6, l: 9, xl: 13 },
+  _treeLay: null,
+  forestLayoutAt(tx, ty, terr, noRare, ro) {
     if (terr[MapGen.idx(tx, ty)] !== T.FOREST || (!noRare && this.forestRareAt(tx, ty, terr))) return [];
+    const at0 = (x2, y2) => MapGen.inB(x2, y2) ? terr[MapGen.idx(x2, y2)] : -1;
+    /* asked per frame by the occlusion and per tile by every repaint: kept
+       for the live map's own ground, dropped whenever a repaint moves it */
+    const live = terr === (S.map.seenTerrain || S.map.terrain);
+    const key = ty * CFG.W + tx;
+    let sig = 0;
+    if (live) {
+      // the ground the layout reads (two tiles round), hashed: a hit is only
+      // ever the layout this very ground would give — whoever moved it
+      sig = 0x811c9dc5;
+      for (let oy = -2; oy <= 2; oy++) for (let ox = -2; ox <= 2; ox++)
+        sig = Math.imul(sig ^ (at0(tx + ox, ty + oy) + 3), 0x01000193);
+      const lc = this._treeLay;
+      if (lc && lc.terr === terr && lc.seed === this.landSeed()) {
+        const hit = lc.m.get(key);
+        // `ro`: the kept array itself, for a caller that only READS it (the
+        // occlusion, every frame) — anyone else gets copies it may mark
+        if (hit && hit.sig === sig) return ro ? hit.out : hit.out.map(t => Object.assign({}, t));
+      } else this._treeLay = { terr, seed: this.landSeed(), m: new Map() };
+    }
     let cnt = 0;
     for (const [ox, oy] of NEIGH8)
       if (MapGen.inB(tx + ox, ty + oy) && terr[MapGen.idx(tx + ox, ty + oy)] === T.FOREST) cnt++;
     if (!this._latOne) this.landLattices();
     const wander = (this._latRead(this._latOne.rock, tx + 0.5, ty + 0.5) - 0.5) * 2 * LAND.DENSE_WANDER;
     // a FULLY ENCLOSED tile is full density, full stop — the lattice wander
-    // shapes the fringe gradient, exactly as denseEdge only consulted it for
-    // the in-between counts; letting it thin the core opened the canopy the
-    // occupancy pin insists stays closed
+    // shapes the fringe gradient only
     const d = cnt >= 8 ? 1 : Math.max(0, Math.min(1, (cnt + wander) / 8));
-    const n = 2 + d * 23;                       // continuous: ~2 lone … all 25 cells packed
-    /* THE SHORELINE SETBACK (the referee's merge note): there is always a
-       strip of green between the beach and the first crowns. Any side of
-       this tile that faces water — orthogonal or around a corner — culls
-       every tree whose crown box would reach within SETBACK px of that
-       edge; the trace's own wobble and the drawn sand live inside that
-       strip. Culled AFTER the cell's draws are burned, so the layout for
-       every inland tile is bit-for-bit what it was. */
-    const wetT2 = (x2, y2) => { if (!MapGen.inB(x2, y2)) return false; const t2 = terr[MapGen.idx(x2, y2)]; return t2 === T.WATER || t2 === T.MOAT; };
-    const sW = wetT2(tx - 1, ty) || wetT2(tx - 1, ty - 1) || wetT2(tx - 1, ty + 1);
-    const sE = wetT2(tx + 1, ty) || wetT2(tx + 1, ty - 1) || wetT2(tx + 1, ty + 1);
-    const sN = wetT2(tx, ty - 1) || wetT2(tx - 1, ty - 1) || wetT2(tx + 1, ty - 1);
-    const sS = wetT2(tx, ty + 1) || wetT2(tx - 1, ty + 1) || wetT2(tx + 1, ty + 1);
-    const SETBACK = 8;
-    /* …AND A SETBACK FROM WALKABLE GROUND (the referee’s “villagers standing
-       on trees”). A crown spilling onto the tile next door is right at the
-       wood’s outer edge — the spill is what makes an edge read as a wood
-       and not a hedge — but a walkable tile with wood on two or more sides
-       was being swallowed whole (measured: 66% canopy on a grass corridor
-       with forest on three sides), and a villager walking it stood in a
-       tree. Movement never put them there; the picture did. So a side that
-       faces OPEN ground — not forest, not ground that blocks — keeps its
-       crowns at most CANOPY_SPILL px past the edge, and a side that faces
-       an ENCLOSED open tile (forest on two or more of its four sides) takes
-       the full shoreline setback, so a corridor stays visibly grass from
-       end to end. Culled after the draws are burned, like the shoreline,
-       so every untouched tile keeps its layout bit for bit.
-
-       THE SPILL NO LONGER CROSSES ONTO GROUND A VILLAGER CAN WALK (the
-       referee's "it allows people to pass, but it looks like a forest").
-       Measured on his own day-22 world: the spill was buying almost nothing
-       — canopy on walkable ground 0.3%, and zeroing it cost the wood's edge
-       tiles 2.7 points of cover (22.7% → 20%) while widening the clear
-       ribbon through a lane by 5px. Past zero the trade turns bad: +4 more
-       px of setback buys 1px of ribbon for another 2.7 points of edge. So
-       PASSABLE ground takes a hard zero — a crown may not cross onto it at
-       all — while ground that BLOCKS (rock, ore, a standing field) is never
-       consulted here and keeps its unbounded spill, which is where the
-       wood-not-a-hedge edge still needs one. The dial stays live: raise
-       CANOPY_SPILL to hand the walkable side its spill back. */
-    const openT2 = (x2, y2) => { if (!MapGen.inB(x2, y2)) return false; const t2 = terr[MapGen.idx(x2, y2)]; return t2 !== T.FOREST && !Path.blocksLand(t2); };
-    const enclosed = (x2, y2) => { let n = 0;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x3 = x2 + dx, y3 = y2 + dy;
-        if (MapGen.inB(x3, y3) && terr[MapGen.idx(x3, y3)] === T.FOREST) n++; }
+    const TL = CFG.TILE, SETBACK = 8;
+    const at = at0;
+    const wetT2 = (x2, y2) => { const t2 = at(x2, y2); return t2 === T.WATER || t2 === T.MOAT; };
+    const openT2 = (x2, y2) => { const t2 = at(x2, y2); return t2 >= 0 && t2 !== T.FOREST && !Path.blocksLand(t2); };
+    const lane = (x2, y2) => { let n = 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (at(x2 + dx, y2 + dy) === T.FOREST) n++;
       return n >= 2; };
-    // the setback a side owes its open neighbours: the strictest of the three
-    // tiles on that side (orthogonal and both corners), or null for none
-    const owed = (a, b2, c) => { let sb = null;
-      for (const [x2, y2] of [a, b2, c]) { if (!openT2(x2, y2)) continue;
-        const v = enclosed(x2, y2) ? SETBACK : -LAND.CANOPY_SPILL;
-        if (sb === null || v > sb) sb = v; }
-      return sb; };
-    const oW = owed([tx - 1, ty], [tx - 1, ty - 1], [tx - 1, ty + 1]);
-    const oE = owed([tx + 1, ty], [tx + 1, ty - 1], [tx + 1, ty + 1]);
-    const oN = owed([tx, ty - 1], [tx - 1, ty - 1], [tx + 1, ty - 1]);
-    const oS = owed([tx, ty + 1], [tx - 1, ty + 1], [tx + 1, ty + 1]);
+    /* what a side allows: null (anything), or the px a crown may cross the
+       tile's edge there — the strictest of the three tiles on that side */
+    const side = (cells, open, lanePx) => { let cap = null;
+      for (const [x2, y2] of cells) {
+        let v = null;
+        if (wetT2(x2, y2)) v = 'wet';
+        else if (openT2(x2, y2)) v = lane(x2, y2) ? lanePx : open;
+        if (v === null) continue;
+        if (v === 'wet') return 'wet';
+        if (cap === null || v < cap) cap = v;
+      }
+      return cap; };
+    const cN = side([[tx, ty - 1], [tx - 1, ty - 1], [tx + 1, ty - 1]], LAND.TREE_SPILL_N, LAND.TREE_SPILL_LANE);
+    const cW = side([[tx - 1, ty], [tx - 1, ty - 1], [tx - 1, ty + 1]], LAND.TREE_SPILL_SIDE, 2);
+    const cE = side([[tx + 1, ty], [tx + 1, ty - 1], [tx + 1, ty + 1]], LAND.TREE_SPILL_SIDE, 2);
+    const wS = wetT2(tx, ty + 1) || wetT2(tx - 1, ty + 1) || wetT2(tx + 1, ty + 1);
+    // a crown rises IN FRONT of the bank behind it (the wood draws after the
+    // coast), so a shore to the north is capped like open ground
+    const capN = cN === 'wet' ? LAND.TREE_SPILL_N : cN;
+    const fits = (lx, ly, tier) => {
+      const [w, h] = LAND.TREE_BOX[tier];
+      if (capN !== null && ly - h < -capN) return false;
+      if (cW === 'wet' ? (lx - w / 2 < 0 || lx < SETBACK) : (cW !== null && lx - w / 2 < -cW)) return false;
+      if (cE === 'wet' ? (lx + w / 2 > TL || lx > TL - SETBACK) : (cE !== null && lx + w / 2 > TL + cE)) return false;
+      if (wS && ly > TL - SETBACK) return false;
+      return true;
+    };
     const KINDS = Sprites.TREE_KINDS;
     // masked to 31 bits: a negative seed sends the Park-Miller step negative
-    // and every r() with it — measured as "roll >= keep" never trimming, so
-    // half the map's tiles packed all 25 cells whatever their density
     const seed = ((this.landSeed() ^ Math.imul(tx + 7, 0x9E3779B1) ^ Math.imul(ty + 13, 0x85EBCA6B)) & 0x7fffffff) || 1;
-    const r = ART.rng(seed);
     const dom = KINDS[(Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) >>> 13) % KINDS.length];
-    const young = ((seed >>> 9) & 3) === 0;     // one sparse tile in four is a growing stand
-    const out = [];
-    const step = 7, keep = n / 25;              // the 5x5 lattice, thinned to the count
-    for (let gy = 1, row = 0; gy <= 29; gy += step, row++)
-      for (let gx = (row & 1) ? 4 : 1; gx <= 29; gx += step) {
-        const roll = r(), jx = ((r() * 7) | 0) - 3, jy = ((r() * 7) | 0) - 3;
-        const rr = 4 + Math.min((r() * 5) | 0, (r() * 5) | 0) + ((r() < 0.18) ? 1 : 0) + (d > 0.8 ? 1 : 0);
-        const kind = r() < 0.7 ? dom : KINDS[(r() * KINDS.length) | 0];
-        const ramp = Sprites.treeRamp(kind, r);
-        if (roll >= keep) continue;             // every cell burns the same draws, kept or not
-        const lx = Math.max(2, Math.min(30, gx + jx)), ly = Math.max(3, Math.min(31, gy + jy));
-        // the CORE closes its canopy with the big tier from rr 7 up (half its
-        // slots — overlapping big crowns are what a closed canopy is, and the
-        // y-sort keeps them interleaving instead of Gate A's canvas mud); the
-        // in-between densities lean small; the OPEN FRINGE stands TALL (the
-        // referee's live-play note: sparse stands are the same trees as the
-        // dense wood, just fewer — full crowns with visible trunks, clearly
-        // trees) except on the occasional YOUNG stand, one sparse tile in
-        // four, where the small tier reads as the forest growing
-        const pickRr = d > 0.8 ? (rr >= 7 ? 8 : rr) : d > 0.6 ? Math.min(rr, 8)
-          : (young ? rr : Math.max(rr, 8));
-        const w2 = pickRr >= 8 ? 11 : 6, hh = pickRr >= 8 ? 22 : 12;   // the crown box
-        if (sW && lx - w2 < SETBACK) continue;
-        if (sE && lx + w2 > 32 - SETBACK) continue;
-        if (sN && ly - hh < SETBACK) continue;
-        if (sS && ly > 32 - SETBACK) continue;
-        if (oW !== null && lx - w2 < oW) continue;
-        if (oE !== null && lx + w2 > 32 - oE) continue;
-        if (oN !== null && ly - hh < oN) continue;
-        if (oS !== null && ly > 32 - oS) continue;
-        out.push({ wx: tx * CFG.TILE + lx, wy: ty * CFG.TILE + ly, rr, pickRr, kind, ramp });
+    const young = ((seed >>> 9) & 3) === 0;     // one fringe tile in four is a growing stand
+    const keep = 0.3 + 0.7 * d;
+    const C = LAND.TREE_COL, RW = LAND.TREE_ROW, J = LAND.TREE_JIT;
+    const x0 = tx * TL, y0 = ty * TL, out = [];
+    const TIER = this.TREE_TIER, RR = { s: 8, l: 12, xl: 15 };
+    const j0 = Math.floor((y0 - J) / RW), j1 = Math.floor((y0 + TL + J) / RW);
+    for (let j = j0; j <= j1; j++) {
+      const off = (j & 1) ? C / 2 : 0;
+      const i0 = Math.floor((x0 - J - off) / C), i1 = Math.floor((x0 + TL + J - off) / C);
+      for (let i = i0; i <= i1; i++) {
+        // the point's own hashes: where it wanders, whether it stands, its tier, its kind
+        const px = i * C + off + Math.round((this._lh(i, j, 911) - 0.5) * 2 * J);
+        const py = j * RW + Math.round((this._lh(i, j, 912) - 0.5) * 2 * J);
+        if (px < x0 || px >= x0 + TL || py < y0 || py >= y0 + TL) continue;   // another tile's tree
+        if (this._lh(i, j, 913) >= keep) continue;
+        const u = this._lh(i, j, 914);
+        let tier = d >= 0.85 ? (u < LAND.TREE_ELDER ? 'xl' : u < 0.84 ? 'l' : 's')
+          : d >= 0.45 ? (u < 0.7 ? 'l' : 's')
+          : young ? (u < 0.7 ? 's' : 'l') : (u < 0.8 ? 'l' : 's');
+        const lx = Math.max(3, Math.min(TL - 3, px - x0)), ly = Math.max(5, Math.min(TL - 2, py - y0));
+        while (tier && !fits(lx, ly, tier)) tier = tier === 'xl' ? 'l' : tier === 'l' ? 's' : null;
+        if (!tier) continue;
+        const kind = this._lh(i, j, 915) < 0.7 ? dom : KINDS[(this._lh(i, j, 916) * KINDS.length) | 0];
+        const r = ART.rng(((Math.imul(i, 0x27d4eb2d) ^ Math.imul(j, 0x165667b1) ^ seed) & 0x7fffffff) || 1);
+        out.push({ wx: x0 + lx, wy: y0 + ly, rr: RR[tier], pickRr: TIER[tier], kind, ramp: Sprites.treeRamp(kind, r) });
       }
-    /* A FOREST TILE ALWAYS SHOWS A TREE. The setback can cull a lone islet
-       or a thin coastal tile down to nothing, and a bare-looking tile that
-       blocks movement and yields wood is a lie the player acts on. One
-       small tree stands at the tile's most-inland valid spot — inside the
-       setback windows by construction. */
+    }
+    /* A FOREST TILE ALWAYS SHOWS A TREE. The caps can strip a lone islet or
+       a thin coastal tile bare, and a bare-looking tile that blocks movement
+       and yields wood is a lie the player acts on. The tallest tree that
+       will stand at the tile's most sheltered spot stands there. */
     if (!out.length) {
-      const lx = sW && !sE ? 22 : sE && !sW ? 10 : 16;
-      const ly = sN && !sS ? 26 : 21;
-      out.push({ wx: tx * CFG.TILE + lx, wy: ty * CFG.TILE + ly, rr: 4 + (seed >>> 7) % 2,
-                 pickRr: 4, kind: dom, ramp: Sprites.treeRamp(dom, r) });
+      const lx = cW === 'wet' && cE !== 'wet' ? 20 : cE === 'wet' && cW !== 'wet' ? 12 : 16;
+      const ly = wS ? TL - SETBACK : TL - 3;
+      const tier = ['l', 's'].find(t2 => fits(lx, ly, t2)) || 's';
+      const r = ART.rng(seed);
+      out.push({ wx: x0 + lx, wy: y0 + ly, rr: RR[tier], pickRr: TIER[tier], kind: dom, ramp: Sprites.treeRamp(dom, r) });
+    }
+    if (live) {
+      if (this._treeLay.m.size > 4096) this._treeLay.m.clear();
+      const kept = out.map(t => Object.assign({}, t));
+      this._treeLay.m.set(key, { sig, out: kept });
+      if (ro) return kept;
     }
     return out;
   },
@@ -2135,20 +2196,51 @@ const R = {
   _stampForest(g, trees) {
     trees.sort((a, b) => (a.wy - b.wy) || (a.wx - b.wx));
     const fG = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, (w || 1), (h || 1)); };
-    for (const t of trees) {
-      // a DEPOSIT STONE rides the same y-sorted stream as the trees
-      if (t.stone) { g.drawImage(t.stone, t.wx - (t.stone.width >> 1), t.wy - t.stone.height); continue; }
-      const h2 = (t.wx * 73856093 ^ t.wy * 19349663) >>> 0;
-      const art = Assets.treePiece(t.kind, t.pickRr, h2);
-      if (t.snag) {
-        // the burnt wood's snag: the tree's own char, where the tree stood
-        const sn = this.snagPiece(art, t.snag);
-        if (sn) g.drawImage(sn, Math.round(t.wx - (art.width >> 1) + art.width / 2 - sn.width / 2), t.wy - sn.height);
-        continue;
-      }
-      if (art) g.drawImage(art, t.wx - (art.width >> 1), t.wy - art.height);
-      else Sprites.drawTree(fG, t.wx, t.wy - t.rr - 3, t.rr, t.ramp, 'round');
+    for (const t of trees) this._stampOne(g, t, fG);
+  },
+  // one tree, stone or snag of the stream — the bake's, the repaint's and the
+  // occlusion's (R.occludeByTrees) one drawing, so the three agree pixel for pixel
+  _stampOne(g, t, fG) {
+    // a DEPOSIT STONE rides the same y-sorted stream as the trees
+    if (t.stone) { const st = this.treeHue(t.stone, t.wx, t.wy); g.drawImage(st, t.wx - (st.width >> 1), t.wy - st.height); return; }
+    const h2 = (t.wx * 73856093 ^ t.wy * 19349663) >>> 0;
+    const art = Assets.treePiece(t.kind, t.pickRr, h2);
+    if (t.snag) {
+      // the burnt wood's snag: the tree's own char, where the tree stood
+      const sn = this.snagPiece(art, t.snag);
+      if (sn) g.drawImage(this.treeHue(sn, t.wx, t.wy), Math.round(t.wx - (art.width >> 1) + art.width / 2 - sn.width / 2), t.wy - sn.height);
+      return;
     }
+    if (art) { const a2 = this.treeHue(art, t.wx, t.wy); g.drawImage(a2, t.wx - (art.width >> 1), t.wy - art.height); }
+    else if (fG) Sprites.drawTree(fG, t.wx, t.wy - t.rr - 3, t.rr, t.ramp, 'round');
+  },
+  /* THE HUE COAT ON A TREE (the tall wood). The wood is stamped after the hue
+     octave now (its crowns rise over the ground behind it), so each tree,
+     snag and stone takes the coat itself — the coat of the ground at its
+     FOOT, one step for the whole piece, so a crown rising over a tile whose
+     coat differs never shows a seam across its leaves. The same warm and
+     cool washes R.hueTint lays, kept per piece and step. */
+  _hueArt: new WeakMap(),
+  treeHue(art, wx, wy) {
+    if (!art || !(LAND.HUE_AMP > 0)) return art;
+    const TL = CFG.TILE, S0 = LAND.HUE_STEPS, mid = (S0 - 1) / 2;
+    const step = Math.min(S0 - 1, (this.hueAt(wx / TL, (wy - 0.5) / TL) * S0) | 0);
+    const a = (step - mid) / mid * LAND.HUE_AMP;
+    if (Math.abs(a) < 0.004) return art;
+    let m = this._hueArt.get(art);
+    if (!m) this._hueArt.set(art, m = {});
+    let c = m[step];
+    if (!c) {
+      c = document.createElement('canvas'); c.width = art.width; c.height = art.height;
+      const g2 = c.getContext('2d'); g2.imageSmoothingEnabled = false;
+      g2.drawImage(art, 0, 0);
+      g2.globalCompositeOperation = 'source-atop';
+      g2.fillStyle = a > 0 ? 'rgba(214,196,90,' + a.toFixed(3) + ')' : 'rgba(30,90,110,' + (-a).toFixed(3) + ')';
+      g2.fillRect(0, 0, c.width, c.height);
+      c._cfName = art._cfName; c._cfFlip = art._cfFlip;
+      m[step] = c;
+    }
+    return c;
   },
   // the full bake's band: trees whose BASE tile row is in [a, b) — bands run
   // top to bottom and each band y-sorts internally, so the order is the
@@ -2170,15 +2262,17 @@ const R = {
     }
     if (trees.length) this._stampForest(g, trees);
   },
-  // the incremental repaint's version: every tree based in the reset set or
-  // one ring out (a crown reaches under a tile) — the caller has the reset
+  // the incremental repaint's version: every tree whose picture can reach a
+  // tile of the reset set — based in it, one tile either side, or up to two
+  // rows SOUTH of it (a tall crown rises into the rows behind its foot, never
+  // in front) — and the stones a row north as ever; the caller has the reset
   // clip active, so pixels outside the erased ground never re-composite
   forestStampsNear(g, tileKeys, terr) {
     if (!this._stampMode()) return;
     const W = CFG.W, seen = new Set(), trees = [];
     for (const k of tileKeys) {
       const x = k % W, y = (k / W) | 0;
-      for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+      for (let oy = -1; oy <= 2; oy++) for (let ox = -1; ox <= 1; ox++) {
         const nx = x + ox, ny = y + oy, nk = ny * W + nx;
         if (!MapGen.inB(nx, ny) || seen.has(nk)) continue;
         seen.add(nk);
@@ -4309,8 +4403,22 @@ const R = {
      terraform tool touches MOUNTAIN), so in practice this is computed once —
      but it is a hash of the actual cells, not a flag, so an editor or a
      future rule that does move one invalidates everything by itself. */
-  mtnKey() {
+  /* the map AS THE MOUNTAIN KIT READS IT: the remembered terrain, less the
+     footprint of a relic that IS a mountain (the Twin Kings: js/relics.js
+     raiseGround) — its own picture is the rock there, so the kit leaves
+     those tiles to it and dresses the range round them. The same array when
+     no such relic stands; a copy otherwise (it is asked only while the
+     layer is built). */
+  mtnTerr() {
     const terr = (S.map.seenTerrain || S.map.terrain);
+    const hole = (typeof Relics !== 'undefined' && Relics.mtnHole) ? Relics.mtnHole() : null;
+    if (!hole) return terr;
+    const c = terr.slice();
+    for (const k of hole) if (c[k] === T.MOUNTAIN) c[k] = T.GRASS;
+    return c;
+  },
+  mtnKey() {
+    const terr = R.mtnTerr();
     let h = 0x811c9dc5 ^ this.landSeed();
     for (let i = 0; i < terr.length; i++) if (terr[i] === T.MOUNTAIN) { h ^= i; h = Math.imul(h, 0x01000193); }
     return (h >>> 0) + ':' + CFG.W + 'x' + CFG.H;
@@ -4329,7 +4437,7 @@ const R = {
      edge of the world should look like; seeded from the void it would taper
      to nothing against a black rim instead. */
   mtnField() {
-    const W = CFG.W, H = CFG.H, terr = (S.map.seenTerrain || S.map.terrain);
+    const W = CFG.W, H = CFG.H, terr = R.mtnTerr();
     const d = new Int32Array(W * H), q = new Int32Array(W * H);
     let head = 0, tail = 0;
     for (let i = 0; i < W * H; i++) {
@@ -4385,7 +4493,7 @@ const R = {
   mtnRegions() {
     const key = this.mtnKey();
     if (this._mtnKey === key && this._mtn) return this._mtn;
-    const W = CFG.W, H = CFG.H, terr = (S.map.seenTerrain || S.map.terrain);
+    const W = CFG.W, H = CFG.H, terr = R.mtnTerr();
     const isM = (x, y) => x >= 0 && y >= 0 && x < W && y < H && terr[y * W + x] === T.MOUNTAIN;
     const F = this.mtnField(), field = F.inD, outD = F.outD;
     /* how far outside the footprint a point lies, in tiles — nearest-cell is
@@ -4632,7 +4740,7 @@ const R = {
       if (!pinRegion || r.cells.length > pinRegion.cells.length) pinRegion = r;
     if (!haveFormations && window.Assets && Assets.terrainImg(T.MOUNTAIN, 0)) return;   // supplied tile art wins
     this.landLattices();
-    const terr = (S.map.seenTerrain || S.map.terrain);
+    const terr = R.mtnTerr();
     for (const r of regions) {
       let art = (r === pinRegion) ? Formations.pinnedStrips(r, pin.stem) : null;
       if (!art && haveFormations) art = Formations.mtnRegionStrips(r);
@@ -4737,7 +4845,7 @@ const R = {
        fit, which is what the small pieces in the kit are for; if none fits,
        the slot stays empty and the ground is simply left open. */
     const TLp = CFG.TILE, Hp = CFG.H;
-    const terrP = (S.map.seenTerrain || S.map.terrain);
+    const terrP = R.mtnTerr();
     const wetAt = new Map();
     const wet = (tx, ty) => {
       if (tx < 0 || ty < 0 || tx >= W || ty >= Hp) return true;
@@ -5078,7 +5186,7 @@ const R = {
   },
   mtnFillPlan(r, plan, seen) {
     const kit = Assets.mtnKit, TL = CFG.TILE, W = CFG.W, H = CFG.H;
-    const terr = (S.map.seenTerrain || S.map.terrain);
+    const terr = R.mtnTerr();
     const pool = [].concat(kit.peak || [], kit.hill || []).filter(p => p.bb);
     if (!pool.length) return plan;
     const need = TL * TL * MTN.KIT_SHOW_MIN;
@@ -5167,7 +5275,7 @@ const R = {
     const TL = CFG.TILE, W = CFG.W, H = CFG.H;
     const plan = planIn || this.mtnFillPlan(r, this.mtnChainPlan(r) || []);
     if (!plan.length) return null;
-    const terrK = (S.map.seenTerrain || S.map.terrain);
+    const terrK = R.mtnTerr();
     const banCache = new Map();
     /* a FILL piece (mtnFillPlan) is dressing rock the chain could not reach,
        and on a coast that rock runs down to the water: it keeps its pixels
@@ -5425,7 +5533,8 @@ const R = {
       for (const st of strips) {
         const trees = [];
         const t0x = Math.max(1, (st.x / TL | 0) - 1), t1x = Math.min(W - 2, ((st.x + st.c.width) / TL | 0) + 1);
-        const t0y = Math.max(1, (st.y / TL | 0)), t1y = Math.min(H - 2, ((st.y + st.c.height) / TL | 0) + 1);
+        // a tall crown rises up to two rows north of its foot (the tall wood)
+        const t0y = Math.max(1, (st.y / TL | 0)), t1y = Math.min(H - 2, ((st.y + st.c.height) / TL | 0) + 2);
         for (let ty = t0y; ty <= t1y; ty++) for (let tx = t0x; tx <= t1x; tx++) {
           if (terrK[ty * W + tx] !== T.FOREST || ty < st.row) continue;
           trees.push(...this.forestLayoutAt(tx, ty, terrK));
@@ -5784,7 +5893,7 @@ const R = {
      tiles — 0 inside. Only the near band needs precision, so a cell more than
      one tile out answers "far" without measuring. */
   mtnOutsideFn() {
-    const W = CFG.W, H = CFG.H, terr = (S.map.seenTerrain || S.map.terrain);
+    const W = CFG.W, H = CFG.H, terr = R.mtnTerr();
     const outD = this._mtnOut;
     return (wx, wy) => {
       const tx = Math.floor(wx), ty = Math.floor(wy);
@@ -6202,15 +6311,8 @@ const R = {
     band((a, b) => this.clipBoard(g, () => {
       for (let y = a; y < b; y++) for (let x = 0; x < W; x++) this.rockMass(g, x, y, terr());
     }));
-    /* …then the WOOD, stamped in world space where a catalog is installed —
-       AFTER the stones on purpose (the referee's live-play note: a hillside
-       boulder was sitting on top of a neighbouring stand's overhanging
-       crown; the canopy covers ground clutter at its skirt, never the other
-       way round) and BEFORE the decals and the hue coat, so the fringe
-       ferns still read in front and the tint still lands on the leaves. */
-    band((a, b) => this.clipBoard(g, () => this.forestStampBand(g, a, b)));
-    // …and the DRAWN DEPOSIT last of the ground passes: a crown that
-    // overhangs a stone belongs behind it, not painted across it
+    // …the DRAWN DEPOSIT's fallback drawer (no catalog: with one, the stones
+    // ride the wood's own stream, last of all below)
     band((a, b) => this.clipBoard(g, () => {
       const t = terr();
       for (let y = a; y < b; y++) for (let x = 0; x < W; x++) this.oreSlabs(g, x, y, t);
@@ -6227,6 +6329,14 @@ const R = {
     // …then the traced coast over the top, from its own cached layer. One
     // step: the tracer's work belongs to whole regions, not to rows.
     steps.push(() => { this.buildShoreLayer(); g.drawImage(this.shoreLayer, 0, 0); });
+    /* …and then THE WOOD, LAST OF ALL (the tall wood, 2026-12): a tree is
+       taller than its tile now, and its crown rises over the ground BEHIND
+       it — a meadow's tufts, a worn path, the hue coat, the beach — so it is
+       laid after every one of them, stones and snags in the same y-sorted
+       stream (a stone in front of a trunk still covers it, one behind is
+       covered). The hue coat it no longer sits under is put on each tree
+       and stone as it is stamped (R.treeHue), by the ground at its foot. */
+    band((a, b) => this.clipBoard(g, () => this.forestStampBand(g, a, b)));
     /* …and the mountains NOT AT ALL. Their art lives outside the cache now —
        drawn as row strips interleaved with the units every frame, because an
        extruded mountain must OCCLUDE what stands behind it, and art baked
@@ -6448,12 +6558,13 @@ const R = {
        widening the rings keeps the reset-once/composite-once rule exact. */
     const W = CFG.W, ground = new Set(), deco = new Set();
     for (const [x, y] of list) {
-      const GR = this.groundRing(x, y, terr), DR = GR + 1;
-      for (let oy = -DR; oy <= DR; oy++) for (let ox = -DR; ox <= DR; ox++) {
+      // …one ring further NORTH where a tall wood stands within two (groundNorth)
+      const GR = this.groundRing(x, y, terr), DR = GR + 1, GN = this.groundNorth(x, y, terr);
+      for (let oy = -DR - GN; oy <= DR; oy++) for (let ox = -DR; ox <= DR; ox++) {
         const nx = x + ox, ny = y + oy;
         if (!MapGen.inB(nx, ny)) continue;
         deco.add(ny * W + nx);
-        if (ox >= -GR && ox <= GR && oy >= -GR && oy <= GR) ground.add(ny * W + nx);
+        if (ox >= -GR && ox <= GR && oy >= -GR - GN && oy <= GR) ground.add(ny * W + nx);
       }
     }
     /* ROW-MAJOR, LIKE THE FULL BAKE. A Set iterates in insertion order, and
@@ -6498,10 +6609,6 @@ const R = {
       this.clipTiles(g, groundL, () => {
         for (const k of decoL) this.grassCover(g, k % W, (k / W) | 0, terr);
         for (const k of decoL) this.rockMass(g, k % W, (k / W) | 0, terr);
-        // the wood re-stamped in the bake's own layer slot — after the
-        // stones, before the decals — trees based in the reset or one ring
-        // out, y-sorted; the clip keeps it byte-equal to a rebake
-        this.forestStampsNear(g, groundL, terr);
         for (const k of decoL) this.oreSlabs(g, k % W, (k / W) | 0, terr);
         for (const k of decoL) this.landDecals(g, k % W, (k / W) | 0, terr);
         // the hue coat paints inside its own tile only, so the RESET set is
@@ -6511,6 +6618,9 @@ const R = {
     });
     if (gx1 >= gx0) this.clipTiles(g, groundL, () =>
       this.blitShore(g, gx0, gy0, gx1 - gx0 + 1, gy1 - gy0 + 1));
+    // …and the wood LAST, in the bake's own slot (after the coast): every
+    // tree whose picture can reach the reset ground, y-sorted, clipped to it
+    this.clipBoard(g, () => this.clipTiles(g, groundL, () => this.forestStampsNear(g, groundL, terr)));
     // a fog reveal that uncovered mountain re-derives the strip layer (its
     // regions read seenTerrain); everything else leaves it alone
     for (const [x, y] of list)
@@ -6539,14 +6649,15 @@ const R = {
     // ground reset groundRing(), decals one ring further, everything clipped
     // to the reset — the bound and the reset-once/composite-once rule are
     // derived in drawTilesAt above
-    const GR = this.groundRing(x, y, terr), DR = GR + 1;
+    // …and one ring further NORTH where a tall wood stands within two (groundNorth)
+    const GR = this.groundRing(x, y, terr), DR = GR + 1, GN = this.groundNorth(x, y, terr);
     const inner5 = [];
-    for (let oy = -GR; oy <= GR; oy++) for (let ox = -GR; ox <= GR; ox++)
+    for (let oy = -GR - GN; oy <= GR; oy++) for (let ox = -GR; ox <= GR; ox++)
       if (MapGen.inB(x + ox, y + oy)) inner5.push((y + oy) * CFG.W + (x + ox));
     this.clipTiles(g, inner5, () => {
       for (const k of inner5) this.drawTile(g, k % CFG.W, (k / CFG.W) | 0);
     });
-    this.paintWaterIn(g, x - GR, y - GR, x + GR, y + GR);
+    this.paintWaterIn(g, x - GR, y - GR - GN, x + GR, y + GR);
     /* THE DECAL PASS REACHES ONE RING FURTHER THAN THE GROUND PASS — a decal
        anchored in the ring spills INTO the erased ground and must be
        restamped — but it paints CLIPPED TO THE GROUND THIS CALL ERASED,
@@ -6558,15 +6669,14 @@ const R = {
        once: the shore blit covers the same ground and nothing outside it. */
     this.clipBoard(g, () => {
       this.clipTiles(g, inner5, () => {         // …only the ground this call erased
-        for (let oy = -DR; oy <= DR; oy++) for (let ox = -DR; ox <= DR; ox++) {
+        for (let oy = -DR - GN; oy <= DR; oy++) for (let ox = -DR; ox <= DR; ox++) {
           const nx = x + ox, ny = y + oy;
           if (MapGen.inB(nx, ny)) this.grassCover(g, nx, ny, terr);
         }
-        for (let oy = -DR; oy <= DR; oy++) for (let ox = -DR; ox <= DR; ox++) {
+        for (let oy = -DR - GN; oy <= DR; oy++) for (let ox = -DR; ox <= DR; ox++) {
           const nx = x + ox, ny = y + oy;
           if (MapGen.inB(nx, ny)) this.rockMass(g, nx, ny, terr);
         }
-        this.forestStampsNear(g, inner5, terr);   // the bake's layer slot: after stones, before decals
         /* THE DEPOSIT, in this path too. drawTileAt has two repaint routines
            — the batch one above and this single-tile one — and the deposit
            pass was wired into only the first. A shore repaint therefore reset
@@ -6574,18 +6684,20 @@ const R = {
            bare ground but never this one, and the cache drifted one whole
            stone from a fresh bake. Found by tracing the repaint of a single
            shore tile pass by pass, not by reasoning about rings. */
-        for (let oy = -DR; oy <= DR; oy++) for (let ox = -DR; ox <= DR; ox++) {
+        for (let oy = -DR - GN; oy <= DR; oy++) for (let ox = -DR; ox <= DR; ox++) {
           const nx = x + ox, ny = y + oy;
           if (MapGen.inB(nx, ny)) this.oreSlabs(g, nx, ny, terr);
         }
-        for (let oy = -DR; oy <= DR; oy++) for (let ox = -DR; ox <= DR; ox++) {
+        for (let oy = -DR - GN; oy <= DR; oy++) for (let ox = -DR; ox <= DR; ox++) {
           const nx = x + ox, ny = y + oy;
           if (MapGen.inB(nx, ny)) this.landDecals(g, nx, ny, terr);
         }
         for (const k of inner5) this.hueTint(g, k % CFG.W, (k / CFG.W) | 0, terr);   // one coat on the reset ground
       });
     });
-    this.clipTiles(g, inner5, () => this.blitShore(g, x - GR, y - GR, 2 * GR + 1, 2 * GR + 1));   // the reset ground, whatever its ring
+    this.clipTiles(g, inner5, () => this.blitShore(g, x - GR, y - GR - GN, 2 * GR + 1, 2 * GR + 1 + GN));   // the reset ground, whatever its ring
+    // …and the wood last, as in the bake
+    this.clipBoard(g, () => this.clipTiles(g, inner5, () => this.forestStampsNear(g, inner5, terr)));
     if (terr[y * CFG.W + x] === T.MOUNTAIN) this._mtnDirty = true;
     if (window.Formations) Formations.noteTile(x, y);
   },
@@ -6766,6 +6878,7 @@ const R = {
     while (this.tickBake(1e9)) { /* finish whatever is left, now */ }
   },
   onNewGame() {
+    this._brLift = new Map();                                    // a drawbridge's swing is this world's
     if (window.Lookout) Lookout.onWorldChange();                 // a fall in flight belongs to the last world
     this._resTops = null;                                        // the art a gatherer stands behind (resTopAt) is this world's
     this._floors = null;                                         // …and so are the floors he stands on (floorAt)
@@ -7716,6 +7829,162 @@ const R = {
      trading places with every step anybody took beside it — the operator's
      "glitching on top and below each other". Clipped, and taking EVERYTHING
      in front in the pass's own order, no pixel outside the man can change. */
+  /* ================= THE BRIDGES (tests/bridges.mjs) =================
+     Each span wears its own picture, drawn by tools/bridge-art/make.mjs at
+     the dock's density (128 art px a tile): L1 timber on piles, L2 a stone
+     arch, L3 stone piers and a timber drawbridge. `bridgePic` is the ONE
+     answer to "what is drawn for this span and where": its raising stages
+     while a sapper's works stand on it (`upTo`'s -b1..-b3 by the works' share
+     done), battered and broken by its health (-d1 under two thirds, -d2
+     under a third), and a drawbridge's lift frame. A span still going up
+     under a sapper (no bridge yet) asks `bridgeSitePic`. Render state only. */
+  BRIDGE_RECT: { h: { dx: -12, dy: -16, w: 56, h: 56 }, v: { dx: -4, dy: -24, w: 40, h: 72 } },
+  // the drawbridge's swing: an eased share 0 (down) .. 1 (up), per span, never saved
+  _brLift: new Map(),
+  bridgeLiftTick(br, dt) {
+    if (!Bld.bridgeLifts || !Bld.bridgeLifts(br)) return;
+    const k = br.x + ',' + br.y, want = Bld.bridgeUp(br) ? 1 : 0;
+    let v = this._brLift.get(k);
+    if (v == null) v = want;                                    // first seen: settled, never swinging
+    else v += Math.max(-1, Math.min(1, want - v)) * Math.min(1, (dt || 0) * 1.4);
+    this._brLift.set(k, Math.max(0, Math.min(1, v)));
+  },
+  bridgePic(br) {
+    if (!window.Assets || !Assets.wantBridge) return null;
+    const dir = br.dir === 'v' ? 'v' : 'h', TL = CFG.TILE, R0 = this.BRIDGE_RECT[dir];
+    const rect = { x: br.x * TL + R0.dx, y: br.y * TL + R0.dy, w: R0.w, h: R0.h };
+    let name, fx = 0, fy = 0, frames = 1, rows = 1;
+    if (br.upgrading > 0 && br.upTo) {
+      const done = 1 - br.upgrading / (br.upTotal || br.upgrading);
+      name = `bridge-l${br.upTo}-${dir}-b${Math.min(3, 1 + Math.floor(done * 3))}`;
+    } else {
+      const lv = Math.max(1, Math.min(3, br.level || 1));
+      const dmg = br.hp <= br.maxhp / 3 ? 2 : br.hp <= br.maxhp * 2 / 3 ? 1 : 0;
+      if (lv === 3 && Bld.bridgeGate && Bld.bridgeGate(br)) name = 'bridge-l3-' + dir + '-piers';
+      else if (lv === 3) {
+        name = `bridge-l3-${dir}-lift`; frames = 6; rows = 3;
+        fx = Math.round((this._brLift.get(br.x + ',' + br.y) || 0) * 5); fy = dmg;
+      } else name = `bridge-l${lv}-${dir}` + (dmg ? '-d' + dmg : '');
+    }
+    const img = Assets.wantBridge(name);
+    if (!img) return null;
+    const sw = img.width / frames, sh = img.height / rows;
+    return { img, sx: fx * sw, sy: fy * sh, sw, sh, ...rect };
+  },
+  // the picture of a span a sapper is still raising (the 'bridge' terraform job)
+  bridgeSitePic(x, y, dir, prog) {
+    if (!window.Assets || !Assets.wantBridge) return null;
+    dir = dir === 'v' ? 'v' : 'h';
+    const img = Assets.wantBridge(`bridge-l1-${dir}-b${Math.min(3, 1 + Math.floor(Math.max(0, prog) * 3))}`);
+    if (!img) return null;
+    const TL = CFG.TILE, R0 = this.BRIDGE_RECT[dir];
+    return { img, sx: 0, sy: 0, sw: img.width, sh: img.height, x: x * TL + R0.dx, y: y * TL + R0.dy, w: R0.w, h: R0.h };
+  },
+  _blitPic(g, p, clip) {
+    if (clip) { g.save(); g.beginPath(); g.rect(clip.x0, clip.y0, clip.x1 - clip.x0, clip.y1 - clip.y0); g.clip(); }
+    const down = p.sw > p.w * 1.02;
+    if (down) { g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; }
+    g.drawImage(p.img, p.sx, p.sy, p.sw, p.sh, p.x, p.y, p.w, p.h);
+    if (down) g.imageSmoothingEnabled = false;
+    if (clip) g.restore();
+  },
+  drawBridge(g, br, clip) {
+    const p = this.bridgePic(br);
+    if (!p) return false;
+    this._blitPic(g, p, clip);
+    return true;
+  },
+  /* A HULL UNDER A SPAN IS DRAWN UNDER IT. Bridges are drawn before the units,
+     so a boat sailing through an arch was painted over the bridge. After each
+     hull, every span it is under or behind (its waterline north of the span's
+     own foot: the arch face's for a deck running east-west, the span's row for
+     one running north-south) is laid back over it, clipped to his picture —
+     the arch's opening is the picture's own transparency and shade, so the
+     boat shows through it, darkened. A picture only: no rule reads it.
+     …AND A RAISED LEAF STANDS IN FRONT OF THE BANK BEHIND IT: a north-south
+     drawbridge stands up over its north abutment once it is past 45°, so a
+     man on that bank (north of the hinge) is laid under the leaf — clipped
+     to the leaf alone, never the paving he stands on. */
+  // the art's own leaf geometry (tools/bridge-art/make.mjs l3v): hinge row 12,
+  // span 104, deck 38..90 art px, the lift frames' angles
+  _V_LEAF: { hinge: 12, len: 104, x0: 38, x1: 90, ang: [0, 18, 36, 54, 72, 82] },
+  occludeByBridges(g, u) {
+    if (!S.bridges || !S.bridges.length) return 0;
+    const TL = CFG.TILE, B = this.unitBox ? this.unitBox(u) : TL;
+    const foot = u.y * TL + TL / 2 - CFG.SPRITE_LIFT;
+    const clip = { x0: u.x * TL - B, y0: foot - B * 1.8, x1: u.x * TL + B, y1: foot + TL * 0.6 };
+    let n = 0;
+    if (!Units.isNaval(u)) {
+      const V = this._V_LEAF;
+      for (const br of S.bridges) {
+        if (br.dir !== 'v' || (br.level || 1) < 3 || Math.abs(br.x + 0.5 - u.x) > 1 || u.y > br.y + V.hinge / 128 || u.y < br.y - 2) continue;
+        const f = Math.round((this._brLift.get(br.x + ',' + br.y) || 0) * 5);
+        if (f < 3 || (Bld.bridgeGate && Bld.bridgeGate(br))) continue;
+        const a = V.ang[f] * Math.PI / 180, top = V.hinge + V.len * (Math.cos(a) - Math.sin(a));
+        const leaf = { x0: br.x * TL + V.x0 / 4, x1: br.x * TL + V.x1 / 4, y0: br.y * TL + top / 4 - 1, y1: br.y * TL + V.hinge / 4 + 1 };
+        const p = this.bridgePic(br); if (!p) continue;
+        const c = { x0: Math.max(clip.x0, leaf.x0), y0: Math.max(clip.y0, leaf.y0), x1: Math.min(clip.x1, leaf.x1), y1: Math.min(clip.y1, leaf.y1) };
+        if (c.x1 <= c.x0 || c.y1 <= c.y0) continue;
+        this._blitPic(g, p, c); n++;
+      }
+      return n;
+    }
+    for (const br of S.bridges) {
+      if (Math.abs(br.x + 0.5 - u.x) > 3 || Math.abs(br.y + 0.5 - u.y) > 3) continue;
+      if (u.y >= br.y + (br.dir === 'v' ? 1 : 1.12)) continue;      // he is in front of it
+      if (!this.rememberedAt(MapGen.idx(br.x, br.y))) continue;
+      const p = this.bridgePic(br); if (!p) continue;
+      const c = { x0: Math.max(clip.x0, p.x), y0: Math.max(clip.y0, p.y), x1: Math.min(clip.x1, p.x + p.w), y1: Math.min(clip.y1, p.y + p.h) };
+      if (c.x1 <= c.x0 || c.y1 <= c.y0) continue;
+      this._blitPic(g, p, c); n++;
+    }
+    return n;
+  },
+  // the procedural plank deck: the stand-in while a span's picture is on its way
+  drawBridgeOld(g, br) {
+    const TL = CFG.TILE, WP = ART.PALETTE.wood, ST = ART.PALETTE.stone;
+        const bx = br.x * TL, by = br.y * TL, lv = br.level || 1, dir = br.dir || 'h';
+        const stone = lv >= 3;                                            // L3 deck is dressed stone
+        const deck = stone ? ST[2] : WP[2], lit = stone ? ST[3] : WP[3], seam = stone ? ST[1] : WP[1];
+        const fac = br.owner === 'P' ? ART.PALETTE.blue[2] : ART.PALETTE.red[2];
+        if (dir === 'v') {   // deck spans N–S: planks run N–S (horizontal seams), rails E/W
+          g.fillStyle = deck; g.fillRect(bx + 5, by, TL - 10, TL);
+          g.fillStyle = lit; g.fillRect(bx + 5, by, 3, TL);
+          g.fillStyle = seam; for (let py = 3; py < TL; py += 6) g.fillRect(bx + 5, by + py, TL - 10, 1);
+          if (lv >= 2) { g.fillStyle = ST[1]; g.fillRect(bx + 4, by, TL - 8, 4); g.fillRect(bx + 4, by + TL - 4, TL - 8, 4); g.fillStyle = ST[3]; g.fillRect(bx + 4, by, 3, 4); g.fillRect(bx + 4, by + TL - 4, 3, 4); }  // stone piers
+          g.fillStyle = fac; g.fillRect(bx + 4, by, 2, TL); g.fillRect(bx + TL - 6, by, 2, TL);
+        } else {             // deck spans E–W: planks run E–W (vertical seams), rails N/S
+          g.fillStyle = deck; g.fillRect(bx, by + 5, TL, TL - 10);
+          g.fillStyle = lit; g.fillRect(bx, by + 5, TL, 3);
+          g.fillStyle = seam; for (let px = 3; px < TL; px += 6) g.fillRect(bx + px, by + 5, 1, TL - 10);
+          if (lv >= 2) { g.fillStyle = ST[1]; g.fillRect(bx, by + 4, 4, TL - 8); g.fillRect(bx + TL - 4, by + 4, 4, TL - 8); g.fillStyle = ST[3]; g.fillRect(bx, by + 4, 4, 3); g.fillRect(bx + TL - 4, by + 4, 4, 3); }  // stone piers
+          g.fillStyle = fac; g.fillRect(bx, by + 4, TL, 2); g.fillRect(bx, by + TL - 6, TL, 2);
+        }
+        if (lv > 1) { g.fillStyle = ART.PALETTE.gold[2]; for (let i = 0; i < lv; i++) g.fillRect(bx + 4 + i * 4, by + TL / 2 - 1, 2, 2); }  // level pips
+        /* WORKS ON THE SPAN: reinforcing to the next tier takes days and a
+           sapper standing at it, so the bridge wears a work site — lashed
+           poles along the rails and the usual gold build bar. It stays
+           CROSSABLE the whole time; this is a re-facing, not a rebuild. */
+        if (br.upgrading > 0) {
+          // dressed blocks waiting along the span and straw-coloured lashings
+          // over the rails: PALE marks, because at 32px anything in the deck's
+          // own brown reads as a hole in the planking rather than work on it
+          const TH2 = ART.PALETTE.thatch, ST2 = ART.PALETTE.stone;
+          if (dir === 'v') {
+            for (let py = 4; py < TL - 7; py += 9) {
+              g.fillStyle = ST2[2]; g.fillRect(bx + 10, by + py, 12, 5);
+              g.fillStyle = ST2[4]; g.fillRect(bx + 10, by + py, 12, 2);
+            }
+            g.fillStyle = TH2[2]; g.fillRect(bx + 6, by, 2, TL); g.fillRect(bx + TL - 8, by, 2, TL);
+          } else {
+            for (let px = 4; px < TL - 7; px += 9) {
+              g.fillStyle = ST2[2]; g.fillRect(bx + px, by + 10, 5, 12);
+              g.fillStyle = ST2[4]; g.fillRect(bx + px, by + 10, 2, 12);
+            }
+            g.fillStyle = TH2[2]; g.fillRect(bx, by + 6, TL, 2); g.fillRect(bx, by + TL - 8, TL, 2);
+          }
+        }
+  },
   occludeByForts(g, u) {
     if (!this._bHasFort) return;                                   // nothing drawn tall this frame
     const TL = CFG.TILE, tx = u.x | 0, ty = u.y | 0;
@@ -7820,6 +8089,263 @@ const R = {
     }
     return t === T.BARREN || t === T.TRENCH || t === T.MOUND;
   },
+  /* THE TALL WOOD STANDS IN FRONT OF WHAT IS BEHIND IT (the tall wood,
+     2026-12 — "the trees were the same size as the people"). A tree is
+     taller than its tile now, and the wood is baked into the terrain cache,
+     which draws before every building and unit — so whoever stands NORTH of
+     a tree, where its crown rises, would be drawn over the crown. After each
+     unit and each building, every tree (a snag, a burning tree) whose FOOT
+     lies south of it and whose picture reaches it is laid back over it,
+     clipped to its picture, in the stream's own order: inside the clip the
+     picture is the wood's, with the man or the house slotted in at its
+     depth. The deposit stones are the resource-front rule's (occludeByResource)
+     and stay there. Purely a picture: R.unitHit, the pathing and every rule
+     are untouched. `body` (a unit's core box) asks how much of it the
+     crowns cover, for the silhouette (TREE_HIDE); answers {n, cover, row}. */
+  TREE_HIDE: 0.5,
+  _treeArt(t) {
+    const rev = Assets.treesRev, k = LAND.TREE_MUTE;
+    if (t._artRev !== rev || t._artK !== k) {
+      t._art = Assets.treePiece(t.kind, t.pickRr, (t.wx * 73856093 ^ t.wy * 19349663) >>> 0);
+      t._artRev = rev; t._artK = k;
+    }
+    return t._art;
+  },
+  _treesOver(g, clip, minFoot, body, mask, spill) {
+    const none = { n: 0, cover: 0, row: 0 };
+    if (!this.terrainCache || !this._stampMode() || typeof Assets === 'undefined') return none;
+    const TL = CFG.TILE, W = CFG.W, H = CFG.H, terr = S.map.seenTerrain || S.map.terrain;
+    const F = S.wildfire, fireOn = !!(F && F.phase === 'burn' && F.burning);
+    const tx0 = Math.max(1, Math.floor(clip.x0 / TL) - 1), tx1 = Math.min(W - 2, Math.floor(clip.x1 / TL) + 1);
+    const ty0 = Math.max(1, Math.floor(clip.y0 / TL), Math.floor(minFoot / TL)), ty1 = Math.min(H - 2, Math.floor(clip.y1 / TL) + 2);
+    let list = null, row = 1e9;
+    // an entry is a tree (a snag) or a burning tree's record, drawn into whichever context lays it;
+    // `pic` at (px, py) is its picture (the living piece for a burning tree), for the cover
+    const take = (wx, wy, x, y, w, h, t, rec, pic, px, py) => {
+      if (wy <= minFoot) return;                                      // its foot is behind his: he stands in front
+      if (x >= clip.x1 || y >= clip.y1 || x + w <= clip.x0 || y + h <= clip.y0) return;
+      if (spill) {
+        // for a layer on the ground: nothing is laid on a wood's own tiles,
+        // so a tree whose whole picture lies over the wood is already right
+        let open = false;
+        const ax0 = Math.floor(x / TL), ax1 = Math.floor((x + w - 1) / TL), ay0 = Math.floor(y / TL), ay1 = Math.floor((y + h - 1) / TL);
+        for (let yy = ay0; yy <= ay1 && !open; yy++) for (let xx = ax0; xx <= ax1; xx++)
+          if (xx < 0 || yy < 0 || xx >= W || yy >= H || terr[yy * W + xx] !== T.FOREST) { open = true; break; }
+        if (!open) return;
+      }
+      (list || (list = [])).push({ wx, wy, t, rec, pic, px, py, x, y, w, h });
+      row = Math.min(row, Math.floor(wy / TL));
+    };
+    const now = performance.now() / 1000;
+    for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+      const i = ty * W + tx, t0 = terr[i];
+      if (t0 === T.FOREST) {
+        if (fireOn && F.burning[i] != null) {
+          // a burning stand left the bake: its trees are laid again as they burn
+          for (const rec of this._burnRecs(i)) {
+            const t = rec.t, art = this._treeArt(t), w = art ? art.width + 16 : 40, h = art ? art.height + 16 : 48;
+            take(t.wx, t.wy, t.wx - (w >> 1), t.wy - h, w, h, null, rec, art, art ? t.wx - (art.width >> 1) : 0, art ? t.wy - art.height : 0);
+          }
+          continue;
+        }
+        for (const t of this.forestLayoutAt(tx, ty, terr, false, true)) {
+          const art = this._treeArt(t);
+          if (art) take(t.wx, t.wy, t.wx - (art.width >> 1), t.wy - art.height, art.width, art.height, t, null, art, t.wx - (art.width >> 1), t.wy - art.height);
+          else take(t.wx, t.wy, t.wx - t.rr - 2, t.wy - 2 * t.rr - 5, 2 * t.rr + 4, 2 * t.rr + 6, t, null, null, 0, 0);
+        }
+      } else if (t0 === T.RUIN && this.snagAt(i)) {
+        for (const t of this.snagLayoutAt(tx, ty, terr)) {
+          const art = this._treeArt(t), sn = art && this.snagPiece(art, t.snag);
+          const sx = sn ? Math.round(t.wx - (art.width >> 1) + art.width / 2 - sn.width / 2) : 0;
+          if (sn) take(t.wx, t.wy, sx, t.wy - sn.height, sn.width, sn.height, t, null, sn, sx, t.wy - sn.height);
+        }
+      }
+    }
+    if (!list) return none;
+    const bp = this.boardPx();
+    const x0 = Math.max(clip.x0, bp.x0), y0 = Math.max(clip.y0, bp.y0), x1 = Math.min(clip.x1, bp.x1), y1 = Math.min(clip.y1, bp.y1);
+    if (x1 <= x0 || y1 <= y0) return none;
+    list.sort((a, b) => (a.wy - b.wy) || (a.wx - b.wx));
+    const lay = (c) => {
+      const sm = c.imageSmoothingEnabled; c.imageSmoothingEnabled = false;
+      for (const e of list) { if (e.rec) this._drawBurnTree(c, e.rec, now); else this._stampOne(c, e.t, null); }
+      c.imageSmoothingEnabled = sm;
+    };
+    // (through his frame, the trees in front of him are counted even where none
+    // of it lands on the canvas: they are in front of him all the same)
+    if (mask) this._layThrough(g, x0, y0, x1, y1, lay, mask);
+    else {
+      g.save();
+      g.beginPath(); g.rect(x0, y0, x1 - x0, y1 - y0); g.clip();
+      lay(g);
+      g.restore();
+    }
+    /* HOW MUCH OF HIM THE WOOD HIDES: his picture sampled on a 6x9 grid —
+       only where he is opaque (body.img, his frame, when given) — a sample
+       hidden where any tree in front of him is opaque there (its own pixels,
+       R._artAlpha). The boxes alone read a man with only his feet in the
+       leaves as wholly gone, and he came back as a ghost over the leaves. */
+    let frac = 0;
+    if (body) {
+      const NX = 6, NY = 9, bw = body.x1 - body.x0, bh = body.y1 - body.y0, im = body.img;
+      let all = 0, hit = 0;
+      for (let iy = 0; iy < NY; iy++) for (let ix = 0; ix < NX; ix++) {
+        const qx = body.x0 + (ix + 0.5) * bw / NX, qy = body.y0 + (iy + 0.5) * bh / NY;
+        if (im && !this._artAlpha(im, Math.floor((qx - body.x0) * im.width / bw), Math.floor((qy - body.y0) * im.height / bh))) continue;
+        all++;
+        for (const e of list) {
+          if (qx < e.x || qx >= e.x + e.w || qy < e.y || qy >= e.y + e.h) continue;
+          if (!e.pic || this._artAlpha(e.pic, Math.floor(qx - e.px), Math.floor(qy - e.py))) { hit++; break; }
+        }
+      }
+      frac = all ? hit / all : 0;
+    }
+    return { n: list.length, cover: frac, row };
+  },
+  /* THROUGH HIS OWN PICTURE ONLY. A tree laid back over a man may not touch
+     anything round him: a building drawn earlier that stands IN FRONT of the
+     tree (its foot south of the tree's) keeps its pixels, and so does his
+     ring and his bar. So the trees go onto a scratch at the world's device
+     pixels, are cut to the man's own frame ('destination-in', one image),
+     and only that is laid on the world. `lay(ctx)` draws them in world
+     coordinates; `mask` is {img, x, y, w, h}, the frame as the unit pass drew
+     it, and its `shadow` {x, y, rx, ry} the ellipse the unit pass laid at his
+     feet. Answers whether anything landed on the canvas. */
+  _layThrough(g, x0, y0, x1, y1, lay, mask) {
+    const m = g.getTransform();
+    if (m.b || m.c) {                                                // never in the world pass; stand down to the plain clip
+      g.save(); g.beginPath(); g.rect(x0, y0, x1 - x0, y1 - y0); g.clip(); lay(g); g.restore();
+      return true;
+    }
+    const cw = g.canvas.width, ch = g.canvas.height;
+    const dx0 = Math.max(0, Math.floor(Math.min(m.a * x0, m.a * x1) + m.e)), dx1 = Math.min(cw, Math.ceil(Math.max(m.a * x0, m.a * x1) + m.e));
+    const dy0 = Math.max(0, Math.floor(Math.min(m.d * y0, m.d * y1) + m.f)), dy1 = Math.min(ch, Math.ceil(Math.max(m.d * y0, m.d * y1) + m.f));
+    const w = dx1 - dx0, h = dy1 - dy0;
+    if (w <= 0 || h <= 0) return false;
+    let sc = this._treeScr;
+    if (!sc) sc = this._treeScr = document.createElement('canvas');
+    if (sc.width < w || sc.height < h) { sc.width = Math.max(sc.width, w, 64); sc.height = Math.max(sc.height, h, 64); }
+    const s = sc.getContext('2d');
+    s.setTransform(1, 0, 0, 1, 0, 0);
+    s.globalCompositeOperation = 'source-over'; s.globalAlpha = 1;
+    s.clearRect(0, 0, w, h);
+    s.setTransform(m.a, 0, 0, m.d, m.e - dx0, m.f - dy0);
+    s.save(); s.beginPath(); s.rect(x0, y0, x1 - x0, y1 - y0); s.clip();
+    lay(s);
+    s.restore();
+    const sh = mask.shadow;
+    if (sh) {
+      // his frame AND the shadow at his feet: the ground he stands on is behind the tree too
+      let mc = this._treeMsk;
+      if (!mc) mc = this._treeMsk = document.createElement('canvas');
+      if (mc.width < w || mc.height < h) { mc.width = Math.max(mc.width, w, 64); mc.height = Math.max(mc.height, h, 64); }
+      const q = mc.getContext('2d');
+      q.setTransform(1, 0, 0, 1, 0, 0);
+      q.clearRect(0, 0, w, h);
+      q.setTransform(m.a, 0, 0, m.d, m.e - dx0, m.f - dy0);
+      q.imageSmoothingEnabled = false;
+      q.drawImage(mask.img, mask.x, mask.y, mask.w, mask.h);
+      q.fillStyle = '#000';
+      q.beginPath(); q.ellipse(sh.x, sh.y, sh.rx, sh.ry, 0, 0, Math.PI * 2); q.fill();
+      s.setTransform(1, 0, 0, 1, 0, 0);
+      s.globalCompositeOperation = 'destination-in';
+      s.drawImage(mc, 0, 0, w, h, 0, 0, w, h);
+    } else {
+      s.globalCompositeOperation = 'destination-in';
+      s.imageSmoothingEnabled = false;
+      s.drawImage(mask.img, mask.x, mask.y, mask.w, mask.h);
+    }
+    s.globalCompositeOperation = 'source-over';
+    s.setTransform(1, 0, 0, 1, 0, 0);
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    g.drawImage(sc, 0, 0, w, h, dx0, dy0, w, h);
+    g.restore();
+    return true;
+  },
+  /* THE WOOD OVER WHAT LIES ON THE GROUND. The wood is baked into the terrain
+     cache, so anything drawn on the ground AFTER the cache (a road, a yard of
+     worn earth, a carcass, a ruin, an ash heap, a remembered building in the
+     fog) would lie over a crown rising into its tile from the wood south of
+     it. Each of those layers asks for the trees standing in front of it —
+     their foot south of `minFoot` (world px; a flat layer passes nothing,
+     and every tree is in front of the bare ground) — laid back over its own
+     rect, in the stream's order. Nothing near a wood: no tree, no draw. */
+  relayWood(g, x0, y0, x1, y1, minFoot) {
+    if (!this._stampMode() || !(x1 > x0) || !(y1 > y0)) return 0;
+    return this._treesOver(g, { x0, y0, x1, y1 }, minFoot == null ? -1e9 : minFoot, null, null, true).n;
+  },
+  /* WHICH TREE IS UNDER THE FINGER (the tall wood). A crown rises over the
+     tile behind its foot, so a tap on the crown lands on THAT tile's ground —
+     and what the player pointed at was the tree. The forest tile whose tree
+     is opaque at world point (px, py), the frontmost of them; null if none.
+     Asked by the taps (UI.treeTap), the hover and the cursor (js/feel.js);
+     a picture's own pixels, as R.unitHit is for a man. */
+  _alphaMask: new WeakMap(),
+  _artAlpha(c, x, y) {
+    if (x < 0 || y < 0 || x >= c.width || y >= c.height) return false;
+    let m = this._alphaMask.get(c);
+    if (m === undefined) {
+      m = null;
+      try {
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        m = new Uint8Array(c.width * c.height);
+        for (let k = 0; k < m.length; k++) m[k] = d[k * 4 + 3] > 127 ? 1 : 0;
+      } catch (e) { m = null; }                     // tainted (a page from disk): the box answers
+      this._alphaMask.set(c, m);
+    }
+    return m ? !!m[y * c.width + x] : true;
+  },
+  treeTileAt(px, py) {
+    if (!S || !S.map || !this._stampMode() || typeof Assets === 'undefined') return null;
+    const TL = CFG.TILE, W = CFG.W, H = CFG.H, terr = S.map.seenTerrain || S.map.terrain;
+    const tx = Math.floor(px / TL), ty = Math.floor(py / TL);
+    let best = null, bwy = -1e9;
+    for (let y = ty; y <= ty + 2; y++) for (let x = tx - 1; x <= tx + 1; x++) {
+      if (x < 1 || y < 1 || x > W - 2 || y > H - 2 || terr[y * W + x] !== T.FOREST) continue;
+      for (const t of this.forestLayoutAt(x, y, terr, false, true)) {
+        if (t.wy <= bwy) continue;
+        const art = this._treeArt(t);
+        if (!art) continue;
+        if (this._artAlpha(art, Math.floor(px) - (t.wx - (art.width >> 1)), Math.floor(py) - (t.wy - art.height))) { best = { x, y }; bwy = t.wy; }
+      }
+    }
+    return best;
+  },
+  // a unit: his picture as the unit pass drew it (the lean, the kind's box) —
+  // `pic` {img, x, y, w, h} is that frame, and the trees are cut to it
+  // (_layThrough); without it (a dying man's tumble) his own sprite in his box
+  occludeByTrees(g, u, pic) {
+    if (!this._stampMode() || u.perch || u.climb) return null;
+    const TL = CFG.TILE;
+    const lean = this.workLean ? this.workLean(u) : null;
+    const wx = lean ? lean.x : u.x, wy = lean ? lean.y : u.y;
+    const B = this.unitBox ? this.unitBox(u) : TL;
+    const foot = wy * TL + TL / 2 - CFG.SPRITE_LIFT;
+    let mask = pic;
+    if (!mask) {
+      const img = this.unitSprite ? this.unitSprite(u) : null;
+      if (!img) return null;
+      const D = this.frameBox ? this.frameBox(u, img, B) : B;
+      mask = { img, x: wx * TL - D / 2, y: this.frameTop ? this.frameTop(wy, B, D) : foot - B, w: D, h: D };
+    }
+    const clip = { x0: mask.x, y0: mask.y, x1: mask.x + mask.w, y1: mask.y + mask.h };
+    const sh = mask.shadow;
+    if (sh) { clip.x0 = Math.min(clip.x0, sh.x - sh.rx - 1); clip.x1 = Math.max(clip.x1, sh.x + sh.rx + 1); clip.y1 = Math.max(clip.y1, sh.y + sh.ry + 1); }
+    const body = { x0: mask.x, y0: mask.y, x1: mask.x + mask.w, y1: mask.y + mask.h, img: mask.img };
+    const r = this._treesOver(g, clip, foot, body, mask);
+    // a wall, gate or tower standing in front of the trees just laid goes back over them
+    if (r.n && this._bHasFort) this.redrawFront(g, clip, r.row + 1, true);
+    return r;
+  },
+  // a building: trees whose foot lies south of its front edge, over its picture
+  occludeBldByTrees(g, b) {
+    if (!this._stampMode()) return 0;
+    const TL = CFG.TILE, front = (b.y + Bld.size(b)) * TL;
+    const r = this._picRect(b);
+    return this._treesOver(g, r, front - 0.5, null).n;
+  },
   occludeByResource(g, u) {
     const TX = window.TerrainX;
     if (!this.terrainCache || !TX || !TX.on || !TX._painted) return 0;
@@ -7853,6 +8379,7 @@ const R = {
       if (t !== T.FOREST && t !== T.HILLS && t !== T.FERTILE) continue;
       if (ty <= row) continue;                                      // not south of the ground he stands on
       if (t === T.FOREST && this.burningAt && this.burningAt(i)) continue;
+      if (t === T.FOREST && this._stampMode()) continue;            // the tall wood: occludeByTrees lays it, tree by tree
       const x0 = Math.max(ux0, (tx - F.SIDE) * TL), x1 = Math.min(ux1, (tx + 1 + F.SIDE) * TL);
       const yb = Math.max(knee, (ty - F.OVER) * TL), ym = Math.max(yb, ty * TL), y1 = Math.min(bot, (ty + 1) * TL);
       if (x1 <= x0 || y1 <= yb) continue;
@@ -8309,6 +8836,7 @@ const R = {
       g.imageSmoothingEnabled = false;
       g.drawImage(rd, bx - RG.tile * k, by + RG.top * k, rd.width * k, rd.height * k);
       g.restore();
+      this.relayWood(g, x0, by, x1, by + TL);   // a crown rising over the road stands over it
     }
   },
   /* THE DOORS ACROSS THE GAP, drawn on the art's own grain over the posts'
@@ -10935,13 +11463,17 @@ const R = {
   },
   /* not every tree stands as a snag: most of a burnt wood goes down WITH the
      fire, and what is left standing is a sparse field of black trunks over
-     the ash — open ground that looks open. A hash keeps SNAG_KEEP of them
-     (and the stand's tallest always), the rest crumble while they die. */
-  SNAG_KEEP: 0.28,
+     the ash — open ground that looks open. A tree's own hash keeps it, the
+     bigger the likelier: SNAG_KEEP of the grown trees, twice that of the
+     elders (a great trunk stands longest), half of the young; the rest
+     crumble while they die. THE TALL WOOD (build 249): a tile holds two or
+     three tall trees, and the old rule — the stand's tallest always, so a
+     snag on every burnt tile — stood a thicket of black trunks there, half
+     the wood still standing; a tile may be left bare ash now. */
+  SNAG_KEEP: 0.34,
   snagKeep(t, L) {
-    let tall = L[0];
-    for (const u of L) if (u.pickRr > tall.pickRr || (u.pickRr === tall.pickRr && u.wy > tall.wy)) tall = u;
-    return t === tall || ((((t.wx * 2654435761) ^ (t.wy * 40503)) >>> 0) % 1000) / 1000 < this.SNAG_KEEP;
+    const w = t.pickRr >= 12 ? 2 : t.pickRr >= 8 ? 1 : 0.5;
+    return ((((t.wx * 2654435761) ^ (t.wy * 40503)) >>> 0) % 1000) / 1000 < this.SNAG_KEEP * w;
   },
   snagTrees(tx, ty, terr) {
     const L = this.forestLayoutAt(tx, ty, this._fireTerr(terr), true);
@@ -11031,72 +11563,83 @@ const R = {
   drawBurningWood(g) {
     const F = S.wildfire;
     if (!F || F.phase !== 'burn' || !this._stampMode()) return;
-    const TL = CFG.TILE, W = CFG.W, C = CFG.WILDFIRE, FC = this.FIRE, v = this.viewTiles();
-    const now = performance.now() / 1000, terr = S.map.terrain;
-    const struckI = F.struck != null ? F.struck : -1;
-    const wx0 = (F.wind && F.wind[0]) || 0;
-    // a stand's layout cannot change while it burns: read once per fire, not per frame
-    const lay = this._burnLayout && this._burnLayout.fire === F ? this._burnLayout : (this._burnLayout = { fire: F, m: new Map() });
+    const W = CFG.W, v = this.viewTiles();
+    const now = performance.now() / 1000;
     const trees = [];
     for (const k in F.burning) {
       const i = +k, x = i % W, y = (i / W) | 0;
+      // a tall crown rises up to two rows north of its foot: the rows below the view count
       if (x < v.x0 - 2 || x > v.x1 + 2 || y < v.y0 - 2 || y > v.y1 + 3) continue;
-      if (!this.rememberedAt(i) || terr[i] !== T.FOREST) continue;
-      const tileS = F.burning[k];
-      let L = lay.m.get(i);
-      if (!L) { L = this.forestLayoutAt(x, y, this._fireTerr(terr), true); lay.m.set(i, L); }
-      for (const t of L) trees.push({ t, s: this._treeBurnS(t, tileS, i === struckI), tileS, keep: this.snagKeep(t, L) });
+      for (const rec of this._burnRecs(i)) trees.push(rec);
     }
     if (!trees.length) return;
     trees.sort((a, b) => (a.t.wy - b.t.wy) || (a.t.wx - b.t.wx));
     const sm = g.imageSmoothingEnabled; g.imageSmoothingEnabled = false;
-    for (const { t, s, tileS, keep } of trees) {
-      const h2 = (t.wx * 73856093 ^ t.wy * 19349663) >>> 0;
-      const art = Assets.treePiece(t.kind, t.pickRr, h2);
-      const fr = art && art._cfName ? this.burnFrame(art._cfName, h2, now) : null;
-      const ax = art ? t.wx - (art.width >> 1) + art.width / 2 : t.wx;   // the piece's own centre line
-      const living = () => { if (art) g.drawImage(art, t.wx - (art.width >> 1), t.wy - art.height); };
-      const fire = () => {                                       // the burning self, 2:1 into its world box
-        const D = fr.width / 2;
-        if (art && art._cfFlip) { g.save(); g.translate(2 * ax, 0); g.scale(-1, 1); g.drawImage(fr, ax - D / 2, t.wy - D, D, D); g.restore(); }
-        else g.drawImage(fr, ax - D / 2, t.wy - D, D, D);
-      };
-      const charT = tileS - (C.burnS - FC.charS);              // the tile's last charS: the dying
-      if (s < 0 || !fr) {
-        living();
-        if (!fr && s >= 0) this._procFlames(g, t, art, Math.min(1, s / FC.catchS), now, h2);
-        continue;
-      }
-      if (charT >= 0) {
-        const sn = this.snagPiece(art, 'hot');
-        if (sn) {
-          const sx = Math.round(ax - sn.width / 2), sy = t.wy - sn.height;
-          if (keep) g.drawImage(sn, sx, sy);
-          else {
-            // a tree that will not stand crumbles down into the fire as it dies
-            const gone = Math.min(1, charT / FC.charS), cut = Math.round(sy + sn.height * gone);
-            if (cut < t.wy) this._clipRows(g, [[sx, cut, sn.width, t.wy - cut]], () => g.drawImage(sn, sx, sy));
-          }
-        }
-        // the fire draws up out of the crown: the rows still burning are the top `left` of it
-        const left = 1 - Math.min(1, charT / (FC.charS * 0.72));
-        if (left > 0) {
-          const D = fr.width / 2, top = Math.floor(t.wy - D), cut = Math.round(t.wy - D + D * left);
-          if (cut > top) this._clipRows(g, [[Math.floor(ax - D / 2) - 1, top, D + 2, cut - top]], fire);
-        }
-        continue;
-      }
-      if (s < FC.catchS) {
-        living();
-        // the crown takes fire from its windward shoulder, outward
-        const k = s / FC.catchS, hh = art ? art.height : 16, ww = art ? art.width : 12;
-        const cx = ax - wx0 * ww * 0.3, cy = t.wy - hh * 0.7, R = Math.max(ww, hh) * 1.25 * k * (2 - k);
-        this._clipRows(g, this._discRows(cx, cy, R), fire);
-        continue;
-      }
-      fire();
-    }
+    for (const rec of trees) this._drawBurnTree(g, rec, now);
     g.imageSmoothingEnabled = sm;
+  },
+  // a burning tile's trees, each on its own clock — the stand's layout read
+  // once per fire (it cannot change while it burns); [] for a tile not burning
+  _burnRecs(i) {
+    const F = S.wildfire, terr = S.map.terrain;
+    if (!F || F.phase !== 'burn' || F.burning[i] == null) return [];
+    if (!this.rememberedAt(i) || terr[i] !== T.FOREST) return [];
+    const lay = this._burnLayout && this._burnLayout.fire === F ? this._burnLayout : (this._burnLayout = { fire: F, m: new Map() });
+    let L = lay.m.get(i);
+    if (!L) { L = this.forestLayoutAt(i % CFG.W, (i / CFG.W) | 0, this._fireTerr(terr), true); lay.m.set(i, L); }
+    const tileS = F.burning[i], struck = F.struck != null && F.struck === i;
+    return L.map(t => ({ t, s: this._treeBurnS(t, tileS, struck), tileS, keep: this.snagKeep(t, L) }));
+  },
+  // one burning tree, as drawBurningWood lays it — the occlusion (R._treesOver)
+  // lays a tree in front of a unit again through this same drawing
+  _drawBurnTree(g, rec, now) {
+    const F = S.wildfire, C = CFG.WILDFIRE, FC = this.FIRE;
+    const wx0 = (F && F.wind && F.wind[0]) || 0;
+    const { t, s, tileS, keep } = rec;
+    const h2 = (t.wx * 73856093 ^ t.wy * 19349663) >>> 0;
+    const art = Assets.treePiece(t.kind, t.pickRr, h2);
+    const fr = art && art._cfName ? this.burnFrame(art._cfName, h2, now) : null;
+    const ax = art ? t.wx - (art.width >> 1) + art.width / 2 : t.wx;   // the piece's own centre line
+    const living = () => { if (art) g.drawImage(this.treeHue(art, t.wx, t.wy), t.wx - (art.width >> 1), t.wy - art.height); };
+    const fire = () => {                                       // the burning self, 2:1 into its world box
+      const D = fr.width / 2;
+      if (art && art._cfFlip) { g.save(); g.translate(2 * ax, 0); g.scale(-1, 1); g.drawImage(fr, ax - D / 2, t.wy - D, D, D); g.restore(); }
+      else g.drawImage(fr, ax - D / 2, t.wy - D, D, D);
+    };
+    const charT = tileS - (C.burnS - FC.charS);              // the tile's last charS: the dying
+    if (s < 0 || !fr) {
+      living();
+      if (!fr && s >= 0) this._procFlames(g, t, art, Math.min(1, s / FC.catchS), now, h2);
+      return;
+    }
+    if (charT >= 0) {
+      const sn0 = this.snagPiece(art, 'hot'), sn = sn0 && this.treeHue(sn0, t.wx, t.wy);
+      if (sn) {
+        const sx = Math.round(ax - sn.width / 2), sy = t.wy - sn.height;
+        if (keep) g.drawImage(sn, sx, sy);
+        else {
+          // a tree that will not stand crumbles down into the fire as it dies
+          const gone = Math.min(1, charT / FC.charS), cut = Math.round(sy + sn.height * gone);
+          if (cut < t.wy) this._clipRows(g, [[sx, cut, sn.width, t.wy - cut]], () => g.drawImage(sn, sx, sy));
+        }
+      }
+      // the fire draws up out of the crown: the rows still burning are the top `left` of it
+      const left = 1 - Math.min(1, charT / (FC.charS * 0.72));
+      if (left > 0) {
+        const D = fr.width / 2, top = Math.floor(t.wy - D), cut = Math.round(t.wy - D + D * left);
+        if (cut > top) this._clipRows(g, [[Math.floor(ax - D / 2) - 1, top, D + 2, cut - top]], fire);
+      }
+      return;
+    }
+    if (s < FC.catchS) {
+      living();
+      // the crown takes fire from its windward shoulder, outward
+      const k = s / FC.catchS, hh = art ? art.height : 16, ww = art ? art.width : 12;
+      const cx = ax - wx0 * ww * 0.3, cy = t.wy - hh * 0.7, R = Math.max(ww, hh) * 1.25 * k * (2 - k);
+      this._clipRows(g, this._discRows(cx, cy, R), fire);
+      return;
+    }
+    fire();
   },
   // the procedural fire inside a crown (no strip yet, and the catch's first flicker):
   // specks of flame lit inside the silhouette, licks climbing out of its top
@@ -11365,6 +11908,7 @@ const R = {
           const h2 = (t.wx * 73856093 ^ t.wy * 19349663) >>> 0;
           let spr = Assets.treePiece(t.kind, t.pickRr, h2);
           if (snag) { spr = this.snagPiece(spr, 'cold'); if (!spr) continue; }
+          if (spr) spr = this.treeHue(spr, t.wx, t.wy);       // the very picture the bake laid
           if (!spr) {
             // the procedural fallback tree, rasterized once for its fall
             const w = t.rr * 2 + 10, hh2 = t.rr * 2 + 12;
@@ -11382,6 +11926,10 @@ const R = {
         return;
       }
     }
+    // a burnt tile's snags are pieces: one left bare ash (the tall wood keeps
+    // no snag on every tile), or a wood with no catalog, has none to fell —
+    // never the living forest tile's shear over the ash
+    if (snag) return;
     const spr = (window.Assets && Assets.terrainImg(T.FOREST, h >>> 3))
       || this.forestSpriteAt(x, y, S.map.terrain);
     if (!spr || !spr.width) return;
@@ -15414,8 +15962,11 @@ const R = {
     if (u.task && u.task.type === 'gather' && S && S.map) {
       const pose = this.unitPose(u);
       const tt = S.map.terrain[u.task.y * CFG.W + u.task.x];
-      // working it from the NORTH: he stands behind it (resBehind)
-      if (pose !== 'walk' && pose !== 'idle' && u.task.y > (u.y | 0) && u.task.x === (u.x | 0)) {
+      // working it from the NORTH: he stands behind it (resBehind) — but not
+      // behind the TALL WOOD, whose trees are laid over him one by one
+      // (occludeByTrees): he leans into the stand like every other woodcutter
+      if (pose !== 'walk' && pose !== 'idle' && u.task.y > (u.y | 0) && u.task.x === (u.x | 0)
+        && !(tt === T.FOREST && this._stampMode())) {
         const b = this.resBehind(u, u.task.x, u.task.y);
         if (b) return b;
       }
@@ -16407,55 +16958,22 @@ const R = {
     // the fog's dimming like the rest of the land (drawCardGround)
     if (this.cardShows.length || this.cardDust.length || (S.deck && S.deck.fx && S.deck.fx.length)) this.drawCardGround(g, dt);
 
-    // sapper bridges: faction-trimmed plank decks over water/moat (above terrain,
-    // below units). Dynamic structures, so drawn per-frame, not baked into the cache.
+    // sapper bridges: drawn spans over water/moat (above terrain, below
+    // units). Dynamic structures, so drawn per-frame, not baked into the
+    // cache. Each wears its own picture (R.bridgePic, tests/bridges.mjs); a
+    // picture not yet fetched stands in with the old plank deck.
     if (S.bridges && S.bridges.length) {
-      const WP = ART.PALETTE.wood, ST = ART.PALETTE.stone;
       for (const br of S.bridges) {
         if (!this.rememberedAt(MapGen.idx(br.x, br.y))) continue;
-        const bx = br.x * TL, by = br.y * TL, lv = br.level || 1, dir = br.dir || 'h';
-        const stone = lv >= 3;                                            // L3 deck is dressed stone
-        const deck = stone ? ST[2] : WP[2], lit = stone ? ST[3] : WP[3], seam = stone ? ST[1] : WP[1];
-        const fac = br.owner === 'P' ? ART.PALETTE.blue[2] : ART.PALETTE.red[2];
-        if (dir === 'v') {   // deck spans N–S: planks run N–S (horizontal seams), rails E/W
-          g.fillStyle = deck; g.fillRect(bx + 5, by, TL - 10, TL);
-          g.fillStyle = lit; g.fillRect(bx + 5, by, 3, TL);
-          g.fillStyle = seam; for (let py = 3; py < TL; py += 6) g.fillRect(bx + 5, by + py, TL - 10, 1);
-          if (lv >= 2) { g.fillStyle = ST[1]; g.fillRect(bx + 4, by, TL - 8, 4); g.fillRect(bx + 4, by + TL - 4, TL - 8, 4); g.fillStyle = ST[3]; g.fillRect(bx + 4, by, 3, 4); g.fillRect(bx + 4, by + TL - 4, 3, 4); }  // stone piers
-          g.fillStyle = fac; g.fillRect(bx + 4, by, 2, TL); g.fillRect(bx + TL - 6, by, 2, TL);
-        } else {             // deck spans E–W: planks run E–W (vertical seams), rails N/S
-          g.fillStyle = deck; g.fillRect(bx, by + 5, TL, TL - 10);
-          g.fillStyle = lit; g.fillRect(bx, by + 5, TL, 3);
-          g.fillStyle = seam; for (let px = 3; px < TL; px += 6) g.fillRect(bx + px, by + 5, 1, TL - 10);
-          if (lv >= 2) { g.fillStyle = ST[1]; g.fillRect(bx, by + 4, 4, TL - 8); g.fillRect(bx + TL - 4, by + 4, 4, TL - 8); g.fillStyle = ST[3]; g.fillRect(bx, by + 4, 4, 3); g.fillRect(bx + TL - 4, by + 4, 4, 3); }  // stone piers
-          g.fillStyle = fac; g.fillRect(bx, by + 4, TL, 2); g.fillRect(bx, by + TL - 6, TL, 2);
-        }
-        if (lv > 1) { g.fillStyle = ART.PALETTE.gold[2]; for (let i = 0; i < lv; i++) g.fillRect(bx + 4 + i * 4, by + TL / 2 - 1, 2, 2); }  // level pips
-        /* WORKS ON THE SPAN: reinforcing to the next tier takes days and a
-           sapper standing at it, so the bridge wears a work site — lashed
-           poles along the rails and the usual gold build bar. It stays
-           CROSSABLE the whole time; this is a re-facing, not a rebuild. */
-        if (br.upgrading > 0) {
-          // dressed blocks waiting along the span and straw-coloured lashings
-          // over the rails: PALE marks, because at 32px anything in the deck's
-          // own brown reads as a hole in the planking rather than work on it
-          const TH2 = ART.PALETTE.thatch, ST2 = ART.PALETTE.stone;
-          if (dir === 'v') {
-            for (let py = 4; py < TL - 7; py += 9) {
-              g.fillStyle = ST2[2]; g.fillRect(bx + 10, by + py, 12, 5);
-              g.fillStyle = ST2[4]; g.fillRect(bx + 10, by + py, 12, 2);
-            }
-            g.fillStyle = TH2[2]; g.fillRect(bx + 6, by, 2, TL); g.fillRect(bx + TL - 8, by, 2, TL);
-          } else {
-            for (let px = 4; px < TL - 7; px += 9) {
-              g.fillStyle = ST2[2]; g.fillRect(bx + px, by + 10, 5, 12);
-              g.fillStyle = ST2[4]; g.fillRect(bx + px, by + 10, 2, 12);
-            }
-            g.fillStyle = TH2[2]; g.fillRect(bx, by + 6, TL, 2); g.fillRect(bx, by + TL - 8, TL, 2);
-          }
-          this.bar(g, bx + 3, by + TL - 4, TL - 6, 3, 1 - br.upgrading / (br.upTotal || 1), '#e8c15a');
-        }
-        if (br.hp < br.maxhp) this.bar(g, bx + 3, by - 3, TL - 6, 3, br.hp / br.maxhp, '#c98a4a');
+        this.bridgeLiftTick(br, dt);
+        if (!this.drawBridge(g, br)) this.drawBridgeOld(g, br);
+        const TLb = CFG.TILE, bx = br.x * TLb, by = br.y * TLb;
+        this.relayWood(g, bx, by, bx + TLb, by + TLb);   // a bank's crowns stand over the span's end (the tall wood)
+        // a rival's span wears the forts' own pip on its deck — an unmarked
+        // crossing is yours (the stonework's rule)
+        if (br.owner !== 'P') { g.fillStyle = '#c2564a'; g.fillRect(bx + TLb / 2 - 1.5, by + TLb / 2 - 1.5, 3, 3); }
+        if (br.upgrading > 0) this.bar(g, bx + 3, by + TLb - 4, TLb - 6, 3, 1 - br.upgrading / (br.upTotal || 1), '#e8c15a');
+        if (br.hp < br.maxhp) this.bar(g, bx + 3, by - 3, TLb - 6, 3, br.hp / br.maxhp, '#c98a4a');
       }
     }
     // BRIDGE PLACEMENT PREVIEW: with the bridge tool armed, tint nearby water
@@ -16522,7 +17040,11 @@ const R = {
            since been invalidated (the task's own revalidation will drop it).  */
         const bdir = Terraform.bridgeCrossing(t.x, t.y, u.owner) || 'h';
         const laid = 0.18 + prog * 0.82;
-        if (bdir === 'v') {
+        // the span's own raising stages: piles, stringers, the boards laid
+        // across them from the near bank (tests/bridges.mjs)
+        const site = this.bridgeSitePic(t.x, t.y, bdir, prog);
+        if (site) this._blitPic(g, site);
+        else if (bdir === 'v') {
           g.fillStyle = WO[1];                                             // the stringers, shore to shore
           g.fillRect(wx + 8, wy, 3, TL); g.fillRect(wx + TL - 11, wy, 3, TL);
           g.fillStyle = WO[3];                                             // decking, laid across them
@@ -16571,6 +17093,7 @@ const R = {
     const gvx0 = ((this.cam.x / TL) | 0) - 3, gvy0 = ((this.cam.y / TL) | 0) - 3;
     const gvx1 = ((this.cam.x + this.viewW() / this.cam.z) / TL) | 0;
     const gvy1 = ((this.cam.y + this.viewH() / this.cam.z) / TL) | 0;
+    const stampW = this._stampMode();       // the tall wood: what lies on the ground asks for its crowns back (relayWood)
     this.clipBoard(g, () => { for (const k in S.map.seenB) {
       const i = +k, gx = i % CFG.W, gy = (i / CFG.W) | 0;
       if (gx < gvx0 || gx > gvx1 || gy < gvy0 || gy > gvy1) continue;
@@ -16589,6 +17112,11 @@ const R = {
       // ghosts beside it (which already mask from live neighbours)
       if (snap.key === 'tower') this.drawTowerBond(g, { x: gx, y: gy, construction: 0, level: snap.level }, gx * TL, gy * TL, gs);
       this.blitBld(g, spr, gx * TL, gy * TL, gs, gs);
+      // …and the tall wood standing in front of it is still in front of it (relayWood)
+      if (stampW) {
+        const ar = spr && spr._cfArt ? this.artRect(spr, gx * TL, gy * TL, gs, gs) : { x: gx * TL, y: gy * TL, w: gs, h: gs };
+        this.relayWood(g, ar.x, ar.y, ar.x + ar.w, ar.y + ar.h, gy * TL + gs);
+      }
     } });
 
     // fallen game (tests/wild-life.mjs) — a carcass for CORPSE_DAYS.meat
@@ -16607,11 +17135,15 @@ const R = {
         // the drawn carcass (W12) when its strip has landed; the procedural
         // one cut from the cast is the fallback
         const art = window.Assets && Assets.carcass && Assets.carcass[c.kind];
-        if (art) { this.drawCarcass(g, c, art); continue; }
-        const spr = this.corpseOf(c.kind, this.carcassStage(c) === 2 ? 'bone' : 'meat');
-        // the same TL×TL box a living unit draws through, so the remains are
-        // exactly the beast's own size on the ground
-        if (spr) g.drawImage(spr, c.x * TL - TL / 2, c.y * TL - TL / 2, TL, TL);
+        if (art) this.drawCarcass(g, c, art);
+        else {
+          const spr = this.corpseOf(c.kind, this.carcassStage(c) === 2 ? 'bone' : 'meat');
+          // the same TL×TL box a living unit draws through, so the remains are
+          // exactly the beast's own size on the ground
+          if (spr) g.drawImage(spr, c.x * TL - TL / 2, c.y * TL - TL / 2, TL, TL);
+        }
+        // a tree in front of where it fell stands in front of it (relayWood)
+        if (stampW) this.relayWood(g, c.x * TL - TL, c.y * TL - TL, c.x * TL + TL, c.y * TL + TL / 2 + 2, c.y * TL + TL / 2 - CFG.SPRITE_LIFT);
       }
     });
 
@@ -16630,6 +17162,7 @@ const R = {
       // the drawn ruin stands in for the procedural heap where it has landed
       if (window.Ruins && Ruins.covers && Ruins.covers(a.x, a.y)) continue;
       g.drawImage(this.ashOf(a.key, a.lv), a.x * TL, a.y * TL, a.sz * TL, a.sz * TL);
+      if (stampW) this.relayWood(g, a.x * TL, a.y * TL, (a.x + a.sz) * TL, (a.y + a.sz) * TL, (a.y + a.sz) * TL);
     }
 
     /* buildings (sorted by footprint bottom edge) — CULLED TO THE CAMERA
@@ -16880,6 +17413,9 @@ const R = {
         else if (b.owner !== 'P') g.fillRect(bx + bw / 2 - 1.5, by + bw / 2 - 1.5, 3, 3);
         this.drawCampfire(g, b, bx, by, bw);
       }
+      // …the tall wood standing in front of it goes back over it — a site or a
+      // finished building alike (occludeByTrees); its smoke and fire rise over
+      if (!b._fall) this.occludeBldByTrees(g, b);
       if (this.SHOW_BANNERS) this.drawBanners(g, b, bx, by, bw);   // cloth in the tribe's own dye
       this.drawHearthSmoke(g, b, bx, by, bw);  // and the hearths breathe
       // a finished WONDER is never just another building on the map
@@ -17009,6 +17545,8 @@ const R = {
     this.drawLivingWater(g, dt);
     // …and a hull under way leaves a wake on that surface (R.drawWakes)
     this.drawWakes(g, dt);
+    // …and something under it: the kraken's omen (js/beasts.js), under the boats, clipped to the board
+    if (S.kraken && S.kraken.omen && this.drawKrakenOmen) this.clipBoard(g, () => this.drawKrakenOmen(g, dt));
 
     /* THE MOUNTAINS DRAW HERE, interleaved with the units by ground row —
        the whole point of cutting each region into row strips (buildMtnLayer).
@@ -17037,8 +17575,12 @@ const R = {
     };
     const units = S.units.slice().sort((a, b) => a.y - b.y);
     const unborn = this.summons.length && this._unborn;   // a card's muster: not out of its light yet
+    /* …and what a RELIC raises above its footprint stands between the
+       people north of it and those on it (Relics.drawUpper, js/relics.js) */
+    const relUp = window.Relics && Relics.drawUpper ? (y) => Relics.drawUpper(g, y) : null;
     for (const u of units) {
       msFlush(u.y);
+      if (relUp) relUp(u.y);
       if (bfx) bfx.flush(g, u.y);                          // the dead and the arrows north of his feet
       if (!G.visibleAt(u.x | 0, u.y | 0)) continue;
       if (unborn && unborn.has(u.id)) continue;
@@ -17169,8 +17711,26 @@ const R = {
         u.owner === 'P' ? '#7dbb5e' : '#e06550', u);
       this.occludeByResource(g, u);
       this.occludeByForts(g, u);
+      if (window.Relics && Relics.occlude) Relics.occlude(g, u);
+      if (this.occludeByBridges) this.occludeByBridges(g, u);
+      /* …and THE TALL WOOD in front of him (occludeByTrees). Mostly hidden he
+         is not lost: he comes back as a quiet silhouette — the sprite at low
+         alpha, his ring and his bar — the mountain's rule (over what still
+         shows of him it draws his own pixels again, so nothing moves there) */
+      const tOcc = this.occludeByTrees(g, u, gImg ? { img: gImg, x: gDx, y: gDy, w: gD, h: gD,
+        shadow: gShade ? { x: wx * TL, y: wy * TL + 11, rx: 8 * B / TL, ry: 3 * B / TL } : null } : null);
+      if (tOcc && tOcc.n && tOcc.cover >= this.TREE_HIDE && gImg && !u.spectral) {
+        if (selIds && selIds.has(u.id)) this.drawGRing(g, this.gringOfUnit(u, wx, wy), u.owner === 'P' ? 'sel' : 'foe', { a: 0.85, t: gNow, seed: u.id });
+        else if (gGuide && gGuide.units.has(u.id)) { const gr = gGuide.units.get(u.id); this.drawGRing(g, this.gringOfUnit(u, wx, wy), 'guide', { a: 0.85 * gr.a, s: gr.s, t: gNow, seed: u.id }); }
+        g.globalAlpha = 0.32;
+        g.drawImage(gImg, gDx, gDy, gD, gD);
+        g.globalAlpha = 1;
+        if (u.hp < u.maxhp) this.bar(g, ux + (B - TL) / 2 + 6, uy - 2, TL - 12, 2.5, u.hp / u.maxhp,
+          u.owner === 'P' ? '#7dbb5e' : '#e06550', u);
+      }
     }
     msFlush(1e9);
+    if (relUp) relUp(1e9);
     if (bfx) bfx.flush(g, 1e9);
     /* A UNIT BEHIND A MOUNTAIN IS HIDDEN, NOT LOST. Anyone standing on
        ground the lifted art covers (`_mtnOcc` — walkable tiles only, stamped

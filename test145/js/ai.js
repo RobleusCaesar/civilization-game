@@ -3368,7 +3368,7 @@ const AI = {
      and a dock raised to go LOOKING belongs on the biggest water there is. */
   waterBody(sx, sy) {
     const W = CFG.W, H = CFG.H, terr = S.map.terrain;
-    const wet = i => terr[i] === T.WATER || terr[i] === T.MOAT;
+    const wet = i => Path.sails(i);
     const start = sy * W + sx;
     if (!wet(start)) return null;
     const mask = new Uint8Array(W * H);
@@ -4322,7 +4322,8 @@ const AI = {
     const K = this.GEO;
     // what counts as water is the pathfinder's own declaration (Path.floats):
     // a terrain added to it is read as sea here with no edit to this file
-    const wet = i => Path.floats(terr[i]);
+    // (a hull's water: Path.sails leaves out the tiles a low bridge spans)
+    const wet = i => Path.sails(i);
     const home = this.aiLandReach();
     // --- label every on-board tile: dry masses (> 0) and water bodies (< 0) ---
     const lab = new Int16Array(N), massSize = [0], seaSize = [0], q = new Int32Array(N);

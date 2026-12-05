@@ -272,6 +272,7 @@ const Sound = {
     done: 0.30, train: 0.30, place: 0.20,
     tick: 0.05, bad: 0.25,
     coin: 0.045, purse: 0.6,     // a stream of coins landing, and the purse settling
+    ding: 1.0,                   // the builder queue cleared (Bld.tickQueue)
   },
   _last: {},          // kind -> last time it sounded, in ctx time
   _live: 0,           // how many voices are sounding right now
@@ -398,6 +399,7 @@ const Sound = {
        tick    the UI's own small acknowledgement (UI.cue's old blip)
        bad     a refusal
        bond    the homestead's rising chime (moved here from UI.cue)
+       ding    the builder queue cleared: a bell struck twice, high then higher
        win     the run is won
        lose    the run is lost */
   play(kind, opts) {
@@ -506,6 +508,10 @@ const Sound = {
     bond(t, v) {
       [784, 988, 1319].forEach((hz, i) =>
         this._note({ at: t, delay: i * 0.085, hz, dur: 0.34, type: 'sine', gain: 0.09 * v }));
+    },
+    ding(t, v) {
+      [1319, 1760].forEach((hz, i) =>
+        this._note({ at: t, delay: i * 0.12, hz, dur: 0.55, type: 'sine', gain: 0.085 * v }));
     },
     win(t, v) {
       [523, 659, 784, 1047].forEach((hz, i) =>

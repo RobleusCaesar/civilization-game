@@ -323,9 +323,19 @@ const Screens = {
       // cleared at game end; this guards a stale or imported snapshot)
       if (snap && Backend.lastFinishAt && !((snap.at || 0) > Backend.lastFinishAt())) snap = null;
     } catch (e) { snap = null; }
+    /* NOTHING TO CONTINUE, NO CONTINUE (build 238 — the operator: "If you
+       won / lost your last game and don't have a current game, hide the
+       Continue button, re-center the other buttons"): a Continue that can
+       only say no is put away (.gone), and the menu, centred as one block
+       with the logo, closes up. While the saves are looked for it stays,
+       greyed, unless this device's last game has ended and nothing was
+       played since (the usual case, so the menu does not jump). */
+    const finAt0 = (window.Backend && Backend.lastFinishAt) ? Backend.lastFinishAt() : 0;
+    btn.classList.toggle('gone', !snap && finAt0 > 0);
     const finish = (label, ok) => {
       btn.querySelector('small').textContent = label;
       btn.classList.toggle('cant', !ok);
+      btn.classList.toggle('gone', !ok);
     };
     if (window.Backend && Backend.isReady()) {
       Backend.listSaves().then(r => {

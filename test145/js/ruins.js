@@ -123,6 +123,8 @@ const Ruins = {
       if (r.m) { g.translate(dx + dw, dy); g.scale(-1, 1); g.drawImage(im, 0, 0, dw, dh); }
       else g.drawImage(im, dx, dy, dw, dh);
       g.restore();
+      // the tall wood standing in front of the remains stays in front of them
+      if (R.relayWood) R.relayWood(g, dx, dy, dx + dw, dy + dh, y + w);
     }
   },
 };

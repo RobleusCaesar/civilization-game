@@ -307,22 +307,29 @@ const Gold = {
      (prologue.js). Since build 225 it is THE ONE door to the cards (the
      operator: "now there's only one button for the shopkeeper, not 2"): the
      Store and the Cards plates became one Marketplace plate, struck gold
-     (TitleScreen.KIND), the full width of the secondary row under Settings
-     and the Guide, the purse in a coin slot beside the word. The id stays
+     (TitleScreen.KIND), the purse in a coin slot beside the word; since
+     build 238 a hero plate of the menu itself, under New Game. The id stays
      btnTitleStore. */
   onTitle() {
-    const row = document.querySelector('#scrTitle .trow3');
+    const menu = document.querySelector('#scrTitle .tmenu'), board = document.getElementById('btnTitleBoard');
     let b = document.getElementById('btnTitleStore');
     if (!this.on()) { if (b) b.remove(); return; }
     this._css();
     this.testLink();
-    if (row && !b) {
+    if (menu && !b) {
       b = document.createElement('button');
-      b.className = 'abtn';
       b.id = 'btnTitleStore';
       b.innerHTML = '<span class="blab">Marketplace<b class="tGold" aria-hidden="true">' + this.mark(12) + '<i class="tGoldN">0</i></b></span>';
       b.addEventListener('click', () => { if (window.Store) Store.open('title'); });
-      row.appendChild(b);
+    }
+    /* a hero plate under New Game and over the Leaderboard, as tall as they
+       are (build 238 — the operator: "Move Marketplace under New Game (but
+       above leaderboard), and please make sure the button height is
+       accurate to the other buttons") */
+    if (menu && b) {
+      b.className = 'abtn big';
+      if (board && board.parentNode === menu) { if (b.nextSibling !== board) menu.insertBefore(b, board); }
+      else if (b.parentNode !== menu) menu.appendChild(b);
     }
     this.paintTitle();
     this._warmStall();

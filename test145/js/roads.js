@@ -618,7 +618,7 @@ const Roads = (() => {
     const v = R.viewTiles(), T_ = TL(), lv = Rd.level();
     const x0 = Math.max(1, Math.floor(v.x0) - 1), y0 = Math.max(1, Math.floor(v.y0) - 1);
     const x1 = Math.min(CFG.W - 2, Math.ceil(v.x1) + 1), y1 = Math.min(CFG.H - 2, Math.ceil(v.y1) + 1);
-    const m = S.map.roads || {}, budget = { left: Rd.BUDGET_MS }, decs = [];
+    const m = S.map.roads || {}, budget = { left: Rd.BUDGET_MS }, decs = [], laid = [];
     const gr = Rd._gr = Rd.gateRoads(), snap = R.snapper ? R.snapper(g) : (x, y, w, h) => [x, y, w, h];
     const sites = S.buildings.filter(b => b.key === 'road' && b.construction > 0 && b.x >= x0 && b.x <= x1 && b.y >= y0 && b.y <= y1);
     const siteSet = new Set(sites.map(b => b.y * CFG.W + b.x));
@@ -636,10 +636,17 @@ const Roads = (() => {
       const e = entry(x, y, stage, budget, lv, gr.has(i));
       if (!e) continue;
       { const d = snap(x * T_, y * T_, T_, T_); blit(g, e.surf, d[0], d[1], d[2], d[3]); }   // whole device pixels: no seam between two tiles of road (R.snapper)
+      laid.push([x, y]);
       if (e.dec) decs.push(e.dec);
     }
     for (const d of decs) blit(g, d.cv, d.x, d.y, d.w, d.h);
     Rd._gr = null;
+    // THE TALL WOOD: a crown rising over a road from the wood south of it
+    // stands over the road (R.relayWood — no wood near, no draw)
+    if (R.relayWood) {
+      for (const [x, y] of laid) R.relayWood(g, x * T_, y * T_, (x + 1) * T_, (y + 1) * T_);
+      for (const d of decs) R.relayWood(g, d.x, d.y, d.x + d.w, d.y + d.h);
+    }
   };
   // the line being dragged: the road's plan, joined along the chain, green where it can go
   Rd.drawGhost = function (g, ghost) {

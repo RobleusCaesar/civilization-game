@@ -553,6 +553,8 @@ const Feel = {
       const t = S.map.terrain[i], g = CFG.GATHER[t];
       if (g && S.map.resAmount[i] > 0 && (!UI.lessonOk || UI.lessonOk(tx, ty))) return g.res === 'wood' ? 'wood' : g.res === 'stone' ? 'stone' : 'food';
       if (t === T.GOLDORE) return 'gold';
+      // a crown over the ground behind its tree is the tree (UI.treeTap): the axe
+      if (!g && UI.treeTap && UI.treeTap(wx, wy)) return 'wood';
     }
     return '';
   },
@@ -596,7 +598,16 @@ const Feel = {
       if (b.owner === 'P' && d.needsWorker && !(b.construction > 0)) bits.push(`${Bld.workersAssigned(b)}/${Bld.maxWorkers(b)} at work`);
       return { key: 'b' + b.id + ':' + Math.ceil(b.hp) + ':' + (b.construction > 0), title: name, sub: bits.join(' · ') };
     }
-    // the ground: what it holds, what it is good for — the amount only in sight
+    // the ground: what it holds, what it is good for — the amount only in sight.
+    // A crown rising over the ground behind its tree reads as that tree (the tall wood)
+    if (S.map.seenTerrain[i] !== T.FOREST && R.treeTileAt) {
+      const tr = R.treeTileAt(w.x, w.y);
+      if (tr && S.map.explored[MapGen.idx(tr.x, tr.y)]) return this._groundInfo(tr.x, tr.y);
+    }
+    return this._groundInfo(tx, ty);
+  },
+  _groundInfo(tx, ty) {
+    const i = MapGen.idx(tx, ty);
     const seen = G.visibleAt(tx, ty);
     const t = seen ? S.map.terrain[i] : S.map.seenTerrain[i];
     const amt = seen ? Math.floor(S.map.resAmount[i] || 0) : 0;

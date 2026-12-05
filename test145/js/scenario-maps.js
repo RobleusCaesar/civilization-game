@@ -110,9 +110,9 @@ const SCENARIO_MAPS = {
   "buildings": [],
   "ruins": [],
   "relic": {
-   "key": "aqueduct",
-   "x": 19,
-   "y": 32
+   "key": "shrine",
+   "x": 20,
+   "y": 33
   },
   "camera": {
    "x": 18,
