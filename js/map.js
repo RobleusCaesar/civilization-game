@@ -1397,6 +1397,109 @@ const MapGen = {
       }
     }
 
+    /* GLADES (forest v3: "procedural irregular clearings — organic, varied").
+       A big wood opens here and there onto a glade: a ragged patch of meadow
+       grown cell by cell from a seed deep inside it (never a disc), with a
+       trail out to the wood's edge so a hand can walk in — a glade nobody can
+       reach is a picture of a place, not a place. Only woods of GLADE_MIN
+       tiles or more, never the map's scarce wood, a forest ring left round
+       every glade, and on a SIDE STREAM (seed + '::glade') so no other roll
+       of the world moves. Carved LATE — after the seats' own wood, the lanes
+       and the resource floors — so nothing plants a tree back across a
+       trail, and before the gold, which may find a glade. The fixture worlds
+       (LEGACY) carve none. */
+    if (!LEGACY && scarce.terrain !== T.FOREST) {
+      const grnd = mulberry32(hashSeed(String(seedStr) + '::glade'));
+      const GLADE_MIN = 36;
+      // how far each forest tile lies from the wood's edge (4-steps)
+      const dist = new Int16Array(W * H).fill(-1), q = [];
+      for (let i = 0; i < W * H; i++) if (t[i] !== T.FOREST) { dist[i] = 0; q.push(i); }
+      for (let k = 0; k < q.length; k++) {
+        const i = q[k], x = i % W, y = (i / W) | 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = x + dx, ny = y + dy;
+          if (!MapGen.inB(nx, ny)) continue;
+          const j = id(nx, ny);
+          if (dist[j] < 0) { dist[j] = dist[i] + 1; q.push(j); }
+        }
+      }
+      const lab = new Int32Array(W * H).fill(-1), regs = [];
+      for (let i = 0; i < W * H; i++) {
+        if (t[i] !== T.FOREST || lab[i] >= 0) continue;
+        const cells = [i]; lab[i] = regs.length;
+        for (let k = 0; k < cells.length; k++) {
+          const x = cells[k] % W, y = (cells[k] / W) | 0;
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nx = x + dx, ny = y + dy;
+            if (!MapGen.onBoard(nx, ny)) continue;
+            const j = id(nx, ny);
+            if (t[j] === T.FOREST && lab[j] < 0) { lab[j] = regs.length; cells.push(j); }
+          }
+        }
+        regs.push(cells);
+      }
+      const WALK = v => v !== T.WATER && v !== T.MOUNTAIN && v !== T.FOREST && v !== T.HILLS && v !== T.FERTILE && v !== T.MOAT;
+      for (const cells of regs) {
+        if (cells.length < GLADE_MIN) continue;
+        const want = cells.length >= 90 ? 2 : (grnd() < 0.65 ? 1 : 0);
+        const deep = cells.filter(i => dist[i] >= 3);
+        const centres = [];
+        for (let g = 0; g < want && deep.length; g++) {
+          let c = -1;
+          for (let tries = 0; tries < 12 && c < 0; tries++) {
+            const k = deep[(grnd() * deep.length) | 0], kx = k % W, ky = (k / W) | 0;
+            if (t[k] === T.FOREST && centres.every(([cx, cy]) => Math.abs(cx - kx) + Math.abs(cy - ky) >= 7)) c = k;
+          }
+          if (c < 0) break;
+          centres.push([c % W, (c / W) | 0]);
+          // grow it: each step takes the frontier cell the noise likes best
+          const size = 4 + ((grnd() * 6) | 0), glade = [c], inG = new Set([c]), stock = new Map([[c, resAmount[c]]]);
+          t[c] = T.GRASS; resAmount[c] = 0;
+          const score = new Map();
+          const front = new Set();
+          const addFront = i => {
+            const x = i % W, y = (i / W) | 0;
+            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+              const nx = x + dx, ny = y + dy;
+              if (!MapGen.onBoard(nx, ny)) continue;
+              const j = id(nx, ny);
+              if (!inG.has(j) && t[j] === T.FOREST && dist[j] >= 2) { front.add(j); if (!score.has(j)) score.set(j, grnd()); }
+            }
+          };
+          addFront(c);
+          while (glade.length < size && front.size) {
+            let best = -1, bs = -1;
+            for (const j of front) if (score.get(j) > bs) { bs = score.get(j); best = j; }
+            front.delete(best);
+            inG.add(best); glade.push(best); stock.set(best, resAmount[best]); t[best] = T.GRASS; resAmount[best] = 0;
+            addFront(best);
+          }
+          // the trail: the shortest way through the wood to open ground
+          const prev = new Map(), bq = glade.slice();
+          for (const i of glade) prev.set(i, -1);
+          let exit = -1;
+          for (let k = 0; k < bq.length && exit < 0; k++) {
+            const i = bq[k], x = i % W, y = (i / W) | 0;
+            const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+            for (let s2 = 3; s2 > 0; s2--) { const r2 = (grnd() * (s2 + 1)) | 0; const tmp = dirs[s2]; dirs[s2] = dirs[r2]; dirs[r2] = tmp; }
+            for (const [dx, dy] of dirs) {
+              const nx = x + dx, ny = y + dy;
+              if (!MapGen.onBoard(nx, ny)) continue;
+              const j = id(nx, ny);
+              if (prev.has(j)) continue;
+              if (t[j] === T.FOREST) { prev.set(j, i); bq.push(j); }
+              else if (WALK(t[j]) && !inG.has(j)) { prev.set(j, i); exit = j; break; }
+            }
+          }
+          if (exit < 0) {             // nowhere to walk out to: the wood closes over it again
+            for (const i of glade) { t[i] = T.FOREST; resAmount[i] = stock.get(i); }
+            continue;
+          }
+          for (let i = prev.get(exit); i >= 0 && !inG.has(i); i = prev.get(i)) { t[i] = T.GRASS; resAmount[i] = 0; }
+        }
+      }
+    }
+
     /* GOLD SEAMS (tests/gold-mine.mjs). Gold is the one resource with no
        ordinary tile to gather from — it trickles out of the hall and the
        Trading Post and nowhere else. Seams fix that, but never for free: they

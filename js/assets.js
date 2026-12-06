@@ -793,13 +793,26 @@ const Assets = {
   // …the catalog outgrew its name: orchard and berry are the fertile
   // ground's plants, stone and gold the ore deposits — all probed, muted
   // and mirrored through the same machinery as the wood
-  TREE_STYLES: ['dome', 'oak', 'conifer', 'birch', 'stump', 'snag', 'log',
-    'orchard', 'berry', 'stone', 'gold'],
+  TREE_STYLES: ['dome', 'conifer', 'wide', 'tall', 'lobed', 'lean', 'birch', 'fir',
+    'orchard', 'berry', 'stone', 'gold',
+    'bush', 'fern', 'fernd', 'sapling', 'bloom', 'cover', 'fallen', 'shroom', 'dead', 'rock'],
+  /* THE SIZES EACH STYLE SHIPS (forest v3): a style is probed only at the
+     sizes it carries, so the catalog grew by eleven styles for two fewer
+     first requests than the old style x (s, l, xl) sweep. xs is the small
+     tree of the wood's edge (forest v3: 55-70% of a grown tree), s the young
+     tree (and every undergrowth piece), l the grown tree, xl the elder. */
+  TREE_SIZES: { dome: ['xs', 's', 'l', 'xl'], conifer: ['xs', 's', 'l', 'xl'], wide: ['l'], tall: ['l'],
+    lobed: ['l'], lean: ['l'], birch: ['xs', 'l'], fir: ['l'],
+    orchard: ['s', 'l'], berry: ['s'], stone: ['s', 'l'], gold: ['l'] },
+  // the wood's own families: a broadleaf the catalog lacks is served from the
+  // dome set, a needle tree from the spruce (THE SPECIES COLLAPSE)
+  BROAD: { dome: 1, wide: 1, tall: 1, lobed: 1, lean: 1, birch: 1, oak: 1, round: 1 },
+  NEEDLE: { conifer: 1, fir: 1 },
   trees: {}, treesRev: 0,
   treeUrl(style, size, letter) { return this.TREES_DIR + style + '-' + size + '-' + letter + '.png?v=' + (CFG.ART_V || 1); },
   _tryTrees() {
-    for (const style of this.TREE_STYLES) for (const size of ['s', 'l', 'xl'])
-      this._tryTreePiece(style, size, 0);   // xl exists only for dome (the elder) — 404s are free
+    for (const style of this.TREE_STYLES) for (const size of (this.TREE_SIZES[style] || ['s']))
+      this._tryTreePiece(style, size, 0);
     this._treesAsked = true;
     if (this.pendingTrees <= 0) this._treeDone(0);
   },
@@ -1177,7 +1190,10 @@ const Assets = {
          is also what the burning loops and the snags were made from. The
          spruce (conifer-*, build 250) were drawn on the same palette's
          blue-green twin, and ship as authored too. */
-      if (key.startsWith('dome-') || key.startsWith('conifer-')) { this._treesMuted[key] = this.trees[key].slice(); continue; }
+      /* …and forest v3's every new piece (the broadleaf forms, the fir, the
+         undergrowth): drawn on the same palette, shipped as drawn. */
+      const st0 = key.slice(0, key.lastIndexOf('-'));
+      if (st0 === 'dome' || st0 === 'conifer' || this.BROAD[st0] || this.NEEDLE[st0] || this.UNDER[st0]) { this._treesMuted[key] = this.trees[key].slice(); continue; }
       this._treesMuted[key] = this.trees[key].map((c, i) => {
         const m = this._muteCanvas(c, k, ramps);
         m._cfName = c._cfName; m._cfFlip = c._cfFlip;     // the piece's name survives the mute
@@ -1337,20 +1353,27 @@ const Assets = {
      with procedural trees of another species; the species mix becomes a
      variant and size mix. Ground accents (stump, snag, log) never
      collapse: a missing stump must not sprout a whole tree. */
+  UNDER: { bush: 1, fern: 1, fernd: 1, sapling: 1, bloom: 1, cover: 1, fallen: 1, shroom: 1, dead: 1, rock: 1 },
+  _hasStyle(st) { for (const sz of (this.TREE_SIZES[st] || ['s', 'l'])) if (this.trees[st + '-' + sz] && this.trees[st + '-' + sz].length) return true; return false; },
+  /* `rr` is the layout's tier ('xs' | 's' | 'l' | 'xl') or, from the older
+     callers (the fertile ground, the procedural fallback), a crown radius:
+     under 8 the young tree, up to 11 the grown one, 12 and over the ELDER
+     (the small tree is asked for by name alone). */
   treePiece(kind, rr, h) {
     let style = kind === 'round' ? 'dome' : kind;
-    if ((style === 'conifer' || style === 'oak' || style === 'birch')
-      && !this.trees[style + '-l'] && !this.trees[style + '-s']) {
-      style = 'dome';
+    let tier = typeof rr === 'string' ? rr : rr >= 12 ? 'xl' : rr >= 8 ? 'l' : 's';
+    // an UNDERGROWTH piece never collapses: a missing fern must not sprout a tree
+    if (this.UNDER[style]) { const a0 = this._muted(style + '-s'); return a0 && a0.length ? a0[(h >>> 0) % a0.length] : null; }
+    if (style !== 'dome' && (this.BROAD[style] || this.NEEDLE[style]) && !this._hasStyle(style)) {
+      const fam = this.NEEDLE[style] && style !== 'conifer' && this._hasStyle('conifer') ? 'conifer' : 'dome';
       // a spruce's place was laid out for a spruce (LAND.TREE_BOX's c*): with
       // no spruce to stand there, never the broadleaf ELDER, twice its width
-      if (kind === 'conifer' && rr >= 12) rr = 9;
+      if (fam === 'dome' && this.NEEDLE[style] && tier === 'xl') tier = 'l';
+      style = fam;
     }
-    /* THE TIER IS THE LAYOUT'S (R.TREE_TIER): rr under 8 the young tree,
-       up to 11 the grown one, 12 and over the ELDER — which stands in the
-       closed cores of the tall wood now, not on the rare tiles alone. A
-       tier the catalog lacks for this style takes the nearest it has. */
-    const want = rr >= 12 ? ['xl', 'l', 's'] : rr >= 8 ? ['l', 's', 'xl'] : ['s', 'l', 'xl'];
+    /* THE TIER IS THE LAYOUT'S (R.TREE_TIER). A tier the catalog lacks for
+       this style takes the nearest it has. */
+    const want = tier === 'xl' ? ['xl', 'l', 's'] : tier === 'l' ? ['l', 's', 'xl'] : tier === 's' ? ['s', 'xs', 'l'] : ['xs', 's', 'l'];
     let a = null;
     for (const sz of want) { a = this._muted(style + '-' + sz); if (a && a.length) break; }
     if (!a || !a.length) return null;

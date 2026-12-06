@@ -134,7 +134,8 @@ const size = await p.evaluate((ids) => {
   const img = R.unitSprite(u), B = R.unitBox(u), D = R.frameBox(u, img, B);
   const vi = ink(img), villager = +(vi.h * D / img.height).toFixed(1);
   const out = { villager, sheet: !!(img.width >= 64), pieces: {} };
-  for (const style of ['dome', 'conifer']) for (const tier of ['s', 'l', 'xl']) for (const c of (Assets.trees[style + '-' + tier] || [])) {
+  const styles = Object.keys(Assets.TREE_SIZES).filter(st => Assets.BROAD[st] || Assets.NEEDLE[st]);
+  for (const style of styles) for (const tier of ['xs', 's', 'l', 'xl']) for (const c of (Assets.trees[style + '-' + tier] || [])) {
     if (c._cfFlip) continue;                        // the mirrored twin is the same tree
     const k = ink(c), crown = Math.max(...k.rows.map(r => r.n ? r.x1 - r.x0 + 1 : 0));
     let trunk = 1e9;
@@ -144,12 +145,13 @@ const size = await p.evaluate((ids) => {
     let foot = 0, top = 0;
     for (let y = k.bot; y >= k.top; y--) if (k.rows[y].n >= 3) { foot = k.rows[y].n; break; }
     for (let y = k.top; y < k.top + Math.round(k.h / 5); y++) if (k.rows[y].n) top = Math.max(top, k.rows[y].x1 - k.rows[y].x0 + 1);
-    out.pieces[c._cfName || (style + tier + Object.keys(out.pieces).length)] = { style, tier, h: k.h, crown, trunk, foot, top };
+    out.pieces[c._cfName || (style + tier + Object.keys(out.pieces).length)] = { style, tier, h: k.h, crown, trunk, foot, top, needle: !!Assets.NEEDLE[style] };
   }
   return out;
 }, sc.ids);
 {
-  const need = { s: 1.25, l: 1.5, xl: 1.8 }, ps = Object.entries(size.pieces);
+  // forest v3: the SMALL tree of the wood's edge stands about a man's height
+  const need = { xs: 0.95, s: 1.25, l: 1.5, xl: 1.8 }, ps = Object.entries(size.pieces);
   const tiers = new Set(ps.map(([, v]) => v.style + '-' + v.tier));
   ck('theCatalogHasEveryAge', ['dome-s', 'dome-l', 'dome-xl', 'conifer-s', 'conifer-l'].every(t => tiers.has(t)) && ps.length >= 16,
     ps.length + ' pieces: ' + [...tiers].join(' '));
@@ -163,7 +165,7 @@ const size = await p.evaluate((ids) => {
      the ground, so its trunk shows a few rows at most: it stands on a trunk
      under a third of its width at the ground, and its top fifth is a point
      no wider than half of it (the broadleaf's top fifth is three quarters) */
-  const stump = ps.filter(([, v]) => v.style === 'conifer' ? !(v.foot * 3 <= v.crown && v.top * 2 <= v.crown) : !(v.trunk * 4 <= v.crown));
+  const stump = ps.filter(([, v]) => v.needle ? !(v.foot * 3 <= v.crown && v.top * 2 <= v.crown) : !(v.trunk * 4 <= v.crown));
   ck('andIsACrownOnATrunk', !stump.length, stump.map(([k, v]) => `${k} trunk ${v.trunk} foot ${v.foot} top ${v.top} crown ${v.crown}`).join('; ') || 'every piece');
 }
 
@@ -205,7 +207,7 @@ const wood = await p.evaluate(() => {
   const W = CFG.W, H = CFG.H, wide = new Uint8Array(W * H).fill(T.FOREST);
   let own = 0, all = 0;
   for (let ty = 3; ty < Math.min(H - 3, 40); ty++) for (let tx = 3; tx < Math.min(W - 3, 40); tx++)
-    for (const t of R.forestLayoutAt(tx, ty, wide, true)) { all++; if (t.kind === R.standKindAt(tx, ty)) own++; }
+    for (const t of R.forestLayoutAt(tx, ty, wide, true)) { if (t.under) continue; all++; if ((t.fam === 'needle') === (R.standKindAt(tx, ty) === 'conifer')) own++; }
   out.ownKind = +(own / all).toFixed(2);
   // the front row of the scene's woods (open meadow south of it): no hedge of
   // one centred tree a tile, the feet at many depths
@@ -225,14 +227,16 @@ const wood = await p.evaluate(() => {
   // shadow never lies on a tree), and the shadows darken the ground round the feet
   const y0 = 12, y1 = 18, cw = W * TL, chh = (y1 - y0) * TL;
   const stamp = (shade) => {
-    const keep = [LAND.TREE_SHADE, LAND.TREE_SHADE_CORE];
+    const keep = [LAND.TREE_SHADE, LAND.TREE_SHADE_CORE, LAND.TREE_FLOOR];
+    // the needle floor is GROUND: the shadows lie on it, so it is laid in neither stamp
+    LAND.TREE_FLOOR = false;
     if (!shade) { LAND.TREE_SHADE = 0; LAND.TREE_SHADE_CORE = 0; }
     try {
       const c = document.createElement('canvas'); c.width = cw; c.height = chh;
       const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.translate(0, -y0 * TL);
       R.forestStampBand(g, y0, y1);
       return g.getImageData(0, 0, cw, chh).data;
-    } finally { LAND.TREE_SHADE = keep[0]; LAND.TREE_SHADE_CORE = keep[1]; }
+    } finally { LAND.TREE_SHADE = keep[0]; LAND.TREE_SHADE_CORE = keep[1]; LAND.TREE_FLOOR = keep[2]; }
   };
   const on = stamp(true), off = stamp(false);
   let tree = 0, onTree = 0, shade = 0;
@@ -407,6 +411,125 @@ ck('aTapOnTheCrownIsATapOnTheTree', !!tap.tile && tap.tile.y === 14 && tap.tile.
 ck('andOpenAirIsNoTree', tap.air === null, JSON.stringify(tap.air));
 ck('aVillagerInHandIsSentToFellIt', !!tap.task && tap.task.type === 'gather' && tap.task.y === 14, JSON.stringify(tap.task));
 ck('aPictureOnly', tap.pure, 'no unit moved for the occlusion or the tap\'s reading');
+
+// ---- FOREST V3: THREE HEIGHTS, TWO BIOMES, NO TWIN NEIGHBOURS, THE SHORE AND THE ROCK ----
+const v3 = await p.evaluate(() => {
+  const TL = CFG.TILE, W = CFG.W, H = CFG.H, out = {};
+  /* a wide wood with a meadow cut into it: the closed core, its edge, the
+     open wood of a fringe — [large, small, undergrowth] shares by class */
+  const wide = new Uint8Array(W * H).fill(T.FOREST);
+  for (let y = 18; y < 26; y++) for (let x = 18; x < 30; x++) wide[y * W + x] = T.GRASS;
+  for (let i = 0; i < 40; i++) wide[((7 + (i * 7) % 30) * W) + 34 + (i % 5)] = T.GRASS;   // a ragged fringe
+  const by = { core: [0, 0, 0], edge: [0, 0, 0] }, ord = { large: 0, small: 1, under: 2 };
+  const hOf = t => t.under ? 'under' : (t.tier === 'l' || t.tier === 'xl') ? 'large' : 'small';
+  const kids = { ever: { needle: 0, all: 0 }, temp: { needle: 0, all: 0 } };
+  let pairs = 0, twins = 0;
+  for (let ty = 3; ty < Math.min(H - 3, 44); ty++) for (let tx = 3; tx < Math.min(W - 3, 44); tx++) {
+    if (wide[ty * W + tx] !== T.FOREST) continue;
+    let cnt = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && wide[(ty + dy) * W + tx + dx] === T.FOREST) cnt++;
+    const L = R.forestLayoutAt(tx, ty, wide, true);
+    const cls = cnt === 8 ? 'core' : cnt <= 5 ? 'edge' : null;
+    for (const t of L) {
+      if (cls) by[cls][ord[hOf(t)]]++;
+      if (t.under) continue;
+      const k = R.forestBiomeAt(tx, ty) === 'evergreen' ? 'ever' : 'temp';
+      kids[k].all++; if (t.fam === 'needle') kids[k].needle++;
+    }
+    // two trees side by side on the lattice wearing one piece of one style, one way round
+    for (let a = 0; a < L.length; a++) for (let c2 = a + 1; c2 < L.length; c2++) {
+      const A = L[a], B = L[c2];
+      if (A.under || B.under || Math.abs(A.wy - B.wy) > 4 || Math.abs(A.wx - B.wx) > 26) continue;
+      pairs++;
+      if (A.kind === B.kind && A.tier === B.tier && R.treePic(A) === R.treePic(B)) twins++;
+    }
+  }
+  const share = a => { const n = a[0] + a[1] + a[2] || 1; return a.map(v => +(v / n).toFixed(2)); };
+  out.core = share(by.core); out.edge = share(by.edge);
+  out.ever = +(kids.ever.needle / (kids.ever.all || 1)).toFixed(2); out.temp = +(1 - kids.temp.needle / (kids.temp.all || 1)).toFixed(2);
+  out.pairs = pairs; out.twins = twins;
+  /* the shore and the rock: a wood with a lake to its south-west and a range
+     behind it — no grown tree within TREE_SHORE_L of the water, no crown more
+     than TREE_SPILL_MTN into the rock behind it */
+  const t2 = new Uint8Array(W * H).fill(T.GRASS);
+  for (let y = 10; y < 20; y++) for (let x = 10; x < 24; x++) t2[y * W + x] = T.FOREST;
+  for (let y = 16; y < 22; y++) for (let x = 6; x < 13; x++) t2[y * W + x] = T.WATER;
+  for (let x = 10; x < 24; x++) t2[9 * W + x] = T.MOUNTAIN;
+  let shoreBad = 0, rockBad = 0, rockN = 0, rocks = 0, mtnTrees = 0;
+  for (let ty = 10; ty < 20; ty++) for (let tx = 10; tx < 24; tx++) {
+    if (t2[ty * W + tx] !== T.FOREST) continue;
+    const wetW = [t2[ty * W + tx - 1], t2[(ty - 1) * W + tx - 1], t2[(ty + 1) * W + tx - 1]].some(v => v === T.WATER);
+    const wetS = [t2[(ty + 1) * W + tx], t2[(ty + 1) * W + tx - 1], t2[(ty + 1) * W + tx + 1]].some(v => v === T.WATER);
+    for (const t of R.forestLayoutAt(tx, ty, t2, true)) {
+      const lx = t.wx - tx * TL, ly = t.wy - ty * TL, big = t.tier === 'l' || t.tier === 'xl';
+      if (big && ((wetW && lx < LAND.TREE_SHORE_L) || (wetS && ly > TL - LAND.TREE_SHORE_L))) shoreBad++;
+      if (ty === 10) {
+        if (t.under) { if (t.kind === 'rock') rocks++; continue; }
+        rockN++; mtnTrees++;
+        const [bw, bh] = R._treeBox(t.kind, t.tier);
+        if (bh - ly > LAND.TREE_SPILL_MTN) rockBad++;
+      }
+    }
+  }
+  out.shore = shoreBad; out.rock = { trees: rockN, over: rockBad, rocks }; out.shoreL = LAND.TREE_SHORE_L;
+  return out;
+});
+ck('aWoodIsThreeHeights', v3.core[0] >= 0.5 && v3.core[2] <= 0.2 && v3.edge[2] >= 0.2 && v3.edge[0] < v3.core[0],
+  'closed core ' + v3.core.join('/') + ', open edge ' + v3.edge.join('/') + ' (large/small/undergrowth)');
+ck('everyBiomeKeepsItsFlora', v3.ever >= 0.7 && v3.temp >= 0.75,
+  Math.round(v3.ever * 100) + '% of the evergreen wood\'s trees are needle trees, ' + Math.round(v3.temp * 100) + '% of the temperate wood\'s broadleaf');
+ck('noTwoNeighboursAlike', v3.pairs > 200 && v3.twins / v3.pairs < 0.08, v3.twins + ' twins in ' + v3.pairs + ' side-by-side pairs');
+ck('theShoreKeepsItsBeach', v3.shore === 0, v3.shore + ' grown trees within ' + v3.shoreL + 'px of the water');
+ck('noCrownSinksIntoTheRock', v3.rock.over === 0, JSON.stringify(v3.rock));
+
+/* THE GLADES (js/map.js): a big wood opens on a glade, and a hand can walk in */
+const gl = await p.evaluate(() => {
+  const W = CFG.W, H = CFG.H, out = { glades: 0, shut: 0, worlds: 0 };
+  for (let k = 0; k < 10; k++) {
+    const m = MapGen.generate('glade-' + k, 'moderate');
+    const t = m.terrain;
+    const walk = v => v !== T.WATER && v !== T.MOUNTAIN && v !== T.FOREST && v !== T.HILLS && v !== T.FERTILE && v !== T.MOAT;
+    const fN = i => { const x = i % W, y = (i / W) | 0; let f = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && t[(y + dy) * W + x + dx] === T.FOREST) f++; return f; };
+    out.worlds++;
+    /* every walkable patch holding a glade cell (open ground with six or more
+       of its eight neighbours wood) reaches open country — a cell with three
+       wood neighbours or fewer — along its own ground: the trail */
+    const comp = new Int32Array(W * H).fill(-1);
+    let id = 0;
+    for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+      const i0 = y * W + x;
+      if (t[i0] !== T.GRASS || fN(i0) < 6 || comp[i0] >= 0) continue;
+      out.glades++;
+      const q = [i0]; comp[i0] = id; let open = false;
+      for (let k2 = 0; k2 < q.length && !open; k2++) {
+        if (fN(q[k2]) <= 3) open = true;
+        const qx = q[k2] % W, qy = (q[k2] / W) | 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = qx + dx, ny = qy + dy; if (!MapGen.onBoard(nx, ny)) continue;
+          const j = ny * W + nx; if (comp[j] < 0 && walk(t[j])) { comp[j] = id; q.push(j); }
+        }
+      }
+      // (a pocket of one to three cells shut in by the wood is the generator's
+      // own, older than the glades; a glade is four cells or more)
+      if (!open && q.length >= 4 && q.length < 60) out.shut++;
+      id++;
+    }
+  }
+  return out;
+});
+ck('aBigWoodOpensOnAGlade', gl.worlds >= 6 && gl.glades >= 6 && gl.shut === 0, JSON.stringify(gl));
+
+/* FALLING LEAVES: drawn only from the broadleaf in sight, and nowhere the fog hides */
+const lv = await p.evaluate(() => {
+  const c = document.createElement('canvas'); c.width = 1200; c.height = 700;
+  const g = c.getContext('2d');
+  const count = () => { let n = 0; const real = g.fillRect; g.fillRect = function () { n++; }; try { R.drawLeaves(g); } finally { g.fillRect = real; } return n; };
+  const keep = G.visibleAt; let a, bl;
+  try { a = count(); G.visibleAt = () => false; bl = count(); } finally { G.visibleAt = keep; }
+  return { inSight: a, inFog: bl };
+});
+ck('noLeafFallsInTheFog', lv.inFog === 0, JSON.stringify(lv));
 
 // ---- NO CATALOG, NO CHANGE ----
 const off = await p.evaluate((ids) => {

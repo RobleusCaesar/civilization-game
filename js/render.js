@@ -479,7 +479,18 @@ const LAND = {
   TREE_ELDER: 0.12,     // share of a closed core's trees that are elders
   TREE_STAND_SPAN: 6,   // tiles across which the stand field (broadleaf or spruce) turns (R.standKindAt)
   TREE_CONIFER: 0.3,    // share of the stand field that grows spruce
-  TREE_STAND: 0.82,     // share of a stand's trees that are its own kind
+  TREE_STAND: 0.82,     // (build 250) share of a stand's trees that are its own kind — forest v3 reads FLORA's needle share
+  /* --- FOREST V3 (R.FLORA, R.forestLayoutAt). A point of the lattice is a
+     grown tree, a small tree or undergrowth, shared out by how closed the
+     wood is round it: [large, small, undergrowth] for the open wood, the
+     edge and the closed core (the operator's 25/35/40, 35/35/30, 70/20/10). */
+  TREE_MIX: [[0.25, 0.35, 0.40], [0.35, 0.35, 0.30], [0.70, 0.20, 0.10]],
+  TREE_EDGE_PX: 10,     // a point this close to an open side is one class lighter (the wood thins to its edge)
+  TREE_CLUMP: 4,        // tiles across which a style's own weight field turns (species grow in clumps)
+  TREE_SPILL_MTN: 10,   // px a crown may rise into a mountain tile behind it (the rock is drawn over the wood)
+  TREE_SHORE_L: 11,     // px a grown tree's trunk stands back from the water (the beach stays a beach)
+  TREE_LEAN_E: true,    // the leaning pieces lean east as drawn (their mirrors west)
+  TREE_FLOOR: true,     // the evergreen wood's floor of needles (R.floorLayoutAt); false lays none
   /* THE WOOD'S EDGE IS RAGGED (build 250): the front row of a tile whose
      south is open ground or water is the forest's edge, and on the lattice
      alone it stood as a hedge of equal trunks at equal spacing — the
@@ -2101,14 +2112,50 @@ const R = {
      water side or a south shore. A tree that breaks a rule steps down a
      tier (elder, grown, young) and is dropped only when even a young tree
      will not stand there; a tile left with none still shows one (below). */
-  TREE_TIER: { s: 6, l: 9, xl: 13 },
+  TREE_TIER: { xs: 4, s: 6, l: 9, xl: 13 },
+  /* FOREST V3 — THE WOOD'S FLORA (operator, 2026-12: "Upgrade Forest Visuals,
+     Tree Diversity & Environmental Generation… Prioritize quality over
+     quantity"). A wood is three heights, not one: the grown trees (six
+     broadleaf forms — the dome, the wide flat crown, the tall irregular,
+     the many-lobed, the leaning, the birch — and two needle trees, the
+     spruce and the fir), the small trees of its edge (the young dome, the
+     small birch, the small spruce, 55-70% of a grown tree) and the
+     undergrowth (bush, fern, sapling, flowers, ground cover, a fallen log,
+     mushrooms, a mossy rock, a dead tree). Each BIOME weights them: the
+     temperate wood is broadleaf with a spruce here and there, the
+     EVERGREEN wood is spruce and fir with the odd birch, a darker fern and
+     a floor of needles (R._floorPic) that tells it apart even where no tree
+     stands. A style's weight is modulated by a slow field of its own
+     (R._styleField), so oaks and beeches grow in clumps, never an even
+     mix. A biome is a row here: an autumn wood, a snowy one, a mountain
+     one is another row and its art (ART_PLAN, "THE WOOD'S FLORA"). */
+  FLORA: {
+    temperate: {
+      needle: 0.1,
+      broad: { dome: 3, wide: 2, lobed: 2, tall: 1.4, lean: 1, birch: 0.7 },
+      needles: { conifer: 3, fir: 1 },
+      small: { dome: 3, birch: 1 },
+      smallNeedle: { conifer: 1 },
+      under: { bush: 3, fern: 3, sapling: 2, bloom: 1.6, cover: 2, fallen: 1, shroom: 0.7, rock: 0.5, dead: 0.4 },
+      floor: false,
+    },
+    evergreen: {
+      needle: 0.86,
+      broad: { birch: 3, tall: 1, dome: 1 },
+      needles: { conifer: 3, fir: 2 },
+      small: { birch: 1 },
+      smallNeedle: { conifer: 1 },
+      under: { fernd: 3, cover: 2, fallen: 2, shroom: 1.6, rock: 1.4, sapling: 1, dead: 1 },
+      floor: true,
+    },
+  },
   /* THE WOOD GROWS IN STANDS (build 250): which kind a tile's trees mostly
      are — the broadleaf ('round': beech, oak, lime) or the spruce
      ('conifer') — is read off a slow field over the world, smooth across
      TREE_STAND_SPAN tiles, so a stand of spruce runs over several tiles
      before the broadleaf take over again; a per-tile roll made a patchwork.
-     TREE_CONIFER is the share of the world in spruce stands; within a stand
-     TREE_STAND of the trees are its kind, the rest the other. Pure in
+     TREE_CONIFER is the share of the world in spruce stands. A spruce stand
+     is the EVERGREEN biome (forest v3, R.forestBiomeAt). Pure in
      (landSeed, tile). */
   standKindAt(tx, ty) {
     const P = LAND.TREE_STAND_SPAN, fx = tx / P, fy = ty / P, ix = Math.floor(fx), iy = Math.floor(fy);
@@ -2116,6 +2163,37 @@ const R = {
     const a = this._lh(ix, iy, 917), b = this._lh(ix + 1, iy, 917), c = this._lh(ix, iy + 1, 917), d = this._lh(ix + 1, iy + 1, 917);
     const n = (a + (b - a) * su) + ((c + (d - c) * su) - (a + (b - a) * su)) * sv;
     return n < LAND.TREE_CONIFER ? 'conifer' : 'round';
+  },
+  forestBiomeAt(tx, ty) { return this.standKindAt(tx, ty) === 'conifer' ? 'evergreen' : 'temperate'; },
+  /* a style's own slow field (0..1, smooth over LAND.TREE_CLUMP tiles): the
+     weight a stand gives it rises and falls across the wood, so a species
+     grows in clumps. Pure in (landSeed, the style, the place). */
+  _styleSalt: {},
+  _styleField(k, x, y) {
+    let salt = this._styleSalt[k];
+    if (salt == null) { salt = 931; for (let i = 0; i < k.length; i++) salt = (salt * 31 + k.charCodeAt(i)) % 9973; this._styleSalt[k] = salt; }
+    const P = LAND.TREE_CLUMP, fx = x / P, fy = y / P, ix = Math.floor(fx), iy = Math.floor(fy);
+    const u = fx - ix, v = fy - iy, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
+    const a = this._lh(ix, iy, salt), b = this._lh(ix + 1, iy, salt), c = this._lh(ix, iy + 1, salt), d = this._lh(ix + 1, iy + 1, salt);
+    return (a + (b - a) * su) + ((c + (d - c) * su) - (a + (b - a) * su)) * sv;
+  },
+  // a weighted pick from a flora row, the clump field laid over its weights
+  _wpick(tbl, u, x, y, boost) {
+    let tot = 0;
+    const ws = [];
+    for (const k in tbl) {
+      const w = tbl[k] * (boost && boost[k] || 1) * (0.25 + 1.5 * this._styleField(k, x, y));
+      if (w > 0) { ws.push(k, w); tot += w; }
+    }
+    let r = u * tot;
+    for (let i = 0; i < ws.length; i += 2) if ((r -= ws[i + 1]) < 0) return ws[i];
+    return ws[ws.length - 2];
+  },
+  // the sizes a style ships (Assets.TREE_SIZES: a fixed table, never the art)
+  _sizesOf(st) { return (typeof Assets !== 'undefined' && Assets.TREE_SIZES && Assets.TREE_SIZES[st]) || ['s', 'l']; },
+  _treeBox(st, tier) {
+    const B = LAND.TREE_BOX;
+    return B[st + '-' + tier] || ((typeof Assets !== 'undefined' && Assets.NEEDLE && Assets.NEEDLE[st]) ? B['c' + tier] : B[tier]) || B.l;
   },
   _treeLay: null,
   forestLayoutAt(tx, ty, terr, noRare, ro) {
@@ -2148,10 +2226,11 @@ const R = {
     // a FULLY ENCLOSED tile is full density, full stop — the lattice wander
     // shapes the fringe gradient only
     const d = cnt >= 8 ? 1 : Math.max(0, Math.min(1, (cnt + wander) / 8));
-    const TL = CFG.TILE, SETBACK = 8;
+    const TL = CFG.TILE;
     const at = at0;
     const wetT2 = (x2, y2) => { const t2 = at(x2, y2); return t2 === T.WATER || t2 === T.MOAT; };
     const openT2 = (x2, y2) => { const t2 = at(x2, y2); return t2 >= 0 && t2 !== T.FOREST && !Path.blocksLand(t2); };
+    const mtnT2 = (x2, y2) => at(x2, y2) === T.MOUNTAIN;
     const lane = (x2, y2) => { let n = 0;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (at(x2 + dx, y2 + dy) === T.FOREST) n++;
       return n >= 2; };
@@ -2159,31 +2238,36 @@ const R = {
        (nothing crosses into it), or the px it may reach in */
     const cap = (x2, y2, open, lanePx) => wetT2(x2, y2) ? 'wet' : openT2(x2, y2) ? (lane(x2, y2) ? lanePx : open) : null;
     const SN = LAND.TREE_SPILL_N, SL = LAND.TREE_SPILL_LANE, SS = LAND.TREE_SPILL_SIDE;
+    /* THE MOUNTAIN'S FOOT (forest v3): the rock is drawn over the wood (the
+       kit's strips go down in the unit pass), so a crown rising into a
+       mountain tile was cut off on the rock's own line — a tree half sunk in
+       the cliff. A crown may reach TREE_SPILL_MTN px into the rock behind it
+       and 2 beside it, no more. */
+    const MT = LAND.TREE_SPILL_MTN;
     // a crown rises IN FRONT of the bank behind it (the wood draws after the
     // coast), so a shore to the north is capped like open ground
-    const upCap = (x2, y2) => { const c2 = cap(x2, y2, SN, SL); return c2 === 'wet' ? SN : c2; };
-    const sideCap = (x2, y2) => cap(x2, y2, SS, 2);
+    const upCap = (x2, y2) => { if (mtnT2(x2, y2)) return MT; const c2 = cap(x2, y2, SN, SL); return c2 === 'wet' ? SN : c2; };
+    const sideCap = (x2, y2) => mtnT2(x2, y2) ? 2 : cap(x2, y2, SS, 2);
     const capN = upCap(tx, ty - 1), cW = sideCap(tx - 1, ty), cE = sideCap(tx + 1, ty);
     /* THE CROWN IS ASKED OF THE GROUND IT COVERS (build 250). A crown stands
        over its own tile, rises into the one behind it and hangs over the
        ones beside it; over the tile behind-and-beside it covers only a
        corner, which it may do if it clips that ground from either side
        within the cap. It covers nothing in front: nothing of a tree is drawn
-       south of its foot. Build 249 asked every tile on a side the strictest
-       question, so the open ground in front of a wood capped its front row's
-       sides and the open ground beside it capped its side column's rise:
-       the wood's edges were stripped to one tree in the middle of each tile,
-       a hedge of equal trunks. */
+       south of its foot. */
     const nwUp = upCap(tx - 1, ty - 1), nwSide = sideCap(tx - 1, ty - 1);
     const neUp = upCap(tx + 1, ty - 1), neSide = sideCap(tx + 1, ty - 1);
-    // a trunk keeps SETBACK px off a water side, behind, beside or in front
+    // a trunk keeps its setback off a water side, behind, beside or in front
     const wW = wetT2(tx - 1, ty) || wetT2(tx - 1, ty - 1) || wetT2(tx - 1, ty + 1);
     const wE = wetT2(tx + 1, ty) || wetT2(tx + 1, ty - 1) || wetT2(tx + 1, ty + 1);
     const wS = wetT2(tx, ty + 1) || wetT2(tx - 1, ty + 1) || wetT2(tx + 1, ty + 1);
     const within = (over, c2) => over <= 0 || c2 === null || (c2 !== 'wet' && over <= c2);
-    const fits = (lx, ly, tier, kind) => {
-      const [w, h] = LAND.TREE_BOX[(kind === 'conifer' ? 'c' : '') + tier] || LAND.TREE_BOX[tier];
-      const up = h - ly, left = w / 2 - lx, right = lx + w / 2 - TL;
+    // THE SHORE KEEPS ITS BEACH (forest v3): a grown tree stands back
+    // TREE_SHORE_L px from the water, a small one 8, the undergrowth 5
+    const backOf = h => h === 'large' ? LAND.TREE_SHORE_L : h === 'small' ? 8 : 5;
+    const fits = (lx, ly, st, tier, h) => {
+      const [w, ht] = this._treeBox(st, tier);
+      const up = ht - ly, left = w / 2 - lx, right = lx + w / 2 - TL, sb = backOf(h);
       // a picture reaches one tile either side and no further: the repaint
       // restamps the trees of the tiles beside a reset tile, never two over
       // (forestStampsNear) — an elder 71 px wide at lx 29 reached one column in
@@ -2191,60 +2275,118 @@ const R = {
       if (!within(up, capN) || !within(left, cW) || !within(right, cE)) return false;
       if (up > 0 && left > 0 && !within(left, nwSide) && !within(up, nwUp)) return false;
       if (up > 0 && right > 0 && !within(right, neSide) && !within(up, neUp)) return false;
-      if ((wW && lx < SETBACK) || (wE && lx > TL - SETBACK) || (wS && ly > TL - SETBACK)) return false;
+      if ((wW && lx < sb) || (wE && lx > TL - sb) || (wS && ly > TL - sb)) return false;
       return true;
     };
     // masked to 31 bits: a negative seed sends the Park-Miller step negative
     const seed = ((this.landSeed() ^ Math.imul(tx + 7, 0x9E3779B1) ^ Math.imul(ty + 13, 0x85EBCA6B)) & 0x7fffffff) || 1;
-    const dom = this.standKindAt(tx, ty), other = dom === 'conifer' ? 'round' : 'conifer';
+    const biome = this.forestBiomeAt(tx, ty), fl = this.FLORA[biome];
+    // THE MOUNTAIN'S SKIRT: a wood within two tiles of the rock thins, takes
+    // more needle trees and is strewn with rock
+    let mt2 = false;
+    for (let oy = -2; oy <= 2 && !mt2; oy++) for (let ox = -2; ox <= 2; ox++) if (mtnT2(tx + ox, ty + oy)) { mt2 = true; break; }
+    const needleP = Math.min(0.95, fl.needle + (mt2 ? 0.35 : 0));
+    const underBoost = mt2 ? { rock: 4, dead: 2, fallen: 1.5 } : null;
     const young = ((seed >>> 9) & 3) === 0;     // one fringe tile in four is a growing stand
-    const keep = 0.3 + 0.7 * d;
+    const keep = 0.42 + 0.58 * d;
+    // the open sides (open ground or water) and where a point stands to them
+    const oW = openT2(tx - 1, ty) || wetT2(tx - 1, ty), oE = openT2(tx + 1, ty) || wetT2(tx + 1, ty);
+    const oS = openT2(tx, ty + 1) || wetT2(tx, ty + 1), oN = openT2(tx, ty - 1) || wetT2(tx, ty - 1);
+    const edgeDist = (lx, ly) => Math.min(oW ? lx : 99, oE ? TL - lx : 99, oS ? TL - ly : 99, oN ? ly : 99);
     // the wood's edge (LAND.TREE_EDGE_*): open ground or water to the south
-    const edgeS = openT2(tx, ty + 1) || wetT2(tx, ty + 1);
+    const edgeS = oS;
     const C = LAND.TREE_COL, RW = LAND.TREE_ROW, J = LAND.TREE_JIT;
     const x0 = tx * TL, y0 = ty * TL, out = [];
-    const TIER = this.TREE_TIER, RR = { s: 8, l: 12, xl: 15 };
+    const TIER = this.TREE_TIER, RR = { xs: 6, s: 8, l: 12, xl: 15 };
+    const has = (st, tier) => this._sizesOf(st).indexOf(tier) >= 0;
     const j0 = Math.floor((y0 - J) / RW), j1 = Math.floor((y0 + TL + J) / RW);
     for (let j = j0; j <= j1; j++) {
       const off = (j & 1) ? C / 2 : 0;
       const i0 = Math.floor((x0 - J - off) / C), i1 = Math.floor((x0 + TL + J - off) / C);
       for (let i = i0; i <= i1; i++) {
-        // the point's own hashes: where it wanders, whether it stands, its tier, its kind
+        // the point's own hashes: where it wanders, whether it stands, its height, its kind
         const px = i * C + off + Math.round((this._lh(i, j, 911) - 0.5) * 2 * J);
         const py = j * RW + Math.round((this._lh(i, j, 912) - 0.5) * 2 * J);
         if (px < x0 || px >= x0 + TL || py < y0 || py >= y0 + TL) continue;   // another tile's tree
         if (this._lh(i, j, 913) >= keep) continue;
-        const u = this._lh(i, j, 914);
-        let tier = d >= 0.85 ? (u < LAND.TREE_ELDER ? 'xl' : u < 0.84 ? 'l' : 's')
-          : d >= 0.45 ? (u < 0.7 ? 'l' : 's')
-          : young ? (u < 0.7 ? 's' : 'l') : (u < 0.8 ? 'l' : 's');
         // on WHOLE pixels: every other row's half-column offset put half the
         // wood at x.5, drawn wherever the canvas rounded it and hit-tested
         // half a pixel off (build 250)
         const lx = Math.max(3, Math.min(TL - 3, Math.round(px - x0)));
         let ly = Math.max(5, Math.min(TL - 2, py - y0));
+        /* THE WOOD THINS TO ITS EDGE (forest v3): a point's class is how
+           closed the wood is round its tile (the core, the edge, the open
+           wood), one step lighter within TREE_EDGE_PX of an open side and
+           never a core at a mountain's skirt — dense, then medium, then
+           small trees and shrubs, then the grass, inside the forest's own
+           tiles (the tile is the rule: everything with a body stands on
+           wood). TREE_MIX says how a class shares its points out. */
+        let cls = d >= 0.85 ? 2 : d >= 0.45 ? 1 : 0;
+        if (edgeDist(lx, ly) < LAND.TREE_EDGE_PX) cls = Math.max(0, cls - 1);
+        if (mt2) cls = Math.min(cls, 1);
+        const mix = LAND.TREE_MIX[cls], u = this._lh(i, j, 914);
+        let hgt = u < mix[0] ? 'large' : u < mix[0] + mix[1] ? 'small' : 'under';
+        if (young && cls < 2 && hgt === 'large') hgt = 'small';
         if (edgeS && ly > TL / 2) {
           if (this._lh(i, j, 916) < LAND.TREE_EDGE_GAP) continue;
           ly = Math.max(5, ly - Math.round(this._lh(i, j, 918) * LAND.TREE_EDGE_BACK));
-          if (this._lh(i, j, 919) < LAND.TREE_EDGE_YOUNG) tier = 's';
+          if (hgt === 'large' && this._lh(i, j, 919) < LAND.TREE_EDGE_YOUNG) hgt = 'small';
         }
-        const kind = this._lh(i, j, 915) < LAND.TREE_STAND ? dom : other;
-        while (tier && !fits(lx, ly, tier, kind)) tier = tier === 'xl' ? 'l' : tier === 'l' ? 's' : null;
-        if (!tier) continue;
+        const wxT = px / TL, wyT = py / TL;
+        const fam = this._lh(i, j, 915) < needleP ? 'needle' : 'broad';
+        const u2 = this._lh(i, j, 922), u3 = this._lh(i, j, 923);
+        // the style each height would take here, and the ladder a point
+        // steps down when its picture will not stand: elder, grown, young,
+        // small, undergrowth — dropped only when not even a fern will stand
+        const underSt = this._wpick(fl.under, u3, wxT, wyT, underBoost);
+        let bigSt = this._wpick(fam === 'needle' ? fl.needles : fl.broad, u2, wxT, wyT);
+        // a LEANING tree leans out over open ground; in a closed core it stands as a dome
+        if (bigSt === 'lean' && !(oW || oE)) bigSt = 'dome';
+        const smallSt = this._wpick(fam === 'needle' ? fl.smallNeedle : fl.small, u2, wxT, wyT);
+        const smallTier = has(smallSt, 'xs') && this._lh(i, j, 924) < 0.55 ? 'xs' : 's';
+        const lad = [];
+        if (hgt === 'large') {
+          if (cls === 2 && has(bigSt, 'xl') && this._lh(i, j, 925) < LAND.TREE_ELDER / Math.max(0.01, mix[0])) lad.push([bigSt, 'xl', 'large']);
+          lad.push([bigSt, has(bigSt, 'l') ? 'l' : 's', 'large']);
+        }
+        if (hgt !== 'under') {
+          lad.push([smallSt, smallTier, 'small']);
+          if (smallTier === 's' && has(smallSt, 'xs')) lad.push([smallSt, 'xs', 'small']);
+        }
+        lad.push([underSt, 's', 'under']);
+        let pick = null;
+        for (const c of lad) if (fits(lx, ly, c[0], c[1], c[2])) { pick = c; break; }
+        if (!pick) continue;
+        const [st, tier, h3] = pick;
+        /* NO TWO NEIGHBOURS ALIKE: the piece is a lattice off the point
+           ((i + 2j + r) over the pieces, r hashed per 8x8 block of points),
+           so two points side by side never wear one piece of a style; the
+           mirror is the point's own (a leaning tree's leans out over the open
+           side). Read as `pv` by Assets.treePiece (index % the pieces x 2). */
+        const r8 = (this._lh(i >> 3, j >> 3, 920) * 64) | 0;
+        let flip = this._lh(i, j, 921) < 0.5 ? 0 : 1;
+        if (st === 'lean' && oW !== oE) flip = (oE === LAND.TREE_LEAN_E) ? 0 : 1;
+        const L = ((i + 2 * j + r8) % 4096 + 4096) % 4096;
         const r = ART.rng(((Math.imul(i, 0x27d4eb2d) ^ Math.imul(j, 0x165667b1) ^ seed) & 0x7fffffff) || 1);
-        out.push({ wx: x0 + lx, wy: y0 + ly, rr: RR[tier], pickRr: TIER[tier], kind, ramp: Sprites.treeRamp(kind, r) });
+        const it = { wx: x0 + lx, wy: y0 + ly, rr: h3 === 'under' ? 0 : RR[tier], pickRr: h3 === 'under' ? 0 : TIER[tier],
+          kind: st, tier, pv: 2 * L + flip, fam: h3 === 'under' ? 'under' : fam,
+          ramp: Sprites.treeRamp(fam === 'needle' ? 'conifer' : 'round', r) };
+        if (h3 === 'under') it.under = true;
+        out.push(it);
       }
     }
     /* A FOREST TILE ALWAYS SHOWS A TREE. The caps can strip a lone islet or
        a thin coastal tile bare, and a bare-looking tile that blocks movement
        and yields wood is a lie the player acts on. The tallest tree that
        will stand at the tile's most sheltered spot stands there. */
-    if (!out.length) {
+    if (!out.some(t => !t.under)) {
       const lx = wW && !wE ? 20 : wE && !wW ? 12 : 16;
-      const ly = wS ? TL - SETBACK : TL - 3;
-      const tier = ['l', 's'].find(t2 => fits(lx, ly, t2, dom)) || 's';
+      const ly = wS ? TL - backOf('small') : TL - 3;
+      const st = fl.needle > 0.5 ? 'conifer' : 'dome';
+      const tier = ['l', 's', 'xs'].find(t2 => fits(lx, ly, st, t2, t2 === 'l' ? 'large' : 'small')) || 'xs';
       const r = ART.rng(seed);
-      out.push({ wx: x0 + lx, wy: y0 + ly, rr: RR[tier], pickRr: TIER[tier], kind: dom, ramp: Sprites.treeRamp(dom, r) });
+      out.push({ wx: x0 + lx, wy: y0 + ly, rr: RR[tier], pickRr: TIER[tier], kind: st, tier, pv: (seed >>> 3) & 0xffff,
+        fam: st === 'conifer' ? 'needle' : 'broad', ramp: Sprites.treeRamp(st === 'conifer' ? 'conifer' : 'round', r) });
     }
     if (live) {
       if (this._treeLay.m.size > 4096) this._treeLay.m.clear();
@@ -2275,8 +2417,10 @@ const R = {
       const row = Math.floor(trees[i].wy / TL);
       let j = i;
       while (j < trees.length && Math.floor(trees[j].wy / TL) === row) j++;
-      for (let k = i; k < j; k++) if (!trees[k].stone) this._treeShade(g, trees[k]);
-      for (let k = i; k < j; k++) this._stampOne(g, trees[k], fG);
+      // the forest floor first (R._floorPic), then the shadows, then the wood
+      for (let k = i; k < j; k++) if (trees[k].floor) this._stampFloor(g, trees[k]);
+      for (let k = i; k < j; k++) if (!trees[k].stone && !trees[k].floor) this._treeShade(g, trees[k]);
+      for (let k = i; k < j; k++) if (!trees[k].floor) this._stampOne(g, trees[k], fG);
       i = j;
     }
   },
@@ -2320,6 +2464,8 @@ const R = {
         g.fillRect(cx - hw, cy + dy, 2 * hw + 1, 1);
       }
     };
+    // the undergrowth lays a faint core where it meets the ground, no crown's shadow
+    if (t.under) { ell(wx + 1, wy + 1, Math.min(7, (root >> 1) + 1), 1, LAND.TREE_SHADE_CORE * 0.6, false); return; }
     if (!t.snag) {
       const rx = Math.min(22, Math.round(W * 0.4)), ry = Math.max(2, Math.min(5, Math.round(rx * 0.3)));
       ell(wx + Math.round(W * 0.07), wy + Math.min(2, 4 - ry + 2), rx, ry, LAND.TREE_SHADE, true);
@@ -2331,8 +2477,8 @@ const R = {
   _stampOne(g, t, fG) {
     // a DEPOSIT STONE rides the same y-sorted stream as the trees
     if (t.stone) { const st = this.treeHue(t.stone, t.wx, t.wy); g.drawImage(st, t.wx - (st.width >> 1), t.wy - st.height); return; }
-    const h2 = (t.wx * 73856093 ^ t.wy * 19349663) >>> 0;
-    const art = Assets.treePiece(t.kind, t.pickRr, h2);
+    if (t.floor) { this._stampFloor(g, t); return; }
+    const art = this.treePic(t);
     if (t.snag) {
       // the burnt wood's snag: the tree's own char, where the tree stood
       const sn = this.snagPiece(art, t.snag);
@@ -2340,7 +2486,88 @@ const R = {
       return;
     }
     if (art) { const a2 = this.treeHue(art, t.wx, t.wy); g.drawImage(a2, t.wx - (art.width >> 1), t.wy - art.height); }
-    else if (fG) Sprites.drawTree(fG, t.wx, t.wy - t.rr - 3, t.rr, t.ramp, 'round');
+    else if (fG && !t.under) Sprites.drawTree(fG, t.wx, t.wy - t.rr - 3, t.rr, t.ramp, 'round');
+  },
+  /* THE EVERGREEN FLOOR (forest v3: "evergreen ground — darker floor, pine
+     needles, exposed soil… distinguishable even without trees"). Under a
+     spruce or fir stand the ground is a litter of needles: patches of
+     brown needles in short strokes, a little moss and bare soil, a cone or
+     two, laid on the ground before the stand's shadows; on open ground
+     beside the stand, a thinner scatter that thins out a tile from the
+     wood. Never a tile-shaped tint: each patch is a ragged ellipse at a
+     hashed place, wider than it is tall, kept inside its own tile ROW so it
+     lies under every tree of the rows before it (R._stampForest lays a
+     row's floor before its shadows). Pure in (landSeed, tile, the ground a
+     tile round it) — inside the ±2 reset, so an edit paints what a rebake
+     would. The colours are dark earth and moss, never a resource's (the
+     gold, the fire, the berry). */
+  FLOOR_PAL: { needle: ['#3b2a1b', '#4a3420', '#56402a', '#2f2416'], moss: ['#2c3a24', '#36452a'], soil: ['#46372a', '#3e3124'],
+    cone: ['#2a1c10', '#5a3b22', '#7a5432'] },
+  FLOOR_DENS: [0.09, 0.26, 0.48],
+  floorLayoutAt(tx, ty, terr) {
+    const W = CFG.W, t0 = terr[ty * W + tx];
+    if (!LAND.TREE_FLOOR || (t0 !== T.FOREST && t0 !== T.GRASS && t0 !== T.STUMPS)) return [];
+    const ever = (x2, y2) => MapGen.onBoard(x2, y2) && terr[y2 * W + x2] === T.FOREST && this.forestBiomeAt(x2, y2) === 'evergreen';
+    const TL = CFG.TILE, x0 = tx * TL, y0 = ty * TL, out = [];
+    const put = (k, dens, bx, by) => {
+      const v = (this._lh(tx * 3 + k, ty, 941) * 12) | 0;
+      const ph = this._floorH(v);
+      const wx = x0 + Math.round(bx * TL), wy = y0 + ph + Math.round(by * (TL - 1 - ph));
+      out.push({ floor: true, v, dens, wx, wy });
+    };
+    if (t0 === T.FOREST) {
+      if (!ever(tx, ty)) return out;
+      let n = 0;
+      for (const [ox, oy] of NEIGH8) if (ever(tx + ox, ty + oy)) n++;
+      const dens = n >= 6 ? 2 : 1;
+      put(0, dens, 0.2 + this._lh(tx, ty, 942) * 0.25, this._lh(tx, ty, 943));
+      put(1, dens, 0.55 + this._lh(tx, ty, 944) * 0.25, this._lh(tx, ty, 945));
+      return out;
+    }
+    // open ground beside the stand: a thin scatter leaning toward the wood
+    let n = 0, sx = 0, sy = 0;
+    for (const [ox, oy] of NEIGH8) if (ever(tx + ox, ty + oy)) { n++; sx += ox; sy += oy; }
+    if (!n || this._lh(tx, ty, 946) > Math.min(1, n / 3)) return out;
+    put(2, 0, 0.5 + Math.max(-0.25, Math.min(0.25, sx * 0.12)), 0.5 + Math.max(-0.45, Math.min(0.45, sy * 0.25)));
+    return out;
+  },
+  _floorH(v) { return 8 + ((v >> 2) % 3) * 2; },
+  _floorCache: {},
+  _floorPic(v, dens) {
+    const key = v * 4 + dens;
+    let c = this._floorCache[key];
+    if (c) return c;
+    const w = 26 + (v % 4) * 5, h = this._floorH(v), P = this.FLOOR_PAL;
+    c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    let hh = Math.imul(v + 1, 0x9E3779B1) ^ Math.imul(dens + 7, 0x85EBCA6B);
+    const rnd = () => { hh = Math.imul(hh ^ (hh >>> 15), 0x2c1b3c6d); hh = (hh ^ (hh >>> 12)) >>> 0; return hh / 4294967295; };
+    const D = this.FLOOR_DENS[dens], put = (x, y, col) => { g.fillStyle = col; g.fillRect(x, y, 1, 1); };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const nx = (x + 0.5 - w / 2) / (w / 2), ny = (y + 0.5 - h / 2) / (h / 2);
+      // a ragged rim: the radius wanders on a coarse grid, so the patch has no outline to read
+      const rim = 1 + (((Math.imul((x >> 2) + 17 * v, 0x27d4eb2d) ^ Math.imul((y >> 1) + 5, 0x165667b1)) >>> 20) / 4096 - 0.5) * 0.55;
+      const rad = (nx * nx + ny * ny) / rim;
+      if (rad > 1) continue;
+      if (rnd() >= D * (1 - 0.55 * rad)) continue;
+      const u = rnd();
+      const col = dens > 0 && u < 0.18 ? P.moss[(rnd() * 2) | 0] : dens > 0 && u < 0.27 ? P.soil[(rnd() * 2) | 0] : P.needle[(rnd() * 4) | 0];
+      put(x, y, col);
+      // a needle is a stroke, not a speck: half run on a pixel east, or down the slope
+      if (u >= 0.27 && rnd() < 0.5 && x + 1 < w) put(x + 1, y + (rnd() < 0.4 && y + 1 < h ? 1 : 0), col);
+    }
+    // a cone or two where the needles lie thick
+    for (let k = 0; k < dens; k++) {
+      const cx = 3 + ((rnd() * (w - 6)) | 0), cy = 1 + ((rnd() * (h - 4)) | 0);
+      put(cx, cy, P.cone[1]); put(cx + 1, cy, P.cone[1]); put(cx, cy + 1, P.cone[0]); put(cx + 1, cy + 1, P.cone[1]);
+      put(cx, cy, P.cone[2]); put(cx + 1, cy + 2, P.cone[0]);
+    }
+    this._floorCache[key] = c;
+    return c;
+  },
+  _stampFloor(g, t) {
+    const pic = this._floorPic(t.v, t.dens);
+    g.drawImage(this.treeHue(pic, t.wx, t.wy), t.wx - (pic.width >> 1), t.wy - pic.height);
   },
   /* THE HUE COAT ON A TREE (the tall wood). The wood is stamped after the hue
      octave now (its crowns rise over the ground behind it), so each tree,
@@ -2384,10 +2611,14 @@ const R = {
     for (let ty = a; ty < b; ty++) for (let tx = 1; tx < CFG.W - 1; tx++) {
       if (terr[ty * CFG.W + tx] === T.FOREST) {
         // a BURNING stand is drawn live (drawBurningWood), never baked
-        if (woods && !this.burningAt(ty * CFG.W + tx)) trees.push(...this.forestLayoutAt(tx, ty, terr));
+        if (!this.burningAt(ty * CFG.W + tx)) {
+          if (woods) trees.push(...this.forestLayoutAt(tx, ty, terr));
+          if (!mask) trees.push(...this.floorLayoutAt(tx, ty, terr));
+        }
         continue;
       }
       if (terr[ty * CFG.W + tx] === T.RUIN && this.snagAt(ty * CFG.W + tx)) { if (woods) trees.push(...this.snagLayoutAt(tx, ty, terr)); continue; }
+      if (!mask) trees.push(...this.floorLayoutAt(tx, ty, terr));
       const st = this.oreStoneAt(tx, ty, terr);
       if (st) trees.push(st);
     }
@@ -2407,8 +2638,9 @@ const R = {
         const nx = x + ox, ny = y + oy, nk = ny * W + nx;
         if (!MapGen.inB(nx, ny) || seen.has(nk)) continue;
         seen.add(nk);
-        if (terr[nk] === T.FOREST) { if (!this.burningAt(nk)) trees.push(...this.forestLayoutAt(nx, ny, terr)); continue; }
+        if (terr[nk] === T.FOREST) { if (!this.burningAt(nk)) trees.push(...this.forestLayoutAt(nx, ny, terr), ...this.floorLayoutAt(nx, ny, terr)); continue; }
         if (terr[nk] === T.RUIN && this.snagAt(nk)) { trees.push(...this.snagLayoutAt(nx, ny, terr)); continue; }
+        trees.push(...this.floorLayoutAt(nx, ny, terr));
         const st = this.oreStoneAt(nx, ny, terr);
         if (st) trees.push(st);
       }
@@ -8235,10 +8467,16 @@ const R = {
      are untouched. `body` (a unit's core box) asks how much of it the
      crowns cover, for the silhouette (TREE_HIDE); answers {n, cover, row}. */
   TREE_HIDE: 0.5,
+  /* a layout item's picture: its style at its tier, the piece and mirror its
+     lattice slot names (`pv`, forest v3), or the old position hash for an
+     item laid before v3 (a snag's tree read through an older layout) */
+  treePic(t) {
+    return Assets.treePiece(t.kind, t.tier || t.pickRr, t.pv != null ? t.pv : (t.wx * 73856093 ^ t.wy * 19349663) >>> 0);
+  },
   _treeArt(t) {
     const rev = Assets.treesRev, k = LAND.TREE_MUTE;
     if (t._artRev !== rev || t._artK !== k) {
-      t._art = Assets.treePiece(t.kind, t.pickRr, (t.wx * 73856093 ^ t.wy * 19349663) >>> 0);
+      t._art = this.treePic(t);
       t._artRev = rev; t._artK = k;
     }
     return t._art;
@@ -11612,7 +11850,7 @@ const R = {
     return ((((t.wx * 2654435761) ^ (t.wy * 40503)) >>> 0) % 1000) / 1000 < this.SNAG_KEEP * w;
   },
   snagTrees(tx, ty, terr) {
-    const L = this.forestLayoutAt(tx, ty, this._fireTerr(terr), true);
+    const L = this.forestLayoutAt(tx, ty, this._fireTerr(terr), true).filter(t => !t.under);
     return L.filter(t => this.snagKeep(t, L));
   },
   snagLayoutAt(tx, ty, terr) {
@@ -11722,7 +11960,8 @@ const R = {
     if (!this.rememberedAt(i) || terr[i] !== T.FOREST) return [];
     const lay = this._burnLayout && this._burnLayout.fire === F ? this._burnLayout : (this._burnLayout = { fire: F, m: new Map() });
     let L = lay.m.get(i);
-    if (!L) { L = this.forestLayoutAt(i % CFG.W, (i / CFG.W) | 0, this._fireTerr(terr), true); lay.m.set(i, L); }
+    // the undergrowth burns away with the tile's first flames: only the trees burn as themselves
+    if (!L) { L = this.forestLayoutAt(i % CFG.W, (i / CFG.W) | 0, this._fireTerr(terr), true).filter(t => !t.under); lay.m.set(i, L); }
     const tileS = F.burning[i], struck = F.struck != null && F.struck === i;
     return L.map(t => ({ t, s: this._treeBurnS(t, tileS, struck), tileS, keep: this.snagKeep(t, L) }));
   },
@@ -11733,7 +11972,7 @@ const R = {
     const wx0 = (F && F.wind && F.wind[0]) || 0;
     const { t, s, tileS, keep } = rec;
     const h2 = (t.wx * 73856093 ^ t.wy * 19349663) >>> 0;
-    const art = Assets.treePiece(t.kind, t.pickRr, h2);
+    const art = this.treePic(t);
     const fr = art && art._cfName ? this.burnFrame(art._cfName, h2, now) : null;
     const ax = art ? t.wx - (art.width >> 1) + art.width / 2 : t.wx;   // the piece's own centre line
     const living = () => { if (art) g.drawImage(this.treeHue(art, t.wx, t.wy), t.wx - (art.width >> 1), t.wy - art.height); };
@@ -12041,8 +12280,9 @@ const R = {
       const trees = snag ? this.snagTrees(x, y, S.map.terrain) : this.forestLayoutAt(x, y, S.map.terrain);
       if (trees.length) {
         for (const t of trees) {
+          if (t.under) continue;                       // the undergrowth goes down with the stand, unseen
           const h2 = (t.wx * 73856093 ^ t.wy * 19349663) >>> 0;
-          let spr = Assets.treePiece(t.kind, t.pickRr, h2);
+          let spr = this.treePic(t);
           if (snag) { spr = this.snagPiece(spr, 'cold'); if (!spr) continue; }
           if (spr) spr = this.treeHue(spr, t.wx, t.wy);       // the very picture the bake laid
           if (!spr) {
@@ -18536,6 +18776,8 @@ const R = {
     }
 
     // fog of war — blit the pre-blurred, feathered fog (built in redrawFog)
+    // a leaf now and then off the broadleaf crowns in sight (forest v3)
+    this.drawLeaves(g);
     if (this.fogDirty || !this.fogBlurCv) this.redrawFog();
     g.imageSmoothingEnabled = true;
     g.drawImage(this.fogBlurCv, 0, 0, this.fogBlurCv.width, this.fogBlurCv.height, 0, 0, CFG.W * TL, CFG.H * TL);
@@ -18818,6 +19060,37 @@ const R = {
      still (a steady glow) under reduced motion. */
   FIREFLY: { k: 0.3, max: 36, every: 4 },
   _ffSprite: null,
+  /* FALLING LEAVES (forest v3, the brief's "subtle… falling leaves"): one
+     broadleaf tile in LEAVES.every, in sight, lets a leaf go now and then
+     from its crown — a world pixel or two tumbling down a tile's height with
+     a sway, then gone. A picture only: a pure function of the clock and the
+     tile, never an RNG, never in the fog or the black, never under reduced
+     motion, at most LEAVES.max at once; drawn before the fog, so the night
+     and the fog's memory tint it like the wood. */
+  LEAVES: { every: 5, max: 14, fall: 3.6, drop: 26, cols: ['#6f9a3a', '#8bb048', '#5f8a34', '#8a6a34'] },
+  drawLeaves(g) {
+    if (!S || !S.map || this._gStill()) return;
+    const C = this.LEAVES, v = this.viewTiles(), TL = CFG.TILE, W = CFG.W, terr = S.map.terrain;
+    const x0 = Math.max(1, Math.floor(v.x0)), y0 = Math.max(1, Math.floor(v.y0)), x1 = Math.min(W - 2, Math.ceil(v.x1)), y1 = Math.min(CFG.H - 2, Math.ceil(v.y1));
+    const now = performance.now() / 1000;
+    let n = 0;
+    this.clipBoard(g, () => {
+      for (let y = y0; y <= y1 && n < C.max; y++) for (let x = x0; x <= x1 && n < C.max; x++) {
+        const h = ((x * 2654435761) ^ (y * 40503) ^ 0x5bd1e995) >>> 0;
+        if (h % C.every || terr[y * W + x] !== T.FOREST || !G.visibleAt(x, y)) continue;
+        if (this.forestBiomeAt(x, y) !== 'temperate' || this.burningAt(y * W + x)) continue;
+        const P = 6 + (h >>> 8) % 60 / 10, ph = ((now + (h >>> 16) % 997 / 97) % P) / C.fall;
+        if (ph >= 1) continue;
+        n++;
+        const sway = Math.sin(ph * 9 + (h & 7)) * 4, fx = x * TL + 6 + (h >>> 5) % 20 + sway;
+        const fy = y * TL - 14 + ph * C.drop;
+        g.fillStyle = C.cols[(h >>> 3) & 3];
+        // it tumbles: flat, edge-on, flat
+        if (Math.sin(ph * 14 + h) > 0) g.fillRect(Math.round(fx), Math.round(fy), 2, 1);
+        else g.fillRect(Math.round(fx), Math.round(fy), 1, 1);
+      }
+    });
+  },
   drawFireflies(g) {
     const ph = this._dusk || this.dayPhase();
     const C = this.FIREFLY;
