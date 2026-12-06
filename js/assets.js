@@ -795,7 +795,7 @@ const Assets = {
   // and mirrored through the same machinery as the wood
   TREE_STYLES: ['dome', 'conifer', 'wide', 'tall', 'lobed', 'lean', 'birch', 'fir',
     'orchard', 'berry', 'stone', 'gold',
-    'bush', 'fern', 'fernd', 'sapling', 'bloom', 'cover', 'fallen', 'shroom', 'dead', 'rock'],
+    'bush', 'fern', 'fernd', 'sapling', 'bloom', 'fallen', 'shroom', 'dead', 'rock'],
   /* THE SIZES EACH STYLE SHIPS (forest v3): a style is probed only at the
      sizes it carries, so the catalog grew by eleven styles for two fewer
      first requests than the old style x (s, l, xl) sweep. xs is the small
@@ -1353,7 +1353,7 @@ const Assets = {
      with procedural trees of another species; the species mix becomes a
      variant and size mix. Ground accents (stump, snag, log) never
      collapse: a missing stump must not sprout a whole tree. */
-  UNDER: { bush: 1, fern: 1, fernd: 1, sapling: 1, bloom: 1, cover: 1, fallen: 1, shroom: 1, dead: 1, rock: 1 },
+  UNDER: { bush: 1, fern: 1, fernd: 1, sapling: 1, bloom: 1, fallen: 1, shroom: 1, dead: 1, rock: 1 },
   _hasStyle(st) { for (const sz of (this.TREE_SIZES[st] || ['s', 'l'])) if (this.trees[st + '-' + sz] && this.trees[st + '-' + sz].length) return true; return false; },
   /* `rr` is the layout's tier ('xs' | 's' | 'l' | 'xl') or, from the older
      callers (the fertile ground, the procedural fallback), a crown radius:

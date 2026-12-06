@@ -1439,6 +1439,24 @@ const MapGen = {
         regs.push(cells);
       }
       const WALK = v => v !== T.WATER && v !== T.MOUNTAIN && v !== T.FOREST && v !== T.HILLS && v !== T.FERTILE && v !== T.MOAT;
+      // the open country a trail may come out on: a walkable patch of 25
+      // tiles or more (a one-tile pocket in the wood, or by the board's
+      // edge, is no way out)
+      const wl = new Int32Array(W * H).fill(-1), wsz = [];
+      for (let i = 0; i < W * H; i++) {
+        if (wl[i] >= 0 || !WALK(t[i]) || !MapGen.onBoard(i % W, (i / W) | 0)) continue;
+        const cq = [i]; wl[i] = wsz.length;
+        for (let k = 0; k < cq.length; k++) {
+          const x = cq[k] % W, y = (cq[k] / W) | 0;
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nx = x + dx, ny = y + dy;
+            if (!MapGen.onBoard(nx, ny)) continue;
+            const j = id(nx, ny);
+            if (wl[j] < 0 && WALK(t[j])) { wl[j] = wsz.length; cq.push(j); }
+          }
+        }
+        wsz.push(cq.length);
+      }
       for (const cells of regs) {
         if (cells.length < GLADE_MIN) continue;
         const want = cells.length >= 90 ? 2 : (grnd() < 0.65 ? 1 : 0);
@@ -1488,7 +1506,7 @@ const MapGen = {
               const j = id(nx, ny);
               if (prev.has(j)) continue;
               if (t[j] === T.FOREST) { prev.set(j, i); bq.push(j); }
-              else if (WALK(t[j]) && !inG.has(j)) { prev.set(j, i); exit = j; break; }
+              else if (WALK(t[j]) && !inG.has(j) && wl[j] >= 0 && wsz[wl[j]] >= 25) { prev.set(j, i); exit = j; break; }
             }
           }
           if (exit < 0) {             // nowhere to walk out to: the wood closes over it again

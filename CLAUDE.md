@@ -11166,8 +11166,8 @@ the world's forest palette and shipped unmuted, masters in
 leaning out over the open side, never in a closed core) and `birch`; the
 needle trees `conifer` (xs, s, l, xl) and the blue-green `fir`; the small
 tree `xs` is 55-70% of a grown one; and the undergrowth (`bush`, `fern`,
-`fernd` the evergreen's darker fern, `sapling`, `bloom`, `cover`, `fallen`,
-`shroom`, `rock`, `dead`), each its `-s` tier. A style is probed only at the
+`fernd` the evergreen's darker fern, `sapling`, `bloom`, `fallen` (a log or
+branches), `shroom`, `rock`, `dead`), each its `-s` tier. A style is probed only at the
 sizes `Assets.TREE_SIZES` gives it. A broadleaf the catalog lacks is served
 from the dome, a needle tree from the spruce; an undergrowth piece never
 collapses (a missing fern sprouts no tree, it draws nothing). The layout

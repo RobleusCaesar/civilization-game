@@ -472,9 +472,12 @@ const LAND = {
     cs: [33, 42], cl: [53, 51], cxl: [53, 51],
     /* forest v3: a style's own box ('style-tier'), the widest and tallest of
        its pieces, ahead of the family's above */
-    'dome-xs': [35, 32], 'conifer-xs': [23, 31], 'conifer-xl': [49, 65],
+    'dome-xs': [35, 32], 'conifer-xs': [23, 29], 'conifer-xl': [49, 65],
     'wide-l': [67, 46], 'tall-l': [35, 55], 'lobed-l': [51, 47], 'lean-l': [47, 47],
-    'birch-l': [35, 50], 'fir-l': [43, 52] },
+    'birch-l': [35, 50], 'fir-l': [43, 52],
+    // …and the undergrowth's
+    'bush-s': [15, 13], 'fern-s': [17, 15], 'fernd-s': [19, 12], 'sapling-s': [11, 16], 'bloom-s': [15, 12],
+    'fallen-s': [25, 12], 'shroom-s': [17, 12], 'dead-s': [21, 27], 'rock-s': [15, 12] },
   TREE_COL: 21,         // the wood stands on a WORLD lattice: a tree every TREE_COL px along a row…
   TREE_ROW: 15,         // …rows TREE_ROW px apart, each other row offset half a column (no tile grid to see)
   TREE_JIT: 4,          // px each lattice point wanders
@@ -2125,7 +2128,7 @@ const R = {
      the many-lobed, the leaning, the birch — and two needle trees, the
      spruce and the fir), the small trees of its edge (the young beech, oak
      and maple, the small spruce, 55-70% of a grown tree) and the
-     undergrowth (bush, fern, sapling, flowers, ground cover, a fallen log,
+     undergrowth (bush, fern, sapling, wildflowers, a fallen log or branches,
      mushrooms, a mossy rock, a dead tree). Each BIOME weights them: the
      temperate wood is broadleaf with a spruce here and there, the
      EVERGREEN wood is spruce and fir with the odd birch, a darker fern and
@@ -2141,7 +2144,7 @@ const R = {
       needles: { conifer: 3, fir: 1 },
       small: { dome: 1 },
       smallNeedle: { conifer: 1 },
-      under: { bush: 3, fern: 3, sapling: 2, bloom: 1.6, cover: 2, fallen: 1, shroom: 0.7, rock: 0.5, dead: 0.4 },
+      under: { bush: 3, fern: 3, sapling: 2, bloom: 1.8, fallen: 1.2, shroom: 0.7, rock: 0.5, dead: 0.4 },
       floor: false,
     },
     evergreen: {
@@ -2150,7 +2153,7 @@ const R = {
       needles: { conifer: 3, fir: 2 },
       small: { dome: 1 },
       smallNeedle: { conifer: 1 },
-      under: { fernd: 3, cover: 2, fallen: 2, shroom: 1.6, rock: 1.4, sapling: 1, dead: 1 },
+      under: { fernd: 3.5, fallen: 2, shroom: 1.6, rock: 1.4, sapling: 1, dead: 1 },
       floor: true,
     },
   },
@@ -2508,7 +2511,7 @@ const R = {
      gold, the fire, the berry). */
   FLOOR_PAL: { needle: ['#3b2a1b', '#4a3420', '#56402a', '#2f2416'], moss: ['#2c3a24', '#36452a'], soil: ['#46372a', '#3e3124'],
     cone: ['#2a1c10', '#5a3b22', '#7a5432'] },
-  FLOOR_DENS: [0.09, 0.26, 0.48],
+  FLOOR_DENS: [0.045, 0.26, 0.48],
   floorLayoutAt(tx, ty, terr) {
     const W = CFG.W, t0 = terr[ty * W + tx];
     if (!LAND.TREE_FLOOR || (t0 !== T.FOREST && t0 !== T.GRASS && t0 !== T.STUMPS)) return [];
@@ -2533,7 +2536,7 @@ const R = {
     let n = 0, sx = 0, sy = 0;
     for (const [ox, oy] of NEIGH8) if (ever(tx + ox, ty + oy)) { n++; sx += ox; sy += oy; }
     if (!n || this._lh(tx, ty, 946) > Math.min(1, n / 3)) return out;
-    put(2, 0, 0.5 + Math.max(-0.25, Math.min(0.25, sx * 0.12)), 0.5 + Math.max(-0.45, Math.min(0.45, sy * 0.25)));
+    put(2, 0, 0.5 + Math.max(-0.3, Math.min(0.3, sx * 0.15)), 0.5 + Math.max(-0.5, Math.min(0.5, sy * 0.4)));
     return out;
   },
   _floorH(v) { return 8 + ((v >> 2) % 3) * 2; },
@@ -2556,7 +2559,10 @@ const R = {
       if (rad > 1) continue;
       if (rnd() >= D * (1 - 0.55 * rad)) continue;
       const u = rnd();
-      const col = dens > 0 && u < 0.18 ? P.moss[(rnd() * 2) | 0] : dens > 0 && u < 0.27 ? P.soil[(rnd() * 2) | 0] : P.needle[(rnd() * 4) | 0];
+      // on the open ground beside the wood only the lighter needles fall, a
+      // scatter that thins out rather than a dark speckle (forest v3 review)
+      const col = dens > 0 && u < 0.18 ? P.moss[(rnd() * 2) | 0] : dens > 0 && u < 0.27 ? P.soil[(rnd() * 2) | 0]
+        : P.needle[dens > 0 ? (rnd() * 4) | 0 : 1 + ((rnd() * 2) | 0)];
       put(x, y, col);
       // a needle is a stroke, not a speck: half run on a pixel east, or down the slope
       if (u >= 0.27 && rnd() < 0.5 && x + 1 < w) put(x + 1, y + (rnd() < 0.4 && y + 1 < h ? 1 : 0), col);
