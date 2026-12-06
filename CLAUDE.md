@@ -363,7 +363,7 @@ node tests/mountain.mjs        # a mountain is an extruded OBJECT: lifted top, c
 node tests/muster-horn.mjs   # one tap calls the workforce in, one tap sends it back to its posts
 node tests/levy.mjs          # the village under arms: derived membership, soldier's upkeep, works nothing, holds the town
 node tests/tree-fall.mjs     # a felled wood goes over on screen — every tree about its own foot
-node tests/tall-wood.mjs     # the trees outgrow the people: every piece of the catalog 1.25 / 1.5 / 1.8 villagers and a crown on a trunk; every trunk on its own forest tile, its crown north at most the spill and nothing south of its foot; a man behind the wood has the trees in front of him laid over HIS OWN PIXELS (his ring and a tower in front of the tree untouched), a man in front none, a house behind the wood its crowns; a road, a carcass and a yard behind the wood lie under its crowns; a tap on a crown is a tap on its tree; a picture only; no catalog, no change
+node tests/tall-wood.mjs     # the trees outgrow the people: every piece of the catalog (the broadleaf and the spruce) 1.25 / 1.5 / 1.8 villagers and a crown on a trunk; every trunk on its own forest tile, its crown north at most the spill, a corner of the open ground behind-beside it at most, and nothing south of its foot; the wood in stands of its kind, its front row no hedge of one centred tree a tile, and its shadows on the ground and never on a tree; a man behind the wood has the trees in front of him laid over HIS OWN PIXELS (his ring and a tower in front of the tree untouched), a man in front none, a house behind the wood its crowns; a road, a carcass and a yard behind the wood lie under its crowns; a tap on a crown is a tap on its tree; a picture only; no catalog, no change
 node tests/rival-geo.mjs      # the chief reads its map: never razes its hall, the cork round a whole footprint, a cut section is a gate, no builder to works that kill, the dock scored off the map, the search by sea, only those who can walk march, the hurt mend
 node tests/ai-coverage.mjs    # the rival keeps up: every building and unit in AI.KNOWS, training lines off the config, personas and cards ask only for what exists, every mode carries the dials, the sea is the pathfinder's sea, every landform read and thought on
 node tests/rival-scorecard.mjs # a whole game on every landform through tools/ai-harness.mjs, against universal gates
@@ -11011,8 +11011,11 @@ silently disabled the whole feature (the same trap `window.Sprites` and
 `window.S` set). Reference `G` bare.
 
 **THE TALL WOOD** (`LAND.TREE_BOX` / `TREE_COL` / `TREE_ROW` / `TREE_JIT` /
-`TREE_SPILL_N` / `TREE_SPILL_LANE` / `TREE_SPILL_SIDE` / `TREE_ELDER`,
-`R.TREE_TIER` / `forestLayoutAt` / `treeHue` / `groundNorth`,
+`TREE_SPILL_N` / `TREE_SPILL_LANE` / `TREE_SPILL_SIDE` / `TREE_ELDER` /
+`TREE_STAND_SPAN` / `TREE_CONIFER` / `TREE_STAND` / `TREE_EDGE_*` /
+`TREE_SHADE` / `TREE_SHADE_CORE` / `TREE_DROP`,
+`R.TREE_TIER` / `forestLayoutAt` / `standKindAt` / `_treeShade` /
+`_stampForest` / `treeHue` / `groundNorth`,
 `R.occludeByTrees` / `occludeBldByTrees` / `relayWood` / `_treesOver` /
 `_layThrough` / `treeTileAt` / `TREE_HIDE`, `Assets.treePiece`,
 `UI.treeTap`; tests/tall-wood.mjs — operator, build 249: "The first thing my
@@ -11022,19 +11025,42 @@ actual trees. Don't lose any functionality around sprites for cutting down
 trees, populating, etc… There can be zero regression in quality"). A
 villager is drawn 28 world px tall; the old catalog's grown tree stood 22 and
 its young one 10, so a wood read as a hedge the people stood shoulder to
-shoulder with. **A TREE IS AS TALL AS A TREE**: the drawn catalog
-(`assets/terrain/trees/dome-{s,l,xl}-*.png`, twelve pieces: four young, five
-grown, three elders, each mirrored at install) is drawn at one art pixel a
-world pixel — a young tree 36-37 px tall (1.3 villagers), a grown one 43-47
-(1.5-1.7), an elder 52-53 (1.9) — each a crown with depth (a lit cap upper
-left, a dark underside, a rim of ink) on a trunk with root flare, its foot at
-the bottom centre. tall-wood.mjs holds every piece to 1.25 / 1.5 / 1.8
-villagers and to a trunk (its narrowest low row a quarter of its crown or
-less). Shipped as drawn: the pieces were drawn ON the world's forest palette,
-and the tree mute passes `dome-*` over (its family test called a near-black
-outline warm, and every trunk came back orange). Each tree wears a hue by the
-ground at its foot (`R.treeHue`), the one picture the bake, the fall, the
-fire and the occlusion all lay.
+shoulder with. **A TREE IS AS TALL AS A TREE, AND A TREE IS A CROWN**
+(build 250 — the operator, on build 249's tall wood: "You succeeded in making
+the trees bigger, but they don't look very good. Specifically the spindly
+trunks, they look like weeds or juniper bushes, but not a European Forrest…
+the trees you pushed to test feel 50% green and 50% trunk. I think more like
+70/30 is better… The denser Forrest looks better, probably because there are
+fewer trunks visible. Visible trunks should look like they're coming out of
+the ground, not just stickers ontop of the game board"): the drawn catalog is
+a European wood of two species, each piece a dense full crown over seven
+tenths of its height on a short sturdy trunk that flares into roots, drawn at
+one art pixel a world pixel and mirrored at install — the BROADLEAF
+(`assets/terrain/trees/dome-{s,l,xl}-*.png`: beech, lime and oak; five young
+29-39 x 37-38 px, five grown 37-39 x 45-46, three elders 69-71 x 64-66 — 1.3,
+1.6 and 2.3 villagers) and the SPRUCE (`conifer-{s,l}-*.png`: three young
+29-33 x 39-42, four grown 37-53 x 45-51; no elder, `Assets.treePiece` serves
+the grown one). tall-wood.mjs holds every piece to 1.25 / 1.5 / 1.8 villagers
+and to a trunk (its narrowest low row a quarter of its crown or less). Shipped
+as drawn: the pieces were drawn ON the world's forest palette, and the tree
+mute passes `dome-*` and `conifer-*` over (its family test called a
+near-black outline warm, and every trunk came back orange). Each tree wears a
+hue by the ground at its foot (`R.treeHue`), the one picture the bake, the
+fall, the fire and the occlusion all lay. **THE WOOD GROWS IN STANDS**
+(`R.standKindAt`): a slow field over the world (`TREE_STAND_SPAN` 6 tiles,
+salt 917) says which kind a tile's trees mostly are, the spruce over
+`TREE_CONIFER` (0.3) of it, and `TREE_STAND` (0.82) of a stand's trees take
+its kind, so a stand of spruce runs over several tiles before the broadleaf
+take over (a per-tile roll made a patchwork). **A TREE STANDS IN ITS OWN
+SHADOW** (`R._treeShade`, `TREE_SHADE` 0.32, `TREE_SHADE_CORE` 0.36): every
+tree lays a broad ellipse under its crown, thrown a little south-east, and a
+darker core as wide as its roots spread, rows of whole pixels hashed off the
+tree; `_stampForest` lays a tile row's shadows before the row's trees and a
+shadow never reaches north of its own row, so a shadow lies on the ground and
+never on a tree (pinned: the wood stamped with and without them differs on no
+tree pixel). Under V4 the silhouette drop shade the old pieces threw is off
+(`TREE_DROP` false: its hard edge was the sticker); the core's shade mask
+keeps the deposit stones'.
 **THE TRUNK ON ITS TILE, THE CROWN IN THE AIR**: a tree taller than its tile
 rises into the tile NORTH of its foot, the way every three-quarter view draws
 a tree, and the trunk always stands on its own forest tile (the tile is what
@@ -11045,16 +11071,26 @@ belonging to the tile its trunk lands in, so no tile grid shows through and no
 stand repeats in step; a tile keeps a share of its points that grows with how
 enclosed it is, and a point's own hash picks its tier (`R.TREE_TIER`: elders,
 `TREE_ELDER` 0.12 of them, and grown trees in a closed core, grown and young
-on the fringe, a young stand one fringe tile in four). WHERE A CROWN MAY GO:
-north, freely over wood or ground that blocks, `TREE_SPILL_N` (20) px over
-open ground or a shore, `TREE_SPILL_LANE` (6) over a lane (open ground with
-wood on two sides, so the way through stays in sight); east and west
-`TREE_SPILL_SIDE` (6) px over open ground (2 over a lane), none over water; a
-trunk keeps 8 px off a water side or a south shore; a tree that breaks a rule
-steps down a tier and is dropped only when even a young one cannot stand. The
-layout culls and caps on `TREE_BOX` alone (s [31, 37], l [51, 47], xl
-[59, 53]), never on the art, so a tile lays out the same whether its pieces
-have landed or not. **NO CHARACTER TILES**: a rare tile is always ringed by
+on the fringe, a young stand one fringe tile in four). WHERE A CROWN MAY GO
+(asked of the ground it COVERS, build 250): north, freely over wood or ground
+that blocks, `TREE_SPILL_N` (20) px over open ground or a shore,
+`TREE_SPILL_LANE` (6) over a lane (open ground with wood on two sides, so the
+way through stays in sight); east and west `TREE_SPILL_SIDE` (10) px over
+open ground (2 over a lane), none over water; over the tile behind-and-beside
+it only a corner, within one cap or the other; never the tile in front of it,
+since nothing of a tree is drawn south of its foot. Build 249 asked every tile
+on a side the strictest question, so the open ground in front of a wood
+capped its front row's sides and the ground beside it capped its side
+column's rise: the wood's edges were stripped to one tree in the middle of
+each tile, a hedge of equal trunks. A trunk keeps 8 px off water beside,
+behind or in front of it; a tree that breaks a rule steps down a tier and is
+dropped only when even a young one cannot stand. **THE WOOD'S EDGE IS
+RAGGED** (`TREE_EDGE_GAP` 0.2, `TREE_EDGE_BACK` 7, `TREE_EDGE_YOUNG` 0.35): in
+the front half of a tile with open ground or water to its south a point may
+give way, stand back up to 7 px or come up young, hashed off the point. The
+layout culls and caps on `TREE_BOX` alone (s [39, 38], l [39, 46], xl
+[71, 66]; the spruce's cs [33, 42], cl and cxl [53, 51]), never on the art,
+so a tile lays out the same whether its pieces have landed or not. **NO CHARACTER TILES**: a rare tile is always ringed by
 wood and the crowns in front close over its floor, so `forestRareAt` answers
 none while the catalog stands; the elder stands in every closed core instead.
 **THE WOOD IS BAKED LAST, AND A REPAINT REACHES FURTHER NORTH**: a crown over
@@ -11100,7 +11136,7 @@ burns each piece in its own art — `assets/fx/burn-{piece}.png` (eight square
 frames at 2:1, 2·max(w + 6, h + 10) of the piece, its centre line on the
 frame's, its foot on the bottom row) and `char-{piece}.png` ([cold, hot]
 square frames at 1:1, as big as the piece's longer side, odd, the snag
-bottom-centred on its foot), all twelve in `Assets.FX_SETS.wildfire`, made
+bottom-centred on its foot), all twenty in `Assets.FX_SETS.wildfire`, made
 from the pieces themselves (ART_PLAN); the stumps, the regrowth, a lumber
 camp's ground and the gather are the tile's, as ever. **NO CATALOG, NO
 CHANGE**: with the catalog empty (a 404, a cached older page) the procedural

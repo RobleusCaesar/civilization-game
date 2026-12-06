@@ -3,8 +3,9 @@
    the same size as the people… update the designs of the trees so they look
    larger and like actual trees. Don't lose any functionality around sprites
    for cutting down trees, populating, etc… There can be zero regression in
-   quality"). The wood's catalog (assets/terrain/trees/dome-{s,l,xl}-*.png)
-   was drawn again, taller than its tile; everything that stands near a tree
+   quality"). The wood's catalog (assets/terrain/trees/dome-{s,l,xl}-*.png,
+   and since build 250 the spruce, conifer-{s,l}-*.png) was drawn again,
+   taller than its tile; everything that stands near a tree
    now has to agree with where its crown is. Served over HTTP (pixels are
    read off the canvas). Pinned:
 
@@ -16,8 +17,15 @@
      THE TRUNK ON ITS TILE  every tree's foot is inside its own forest tile;
                             its picture rises north at most TREE_SPILL_N past
                             the tile over open ground and hangs at most
-                            TREE_SPILL_SIDE past it east or west; nothing of
-                            it lies south of its foot
+                            TREE_SPILL_SIDE past it east or west, and over the
+                            open tile behind-and-beside it clips only a corner
+                            (within one cap or the other); nothing of it lies
+                            south of its foot
+     IN STANDS, RAGGED      (build 250) the broadleaf and the spruce grow in
+                            stands; the wood's front row is no hedge of one
+                            centred tree a tile, its feet at many depths
+     ON THE GROUND          a tree's shadow lies on the ground round its feet
+                            and never on a tree
      BEHIND A TREE, BEHIND IT  a villager north of the wood has the trees in
                             front of him laid over HIS OWN PIXELS and the
                             shadow at his feet (R.occludeByTrees), and over
@@ -126,26 +134,37 @@ const size = await p.evaluate((ids) => {
   const img = R.unitSprite(u), B = R.unitBox(u), D = R.frameBox(u, img, B);
   const vi = ink(img), villager = +(vi.h * D / img.height).toFixed(1);
   const out = { villager, sheet: !!(img.width >= 64), pieces: {} };
-  for (const tier of ['s', 'l', 'xl']) for (const c of (Assets.trees['dome-' + tier] || [])) {
+  for (const style of ['dome', 'conifer']) for (const tier of ['s', 'l', 'xl']) for (const c of (Assets.trees[style + '-' + tier] || [])) {
     if (c._cfFlip) continue;                        // the mirrored twin is the same tree
     const k = ink(c), crown = Math.max(...k.rows.map(r => r.n ? r.x1 - r.x0 + 1 : 0));
     let trunk = 1e9;
     for (let y = k.bot - 2; y >= k.bot - Math.round(k.h * 0.3); y--) if (k.rows[y].n) trunk = Math.min(trunk, k.rows[y].n);
-    out.pieces[c._cfName || (tier + Object.keys(out.pieces).length)] = { tier, h: k.h, crown, trunk };
+    // a spruce: its lowest row of three pixels or more (the trunk at the
+    // ground) and the widest row of its top fifth (the point)
+    let foot = 0, top = 0;
+    for (let y = k.bot; y >= k.top; y--) if (k.rows[y].n >= 3) { foot = k.rows[y].n; break; }
+    for (let y = k.top; y < k.top + Math.round(k.h / 5); y++) if (k.rows[y].n) top = Math.max(top, k.rows[y].x1 - k.rows[y].x0 + 1);
+    out.pieces[c._cfName || (style + tier + Object.keys(out.pieces).length)] = { style, tier, h: k.h, crown, trunk, foot, top };
   }
   return out;
 }, sc.ids);
 {
   const need = { s: 1.25, l: 1.5, xl: 1.8 }, ps = Object.entries(size.pieces);
-  const tiers = new Set(ps.map(([, v]) => v.tier));
-  ck('theCatalogHasEveryAge', ['s', 'l', 'xl'].every(t => tiers.has(t)) && ps.length >= 10, ps.length + ' pieces: ' + [...tiers].join(' '));
+  const tiers = new Set(ps.map(([, v]) => v.style + '-' + v.tier));
+  ck('theCatalogHasEveryAge', ['dome-s', 'dome-l', 'dome-xl', 'conifer-s', 'conifer-l'].every(t => tiers.has(t)) && ps.length >= 16,
+    ps.length + ' pieces: ' + [...tiers].join(' '));
   ck('theVillagerIsTheDrawnMan', size.sheet && size.villager > 20 && size.villager < 34, 'a villager stands ' + size.villager + ' world px');
   const short = ps.filter(([, v]) => v.h < need[v.tier] * size.villager);
   ck('aTreeOutgrowsAMan', !short.length,
     short.length ? short.map(([k, v]) => `${k} ${v.h}px < ${need[v.tier]}x ${size.villager}`).join('; ')
       : ps.map(([k, v]) => `${k} ${(v.h / size.villager).toFixed(2)}x`).join(' '));
-  const stump = ps.filter(([, v]) => !(v.trunk * 4 <= v.crown));
-  ck('andIsACrownOnATrunk', !stump.length, stump.map(([k, v]) => `${k} trunk ${v.trunk} crown ${v.crown}`).join('; ') || 'every piece');
+  /* a broadleaf: its narrowest low row a quarter of its crown or less. A
+     SPRUCE (build 250) is a cone whose skirt of branches reaches nearly to
+     the ground, so its trunk shows a few rows at most: it stands on a trunk
+     under a third of its width at the ground, and its top fifth is a point
+     no wider than half of it (the broadleaf's top fifth is three quarters) */
+  const stump = ps.filter(([, v]) => v.style === 'conifer' ? !(v.foot * 3 <= v.crown && v.top * 2 <= v.crown) : !(v.trunk * 4 <= v.crown));
+  ck('andIsACrownOnATrunk', !stump.length, stump.map(([k, v]) => `${k} trunk ${v.trunk} foot ${v.foot} top ${v.top} crown ${v.crown}`).join('; ') || 'every piece');
 }
 
 // ---- THE TRUNK ON ITS TILE ----
@@ -163,12 +182,71 @@ const lay = await p.evaluate(() => {
       if (openN && ty * TL - y0 > LAND.TREE_SPILL_N + 0.5) bad.push(`${tx},${ty} rises ${ty * TL - y0}px north`);
       if (openW && tx * TL - x0 > LAND.TREE_SPILL_SIDE + 0.5) bad.push(`${tx},${ty} hangs ${tx * TL - x0}px west`);
       if (openE && x1 - (tx + 1) * TL > LAND.TREE_SPILL_SIDE + 0.5) bad.push(`${tx},${ty} hangs ${x1 - (tx + 1) * TL}px east`);
+      // over the tile behind-and-beside it a crown may only clip a corner: within the side cap or the rise cap
+      const up = ty * TL - y0, lf = tx * TL - x0, rt = x1 - (tx + 1) * TL;
+      const openNW = terr[MapGen.idx(tx - 1, ty - 1)] !== T.FOREST, openNE = terr[MapGen.idx(tx + 1, ty - 1)] !== T.FOREST;
+      if (openNW && up > 0 && lf > 0 && lf > LAND.TREE_SPILL_SIDE + 0.5 && up > LAND.TREE_SPILL_N + 0.5) bad.push(`${tx},${ty} covers ${lf}x${up}px of the open ground behind-west`);
+      if (openNE && up > 0 && rt > 0 && rt > LAND.TREE_SPILL_SIDE + 0.5 && up > LAND.TREE_SPILL_N + 0.5) bad.push(`${tx},${ty} covers ${rt}x${up}px of the open ground behind-east`);
       spillN = Math.max(spillN, ty * TL - y0);
     }
   }
   return { n, bad, spillN };
 });
 ck('everyTrunkStandsOnItsOwnTile', lay.n > 20 && !lay.bad.length, lay.n + ' trees; ' + (lay.bad.slice(0, 4).join('; ') || 'all within their caps') + '; tallest rise ' + lay.spillN + 'px');
+
+// ---- THE WOOD GROWS IN STANDS; ITS EDGE IS RAGGED; ITS SHADOWS LIE ON THE GROUND ----
+const wood = await p.evaluate(() => {
+  const TL = CFG.TILE, terr = S.map.seenTerrain, out = {};
+  // the stand field over a stretch of the world: both kinds, the spruce the lesser
+  let con = 0, n = 0;
+  for (let ty = 0; ty < 60; ty++) for (let tx = 0; tx < 60; tx++) { n++; if (R.standKindAt(tx, ty) === 'conifer') con++; }
+  out.coniferShare = +(con / n).toFixed(2);
+  // a wide wood: its trees mostly their stand's kind
+  const W = CFG.W, H = CFG.H, wide = new Uint8Array(W * H).fill(T.FOREST);
+  let own = 0, all = 0;
+  for (let ty = 3; ty < Math.min(H - 3, 40); ty++) for (let tx = 3; tx < Math.min(W - 3, 40); tx++)
+    for (const t of R.forestLayoutAt(tx, ty, wide, true)) { all++; if (t.kind === R.standKindAt(tx, ty)) own++; }
+  out.ownKind = +(own / all).toFixed(2);
+  // the front row of the scene's woods (open meadow south of it): no hedge of
+  // one centred tree a tile, the feet at many depths
+  const edge = [];
+  for (let tx = 10; tx <= 19; tx++) edge.push([tx, 15]);
+  for (let tx = 22; tx <= 27; tx++) edge.push([tx, 16]);
+  let trees = 0, lone = 0; const feet = [];
+  for (const [tx, ty] of edge) {
+    const L = R.forestLayoutAt(tx, ty, terr, true);
+    trees += L.length;
+    if (L.length === 1 && L[0].wx - tx * TL === 16 && L[0].wy - ty * TL === TL - 3) lone++;
+    for (const t of L) feet.push(t.wy - ty * TL);
+  }
+  out.edge = { tiles: edge.length, perTile: +(trees / edge.length).toFixed(2), lone, footSpan: Math.max(...feet) - Math.min(...feet) };
+  // the ground under a tree: the wood stamped twice on clear canvases, with its
+  // shadows and without — every pixel a tree covers is the same in both (a
+  // shadow never lies on a tree), and the shadows darken the ground round the feet
+  const y0 = 12, y1 = 18, cw = W * TL, chh = (y1 - y0) * TL;
+  const stamp = (shade) => {
+    const keep = [LAND.TREE_SHADE, LAND.TREE_SHADE_CORE];
+    if (!shade) { LAND.TREE_SHADE = 0; LAND.TREE_SHADE_CORE = 0; }
+    try {
+      const c = document.createElement('canvas'); c.width = cw; c.height = chh;
+      const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.translate(0, -y0 * TL);
+      R.forestStampBand(g, y0, y1);
+      return g.getImageData(0, 0, cw, chh).data;
+    } finally { LAND.TREE_SHADE = keep[0]; LAND.TREE_SHADE_CORE = keep[1]; }
+  };
+  const on = stamp(true), off = stamp(false);
+  let tree = 0, onTree = 0, shade = 0;
+  for (let i = 0; i < on.length; i += 4) {
+    if (off[i + 3] === 255) { tree++; if (on[i] !== off[i] || on[i + 1] !== off[i + 1] || on[i + 2] !== off[i + 2]) onTree++; }
+    else if (off[i + 3] === 0 && on[i + 3] > 0) shade++;
+  }
+  out.shadow = { tree, onTree, shade };
+  return out;
+});
+ck('theWoodGrowsInStands', wood.coniferShare >= 0.12 && wood.coniferShare <= 0.5 && wood.ownKind >= 0.7,
+  'spruce over ' + Math.round(wood.coniferShare * 100) + '% of the stand field; ' + Math.round(wood.ownKind * 100) + '% of a wide wood\'s trees are their stand\'s kind');
+ck('theWoodsEdgeIsRaggedNotAHedge', wood.edge.perTile >= 1.4 && wood.edge.lone <= 2 && wood.edge.footSpan >= 12, JSON.stringify(wood.edge));
+ck('aShadowLiesOnTheGroundNeverOnATree', wood.shadow.tree > 2000 && wood.shadow.onTree === 0 && wood.shadow.shade > 500, JSON.stringify(wood.shadow));
 
 // ---- BEHIND A TREE, BEHIND IT; IN FRONT, IN FRONT; A HOUSE BEHIND THE WOOD ----
 const occ = await p.evaluate((ids) => {
@@ -203,8 +281,12 @@ const occ = await p.evaluate((ids) => {
       // …and the shadow the unit pass lays at his feet, which the wood in front covers with him
       const shx = l.x * TL, shy = l.y * TL + 11, rx = 8 * B / TL, ry = 3 * B / TL;
       const S0 = { X0: sx(shx - rx) - 1, Y0: sy(shy - ry) - 1, X1: sx(shx + rx) + 1, Y1: sy(shy + ry) + 1 };
+      // …and his ring: a man mostly hidden comes back as a quiet silhouette
+      // WITH his ring (build 250's denser wood hides this one three quarters)
+      const rg = R.gringOfUnit(u, l.x, l.y), RG = { X0: sx(rg.cx - rg.rx) - 3, Y0: sy(rg.cy - rg.ry) - 3, X1: sx(rg.cx + rg.rx) + 3, Y1: sy(rg.cy + rg.ry) + 3 };
       return { X0: sx(fx) - 1, Y0: sy(fy) - 1, X1: sx(fx + D) + 1, Y1: sy(fy + D) + 1, B, foot: l.y * TL + TL / 2 - CFG.SPRITE_LIFT, wx: l.x * TL,
-        his: (x, y) => (x >= sx(fx) - 1 && x < sx(fx + D) + 1 && y >= sy(fy) - 1 && y < sy(fy + D) + 1) || (x >= S0.X0 && x < S0.X1 && y >= S0.Y0 && y < S0.Y1) };
+        his: (x, y) => (x >= sx(fx) - 1 && x < sx(fx + D) + 1 && y >= sy(fy) - 1 && y < sy(fy + D) + 1) || (x >= S0.X0 && x < S0.X1 && y >= S0.Y0 && y < S0.Y1)
+          || (x >= RG.X0 && x < RG.X1 && y >= RG.Y0 && y < RG.Y1) };
     };
     for (const k of ['north', 'south', 'beside']) {
       const u = S.units.find(o => o.id === ids[k]), f = frame(u);

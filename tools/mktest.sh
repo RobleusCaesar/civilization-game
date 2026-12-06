@@ -37,16 +37,17 @@ s = s.replace('src="js/', 'src="' + t + '/js/')
 open(dst, 'w').write(s)
 print('index.html:', n, 'script tags into', t + '/js/')
 PY
-# ROUTE: the tall wood's trees redrawn in build 249 (the dome catalog, every
-# tier, and each piece's burning loop and snag) are fetched from the test
-# folder. (Build 146's tower pictures, routed here before, have long been
-# released: the live files are the same pictures.)
+# ROUTE: the tall wood's trees redrawn in builds 249 and 250 (the dome
+# catalog, every tier, the spruce catalog new in 250, and each piece's burning
+# loop and snag) are fetched from the test folder. (Build 146's tower
+# pictures, routed here before, have long been released: the live files are
+# the same pictures.)
 python3 - "$DST/$T/js/assets.js" "$T" <<'PY2'
 import sys
 p, t = sys.argv[1:3]; s = open(p).read()
 reps = [
-  ("treeUrl(style, size, letter) { return this.TREES_DIR +", "treeUrl(style, size, letter) { return (style === 'dome' ? '" + t + "/' : '') + this.TREES_DIR +"),
-  ("fxUrl(name) { return this.FX_DIR +", "fxUrl(name) { return (/^(burn|char)-dome-/.test(name) ? '" + t + "/' : '') + this.FX_DIR +"),
+  ("treeUrl(style, size, letter) { return this.TREES_DIR +", "treeUrl(style, size, letter) { return (style === 'dome' || style === 'conifer' ? '" + t + "/' : '') + this.TREES_DIR +"),
+  ("fxUrl(name) { return this.FX_DIR +", "fxUrl(name) { return (/^(burn|char)-(dome|conifer)-/.test(name) ? '" + t + "/' : '') + this.FX_DIR +"),
 ]
 for a, b in reps:
   assert s.count(a) == 1, ('assets.js changed — re-point ROUTE', a, s.count(a))
@@ -54,6 +55,6 @@ for a, b in reps:
 open(p, 'w').write(s); print('assets.js: the tall wood from', t + '/')
 PY2
 mkdir -p "$DST/$T/assets/terrain/trees" "$DST/$T/assets/fx"
-cp "$SRC"/assets/terrain/trees/dome-*.png "$DST/$T/assets/terrain/trees/"
-cp "$SRC"/assets/fx/burn-dome-*.png "$SRC"/assets/fx/char-dome-*.png "$DST/$T/assets/fx/"
+cp "$SRC"/assets/terrain/trees/dome-*.png "$SRC"/assets/terrain/trees/conifer-*.png "$DST/$T/assets/terrain/trees/"
+cp "$SRC"/assets/fx/burn-dome-*.png "$SRC"/assets/fx/char-dome-*.png "$SRC"/assets/fx/burn-conifer-*.png "$SRC"/assets/fx/char-conifer-*.png "$DST/$T/assets/fx/"
 echo "$T: $(find "$DST/$T/assets" -name '*.png' | wc -l) routed pictures, build $(grep -o 'js/config.js?v=[0-9]*' "$DST/$T/index.html" | head -1 | cut -d= -f2)"

@@ -542,8 +542,9 @@ const Assets = {
                  crater-hot.png    one 4x4-tile ground decal at 1:1
                  crater-cold.png   (128x128), the site's 2x2 its centre
        wildfire  burn-{piece}.png  THAT tree piece ablaze, by the piece's
-                                   own name (dome-s-a … dome-xl-c, the tall
-                                   wood's twelve): a loop of eight square
+                                   own name (dome-s-a … dome-xl-c and
+                                   conifer-s-a … conifer-l-d, the tall wood's
+                                   twenty): a loop of eight square
                                    frames at 2:1 — 2 x max(w + 6, h + 10) of
                                    the piece — the piece's centre line on the
                                    frame's, its foot on the bottom row
@@ -573,8 +574,8 @@ const Assets = {
     dragon: ['dragon-fly', 'dragon-breath'],
     kraken: ['kraken-thrash', 'kraken-rise', 'kraken-strike', 'kraken-tentacle'],
     wildfire: ['smoke'].concat(
-      ...['dome-s-a', 'dome-s-b', 'dome-s-c', 'dome-s-d', 'dome-l-a', 'dome-l-b', 'dome-l-c', 'dome-l-d', 'dome-l-e',
-        'dome-xl-a', 'dome-xl-b', 'dome-xl-c']
+      ...[['dome-s', 'abcde'], ['dome-l', 'abcde'], ['dome-xl', 'abc'], ['conifer-s', 'abc'], ['conifer-l', 'abcd']]
+        .flatMap(([k, ls]) => [...ls].map(l => k + '-' + l))
         .map(p => ['burn-' + p, 'char-' + p])),
   },
   fx: {},                         // name -> [frame canvases…]
@@ -1173,8 +1174,10 @@ const Assets = {
          dragging onto it — and the mute's family test calls a near-black
          outline WARM and lands it on the wood ramp: every trunk came back
          orange and every crown lost its dark rim. Shipped as authored, which
-         is also what the burning loops and the snags were made from. */
-      if (key.startsWith('dome-')) { this._treesMuted[key] = this.trees[key].slice(); continue; }
+         is also what the burning loops and the snags were made from. The
+         spruce (conifer-*, build 250) were drawn on the same palette's
+         blue-green twin, and ship as authored too. */
+      if (key.startsWith('dome-') || key.startsWith('conifer-')) { this._treesMuted[key] = this.trees[key].slice(); continue; }
       this._treesMuted[key] = this.trees[key].map((c, i) => {
         const m = this._muteCanvas(c, k, ramps);
         m._cfName = c._cfName; m._cfFlip = c._cfFlip;     // the piece's name survives the mute
@@ -1337,7 +1340,12 @@ const Assets = {
   treePiece(kind, rr, h) {
     let style = kind === 'round' ? 'dome' : kind;
     if ((style === 'conifer' || style === 'oak' || style === 'birch')
-      && !this.trees[style + '-l'] && !this.trees[style + '-s']) style = 'dome';
+      && !this.trees[style + '-l'] && !this.trees[style + '-s']) {
+      style = 'dome';
+      // a spruce's place was laid out for a spruce (LAND.TREE_BOX's c*): with
+      // no spruce to stand there, never the broadleaf ELDER, twice its width
+      if (kind === 'conifer' && rr >= 12) rr = 9;
+    }
     /* THE TIER IS THE LAYOUT'S (R.TREE_TIER): rr under 8 the young tree,
        up to 11 the grown one, 12 and over the ELDER — which stands in the
        closed cores of the tall wood now, not on the rare tiles alone. A

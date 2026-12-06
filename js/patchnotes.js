@@ -22,12 +22,14 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
-    build: 249, date: '2026-12-05', title: 'Trees as tall as trees',
+    build: 250, date: '2026-12-06', title: 'A real European forest',
     items: [
-      'The forests are drawn again, and their trees now tower over your people: a young tree stands taller than a villager, a grown one nearly twice as tall, and great old trees fill the heart of every wood.',
+      'The forests are drawn again as real European woods: full, leafy beeches, limes and oaks, and stands of dark spruce, every tree taller than the people who fell it.',
+      'Great old oaks stand in the heart of the thickest woods, and every tree stands in its own shade on the ground.',
+      'The edge of a wood is ragged and natural, young trees in among the old, instead of a row of trunks.',
       'Anyone walking behind a tree is hidden behind it, and when the leaves cover most of them you still see their outline.',
       'Tap a treetop to send a villager to fell that tree, even where its crown hangs over the grass behind it.',
-      'A forest fire burns every new tree in its own flames and leaves a sparser field of charred trunks standing in the ash.',
+      'A forest fire burns every tree in its own flames and leaves a sparser field of charred trunks standing in the ash.',
     ],
   },
   {

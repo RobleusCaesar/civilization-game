@@ -1995,6 +1995,81 @@ else its darkest), so one-pixel branches survive. Masters in
 snags); the scripts were scratch (`fire-prep.mjs`, `loop.mjs`, `charfin.mjs`,
 `fire-pack.mjs` in the session).
 
+### Tree pieces, a European wood (build 250 — supersedes build 249's pieces)
+
+THE BRIEF. On build 249's tall wood, the operator: "You succeeded in making the
+trees bigger, but they don't look very good. Specifically the spindly trunks,
+they look like weeds or juniper bushes, but not a European Forrest… the trees
+you pushed to test feel 50% green and 50% trunk. I think more like 70/30 is
+better… The denser Forrest looks better, probably because there are fewer
+trunks visible. Visible trunks should look like they're coming out of the
+ground, not just stickers ontop of the game board." Measured: build 249's
+prompt asked for "a few thick branches showing through gaps", and every piece
+came back a crown full of holes on a thin trunk half its height; and a forest
+tile with open ground beside it showed one such tree in the middle of the tile
+(a layout fault, R.forestLayoutAt, fixed with it).
+
+THE PIECES. Two species, each a dense full crown over seven tenths of the
+tree's height on a short sturdy trunk flaring into roots, shipped at ONE ART
+PIXEL A WORLD PIXEL:
+- the BROADLEAF (`dome-*`): five young (`dome-s-a..e`, 29-39 x 37-38, drawn on
+  48), five grown (`dome-l-a..e`, 37-39 x 45-46: four beech or lime and an oak,
+  drawn on 64), three elders (`dome-xl-a..c`, 69-71 x 64-66: giant oaks, drawn
+  on 80) — about 1.3, 1.6 and 2.3 villagers;
+- the SPRUCE (`conifer-*`): three young (`conifer-s-a..c`, 29-33 x 39-42, on
+  48) and four grown (`conifer-l-a..d`, 37-53 x 45-51, on 56); no elder.
+
+HOW THEY WERE MADE. PixelLab `create_image_pro`, no background, the broadleaf
+on the "Clanfire forest" palette (the leaf ramp #102209 #1d3a17 #2e5c25
+#3c6f2d #417a33 #569244 #6da04a #86b55a, the wood #2a1d0c #3e2c14 #5c421f
+#6e5024 #8a6b3a #a5854d, the ink #14100a #241d15), the spruce on its own
+"Clanfire spruce" palette (#0e1a12 #14100a #152c22 #1d3d2c #275238 #326645
+#3f7a50 #55925c #6fa66a and the same wood), the first approved piece of each
+as the style image. The briefs that worked (grown beech, the others alike):
+"A single full-grown European beech or lime tree, pixel art game sprite for a
+top-down strategy game, seen from a high three-quarter camera (front view
+tilted down, like a classic top-down RPG). The tree is TALL: it fills the whole
+canvas from the very top edge down to the bottom edge. Its crown is one big
+dense, full, rounded dome of leaves with a soft lumpy outline, no holes, no
+gaps and no branches showing through, a little taller than it is wide, making
+up the top 70 percent of the tree. Below it a short, thick, smooth grey-brown
+trunk shows in the bottom 30 percent and flares out into a few thick roots
+where it meets the ground. Lit from the upper left: … Dark outline, exactly in
+the style of the style image. A small dark shadow on the ground under the
+roots only. Transparent background, no grass, no ground tile." The oak asked
+for "one big dense mass of rounded leaf clumps packed tightly together … about
+as wide as it is tall … a short, thick, sturdy dark-brown trunk … strong thick
+roots"; the elder "An enormous dense crown of many big rounded leaf clumps …
+a massive, short, gnarled dark-brown trunk … huge thick roots spreading out",
+on 80; the spruce "A dense dark green cone of layered, drooping branch tiers
+from a pointed top down to near the ground, widest at the bottom, about two
+thirds as wide as it is tall, with no holes or gaps. Below the lowest branches
+a short, sturdy brown trunk shows in only the bottom fifth of the tree, with a
+little root flare". What did NOT work: "wider than it is tall" (squat bushes),
+canvases under 64 for a grown broadleaf (the style image held the crown to its
+own width, about 37 px), and any mention of branches showing.
+
+THE CLEAN-UP (a scratch script, `prep2.mjs` in the session; the recipe is the
+record): alpha binary at half; the generator's ground shadow cut away BELOW
+THE LOWEST GREEN PIXEL — a dark pixel there that transparency reaches through
+dark, non-green pixels with no lit neighbour (the roots keep their dark rim);
+specks under the larger of 6 pixels and 1% of the piece removed; the picture
+trimmed with the trunk's foot on the bottom centre column. A crossed-root
+candidate that read as two crossed sticks was dropped, and a floating 3x3 root
+nub cut off the third elder by hand. Masters (the raw candidates) in
+`assets/masters/trees/{piece}.png`.
+
+THE GROUND UNDER THEM is the engine's, not the art's (CLAUDE.md, A TREE STANDS
+IN ITS OWN SHADOW): a piece carries no ground, and `R._treeShade` lays its
+shadow on the ground before it stands, so the wood's floor darkens where it is
+thick and a lone tree stands in its own shade.
+
+THEIR FIRE: the same pipeline as build 249's, for all twenty pieces (masters
+in `assets/masters/trees/`, `burn-*` the stills, `char-*-{cold,hot}` the 2x
+snags); the spruce's edits asked for "the whole needled crown … engulfed" and
+"the tall straight blackened trunk with short bare broken branch stubs along
+it, no needles at all".
+
 ## THE FOREST STYLE CARD — reuse this for every future land mass
 
 Everything needed to author new vegetation (another biome's trees, an
@@ -2003,8 +2078,8 @@ orchard, scrub for a new continent) in the shipped forest's voice:
 - MASTERS. `assets/masters/tree-dome-48.png` is the canopy voice;
   `assets/masters/mountain-peak-256.png` the rock voice. Reference these
   directly in generation (labelled refs) — never a chain off a variant.
-- SCALE. (The tall wood, build 249, ships its trees at one art pixel a
-  world pixel instead: see its section above.) Author at 2 art-px per
+- SCALE. (The tall wood, builds 249 and 250, ships its trees at one art
+  pixel a world pixel instead: see its sections above.) Author at 2 art-px per
   world-px, ship at world scale by integer
   box-downscale. A large tree is ~44px art on a 48 canvas → 22px world;
   small = the large's exact 2:1 downscale (hand-repair lost trunk/specular
