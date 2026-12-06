@@ -106,7 +106,7 @@
       const x0 = tx0 * TL, y0 = ty0 * TL, w = (tx1 - tx0) * TL, h = (ty1 - ty0) * TL;
       const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true });
       g.imageSmoothingEnabled = false; g.translate(-x0, -y0);
-      if (R._stampMode && R._stampMode()) R.clipBoard(g, () => R.forestStampBand(g, Math.max(0, ty0 - 2), Math.min(H, ty1 + 3)));
+      if (R._stampMode && R._stampMode()) R.clipBoard(g, () => R.forestStampBand(g, Math.max(0, ty0 - 2), Math.min(H, ty1 + 3), true));
       const a = g.getImageData(0, 0, w, h).data;
       for (let y = 0; y < h; y++) { const o = (y0 + y) * sw + x0; for (let x = 0; x < w; x++) this.shade[o + x] = a[(y * w + x) * 4 + 3] > 60 ? 1 : 0; }
       return [x0, y0, w, h];

@@ -467,14 +467,41 @@ const LAND = {
      its box — [width, height] in world px, the foot at the bottom centre;
      the layout culls and caps on these numbers alone, never on the art,
      so a tile lays out the same whether its pieces have landed or not. */
-  TREE_BOX: { s: [31, 37], l: [51, 47], xl: [59, 53] },
+  TREE_BOX: { s: [39, 38], l: [39, 46], xl: [71, 66],
+    // …and the spruce's own (a 'c' before the tier): taller and narrower
+    cs: [33, 42], cl: [53, 51], cxl: [53, 51] },
   TREE_COL: 21,         // the wood stands on a WORLD lattice: a tree every TREE_COL px along a row…
   TREE_ROW: 15,         // …rows TREE_ROW px apart, each other row offset half a column (no tile grid to see)
   TREE_JIT: 4,          // px each lattice point wanders
   TREE_SPILL_N: 20,     // px a crown may rise past its tile's north edge over OPEN ground (or a shore)
   TREE_SPILL_LANE: 6,   // …over a LANE (open ground with wood on two sides): the way through stays visible
-  TREE_SPILL_SIDE: 6,   // px a crown may hang past its tile's east or west edge over open ground (2 over a lane)
+  TREE_SPILL_SIDE: 10,  // px a crown may hang past its tile's east or west edge over open ground (2 over a lane)
   TREE_ELDER: 0.12,     // share of a closed core's trees that are elders
+  TREE_STAND_SPAN: 6,   // tiles across which the stand field (broadleaf or spruce) turns (R.standKindAt)
+  TREE_CONIFER: 0.3,    // share of the stand field that grows spruce
+  TREE_STAND: 0.82,     // share of a stand's trees that are its own kind
+  /* THE WOOD'S EDGE IS RAGGED (build 250): the front row of a tile whose
+     south is open ground or water is the forest's edge, and on the lattice
+     alone it stood as a hedge of equal trunks at equal spacing — the
+     operator: "the denser forest looks better, probably because there are
+     fewer trunks visible". There a point may give way (a gap), stand back
+     (the line wanders) or come up young (the mantle a real wood's edge
+     wears). Hashed off the point, like everything on the lattice. */
+  TREE_EDGE_GAP: 0.2,   // share of the edge row's points that stand empty
+  TREE_EDGE_BACK: 7,    // px an edge tree may stand back from the lattice's line
+  TREE_EDGE_YOUNG: 0.35, // share of the edge row's trees that are young
+  /* --- THE GROUND UNDER A TREE (build 250 — operator, on build 249's tall
+     wood: "Visible trunks should look like they're coming out of the ground,
+     not just stickers ontop of the game board"). Every tree lays its shadow
+     on the ground before it stands: a broad ellipse under its crown, thrown a
+     little to the south-east (the sun is in the north-west), and a darker
+     core where the trunk meets the ground (R._treeShade). Laid on the ground,
+     never on another tree: R._stampForest lays a row's shadows before the
+     row's trees, and a shadow never reaches north of its own tile row. In a
+     closed wood they gather into a dark floor. 0 switches a layer off. */
+  TREE_SHADE: 0.32,       // alpha of the crown's shadow
+  TREE_SHADE_CORE: 0.36,  // alpha laid again where the trunk meets the ground
+  TREE_DROP: false,       // V4: trees also throw the old silhouette drop shade (the sticker edge)
   RIPPLE: 0.20,         // alpha of the ring at its birth; 0 switches it off
   RIPPLE_GATE: 5,       // one water tile in this many ever ripples
   RIPPLE_EVERY: 7,      // seconds between one tile's own rings
@@ -2075,6 +2102,21 @@ const R = {
      tier (elder, grown, young) and is dropped only when even a young tree
      will not stand there; a tile left with none still shows one (below). */
   TREE_TIER: { s: 6, l: 9, xl: 13 },
+  /* THE WOOD GROWS IN STANDS (build 250): which kind a tile's trees mostly
+     are — the broadleaf ('round': beech, oak, lime) or the spruce
+     ('conifer') — is read off a slow field over the world, smooth across
+     TREE_STAND_SPAN tiles, so a stand of spruce runs over several tiles
+     before the broadleaf take over again; a per-tile roll made a patchwork.
+     TREE_CONIFER is the share of the world in spruce stands; within a stand
+     TREE_STAND of the trees are its kind, the rest the other. Pure in
+     (landSeed, tile). */
+  standKindAt(tx, ty) {
+    const P = LAND.TREE_STAND_SPAN, fx = tx / P, fy = ty / P, ix = Math.floor(fx), iy = Math.floor(fy);
+    const u = fx - ix, v = fy - iy, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
+    const a = this._lh(ix, iy, 917), b = this._lh(ix + 1, iy, 917), c = this._lh(ix, iy + 1, 917), d = this._lh(ix + 1, iy + 1, 917);
+    const n = (a + (b - a) * su) + ((c + (d - c) * su) - (a + (b - a) * su)) * sv;
+    return n < LAND.TREE_CONIFER ? 'conifer' : 'round';
+  },
   _treeLay: null,
   forestLayoutAt(tx, ty, terr, noRare, ro) {
     if (terr[MapGen.idx(tx, ty)] !== T.FOREST || (!noRare && this.forestRareAt(tx, ty, terr))) return [];
@@ -2113,39 +2155,52 @@ const R = {
     const lane = (x2, y2) => { let n = 0;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (at(x2 + dx, y2 + dy) === T.FOREST) n++;
       return n >= 2; };
-    /* what a side allows: null (anything), or the px a crown may cross the
-       tile's edge there — the strictest of the three tiles on that side */
-    const side = (cells, open, lanePx) => { let cap = null;
-      for (const [x2, y2] of cells) {
-        let v = null;
-        if (wetT2(x2, y2)) v = 'wet';
-        else if (openT2(x2, y2)) v = lane(x2, y2) ? lanePx : open;
-        if (v === null) continue;
-        if (v === 'wet') return 'wet';
-        if (cap === null || v < cap) cap = v;
-      }
-      return cap; };
-    const cN = side([[tx, ty - 1], [tx - 1, ty - 1], [tx + 1, ty - 1]], LAND.TREE_SPILL_N, LAND.TREE_SPILL_LANE);
-    const cW = side([[tx - 1, ty], [tx - 1, ty - 1], [tx - 1, ty + 1]], LAND.TREE_SPILL_SIDE, 2);
-    const cE = side([[tx + 1, ty], [tx + 1, ty - 1], [tx + 1, ty + 1]], LAND.TREE_SPILL_SIDE, 2);
-    const wS = wetT2(tx, ty + 1) || wetT2(tx - 1, ty + 1) || wetT2(tx + 1, ty + 1);
+    /* what a tile beside or behind allows a crown: null (anything), 'wet'
+       (nothing crosses into it), or the px it may reach in */
+    const cap = (x2, y2, open, lanePx) => wetT2(x2, y2) ? 'wet' : openT2(x2, y2) ? (lane(x2, y2) ? lanePx : open) : null;
+    const SN = LAND.TREE_SPILL_N, SL = LAND.TREE_SPILL_LANE, SS = LAND.TREE_SPILL_SIDE;
     // a crown rises IN FRONT of the bank behind it (the wood draws after the
     // coast), so a shore to the north is capped like open ground
-    const capN = cN === 'wet' ? LAND.TREE_SPILL_N : cN;
-    const fits = (lx, ly, tier) => {
-      const [w, h] = LAND.TREE_BOX[tier];
-      if (capN !== null && ly - h < -capN) return false;
-      if (cW === 'wet' ? (lx - w / 2 < 0 || lx < SETBACK) : (cW !== null && lx - w / 2 < -cW)) return false;
-      if (cE === 'wet' ? (lx + w / 2 > TL || lx > TL - SETBACK) : (cE !== null && lx + w / 2 > TL + cE)) return false;
-      if (wS && ly > TL - SETBACK) return false;
+    const upCap = (x2, y2) => { const c2 = cap(x2, y2, SN, SL); return c2 === 'wet' ? SN : c2; };
+    const sideCap = (x2, y2) => cap(x2, y2, SS, 2);
+    const capN = upCap(tx, ty - 1), cW = sideCap(tx - 1, ty), cE = sideCap(tx + 1, ty);
+    /* THE CROWN IS ASKED OF THE GROUND IT COVERS (build 250). A crown stands
+       over its own tile, rises into the one behind it and hangs over the
+       ones beside it; over the tile behind-and-beside it covers only a
+       corner, which it may do if it clips that ground from either side
+       within the cap. It covers nothing in front: nothing of a tree is drawn
+       south of its foot. Build 249 asked every tile on a side the strictest
+       question, so the open ground in front of a wood capped its front row's
+       sides and the open ground beside it capped its side column's rise:
+       the wood's edges were stripped to one tree in the middle of each tile,
+       a hedge of equal trunks. */
+    const nwUp = upCap(tx - 1, ty - 1), nwSide = sideCap(tx - 1, ty - 1);
+    const neUp = upCap(tx + 1, ty - 1), neSide = sideCap(tx + 1, ty - 1);
+    // a trunk keeps SETBACK px off a water side, behind, beside or in front
+    const wW = wetT2(tx - 1, ty) || wetT2(tx - 1, ty - 1) || wetT2(tx - 1, ty + 1);
+    const wE = wetT2(tx + 1, ty) || wetT2(tx + 1, ty - 1) || wetT2(tx + 1, ty + 1);
+    const wS = wetT2(tx, ty + 1) || wetT2(tx - 1, ty + 1) || wetT2(tx + 1, ty + 1);
+    const within = (over, c2) => over <= 0 || c2 === null || (c2 !== 'wet' && over <= c2);
+    const fits = (lx, ly, tier, kind) => {
+      const [w, h] = LAND.TREE_BOX[(kind === 'conifer' ? 'c' : '') + tier] || LAND.TREE_BOX[tier];
+      const up = h - ly, left = w / 2 - lx, right = lx + w / 2 - TL;
+      // a picture reaches one tile either side and no further: the repaint
+      // restamps the trees of the tiles beside a reset tile, never two over
+      // (forestStampsNear) — an elder 71 px wide at lx 29 reached one column in
+      if (lx - (w >> 1) < -TL || lx - (w >> 1) + w > 2 * TL) return false;
+      if (!within(up, capN) || !within(left, cW) || !within(right, cE)) return false;
+      if (up > 0 && left > 0 && !within(left, nwSide) && !within(up, nwUp)) return false;
+      if (up > 0 && right > 0 && !within(right, neSide) && !within(up, neUp)) return false;
+      if ((wW && lx < SETBACK) || (wE && lx > TL - SETBACK) || (wS && ly > TL - SETBACK)) return false;
       return true;
     };
-    const KINDS = Sprites.TREE_KINDS;
     // masked to 31 bits: a negative seed sends the Park-Miller step negative
     const seed = ((this.landSeed() ^ Math.imul(tx + 7, 0x9E3779B1) ^ Math.imul(ty + 13, 0x85EBCA6B)) & 0x7fffffff) || 1;
-    const dom = KINDS[(Math.imul(seed ^ 0x9e3779b9, 0x85ebca6b) >>> 13) % KINDS.length];
+    const dom = this.standKindAt(tx, ty), other = dom === 'conifer' ? 'round' : 'conifer';
     const young = ((seed >>> 9) & 3) === 0;     // one fringe tile in four is a growing stand
     const keep = 0.3 + 0.7 * d;
+    // the wood's edge (LAND.TREE_EDGE_*): open ground or water to the south
+    const edgeS = openT2(tx, ty + 1) || wetT2(tx, ty + 1);
     const C = LAND.TREE_COL, RW = LAND.TREE_ROW, J = LAND.TREE_JIT;
     const x0 = tx * TL, y0 = ty * TL, out = [];
     const TIER = this.TREE_TIER, RR = { s: 8, l: 12, xl: 15 };
@@ -2163,10 +2218,19 @@ const R = {
         let tier = d >= 0.85 ? (u < LAND.TREE_ELDER ? 'xl' : u < 0.84 ? 'l' : 's')
           : d >= 0.45 ? (u < 0.7 ? 'l' : 's')
           : young ? (u < 0.7 ? 's' : 'l') : (u < 0.8 ? 'l' : 's');
-        const lx = Math.max(3, Math.min(TL - 3, px - x0)), ly = Math.max(5, Math.min(TL - 2, py - y0));
-        while (tier && !fits(lx, ly, tier)) tier = tier === 'xl' ? 'l' : tier === 'l' ? 's' : null;
+        // on WHOLE pixels: every other row's half-column offset put half the
+        // wood at x.5, drawn wherever the canvas rounded it and hit-tested
+        // half a pixel off (build 250)
+        const lx = Math.max(3, Math.min(TL - 3, Math.round(px - x0)));
+        let ly = Math.max(5, Math.min(TL - 2, py - y0));
+        if (edgeS && ly > TL / 2) {
+          if (this._lh(i, j, 916) < LAND.TREE_EDGE_GAP) continue;
+          ly = Math.max(5, ly - Math.round(this._lh(i, j, 918) * LAND.TREE_EDGE_BACK));
+          if (this._lh(i, j, 919) < LAND.TREE_EDGE_YOUNG) tier = 's';
+        }
+        const kind = this._lh(i, j, 915) < LAND.TREE_STAND ? dom : other;
+        while (tier && !fits(lx, ly, tier, kind)) tier = tier === 'xl' ? 'l' : tier === 'l' ? 's' : null;
         if (!tier) continue;
-        const kind = this._lh(i, j, 915) < 0.7 ? dom : KINDS[(this._lh(i, j, 916) * KINDS.length) | 0];
         const r = ART.rng(((Math.imul(i, 0x27d4eb2d) ^ Math.imul(j, 0x165667b1) ^ seed) & 0x7fffffff) || 1);
         out.push({ wx: x0 + lx, wy: y0 + ly, rr: RR[tier], pickRr: TIER[tier], kind, ramp: Sprites.treeRamp(kind, r) });
       }
@@ -2176,9 +2240,9 @@ const R = {
        and yields wood is a lie the player acts on. The tallest tree that
        will stand at the tile's most sheltered spot stands there. */
     if (!out.length) {
-      const lx = cW === 'wet' && cE !== 'wet' ? 20 : cE === 'wet' && cW !== 'wet' ? 12 : 16;
+      const lx = wW && !wE ? 20 : wE && !wW ? 12 : 16;
       const ly = wS ? TL - SETBACK : TL - 3;
-      const tier = ['l', 's'].find(t2 => fits(lx, ly, t2)) || 's';
+      const tier = ['l', 's'].find(t2 => fits(lx, ly, t2, dom)) || 's';
       const r = ART.rng(seed);
       out.push({ wx: x0 + lx, wy: y0 + ly, rr: RR[tier], pickRr: TIER[tier], kind: dom, ramp: Sprites.treeRamp(dom, r) });
     }
@@ -2193,10 +2257,74 @@ const R = {
   /* stamp a list of trees in global paint order (wy, then wx): an authored
      piece from the catalog where one fits the slot, the slot's own
      procedural DOME otherwise (the species collapse holds here too). */
-  _stampForest(g, trees) {
+  _stampForest(g, trees, noShade) {
     trees.sort((a, b) => (a.wy - b.wy) || (a.wx - b.wx));
     const fG = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, (w || 1), (h || 1)); };
-    for (const t of trees) this._stampOne(g, t, fG);
+    if (noShade || !(LAND.TREE_SHADE > 0 || LAND.TREE_SHADE_CORE > 0)) {
+      for (const t of trees) this._stampOne(g, t, fG);
+      return;
+    }
+    /* THE GROUND UNDER A TREE: a tile row's shadows go down before its
+       trees, so no shadow lies on a tree of its own row; a shadow never
+       reaches north of its own row (R._treeShade), so none lies on a tree
+       of the rows before it; and the rows after stand on it, as they should.
+       The order is the same whichever way the trees were gathered (the bake's
+       bands, a repaint's ring), so an edit paints what a rebake would. */
+    const TL = CFG.TILE;
+    for (let i = 0; i < trees.length;) {
+      const row = Math.floor(trees[i].wy / TL);
+      let j = i;
+      while (j < trees.length && Math.floor(trees[j].wy / TL) === row) j++;
+      for (let k = i; k < j; k++) if (!trees[k].stone) this._treeShade(g, trees[k]);
+      for (let k = i; k < j; k++) this._stampOne(g, trees[k], fG);
+      i = j;
+    }
+  },
+  /* one tree's shadow (THE GROUND UNDER A TREE, LAND.TREE_SHADE): rows of
+     whole pixels, a pure function of the tree and its piece — a broad
+     ellipse under the crown, thrown a little east of the trunk, and a darker
+     core where the roots meet the ground, as wide as they spread. A snag
+     keeps the core alone. North of the foot it reaches at most 4px, which
+     keeps it inside its own tile row (a foot stands 5px or more into it). */
+  _treeShade(g, t) {
+    const art = this._treeArt(t);
+    let pic = art, W, root;
+    if (t.snag) { pic = art && this.snagPiece(art, t.snag); if (!pic) return; }
+    if (pic) {
+      W = pic.width;
+      if (pic._cfRoot == null) {
+        // the roots' spread: the widest of the piece's lowest three rows
+        let r = 0;
+        try {
+          const h = pic.height, d = pic.getContext('2d').getImageData(0, Math.max(0, h - 3), pic.width, Math.min(3, h)).data;
+          for (let y = 0; y < Math.min(3, h); y++) {
+            let x0 = -1, x1 = -1;
+            for (let x = 0; x < pic.width; x++) if (d[(y * pic.width + x) * 4 + 3] > 127) { if (x0 < 0) x0 = x; x1 = x; }
+            if (x0 >= 0) r = Math.max(r, x1 - x0 + 1);
+          }
+        } catch (e) { r = 0; }
+        pic._cfRoot = r || Math.round(pic.width * 0.3);
+      }
+      root = pic._cfRoot;
+    } else { W = 2 * t.rr + 4; root = Math.round(W * 0.3); }
+    const wx = Math.round(t.wx), wy = Math.round(t.wy);
+    let hh = (Math.imul(wx, 0x27d4eb2d) ^ Math.imul(wy, 0x165667b1) ^ 0x5bd1e995) >>> 0;
+    const rnd = () => { hh = Math.imul(hh ^ (hh >>> 15), 0x2c1b3c6d); hh = (hh ^ (hh >>> 12)) >>> 0; return hh / 4294967295; };
+    const ell = (cx, cy, rx, ry, a, jit) => {
+      if (!(a > 0) || rx < 1) return;
+      g.fillStyle = 'rgba(12,22,18,' + a + ')';
+      for (let dy = -ry; dy <= ry; dy++) {
+        let hw = Math.round(rx * Math.sqrt(Math.max(0, 1 - (dy / (ry + 0.5)) ** 2)));
+        if (jit && Math.abs(dy) < ry) hw += Math.round((rnd() - 0.5) * 2);
+        if (hw < 1) continue;
+        g.fillRect(cx - hw, cy + dy, 2 * hw + 1, 1);
+      }
+    };
+    if (!t.snag) {
+      const rx = Math.min(22, Math.round(W * 0.4)), ry = Math.max(2, Math.min(5, Math.round(rx * 0.3)));
+      ell(wx + Math.round(W * 0.07), wy + Math.min(2, 4 - ry + 2), rx, ry, LAND.TREE_SHADE, true);
+    }
+    ell(wx + 1, wy + 1, Math.min(12, (root >> 1) + 2), 2, LAND.TREE_SHADE_CORE, false);
   },
   // one tree, stone or snag of the stream — the bake's, the repaint's and the
   // occlusion's (R.occludeByTrees) one drawing, so the three agree pixel for pixel
@@ -2246,21 +2374,24 @@ const R = {
   // top to bottom and each band y-sorts internally, so the order is the
   // global order, and a crown crossing up into the finished band above is
   // exactly the nearer-tree-drawn-later rule
-  forestStampBand(g, a, b) {
+  // `mask`: the V4 shade mask's call (TerrainX.buildShade) — no shadows (the
+  // mask IS shade), and the trees only while LAND.TREE_DROP keeps their old
+  // silhouette drop shade; the deposit stones throw theirs as ever
+  forestStampBand(g, a, b, mask) {
     if (!this._stampMode()) return;
     const terr = S.map.seenTerrain || S.map.terrain;
-    const trees = [];
+    const trees = [], woods = !mask || LAND.TREE_DROP;
     for (let ty = a; ty < b; ty++) for (let tx = 1; tx < CFG.W - 1; tx++) {
       if (terr[ty * CFG.W + tx] === T.FOREST) {
         // a BURNING stand is drawn live (drawBurningWood), never baked
-        if (!this.burningAt(ty * CFG.W + tx)) trees.push(...this.forestLayoutAt(tx, ty, terr));
+        if (woods && !this.burningAt(ty * CFG.W + tx)) trees.push(...this.forestLayoutAt(tx, ty, terr));
         continue;
       }
-      if (terr[ty * CFG.W + tx] === T.RUIN && this.snagAt(ty * CFG.W + tx)) { trees.push(...this.snagLayoutAt(tx, ty, terr)); continue; }
+      if (terr[ty * CFG.W + tx] === T.RUIN && this.snagAt(ty * CFG.W + tx)) { if (woods) trees.push(...this.snagLayoutAt(tx, ty, terr)); continue; }
       const st = this.oreStoneAt(tx, ty, terr);
       if (st) trees.push(st);
     }
-    if (trees.length) this._stampForest(g, trees);
+    if (trees.length) this._stampForest(g, trees, mask);
   },
   // the incremental repaint's version: every tree whose picture can reach a
   // tile of the reset set — based in it, one tile either side, or up to two
@@ -5542,7 +5673,8 @@ const R = {
         if (!trees.length) continue;
         const g2 = st.c.getContext('2d');
         g2.save(); g2.translate(-st.x, -st.y);
-        this._stampForest(g2, trees);
+        // (no shadows: the strip is drawn over ground that already wears them)
+        this._stampForest(g2, trees, true);
         g2.restore();
       }
     }
