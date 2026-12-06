@@ -2070,6 +2070,56 @@ snags); the spruce's edits asked for "the whole needled crown … engulfed" and
 "the tall straight blackened trunk with short bare broken branch stubs along
 it, no needles at all".
 
+### The wood's flora (build 251 — forest v3, adds to build 250's pieces)
+
+THE BRIEF. The operator: "Upgrade Forest Visuals, Tree Diversity &
+Environmental Generation… large trees 4–6 distinct silhouettes… small trees
+55–70% of large size… shrubs and undergrowth… a second biome: Evergreen
+Woodland… not Christmas trees… Prioritize quality over quantity."
+
+THE PIECES (one art pixel a world pixel, on build 250's palette, shipped
+unmuted; masters — the raw candidates — in `assets/masters/trees/`):
+- the broadleaf forms, each `-l`: `wide` (a broad spreading oak, a very flat
+  field maple; 53-67 wide, 42-46 tall), `tall` (a lime oval, two ragged tall
+  ovals; 29-35 x 49-55), `lobed` (five leaf masses with dark clefts; 49-51 x
+  46-47), `lean` (crown and trunk swept EAST, its mirror west; 45-47 x 47),
+  `birch` (an airy birch and two weeping ones, white trunk with black marks;
+  31-35 x 48-50);
+- the small trees, `dome-xs` (two small beeches, two maples, a wind-bent
+  maple; 27-35 x 31-32, about 1.1 villagers) and `conifer-xs` (a gappy young
+  spruce, a leaning one, a plain one; 19-23 x 28-29);
+- the needle trees: `conifer-xl` (two tall spruces with drooping uneven
+  tiers, two firs with a split leader; 43-49 x 62-65) and the blue-green
+  `fir-l` (a silver-blue fir and a deep muted one; 43 x 50-52);
+- the undergrowth, each `-s`: `bush` (dense, dark-rimmed, 15x12-13),
+  `fern` (bright, inked, 17x15), `fernd` (the evergreen's dark fern,
+  15-19 x 10-12), `sapling` (9-11 x 14-16), `bloom` (bluebell sprigs and an
+  anemone mound with white flowers), `fallen` (a mossy log, a grey log,
+  fallen branches), `shroom` (inked mushroom clusters), `dead` (a weathered
+  GREY dead tree, never the black burnt snag; 19-21 x 25-27), `rock` (dark
+  mossy slate, never the pale round ore stones).
+
+HOW THEY WERE MADE. `create_image_pro` with a shipped build-250 piece as the
+style image; the CANVAS sets the size (the tree fills it top to bottom, and
+"small, in the middle" is ignored); width past the style image's needs a
+64-wide canvas. Trees cleaned by build 250's `prep2.mjs`, unchanged. The
+undergrowth on a 16-28 px canvas native, or at 2x with the 2x2 box filter
+down and every silhouette edge pixel re-inked with its block's darkest source
+pixel (the box filter alone washed the outline to green mush); a native piece
+with no outline took a 1 px #14100a one. Weak and LEFT OUT: the ground cover
+(a moss blob), mushrooms on a stump (the mushrooms vanish), the low bush (a
+berry bush's outline without the berries), the small birch (its trunk flared
+into a white bulb), small oaks and a spruce whose trunk was a quarter of the
+crown or more (tests/tall-wood.mjs `andIsACrownOnATrunk`).
+
+THE COLOUR LAW holds: nothing red, yellow, orange or gold — the bluebells are
+blue-violet sprigs (a violet-dotted mound read as a berry bush and was
+refused), the anemones white.
+
+THEIR FIRE: the same pipeline as build 250's (burn loops and [cold, hot]
+snags in `assets/fx/`, stills in `assets/masters/trees/`) for every new TREE
+piece. The undergrowth has none: it burns away with its tile.
+
 ## THE FOREST STYLE CARD — reuse this for every future land mass
 
 Everything needed to author new vegetation (another biome's trees, an
