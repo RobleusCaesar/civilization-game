@@ -802,7 +802,7 @@ const Assets = {
      tree of the wood's edge (forest v3: 55-70% of a grown tree), s the young
      tree (and every undergrowth piece), l the grown tree, xl the elder. */
   TREE_SIZES: { dome: ['xs', 's', 'l', 'xl'], conifer: ['xs', 's', 'l', 'xl'], wide: ['l'], tall: ['l'],
-    lobed: ['l'], lean: ['l'], birch: ['xs', 'l'], fir: ['l'],
+    lobed: ['l'], lean: ['l'], birch: ['l'], fir: ['l'],
     orchard: ['s', 'l'], berry: ['s'], stone: ['s', 'l'], gold: ['l'] },
   // the wood's own families: a broadleaf the catalog lacks is served from the
   // dome set, a needle tree from the spruce (THE SPECIES COLLAPSE)

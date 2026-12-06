@@ -469,7 +469,12 @@ const LAND = {
      so a tile lays out the same whether its pieces have landed or not. */
   TREE_BOX: { s: [39, 38], l: [39, 46], xl: [71, 66],
     // …and the spruce's own (a 'c' before the tier): taller and narrower
-    cs: [33, 42], cl: [53, 51], cxl: [53, 51] },
+    cs: [33, 42], cl: [53, 51], cxl: [53, 51],
+    /* forest v3: a style's own box ('style-tier'), the widest and tallest of
+       its pieces, ahead of the family's above */
+    'dome-xs': [35, 32], 'conifer-xs': [23, 31], 'conifer-xl': [49, 65],
+    'wide-l': [67, 46], 'tall-l': [35, 55], 'lobed-l': [51, 47], 'lean-l': [47, 47],
+    'birch-l': [35, 50], 'fir-l': [43, 52] },
   TREE_COL: 21,         // the wood stands on a WORLD lattice: a tree every TREE_COL px along a row…
   TREE_ROW: 15,         // …rows TREE_ROW px apart, each other row offset half a column (no tile grid to see)
   TREE_JIT: 4,          // px each lattice point wanders
@@ -2118,8 +2123,8 @@ const R = {
      quantity"). A wood is three heights, not one: the grown trees (six
      broadleaf forms — the dome, the wide flat crown, the tall irregular,
      the many-lobed, the leaning, the birch — and two needle trees, the
-     spruce and the fir), the small trees of its edge (the young dome, the
-     small birch, the small spruce, 55-70% of a grown tree) and the
+     spruce and the fir), the small trees of its edge (the young beech, oak
+     and maple, the small spruce, 55-70% of a grown tree) and the
      undergrowth (bush, fern, sapling, flowers, ground cover, a fallen log,
      mushrooms, a mossy rock, a dead tree). Each BIOME weights them: the
      temperate wood is broadleaf with a spruce here and there, the
@@ -2134,7 +2139,7 @@ const R = {
       needle: 0.1,
       broad: { dome: 3, wide: 2, lobed: 2, tall: 1.4, lean: 1, birch: 0.7 },
       needles: { conifer: 3, fir: 1 },
-      small: { dome: 3, birch: 1 },
+      small: { dome: 1 },
       smallNeedle: { conifer: 1 },
       under: { bush: 3, fern: 3, sapling: 2, bloom: 1.6, cover: 2, fallen: 1, shroom: 0.7, rock: 0.5, dead: 0.4 },
       floor: false,
@@ -2143,7 +2148,7 @@ const R = {
       needle: 0.86,
       broad: { birch: 3, tall: 1, dome: 1 },
       needles: { conifer: 3, fir: 2 },
-      small: { birch: 1 },
+      small: { dome: 1 },
       smallNeedle: { conifer: 1 },
       under: { fernd: 3, cover: 2, fallen: 2, shroom: 1.6, rock: 1.4, sapling: 1, dead: 1 },
       floor: true,

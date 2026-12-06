@@ -363,7 +363,7 @@ node tests/mountain.mjs        # a mountain is an extruded OBJECT: lifted top, c
 node tests/muster-horn.mjs   # one tap calls the workforce in, one tap sends it back to its posts
 node tests/levy.mjs          # the village under arms: derived membership, soldier's upkeep, works nothing, holds the town
 node tests/tree-fall.mjs     # a felled wood goes over on screen — every tree about its own foot
-node tests/tall-wood.mjs     # the trees outgrow the people: every piece of the catalog (the broadleaf and the spruce) 1.25 / 1.5 / 1.8 villagers and a crown on a trunk; every trunk on its own forest tile, its crown north at most the spill, a corner of the open ground behind-beside it at most, and nothing south of its foot; the wood in stands of its kind, its front row no hedge of one centred tree a tile, and its shadows on the ground and never on a tree; a man behind the wood has the trees in front of him laid over HIS OWN PIXELS (his ring and a tower in front of the tree untouched), a man in front none, a house behind the wood its crowns; a road, a carcass and a yard behind the wood lie under its crowns; a tap on a crown is a tap on its tree; a picture only; no catalog, no change
+node tests/tall-wood.mjs     # the trees outgrow the people: every piece of the catalog (the broadleaf forms, the spruce and the fir) 0.95 / 1.25 / 1.5 / 1.8 villagers by tier and a crown on a trunk; a wood is three heights (70/20/10 in a core, more small trees and undergrowth at its edge), each biome keeps its flora, no two neighbours wear one piece, the shore keeps its beach and no crown sinks into the rock; a big wood opens on a glade a hand can walk into; no leaf falls in the fog; every trunk on its own forest tile, its crown north at most the spill, a corner of the open ground behind-beside it at most, and nothing south of its foot; the wood in stands of its kind, its front row no hedge of one centred tree a tile, and its shadows on the ground and never on a tree; a man behind the wood has the trees in front of him laid over HIS OWN PIXELS (his ring and a tower in front of the tree untouched), a man in front none, a house behind the wood its crowns; a road, a carcass and a yard behind the wood lie under its crowns; a tap on a crown is a tap on its tree; a picture only; no catalog, no change
 node tests/rival-geo.mjs      # the chief reads its map: never razes its hall, the cork round a whole footprint, a cut section is a gate, no builder to works that kill, the dock scored off the map, the search by sea, only those who can walk march, the hurt mend
 node tests/ai-coverage.mjs    # the rival keeps up: every building and unit in AI.KNOWS, training lines off the config, personas and cards ask only for what exists, every mode carries the dials, the sea is the pathfinder's sea, every landform read and thought on
 node tests/rival-scorecard.mjs # a whole game on every landform through tools/ai-harness.mjs, against universal gates
@@ -11141,6 +11141,68 @@ from the pieces themselves (ART_PLAN); the stumps, the regrowth, a lumber
 camp's ground and the gather are the tile's, as ever. **NO CATALOG, NO
 CHANGE**: with the catalog empty (a 404, a cached older page) the procedural
 wood of **A WOOD IS FOUR TREES** stands and nothing is occluded or relaid.
+
+**FOREST V3: THREE HEIGHTS, TWO BIOMES, GLADES** (`R.FLORA` / `forestBiomeAt` /
+`_styleField` / `_wpick` / `_treeBox` / `treePic` / `floorLayoutAt` /
+`_floorPic` / `drawLeaves`, `LAND.TREE_MIX` / `TREE_EDGE_PX` / `TREE_CLUMP` /
+`TREE_SPILL_MTN` / `TREE_SHORE_L` / `TREE_LEAN_E` / `TREE_FLOOR`,
+`Assets.TREE_SIZES` / `BROAD` / `NEEDLE` / `UNDER`, the glades in
+`MapGen.generate`; tests/tall-wood.mjs — operator, build 251: "Upgrade
+Forest Visuals, Tree Diversity & Environmental Generation… Prioritize
+quality over quantity"). **A POINT IS A HEIGHT**: every lattice point of
+the wood is a grown tree, a small tree or undergrowth, shared out by
+`TREE_MIX` by how closed the wood is round its tile — 70/20/10 in a closed
+core, 35/35/30 at an edge, 25/35/40 in the open wood — one class lighter
+within `TREE_EDGE_PX` of an open side, so the wood thins to its edge inside
+its own tiles (dense, medium, small trees and shrubs, then the grass).
+EVERYTHING WITH A BODY STANDS ON WOOD: no tree or shrub is laid on walkable
+ground (**BLOCKED GROUND HAS TO ANNOUNCE ITSELF**); the open ground round a
+wood keeps its flat decals. A point that will not stand steps down its
+ladder (elder, grown, small, undergrowth) and is dropped only when not even
+a fern fits. **THE CATALOG** (`assets/terrain/trees/`, every piece drawn on
+the world's forest palette and shipped unmuted, masters in
+`assets/masters/trees/`): the broadleaf forms `dome` (xs, s, l, xl), `wide`,
+`tall`, `lobed`, `lean` (leans east as drawn, its mirror west, and stands
+leaning out over the open side, never in a closed core) and `birch`; the
+needle trees `conifer` (xs, s, l, xl) and the blue-green `fir`; the small
+tree `xs` is 55-70% of a grown one; and the undergrowth (`bush`, `fern`,
+`fernd` the evergreen's darker fern, `sapling`, `bloom`, `cover`, `fallen`,
+`shroom`, `rock`, `dead`), each its `-s` tier. A style is probed only at the
+sizes `Assets.TREE_SIZES` gives it. A broadleaf the catalog lacks is served
+from the dome, a needle tree from the spruce; an undergrowth piece never
+collapses (a missing fern sprouts no tree, it draws nothing). The layout
+caps on `LAND.TREE_BOX['style-tier']` (the widest and tallest of the
+style's pieces), never on the art. **TWO BIOMES** (`R.FLORA`, one row each —
+an autumn, snowy or mountain wood is another row and its art): the stand
+field (`standKindAt`) is the biome — temperate (broadleaf, a needle tree in
+ten) and EVERGREEN (needle trees 86%, the odd birch, the darker fern, a
+floor of needles); within a biome each style's weight rides a slow field of
+its own (`_styleField`, `TREE_CLUMP` tiles), so a species grows in clumps.
+**NO TWO NEIGHBOURS ALIKE**: a point's piece is a lattice off it (`pv`,
+(i + 2j + r) over the pieces, the mirror its own hash) and every caller
+draws an item through `R.treePic(t)` (the bake, the occlusion, the fire, the
+fall). **THE TRANSITIONS**: within two tiles of a mountain the wood is never
+a core, takes more needle trees and is strewn with rock and dead wood, and a
+crown reaches only `TREE_SPILL_MTN` into the rock behind it (2 beside it);
+a grown tree stands `TREE_SHORE_L` back from the water, a small one 8, the
+undergrowth 5. **THE EVERGREEN FLOOR** (`floorLayoutAt`, `_floorPic`):
+ragged patches of needles in short strokes, moss, soil and a cone, laid on
+an evergreen tile and thinly on the open ground beside it, each kept inside
+its own tile ROW and laid before the row's shadows (`_stampForest`: floor,
+shadows, wood), never a tile-shaped tint, never a resource's colour; pure in
+the ground a tile round it, inside the ±2 reset. **THE UNDERGROWTH** draws no
+crown's shadow (a faint core only), burns away with its tile's first flames
+(no fire art: `_burnRecs` and `snagTrees` leave it out) and goes down
+unseen with a felled stand. **GLADES** (map.js, after the resource floors,
+before the gold, on the side stream `::glade`, never the scarce wood, none
+for `LEGACY`): a wood of 36 tiles or more opens on one glade (90 or more, up
+to two), a ragged patch of 4 to 9 tiles grown cell by cell from a seed three
+tiles deep, a forest ring kept round it, with a trail cut through the wood
+to open ground — a glade that cannot reach open ground closes over again.
+**FALLING LEAVES** (`drawLeaves`, `R.LEAVES`): one temperate tile in five in
+sight lets a leaf go now and then — a world pixel or two tumbling a tile's
+height — a pure function of the clock and the tile, before the fog, never
+under reduced motion, never in the fog or the black, at most fourteen.
 
 **THE GROUND MAY NOT SPEAK THE RESOURCE LANGUAGE** (`R.DECAL_RESERVED`, pinned
 by `noGroundSurfaceMakesAFalsePromise`): the map has a colour LANGUAGE and

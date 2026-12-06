@@ -39,15 +39,20 @@ print('index.html:', n, 'script tags into', t + '/js/')
 PY
 # ROUTE: the tall wood's trees redrawn in builds 249 and 250 (the dome
 # catalog, every tier, the spruce catalog new in 250, and each piece's burning
-# loop and snag) are fetched from the test folder. (Build 146's tower
-# pictures, routed here before, have long been released: the live files are
-# the same pictures.)
+# loop and snag) and forest v3's whole catalog (build 251: the broadleaf
+# forms, the fir, the small trees, the spruce's elders and the undergrowth —
+# the live page probes 'birch' and every style's xl, so even a new name may
+# not land at the root before its release) are fetched from the test folder.
+# (Build 146's tower pictures, routed here before, have long been released:
+# the live files are the same pictures.)
 python3 - "$DST/$T/js/assets.js" "$T" <<'PY2'
 import sys
 p, t = sys.argv[1:3]; s = open(p).read()
+TREES = 'dome|conifer|wide|tall|lobed|lean|birch|fir'
+WOOD = TREES + '|bush|fern|fernd|sapling|bloom|cover|fallen|shroom|dead|rock'
 reps = [
-  ("treeUrl(style, size, letter) { return this.TREES_DIR +", "treeUrl(style, size, letter) { return (style === 'dome' || style === 'conifer' ? '" + t + "/' : '') + this.TREES_DIR +"),
-  ("fxUrl(name) { return this.FX_DIR +", "fxUrl(name) { return (/^(burn|char)-(dome|conifer)-/.test(name) ? '" + t + "/' : '') + this.FX_DIR +"),
+  ("treeUrl(style, size, letter) { return this.TREES_DIR +", "treeUrl(style, size, letter) { return (/^(" + WOOD + ")$/.test(style) ? '" + t + "/' : '') + this.TREES_DIR +"),
+  ("fxUrl(name) { return this.FX_DIR +", "fxUrl(name) { return (/^(burn|char)-(" + TREES + ")-/.test(name) ? '" + t + "/' : '') + this.FX_DIR +"),
 ]
 for a, b in reps:
   assert s.count(a) == 1, ('assets.js changed — re-point ROUTE', a, s.count(a))
@@ -55,6 +60,10 @@ for a, b in reps:
 open(p, 'w').write(s); print('assets.js: the tall wood from', t + '/')
 PY2
 mkdir -p "$DST/$T/assets/terrain/trees" "$DST/$T/assets/fx"
-cp "$SRC"/assets/terrain/trees/dome-*.png "$SRC"/assets/terrain/trees/conifer-*.png "$DST/$T/assets/terrain/trees/"
-cp "$SRC"/assets/fx/burn-dome-*.png "$SRC"/assets/fx/char-dome-*.png "$SRC"/assets/fx/burn-conifer-*.png "$SRC"/assets/fx/char-conifer-*.png "$DST/$T/assets/fx/"
+for st in dome conifer wide tall lobed lean birch fir bush fern fernd sapling bloom cover fallen shroom dead rock; do
+  for f in "$SRC"/assets/terrain/trees/$st-*.png; do [ -e "$f" ] && cp "$f" "$DST/$T/assets/terrain/trees/"; done
+done
+for st in dome conifer wide tall lobed lean birch fir; do
+  for f in "$SRC"/assets/fx/burn-$st-*.png "$SRC"/assets/fx/char-$st-*.png; do [ -e "$f" ] && cp "$f" "$DST/$T/assets/fx/"; done
+done
 echo "$T: $(find "$DST/$T/assets" -name '*.png' | wc -l) routed pictures, build $(grep -o 'js/config.js?v=[0-9]*' "$DST/$T/index.html" | head -1 | cut -d= -f2)"

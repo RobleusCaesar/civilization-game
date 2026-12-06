@@ -74,7 +74,7 @@ const PATHS = [
   [/^(assets\/bridge\/|tools\/bridge-art\/)/, ['bridges.mjs', 'boats-moat-scuttle.mjs', 'bridge-resource-shore.mjs', 'drawbridge.mjs']],
   [/^assets\/(fire|masters\/(tc|fire))\//, ['hall-fire.mjs', 'burn-down.mjs', 'building-fire.mjs', 'ruins.mjs']],
   // the tall wood's trees and their fire (builds 249 and 250: the broadleaf and the spruce)
-  [/^assets\/(terrain\/trees\/(dome|conifer)-|fx\/(burn|char)-(dome|conifer)-|masters\/trees\/)/, ['tall-wood.mjs', 'tree-fall.mjs', 'specials.mjs', 'resource-front.mjs', 'land.mjs', 'art-pipeline.mjs']],
+  [/^assets\/(terrain\/trees\/(dome|conifer|wide|tall|lobed|lean|birch|fir|bush|fern|fernd|sapling|bloom|cover|fallen|shroom|dead|rock)-|fx\/(burn|char)-(dome|conifer|wide|tall|lobed|lean|birch|fir)-|masters\/trees\/)/, ['tall-wood.mjs', 'tree-fall.mjs', 'specials.mjs', 'resource-front.mjs', 'land.mjs', 'art-pipeline.mjs']],
   [/^assets\//, ['art-pipeline.mjs', 'animal-art.mjs', 'build-stages.mjs', 'fort-states.mjs', 'land.mjs', 'mountain.mjs']],
   [/^tools\/(terrain-core\.src\.js|build-terrain-core\.cjs)$/, ['terrain-v4.mjs']],
   [/^tools\/ai-harness/, ['rival-scorecard.mjs', 'ai-coverage.mjs']],
