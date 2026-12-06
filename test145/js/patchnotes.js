@@ -22,9 +22,15 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
-    build: 250, date: '2026-12-06', title: 'A real European forest',
+    build: 251, date: '2026-12-06', title: 'A real European forest',
     items: [
       'The forests are drawn again as real European woods: full, leafy beeches, limes and oaks, and stands of dark spruce, every tree taller than the people who fell it.',
+      'Every wood is a mix of great trees, small young trees and undergrowth: bushes, ferns, saplings, wildflowers, fallen logs, mushrooms and mossy rocks.',
+      'Broadleaf woods grow wide oaks, tall limes, leaning trees and birches in clumps of their own kind, and no two trees side by side look alike.',
+      'Some woods are evergreen: tall spruce and blue-green fir over a dark floor of fallen needles and cones.',
+      'A wood thins out gradually toward open meadow, keeps back from the shore, and grows sparse and rocky at the foot of the mountains.',
+      'Big forests open onto quiet glades, with a trail leading in.',
+      'Now and then a leaf drifts down from the trees you can see.',
       'Great old oaks stand in the heart of the thickest woods, and every tree stands in its own shade on the ground.',
       'The edge of a wood is ragged and natural, young trees in among the old, instead of a row of trunks.',
       'Anyone walking behind a tree is hidden behind it, and when the leaves cover most of them you still see their outline.',
