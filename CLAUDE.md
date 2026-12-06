@@ -11136,7 +11136,7 @@ burns each piece in its own art — `assets/fx/burn-{piece}.png` (eight square
 frames at 2:1, 2·max(w + 6, h + 10) of the piece, its centre line on the
 frame's, its foot on the bottom row) and `char-{piece}.png` ([cold, hot]
 square frames at 1:1, as big as the piece's longer side, odd, the snag
-bottom-centred on its foot), all twenty in `Assets.FX_SETS.wildfire`, made
+bottom-centred on its foot), all forty-seven in `Assets.FX_SETS.wildfire`, made
 from the pieces themselves (ART_PLAN); the stumps, the regrowth, a lumber
 camp's ground and the gather are the tile's, as ever. **NO CATALOG, NO
 CHANGE**: with the catalog empty (a 404, a cached older page) the procedural
