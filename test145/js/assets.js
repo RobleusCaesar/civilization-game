@@ -542,9 +542,10 @@ const Assets = {
                  crater-hot.png    one 4x4-tile ground decal at 1:1
                  crater-cold.png   (128x128), the site's 2x2 its centre
        wildfire  burn-{piece}.png  THAT tree piece ablaze, by the piece's
-                                   own name (dome-s-a … dome-xl-c and
-                                   conifer-s-a … conifer-l-d, the tall wood's
-                                   twenty): a loop of eight square
+                                   own name (dome-xs-a … dome-xl-c,
+                                   conifer-xs-a … conifer-xl-d and the
+                                   broadleaf forms and fir, the tall wood's
+                                   forty-seven): a loop of eight square
                                    frames at 2:1 — 2 x max(w + 6, h + 10) of
                                    the piece — the piece's centre line on the
                                    frame's, its foot on the bottom row
@@ -574,7 +575,11 @@ const Assets = {
     dragon: ['dragon-fly', 'dragon-breath'],
     kraken: ['kraken-thrash', 'kraken-rise', 'kraken-strike', 'kraken-tentacle'],
     wildfire: ['smoke'].concat(
-      ...[['dome-s', 'abcde'], ['dome-l', 'abcde'], ['dome-xl', 'abc'], ['conifer-s', 'abc'], ['conifer-l', 'abcd']]
+      ...[['dome-s', 'abcde'], ['dome-l', 'abcde'], ['dome-xl', 'abc'], ['conifer-s', 'abc'], ['conifer-l', 'abcd'],
+        // build 251's flora: the small trees, the broadleaf forms, the spruce
+        // elders and the fir (the undergrowth burns away with no art of its own)
+        ['dome-xs', 'abcde'], ['conifer-xs', 'abc'], ['conifer-xl', 'abcd'], ['wide-l', 'abc'],
+        ['tall-l', 'abc'], ['lobed-l', 'ab'], ['lean-l', 'ab'], ['birch-l', 'abc'], ['fir-l', 'ab']]
         .flatMap(([k, ls]) => [...ls].map(l => k + '-' + l))
         .map(p => ['burn-' + p, 'char-' + p])),
   },
