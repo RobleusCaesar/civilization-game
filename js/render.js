@@ -476,8 +476,8 @@ const LAND = {
     'wide-l': [67, 46], 'tall-l': [35, 55], 'lobed-l': [51, 47], 'lean-l': [47, 47],
     'birch-l': [35, 50], 'fir-l': [43, 52],
     // …and the undergrowth's
-    'bush-s': [15, 13], 'fern-s': [17, 15], 'fernd-s': [19, 12], 'sapling-s': [11, 16], 'bloom-s': [15, 12],
-    'fallen-s': [25, 12], 'shroom-s': [17, 12], 'dead-s': [21, 27], 'rock-s': [15, 12] },
+    'bush-s': [15, 13], 'fern-s': [17, 15], 'fernd-s': [19, 12], 'sapling-s': [18, 23], 'bloom-s': [24, 17],
+    'fallen-s': [25, 12], 'shroom-s': [24, 18], 'dead-s': [21, 27], 'rock-s': [16, 12] },
   TREE_COL: 21,         // the wood stands on a WORLD lattice: a tree every TREE_COL px along a row…
   TREE_ROW: 15,         // …rows TREE_ROW px apart, each other row offset half a column (no tile grid to see)
   TREE_JIT: 4,          // px each lattice point wanders
@@ -2140,7 +2140,9 @@ const R = {
   FLORA: {
     temperate: {
       needle: 0.1,
-      broad: { dome: 3, wide: 2, lobed: 2, tall: 1.4, lean: 1, birch: 0.7 },
+      // the leaning tree is window dressing, one now and then at a wood's
+      // open side, never a regular part of the stand (build 253)
+      broad: { dome: 3, wide: 2, lobed: 2, tall: 1.4, lean: 0.1, birch: 0.7 },
       needles: { conifer: 3, fir: 1 },
       small: { dome: 1 },
       smallNeedle: { conifer: 1 },
@@ -2362,6 +2364,10 @@ const R = {
           if (smallTier === 's' && has(smallSt, 'xs')) lad.push([smallSt, 'xs', 'small']);
         }
         lad.push([underSt, 's', 'under']);
+        // …and the biome's own small plant (a bush, the dark fern) where a
+        // bigger piece of undergrowth will not stand (build 253)
+        const under0 = Object.keys(fl.under)[0];
+        if (under0 !== underSt) lad.push([under0, 's', 'under']);
         let pick = null;
         for (const c of lad) if (fits(lx, ly, c[0], c[1], c[2])) { pick = c; break; }
         if (!pick) continue;

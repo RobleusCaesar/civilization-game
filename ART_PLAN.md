@@ -2112,6 +2112,23 @@ berry bush's outline without the berries), the small birch (its trunk flared
 into a white bulb), small oaks and a spruce whose trunk was a quarter of the
 crown or more (tests/tall-wood.mjs `andIsACrownOnATrunk`).
 
+THE SMALL THINGS, REDRAWN (build 253 — the operator: "Increase the pixel
+counts for some of the small items like mushrooms and make sure they look
+good"). `create_image_pro`, native, the canvas setting the size, 64
+candidates a call: `shroom` is three porcini clusters (dark-brown domed
+caps, thick cream stems, moss at the foot; 23-24 x 16-18) and two parasol
+clusters (flat grey-tan caps with brown scales; 24x17), the mossy log as
+the style image; `bloom-s-a`/`-b` are bluebell clumps (a leafy mound, three
+or four arching stems of blue-violet bells; 24x17), the porcini as the style
+image with its palette left out; `sapling` is a young beech (a slim trunk
+under a small round crown; 16-18 x 22-23), a small beech `dome-xs` as the
+style image; `rock-s-c`/`-d` are dark mossy slates (16x10). Refused: a ring
+of pale mushrooms round a mossy root (it read as a crawling creature),
+bluebells off the fern style (black-inked weeds), saplings off the fern
+style (palm trees), and 20x16 mushrooms (the caps touched the canvas and
+stood no shorter). The anemone mound (`bloom-s-c`) stays. A big piece of
+undergrowth that will not stand gives way to the biome's first small plant.
+
 THE COLOUR LAW holds: nothing red, yellow, orange or gold — the bluebells are
 blue-violet sprigs (a violet-dotted mound read as a berry bush and was
 refused), the anemones white.

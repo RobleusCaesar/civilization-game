@@ -11158,16 +11158,26 @@ its own tiles (dense, medium, small trees and shrubs, then the grass).
 EVERYTHING WITH A BODY STANDS ON WOOD: no tree or shrub is laid on walkable
 ground (**BLOCKED GROUND HAS TO ANNOUNCE ITSELF**); the open ground round a
 wood keeps its flat decals. A point that will not stand steps down its
-ladder (elder, grown, small, undergrowth) and is dropped only when not even
-a fern fits. **THE CATALOG** (`assets/terrain/trees/`, every piece drawn on
+ladder (elder, grown, small, undergrowth — a big piece of undergrowth that
+will not stand gives way to the biome's first, a bush or the dark fern) and
+is dropped only when not even that fits. **THE CATALOG** (`assets/terrain/trees/`, every piece drawn on
 the world's forest palette and shipped unmuted, masters in
 `assets/masters/trees/`): the broadleaf forms `dome` (xs, s, l, xl), `wide`,
 `tall`, `lobed`, `lean` (leans east as drawn, its mirror west, and stands
-leaning out over the open side, never in a closed core) and `birch`; the
+leaning out over the open side, never in a closed core; WINDOW DRESSING,
+weight 0.1 against the dome's 3 — operator, build 253: "they're fine, but
+just as random window dressing versus a regular part of the forest") and
+`birch`; the
 needle trees `conifer` (xs, s, l, xl) and the blue-green `fir`; the small
 tree `xs` is 55-70% of a grown one; and the undergrowth (`bush`, `fern`,
 `fernd` the evergreen's darker fern, `sapling`, `bloom`, `fallen` (a log or
-branches), `shroom`, `rock`, `dead`), each its `-s` tier. A style is probed only at the
+branches), `shroom`, `rock`, `dead`), each its `-s` tier. **THE SMALL
+THINGS ARE DRAWN BIG ENOUGH TO READ** (build 253 — operator: "Increase the
+pixel counts for some of the small items like mushrooms and make sure they
+look good"): the mushrooms (porcini and parasol clusters), the bluebells,
+the saplings (a young beech, 16-18 x 22-23, still under an `xs` tree) and
+the two small slate rocks were redrawn native at about 1.5x their old size,
+the style image a shipped piece (ART_PLAN, "THE WOOD'S FLORA"). A style is probed only at the
 sizes `Assets.TREE_SIZES` gives it. A broadleaf the catalog lacks is served
 from the dome, a needle tree from the spruce; an undergrowth piece never
 collapses (a missing fern sprouts no tree, it draws nothing). The layout
