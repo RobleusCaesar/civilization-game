@@ -22,7 +22,7 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
-    build: 251, date: '2026-12-06', title: 'A real European forest',
+    build: 252, date: '2026-12-06', title: 'A real European forest',
     items: [
       'The forests are drawn again as real European woods: full, leafy beeches, limes and oaks, and stands of dark spruce, every tree taller than the people who fell it.',
       'Every wood is a mix of great trees, small young trees and undergrowth: bushes, ferns, saplings, wildflowers, fallen logs, mushrooms and mossy rocks.',
