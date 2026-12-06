@@ -397,6 +397,13 @@ await p.evaluate(() => { Boot.force(); Screens._demo = false; G.newGame('beasts'
       const seaY = rows[2];
       for (const [k, x] of [['fireship', 10.5], ['bombard', 13.5]]) { const u = Units.spawn(k, 'A', Math.floor(x), seaY); u.x = x; u.y = seaY + 0.5; }
       Units.spawn('defender', 'P', 12, southFar ? rows[rows.length - 1] - 1 : rows[rows.length - 1] + 1);   // eyes on the water
+      /* …and the water STAYS seen: the fire warship shoots the lookout, he
+         flees inland, and whether the bombard was still in sight when the
+         card was played came down to how many sim steps the 2 s of reading
+         took on that machine (red on build 252's own code here, the same
+         probe). This check is about the beasts' art on a cold cache, never
+         about the fog, so the sea is in sight for the whole of it */
+      G.freeVis = true;
       G.updateVisibility();
       R.cam.z = 1.7; R.centerOn(12, seaY);
     });
