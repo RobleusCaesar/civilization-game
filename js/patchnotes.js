@@ -22,6 +22,23 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 254, date: '2026-12-06', title: 'The small things',
+    items: [
+      'A new, more detailed first Town Center: a great roundhouse under layered thatch with a carved stag post at its door.',
+      'The level 3 Town Center now rises in three proper building stages instead of flat drawings.',
+      'Hearth smoke drifts up in soft round wisps from the smoke hole, instead of grey squares.',
+      'Villagers and soldiers walking behind a house, the hall or a workshop are hidden behind it instead of standing on its roof.',
+      'Two workers at a lumber camp, quarry or mine stand at either side of it, so you can see the work between them.',
+      'Hunters at the lodge tend the hides on the racks instead of swinging an axe over the fire.',
+      'Lone berry bushes are always drawn in the same style as the rest.',
+      'A building site no longer shows a health bar until it is actually attacked, and its progress bar is never hidden behind trees.',
+      'Days left on a build read the same everywhere, and a greyed out train or upgrade button says what it is waiting for, with the missing goods in red.',
+      'The mouse wheel scrolls the build menu on a computer.',
+      'The first game no longer shows an empty build bar before you can build.',
+      'The New Game, origin, loading, guide, settings and reward screens were tidied: matching lettering and buttons, nothing overlapping, and pages that no longer jump around.',
+    ],
+  },
+  {
     build: 253, date: '2026-12-06', title: 'A real European forest',
     items: [
       'The forests are drawn again as real European woods: full, leafy beeches, limes and oaks, and stands of dark spruce, every tree taller than the people who fell it.',

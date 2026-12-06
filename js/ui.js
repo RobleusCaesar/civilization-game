@@ -228,6 +228,15 @@ const UI = {
   buildMenu() {
     const el = document.getElementById('buildmenu');
     el.innerHTML = '';
+    /* a mouse wheel scrolls the row sideways — a desktop has no thumb to swipe
+       it, and five cards sat past the window's edge (build 254; the deck's
+       sheet does the same, js/deckui.js). Bound once: the menu is rebuilt. */
+    if (!el._wheel) {
+      el._wheel = true;
+      el.addEventListener('wheel', e => {
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && el.scrollWidth > el.clientWidth + 1) { el.scrollLeft += e.deltaY; e.preventDefault(); }
+      }, { passive: false });
+    }
     for (const key of this.MENU_KEYS) {
       const d = CFG.BUILDINGS[key];
       if (d.noMenu) continue;   // claimed in the field, never bought (the Gold Mine)
@@ -3507,7 +3516,7 @@ const UI = {
       const n = w.rate.n >= 10 ? Math.round(w.rate.n) : Math.round(w.rate.n * 10) / 10;
       extra = ` <b style="color:${this.RES_TINT[w.rate.res] || '#e8d9b0'}">+${n} ${w.rate.res}/day</b>`;
     } else if (w.left != null) {
-      extra = ` <b>${Math.ceil(w.left * 10) / 10}d left</b>`;
+      extra = ` <b>${this.daysLeft(w.left)}d left</b>`;
     } else if (w.pct != null) {
       extra = ` <b>${w.pct}%</b>`;
     }
@@ -3534,7 +3543,7 @@ const UI = {
       // those in place so the layout doesn't jump every time you queue a unit
       let sig = ['b', b.id, b.level, b.construction > 0, b.upgrading > 0,
         !!Bld.cancelWork(b), this.confirmCancel === b.id,
-        b.level < 3 && Bld.canUpgrade(b).ok, b.hp < b.maxhp, Bld.hasWorker(b), Bld.queued(b),
+        b.level < 3 && Bld.canUpgrade(b).ok, b.hp < b.maxhp, Bld.hasWorker(b), Bld.queued(b), this.upgradeShortSig(b),
         d.needsWorker ? Bld.workersAssigned(b) + '/' + Bld.workersActive(b) : '-',
         !!b.rally, this.confirmDemolish === b.id,
         // the gate lever reads the OPPOSITE of the door's state, so the
@@ -3949,6 +3958,28 @@ const UI = {
      (UI.armConfirm) and the armed button keeps its slot, saying what comes
      back — half a row like every action (TWO TO A ROW, index.html). ONE
      WRITER for every such button, so the four can never drift apart. */
+  /* AN UPGRADE'S PRICE SAYS WHAT IS SHORT (build 254). A greyed Upgrade
+     used to read its price and then " — Not enough resources", which wrapped
+     under the price on a phone ("— Not / enough resources"). Short of goods
+     alone, the price wears the build cards' own red on the goods still
+     short (costHtml); any other refusal (the hall's storey, the town's
+     support, busy) still says why after the price. */
+  upgradePrice(up, cost) {
+    if (!up.ok && up.short) return this.costHtml(cost);
+    return Bld.costStr(cost) + (up.ok ? '' : ' — ' + up.why);
+  },
+  // which goods an upgrade is still short of — the red price follows the stores
+  upgradeShortSig(b) {
+    const d = Bld.def(b.key), nx = d && d.levels && d.levels[b.level];
+    if (!nx || !nx.cost || b.level >= 3) return '-';
+    return Object.keys(nx.cost).filter(k => (S.res[k] || 0) < nx.cost[k]).join('');
+  },
+  /* ONE WAY TO SAY HOW LONG WORKS HAVE LEFT (build 254): the builder's work
+     line rounded up to a tenth while the call-off button beside it rounded up
+     to a whole day, so one panel said "1.4d left" and "2d left" for the same
+     job. Every countdown asks this: a tenth of a day under ten, whole days
+     past that. */
+  daysLeft(n) { n = Math.max(0, +n || 0); return n >= 10 ? Math.ceil(n) : Math.ceil(n * 10) / 10; },
   worksButton(o) {
     const bar = o.frac == null ? '' :
       `<span class="cwTrack"><span class="cwBar" style="width:${Math.round(Math.max(0, Math.min(1, o.frac)) * 100)}%"></span></span>`;
@@ -3965,7 +3996,7 @@ const UI = {
     return this.worksButton({
       act: 'cancelbuild', attr: ` data-bid="${b.id}"`, armed: this.confirmCancel === b.id,
       label: up ? `Cancel Lv ${b.level + 1}` : 'Cancel build',
-      left: Math.ceil((up ? b.upgrading : b.construction) / rate),
+      left: this.daysLeft((up ? b.upgrading : b.construction) / rate),
       // a site carries no total of its own (its build time is the level's),
       // so the bar is the upgrade's alone
       frac: up ? 1 - b.upgrading / (b.upgTotal || b.upgrading) : null,
@@ -4072,7 +4103,7 @@ const UI = {
       if (!wb) return;
       const up = wb.upgrading > 0, n = up ? wb.upgrading : wb.construction;
       const left = btn.querySelector('.cwLeft'), bar = btn.querySelector('.cwBar');
-      if (left && n > 0) left.textContent = Math.ceil(n / Units.buildRate(wb)) + 'd';
+      if (left && n > 0) left.textContent = this.daysLeft(n / Units.buildRate(wb)) + 'd';
       if (bar && up) bar.style.width = Math.round(Math.max(0, Math.min(1, 1 - wb.upgrading / (wb.upgTotal || wb.upgrading))) * 100) + '%';
     });
     if (this.sel.type === 'bld') {
@@ -4108,7 +4139,7 @@ const UI = {
       const wc = panel.querySelector('[data-act="cancelwalls"]');
       if (wc && b.wallUp > 0) {
         const left = wc.querySelector('.cwLeft'), bar = wc.querySelector('.cwBar');
-        if (left) left.textContent = Math.ceil(b.wallUp / Units.buildRate(b)) + 'd';
+        if (left) left.textContent = this.daysLeft(b.wallUp / Units.buildRate(b)) + 'd';
         if (bar) bar.style.width = Math.round(Math.max(0, Math.min(1, 1 - b.wallUp / (b.wallUpTotal || 1))) * 100) + '%';
       }
     }
@@ -4121,9 +4152,9 @@ const UI = {
       let sub = `HP ${Math.ceil(b.hp)}/${b.maxhp}`;
       // days at the pace the works really go (a running card's quicker hands — Units.buildRate)
       if (b.construction > 0)
-        sub += ` — ${Math.ceil(b.construction / Units.buildRate(b))}d of work left${this.waitWord(b)}`;
+        sub += ` — ${this.daysLeft(b.construction / Units.buildRate(b))}d of work left${this.waitWord(b)}`;
       else if (b.upgrading > 0)
-        sub += ` — upgrading ${Math.ceil(b.upgrading / Units.buildRate(b))}d left${this.waitWord(b)}`;
+        sub += ` — upgrading ${this.daysLeft(b.upgrading / Units.buildRate(b))}d left${this.waitWord(b)}`;
       else if (b.hp < b.maxhp && Bld.hasWorker(b)) sub += ' — under repair';
       else if (b.hp < b.maxhp && Bld.queued(b)) sub += ' — repair queued for a builder';
       if (b.owner === 'P' && !b.construction && Bld.def(b.key).needsWorker) {
@@ -4144,7 +4175,7 @@ const UI = {
         // …and a road's tenth beside a station (Bld.roadBoost), never on top of the bond's
         const rm = Bld.roadMult(b, 'yield');
         sub += ' — ' + Object.entries(lv.out).map(([k, v]) => `+${Math.round(v * shown * Bld.nearBonus(b) * hs * cm * rm * 10) / 10} ${k}/day`).join(', ');
-        if (Bld.maxWorkers(b) > 1) sub += crew ? '' : ' (per worker)';
+        if (!crew) sub += Bld.maxWorkers(b) > 1 ? ' (per worker)' : ' (once worked)';   // never a rate beside "no production" unexplained (build 254)
       }
       if (lv.pop) sub += ` — +${lv.pop} pop`;
       /* THE HOMESTEAD, IN GOLD (tests/homestead.mjs). Both halves say what the
@@ -4278,7 +4309,7 @@ const UI = {
           const cost = d.levels[b.level].cost;
           // half a row, first in the grid: the barracks reads Upgrade |
           // Defender, then Axeman | Champion (TWO TO A ROW, index.html)
-          html += `<button class="abtn ${up.ok ? '' : 'cant'}" data-act="upgrade">⬆ Upgrade to Lv ${b.level + 1}<small>${Bld.costStr(cost)}${up.ok ? '' : ' — ' + up.why}</small></button>`;
+          html += `<button class="abtn ${up.ok ? '' : 'cant'}" data-act="upgrade">⬆ Upgrade to Lv ${b.level + 1}<small>${this.upgradePrice(up, cost)}</small></button>`;
         }
         // a full-row hint breaks the row it stands in (TWO TO A ROW): it goes
         // after every action, so Repair pairs with the gate's lever or Build
@@ -4315,7 +4346,10 @@ const UI = {
           for (const [uk, spec] of Object.entries(d.train)) {
             const ct = Bld.canTrain(b, uk);
             const tCost = window.Cards ? Cards.trainCost('P', uk, spec.cost) : spec.cost;
-            html += `<button class="abtn ${ct.ok ? '' : 'cant'}" data-act="train" data-unit="${uk}">Train ${CFG.UNITS[uk].name}<small>${Bld.costStr(tCost)}</small><span class="tq" aria-hidden="true"></span><span class="ttrack" aria-hidden="true"><span class="tbar"></span></span></button>`;
+            // a rank the yard's storey does not reach yet says so where it is greyed,
+            // as the Upgrade beside it does — the price alone read as a dead button (build 254)
+            const gate = spec.reqLevel && b.level < spec.reqLevel ? `Needs Lv ${spec.reqLevel} · ` : '';
+            html += `<button class="abtn ${ct.ok ? '' : 'cant'}" data-act="train" data-unit="${uk}">Train ${CFG.UNITS[uk].name}<small>${gate}${Bld.costStr(tCost)}</small><span class="tq" aria-hidden="true"></span><span class="ttrack" aria-hidden="true"><span class="tbar"></span></span></button>`;
           }
           // the TC's shelter button rides beside Train Villager so the grid
           // stays packed — pointless buttons below simply don't render
@@ -4362,7 +4396,7 @@ const UI = {
             html += this.worksButton({
               act: 'cancelwalls', armed: this.confirmCancel === 'walls',
               label: `Cancel walls Lv ${b.wallUpTarget}`, name: 'Every wall & gate',
-              left: Math.ceil(b.wallUp / Units.buildRate(b)),
+              left: this.daysLeft(b.wallUp / Units.buildRate(b)),
               frac: 1 - b.wallUp / (b.wallUpTotal || 1),
               what: 'the wall works', back: Bld.costStr(Bld.wallUpRefund(b)),
               stays: `walls stay Lv ${S.wallLevel || 1}`,
@@ -4635,7 +4669,7 @@ const UI = {
           act: 'brcancel', armed: this.confirmCancel === 'bridge',
           label: `Cancel Lv ${br.upTo}`,
           name: onWorks ? `${onWorks} sapper${onWorks > 1 ? 's' : ''} on site` : 'Reinforcing',
-          left: Math.ceil(br.upgrading / Units.buildRate(br)),
+          left: this.daysLeft(br.upgrading / Units.buildRate(br)),
           frac: 1 - br.upgrading / (br.upTotal || br.upgrading),
           what: 'the bridge works', back: Bld.costStr(Bld.bridgeUpRefund(br)),
           stays: `stays Lv ${lv}`,
@@ -4958,7 +4992,7 @@ const UI = {
         } else {
           const up = Bld.canUpgrade(wb), cost = CFG.BUILDINGS[wb.key].levels[wb.level].cost;
           html += `<button class="abtn ${up.ok ? '' : 'cant'}" data-act="upres">⬆ Upgrade ${rn} to Lv ${wb.level + 1}` +
-            `<small>${Bld.costStr(cost)}${up.ok ? '' : ' — ' + up.why}</small></button>`;
+            `<small>${this.upgradePrice(up, cost)}</small></button>`;
         }
       }
       // a bow on a tower's platform comes down from its own panel (js/lookout.js)

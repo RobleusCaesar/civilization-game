@@ -3687,6 +3687,9 @@ const Prologue = {
     st.textContent = `
 body:not(.ingame) #proUI { display: none !important; }
 body.pro-nobuild #bmToggle, body.pro-nobuild #buildmenu, body.pro-nobuild #panel [data-act="gobuild"] { display: none !important; }
+/* …and the bar that would only hold it: with nothing selected it was an empty
+   frame wearing a BUILD banner that did nothing (build 254) */
+body.pro-nobuild #bottombar[data-bm="open"], body.pro-nobuild #bottombar[data-bm="closed"] { display: none !important; }
 #proUI { position: fixed; inset: 0; z-index: 16; pointer-events: none; }
 #proRing { position: fixed; border-radius: 50%; border: 3px solid #ffd77a; box-shadow: 0 0 0 2px rgba(20,12,4,.75), 0 0 14px 2px rgba(255,205,96,.55);
   pointer-events: none; animation: proPulse 1.4s ease-in-out infinite; box-sizing: border-box; }

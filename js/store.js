@@ -1047,7 +1047,7 @@ Store.CSS = `
   background: linear-gradient(#f2e5c2, #ddc79b); border: 2px solid #3a2414; border-radius: 6px;
   box-shadow: 0 3px 0 rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.5); --tx: 30px; --ty: 20px; }
 #scrStore .mkSay[hidden] { display: none; }
-#scrStore .mkSay em { font-style: normal; font-weight: 700; color: #6a3a0c; }
+#scrStore .mkSay em { font-style: normal; font-weight: 700; color: #6a3a0c; padding: 0 0.12em; }   /* an italic word ran into the upright one: "overyour deck" (build 254) */
 #scrStore .mkWho { display: block; margin-bottom: 4px; font: 800 9px/1 var(--menufont); letter-spacing: 1.8px; text-transform: uppercase; color: #7a4a16; }
 #scrStore .mkSay::after { content: ''; position: absolute; width: 12px; height: 12px; background: #ddc79b; border: 2px solid #3a2414; }
 #scrStore .mkSay[data-tail="b"]::after { left: var(--tx); bottom: -8px; border-top: 0; border-left: 0; transform: rotate(45deg); }
@@ -1179,7 +1179,9 @@ Store.CSS = `
 #scrStore .stHow[hidden] { display: none; }
 /* A CARD HELD UP, over the case */
 #scrStore .stCase.holding > .stModes, #scrStore .stCase.holding > .stTiers, #scrStore .stCase.holding > .stPane { filter: brightness(0.26) saturate(0.7); }
-#scrStore .stLook { position: absolute; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 10px;
+/* the held card stands in the MIDDLE of the room over the case (build 254): pinned to its
+   top it sat on the case's gold rim with its top stones sawn off and the room empty below */
+#scrStore .stLook { position: absolute; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; justify-content: safe center; gap: 10px;
   padding: 4px 12px; box-sizing: border-box; }
 #scrStore .stLook[hidden] { display: none; }
 #scrStore .stLook.row { flex-direction: row; justify-content: center; align-items: center; gap: 14px; padding-top: 8px; }

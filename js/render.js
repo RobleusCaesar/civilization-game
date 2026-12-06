@@ -8691,7 +8691,10 @@ const R = {
     if (m === undefined) {
       m = null;
       try {
-        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        // a picture that is no canvas (a building's PNG) is read through one, once
+        let cc = c;
+        if (!c.getContext) { cc = document.createElement('canvas'); cc.width = c.width; cc.height = c.height; cc.getContext('2d').drawImage(c, 0, 0); }
+        const d = cc.getContext('2d').getImageData(0, 0, c.width, c.height).data;
         m = new Uint8Array(c.width * c.height);
         for (let k = 0; k < m.length; k++) m[k] = d[k * 4 + 3] > 127 ? 1 : 0;
       } catch (e) { m = null; }                     // tainted (a page from disk): the box answers
@@ -8740,6 +8743,81 @@ const R = {
     // a wall, gate or tower standing in front of the trees just laid goes back over them
     if (r.n && this._bHasFort) this.redrawFront(g, clip, r.row + 1, true);
     return r;
+  },
+  /* A HOUSE STANDS IN FRONT OF A MAN BEHIND IT (build 254, the QA sweep: a
+     villager walking just north of a house, the hall or a barracks was drawn
+     over the roof — his legs on the thatch, the hall's finial between his
+     feet — because only the fortifications were ever laid back over a man).
+     Every finished building whose WHOLE footprint lies south of the row he
+     stands on, and that the building pass drew this frame, is laid back over
+     him inside his box (occludeByForts' clip), and then the forts and the tall
+     wood's crowns the pass had laid in front of those buildings. Never his
+     own plot (he stands on its row), a site or the masons' works (their stage
+     art is translucent in places), the forts (occludeByForts' own), or a flat
+     field (a farm, the sappers' pit: FIRE_AT's ground kinds), whose art lies
+     on the ground. Answers {n, cover}: how many it laid and how much of him
+     they hide, his frame's opaque pixels on a 6x9 grid. A picture only. */
+  occludeByHouses(g, u, pic) {
+    const pos = this._bPos;
+    if (!pos || !pos.size || !pic || u.perch || u.climb) return null;
+    const TL = CFG.TILE, row = u.y | 0;
+    const clip = { x0: pic.x, y0: pic.y, x1: pic.x + pic.w, y1: pic.y + pic.h };
+    const sh = pic.shadow;
+    if (sh) { clip.x0 = Math.min(clip.x0, sh.x - sh.rx - 1); clip.x1 = Math.max(clip.x1, sh.x + sh.rx + 1); clip.y1 = Math.max(clip.y1, sh.y + sh.ry + 1); }
+    const tx0 = Math.floor(clip.x0 / TL) - 2, tx1 = Math.floor(clip.x1 / TL) + 2;
+    const ty0 = row + 1, ty1 = Math.floor(clip.y1 / TL) + 3;
+    let list = null, got = null;
+    for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) {
+      if (!MapGen.inB(x, y)) continue;
+      const b = Bld.at(x, y);
+      if (!b || (got && got.has(b))) continue;
+      (got || (got = new Set())).add(b);
+      if (b.y <= row || !pos.has(b) || b._fall) continue;
+      if (b.construction > 0 || b.upgrading > 0) continue;
+      if (b.key === 'wall' || b.key === 'gate' || b.key === 'tower' || b.key === 'road') continue;
+      const fa = this.FIRE_AT[b.key];
+      if (fa && fa.some(e => e.ground && (b.level || 1) >= e.lv)) continue;
+      const r = this._picRect(b);
+      if (r.x1 <= clip.x0 || r.x0 >= clip.x1 || r.y1 <= clip.y0 || r.y0 >= clip.y1) continue;
+      (list || (list = [])).push(b);
+    }
+    if (!list) return null;
+    list.sort((p, q) => pos.get(p) - pos.get(q));
+    const bp = this.boardPx();
+    const x0 = Math.max(clip.x0, bp.x0), y0 = Math.max(clip.y0, bp.y0), x1 = Math.min(clip.x1, bp.x1), y1 = Math.min(clip.y1, bp.y1);
+    if (x1 <= x0 || y1 <= y0) return null;
+    /* laid inside his BOX (occludeByForts' clip), never through a scratch: the
+       mask cost a millisecond a man (fifteen villagers behind the houses of a
+       town took a frame from 2.5 to 8ms); then whatever the pass had laid in
+       front of those buildings goes back over them in the same box — a fort
+       and the tall wood's crowns, which would otherwise be cut by the box */
+    const B = this.unitBox ? this.unitBox(u) : TL;
+    const bx0 = Math.max(x0, (pic.x + pic.w / 2) - B), bx1 = Math.min(x1, (pic.x + pic.w / 2) + B);
+    g.save();
+    g.beginPath(); g.rect(bx0, y0, bx1 - bx0, y1 - y0); g.clip();
+    let front = 0;
+    for (const b of list) { this._redrawPic(g, b, true); front = Math.max(front, b.y + Bld.size(b)); }
+    g.restore();
+    const box = { x0: bx0, y0, x1: bx1, y1 };
+    if (this._bHasFort) this.redrawFront(g, box, front, true);
+    let minFront = 1e9;
+    for (const b of list) minFront = Math.min(minFront, (b.y + Bld.size(b)) * TL);
+    this._treesOver(g, box, minFront - 0.5, null);
+    // how much of him they hide: the building's own opaque pixels over his
+    const NX = 6, NY = 9, im = pic.img;
+    let all = 0, hit = 0;
+    const rects = list.map(b => { const s = this.wornSprite(b), bs = Bld.size(b); return { s, r: s && s._cfArt ? this.artRect(s, b.x * TL, b.y * TL, bs * TL, bs * TL) : { x: b.x * TL, y: b.y * TL, w: bs * TL, h: bs * TL } }; });
+    for (let iy = 0; iy < NY; iy++) for (let ix = 0; ix < NX; ix++) {
+      const qx = pic.x + (ix + 0.5) * pic.w / NX, qy = pic.y + (iy + 0.5) * pic.h / NY;
+      if (im && !this._artAlpha(im, Math.floor((qx - pic.x) * im.width / pic.w), Math.floor((qy - pic.y) * im.height / pic.h))) continue;
+      all++;
+      for (const e of rects) {
+        const r = e.r;
+        if (qx < r.x || qx >= r.x + r.w || qy < r.y || qy >= r.y + r.h) continue;
+        if (!e.s || this._artAlpha(e.s, Math.floor((qx - r.x) * e.s.width / r.w), Math.floor((qy - r.y) * e.s.height / r.h))) { hit++; break; }
+      }
+    }
+    return { n: list.length, cover: all ? hit / all : 0 };
   },
   // a building: trees whose foot lies south of its front edge, over its picture.
   // A site or the masons' works is drawn in its TARGET level's frame (blitStage,
@@ -8922,6 +9000,31 @@ const R = {
   // (the bond under a tower, the deck and doors round a gate, the walk over
   // a tower's foot) — the opaque layers only: smoke and light are never
   // laid twice, or they would darken inside the clip
+  /* A BUILDING'S HEALTH BAR (build 254). A finished building wears it over
+     its roofline when hurt. A WORK SITE starts at Bld.siteStartHp, a fraction
+     of its finished health by design, so measured against its finished
+     health every fresh site wore a bar, and at the footprint's top it lay on
+     the doorstep of the building north of it, which read as that building
+     being hurt. A site's bar is measured against what it was GIVEN
+     (burnPhase's own base), shows only once it has really been hit, and
+     stands at its own foot just above the gold progress bar. */
+  /* the works' gold progress bar hangs just BELOW the footprint (audit
+     STG-V02): across its foot it covered the delivered piles the stages count
+     down. Drawn after the tall wood is laid back over the works (build 254):
+     before it, a crown standing in front of the site hid the bar. */
+  siteProgBar(g, b, bx, by, bw) {
+    const up = b.upgrading > 0;
+    const total = up ? (b.upgTotal || Bld.def(b.key).levels[b.level].time) : Bld.def(b.key).levels[b.level - 1].time;
+    this.bar(g, bx + 4, by + bw + 1, bw - 8, 2, 1 - (up ? b.upgrading : b.construction) / (total || 1), '#e8c15a');
+  },
+  bldHpBar(g, b, bx, by, bw) {
+    if (b.construction > 0) {
+      const base = Bld.siteStartHp(b.maxhp || 1);
+      if (b.hp < base - 0.5) this.bar(g, bx + 4, by + bw - 4, bw - 8, 3, Math.max(0, b.hp / base), '#7dbb5e', b);
+      return;
+    }
+    if (b.hp < b.maxhp) this.bar(g, bx + 3, by - 4, bw - 6, 3, b.hp / b.maxhp, '#7dbb5e', b);
+  },
   _redrawPic(g, b, overMan) {
     const TL = CFG.TILE, bs = Bld.size(b), bx = b.x * TL, by = b.y * TL, bw = bs * TL;
     const spr = this.wornSprite(b);
@@ -8941,7 +9044,7 @@ const R = {
     if (gz) g.restore();
     if (b.key === 'gate') { this.drawGateWalk(g, b, bx, by, bw); this.drawGateWorks(g, b, bx, by, bw, 0, true); if (deck) this.drawDrawbridge(g, b, bx, by, bw, 0, true); }
     if (window.Footing && Footing.front) Footing.front(g, b);
-    if (b.hp < b.maxhp) this.bar(g, bx + 3, by - 4, bw - 6, 3, b.hp / b.maxhp, '#7dbb5e', b);
+    this.bldHpBar(g, b, bx, by, bw);
   },
   /* THE DRAWN GATEHOUSE'S DOOR (Assets.FORT_DOOR, operator: "make the doors
      transparent instead of black when they're open… just open or closed with
@@ -14814,7 +14917,7 @@ const R = {
        smokeAnchor takes the highest lv at or below the building's own, and a
        level below every entry has no hearth at all. The rest keep one flat
        anchor; smokeAnchor accepts both shapes. */
-    tc:      [{ lv: 1, x: 15.7 / 32, y: 3 / 32 },      // the L1 cone's roof-hole
+    tc:      [{ lv: 1, x: 16.8 / 32, y: 5.6 / 32 },    // the L1 roof-hole's collar, beside the stag post (build 254)
               { lv: 2, x: 15.7 / 32, y: 1.4 / 32 },    // the L2 longhouse's ridge
               { lv: 3, x: 21.7 / 32, y: 3 / 32 }],     // the L3 hall's CHIMNEY top
     lodge:   { x: 12 / 32, y: 7 / 32 },       // the smoking rack's fire
@@ -14844,17 +14947,25 @@ const R = {
     const now = performance.now() / 1000;
     const ox = bx + a.x * bw, oy = by + a.y * bw;
     const seed = (b.id * 0.37) % 1;
-    for (let i = 0; i < 3; i++) {
-      const t = ((now * 0.42 + seed + i / 3) % 1);           // 0..1 up the column
-      const rise = t * bw * 0.55;
-      const drift = Math.sin(now * 0.9 + i * 2 + b.id) * bw * 0.09 * t;
-      const sz = Math.max(1, bw * (0.05 + t * 0.055));
-      g.globalAlpha = 0.34 * (1 - t) * (1 - t * 0.3);
-      g.fillStyle = '#cfcac0';
-      g.fillRect(ox + drift - sz / 2, oy - rise - sz, sz, sz);
-      if (t > 0.35) {                                        // the column frays as it climbs
-        g.globalAlpha *= 0.7;
-        g.fillRect(ox + drift * 1.5 + sz * 0.4, oy - rise - sz * 1.6, sz * 0.7, sz * 0.7);
+    /* SOFT ROUND WISPS, NEVER SQUARES (build 254): the column was hard grey
+       fillRect squares — the one thing on a finished house that read as
+       programmer's art. A puff is now a soft disc (a core and a fainter halo)
+       drawn at the device's own pixels, swelling and thinning as it climbs. */
+    g.fillStyle = '#d4cfc5';
+    for (let i = 0; i < 4; i++) {
+      const t = ((now * 0.36 + seed + i / 4) % 1);           // 0..1 up the column
+      const rise = t * bw * 0.6;
+      const drift = Math.sin(now * 0.9 + i * 2 + b.id) * bw * 0.08 * t + t * t * bw * 0.06;
+      const r = Math.max(0.8, bw * (0.026 + t * 0.05));
+      const a = 0.3 * Math.min(1, t * 6) * (1 - t) * (1 - t * 0.35);
+      const x = ox + drift, y = oy - rise - r;
+      g.globalAlpha = a * 0.45;
+      g.beginPath(); g.arc(x, y, r * 1.45, 0, Math.PI * 2); g.fill();
+      g.globalAlpha = a;
+      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+      if (t > 0.4) {                                         // the column frays as it climbs
+        g.globalAlpha = a * 0.6;
+        g.beginPath(); g.arc(x + r * 0.9, y - r * 0.5, r * 0.7, 0, Math.PI * 2); g.fill();
       }
     }
     g.globalAlpha = 1;
@@ -15916,8 +16027,10 @@ const R = {
       }
       if (t.type === 'work') {                                   // stationed at a workplace → its craft
         const wb = Bld.get(t.id), k = wb && wb.key;
+        // the lodge's hands hang and turn the hides on its racks (build 254: they
+        // swung the woodcutter's axe over the fire, the QA sweep)
         return (k === 'quarry' || k === 'mine') ? 'mine' : k === 'farm' ? 'farm'
-          : (k === 'lumber' || k === 'lodge') ? 'gather' : 'build';
+          : k === 'lumber' ? 'gather' : k === 'lodge' ? 'reach' : 'build';
       }
       if (t.type === 'fish') return 'gather';
     }
@@ -17747,10 +17860,8 @@ const R = {
             }
           }
         }
-        const total = up ? (b.upgTotal || Bld.def(b.key).levels[b.level].time) : Bld.def(b.key).levels[b.level - 1].time;
-        // the bar hangs just BELOW the footprint (audit STG-V02): across its
-        // foot it covered the delivered piles the stages count down
-        this.bar(g, bx + 4, by + bw + 1, bw - 8, 2, 1 - (up ? b.upgrading : b.construction) / total, '#e8c15a');
+        // (the progress bar is drawn after the tall wood is laid back over the
+        // works — siteProgBar, below — or a crown in front of the site hid it)
         // still tag the owner so a work site reads as friend or foe
         if (this.SHOW_OWNER_PIP) {
           g.fillStyle = b.owner === 'P' ? '#4a90c2' : '#c2564a';
@@ -17824,12 +17935,13 @@ const R = {
       // …the tall wood standing in front of it goes back over it — a site or a
       // finished building alike (occludeByTrees); its smoke and fire rise over
       if (!b._fall) this.occludeBldByTrees(g, b);
+      if (!b._fall && (b.construction > 0 || b.upgrading > 0)) this.siteProgBar(g, b, bx, by, bw);
       if (this.SHOW_BANNERS) this.drawBanners(g, b, bx, by, bw);   // cloth in the tribe's own dye
       this.drawHearthSmoke(g, b, bx, by, bw);  // and the hearths breathe
       // a finished WONDER is never just another building on the map
       if (b.key === 'wonder' && !(b.construction > 0)) this.drawWonderShine(g, b, bx, by, bw);
       this.drawBurn(g, b, bx, by, bw);   // fires ride on work sites and finished buildings alike
-      if (b.hp < b.maxhp) this.bar(g, bx + 3, by - 4, bw - 6, 3, b.hp / b.maxhp, '#7dbb5e', b);
+      this.bldHpBar(g, b, bx, by, bw);
       // its near motes, and the flurry the moment it was taken in hand
       if (gBr) this.gringOver(g, gBr);
     }
@@ -18125,9 +18237,12 @@ const R = {
          is not lost: he comes back as a quiet silhouette — the sprite at low
          alpha, his ring and his bar — the mountain's rule (over what still
          shows of him it draws his own pixels again, so nothing moves there) */
-      const tOcc = this.occludeByTrees(g, u, gImg ? { img: gImg, x: gDx, y: gDy, w: gD, h: gD,
-        shadow: gShade ? { x: wx * TL, y: wy * TL + 11, rx: 8 * B / TL, ry: 3 * B / TL } : null } : null);
-      if (tOcc && tOcc.n && tOcc.cover >= this.TREE_HIDE && gImg && !u.spectral) {
+      const oPic = gImg ? { img: gImg, x: gDx, y: gDy, w: gD, h: gD,
+        shadow: gShade ? { x: wx * TL, y: wy * TL + 11, rx: 8 * B / TL, ry: 3 * B / TL } : null } : null;
+      // a house, the hall or a yard standing south of him goes back over his own picture (build 254)
+      const hOcc = oPic ? this.occludeByHouses(g, u, oPic) : null;
+      const tOcc = this.occludeByTrees(g, u, oPic);
+      if (((tOcc && tOcc.n && tOcc.cover >= this.TREE_HIDE) || (hOcc && hOcc.cover >= this.TREE_HIDE)) && gImg && !u.spectral) {
         if (selIds && selIds.has(u.id)) this.drawGRing(g, this.gringOfUnit(u, wx, wy), u.owner === 'P' ? 'sel' : 'foe', { a: 0.85, t: gNow, seed: u.id });
         else if (gGuide && gGuide.units.has(u.id)) { const gr = gGuide.units.get(u.id); this.drawGRing(g, this.gringOfUnit(u, wx, wy), 'guide', { a: 0.85 * gr.a, s: gr.s, t: gNow, seed: u.id }); }
         g.globalAlpha = 0.32;
@@ -18231,8 +18346,13 @@ const R = {
     this.smokeT = (this.smokeT || 0) - dt;
     if (this.smokeT <= 0) {
       this.smokeT = 0.45;
+      /* the hearths' own column is drawHearthSmoke's, from each roof's real
+         chimney (SMOKE_AT): this old spawner sent a second stream of grey
+         squares up from the middle of every hall and house (build 254), so it
+         now feeds only the L1 hall's faint dooryard-fire wisp */
       if (this.smoke.length < 36) {
         for (const b of S.buildings) {
+          if (!(b.key === 'tc' && b.level === 1)) continue;
           if (b.construction > 0) continue;
           // a building on fire breathes its fire's smoke, never its hearth's
           if (Bld.burnPhase(b) >= 0) continue;
@@ -18266,7 +18386,7 @@ const R = {
         const a0 = s.a || 0.30;
         const size = (a0 < 0.2 ? 1.5 : 2) + k * (a0 < 0.2 ? 4 : 5);
         g.fillStyle = 'rgba(206,200,190,' + (a0 * (1 - k)).toFixed(3) + ')';
-        g.fillRect(sx - size / 2, sy - size / 2, size, size);
+        g.beginPath(); g.arc(sx, sy, size / 2, 0, Math.PI * 2); g.fill();   // a soft wisp, never a square
       }
     });
 

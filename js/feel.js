@@ -119,7 +119,7 @@ const Feel = {
     // the pause veil and the reading tip, gated on a game like every HUD piece
     const veil = document.createElement('div');
     veil.id = 'pauseVeil'; veil.setAttribute('aria-hidden', 'true');
-    veil.innerHTML = '<div class="pvPlate">' + this.PAUSE_SVG + '<b>Paused</b><small class="pvHint">Tap ▶ to resume</small></div>';
+    veil.innerHTML = '<div class="pvPlate">' + this.PAUSE_SVG + '<b>Paused</b><small class="pvHint">Press Space to resume</small></div>';
     const tip = document.createElement('div');
     tip.id = 'feelTip'; tip.setAttribute('aria-hidden', 'true');
     const shell = document.getElementById('shell');
@@ -225,7 +225,7 @@ const Feel = {
     this._veilOn = on;
     if (on) {
       const h = v.querySelector('.pvHint');
-      if (h) h.textContent = this._mouse ? 'Press Space or ▶ to resume · ? for every key' : 'Tap ▶ to resume';
+      if (h) h.textContent = this._mouse ? 'Press Space to resume · ? for every key' : 'Press Space to resume';
     }
     v.classList.toggle('on', on);
     // a reading under the plate is clutter: it goes, and waits for the next move

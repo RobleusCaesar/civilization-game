@@ -4409,7 +4409,9 @@ not decide who keeps their job.
 **And a crew stands SIDE BY SIDE, never in a stack** (same test): every
 builder paths to the same goal tile, so a multi-hand site drew ONE villager
 and the crew size was unreadable. Builders sharing a tile ease apart to
-sub-tile slots (0.25/0.75 for a pair — the station's own two-hand rule —
+sub-tile slots (0.25/0.75 for a pair — the station's own two-hand rule was the
+same until build 254, when a station's pair moved out to its sides, 0.15/0.85:
+at 0.25/0.75 the two bodies covered the camp's or the quarry's work —
 evenly between for more, alternate rows staggered), in the build task's
 standing branch in units.js. Only within the tile they already legally stand
 on, and a slot that would carry a builder past the at-site distance check is
@@ -6081,7 +6083,20 @@ UNCLIPPED and was never closed under overlap, so along a north-south line a
 tower came back over the section the pass had laid over its foot and the
 curtain and its towers traded places with every step anybody took beside
 it (measured: 10-43 thousand stray pixels a walk). Units keep the old scope
-(`fortsOnly`: only the drawn forts stand over a man, never a house roof);
+here (`fortsOnly`: only the drawn forts stand over a man) — **AND EVERY OTHER
+BUILDING SOUTH OF HIM IS LAID BACK OVER HIM** (`R.occludeByHouses`, build 254,
+the QA sweep: a villager walking just north of a house, the hall or a barracks
+stood on its roof). After the forts, every finished building drawn this frame
+whose WHOLE footprint lies south of his row goes back over him inside his box
+(the forts' clip), then the forts and the tall wood's crowns the pass had laid in
+front of those buildings, in the same box. NEVER THROUGH A SCRATCH MASK: laid
+through his own picture (`_layThrough`) it cost a millisecond a man — fifteen
+villagers behind a town's houses took a frame from 2.5 to 8 ms (58 at p95), the
+box +0.5. Never his own plot, a site or the masons'
+works, a fort, or a flat field (`FIRE_AT`'s ground kinds, the farm and the
+sappers' pit). Mostly hidden (`TREE_HIDE` of his opaque frame under the
+building's own opaque pixels, `_artAlpha`, which reads a PNG through a canvas
+now) he comes back as the trees' quiet silhouette;
 each mountain strip (`msFlush`) takes EVERY building south of its row,
 because a roof rising into the rock was being painted under it. Work sites
 are not redrawn (their stage art is partly translucent) and only opaque
@@ -7994,6 +8009,51 @@ hairline one TIP from `PREP_TIPS` (the next each load, `neo-prep-tip`, and
 every `PREP_TIP_MS` while it stands; a mouse and keyboard add the keys tip),
 none in a journey world; `#prep`, `#prepBar` and `#prepFill` keep their ids
 and their meaning.
+
+**THE SMALL THINGS, SWEPT** (build 254 — operator: "QA the game and find 20
+existing animations, features or designs that look off and fix them… things the
+highest number of people will see"). Two QA passes (the shell screens; an
+ordinary early game) and what came of them, each a picture or a word, no rule
+moved:
+- **THE FIRST HALL IS REDRAWN** (`assets/buildings/tc-l1.png`, master in
+  `assets/masters/tc/`): a great roundhouse under layered thatch, a carved stag
+  post at its door where a cross stood; its catch and blaze strips are the old
+  fire laid over the new hall (only the flame, ember and char pixels kept), and
+  `R.SMOKE_AT.tc` level 1 is its smoke hole. **THE LEVEL 3 HALL'S STAGES**
+  (`tc-l3-b1..b3`) are edits of the finished hall on its own 256 canvas, so
+  `R.blitStage` lands them on the finished rect; the old b2 was a flat elevation
+  stretched into the footprint.
+- **HEARTH SMOKE IS SOFT** (`R.drawHearthSmoke`: round wisps, a halo and a core,
+  never `fillRect` squares) and the old spawner at the foot of `R.draw` feeds only
+  the first hall's dooryard wisp — it put a second column in the middle of every
+  hall.
+- **A SITE'S BARS** (`R.bldHpBar` / `siteProgBar`): a site's health is measured
+  against `Bld.siteStartHp` and shown only once it has really been hit, at its
+  own foot (against its finished health every site wore a bar, on its northern
+  neighbour's doorstep); the gold progress bar is drawn after the tall wood is
+  laid back, so a crown never hides it.
+- **THE PANELS SAY IT ONCE AND PLAINLY** (`UI.daysLeft`: every days-left line
+  one rounding; a greyed train button names its yard's level, "Needs Lv 2 ·";
+  `UI.upgradePrice`: a refusal for goods shows the price with the goods short
+  in red, `.bc.short`, and `upgradeShortSig` rides `panelSig`; an idle station
+  says "(once worked)" beside its rate, never a rate beside NO WORKER), the
+  mouse wheel scrolls the build row, the pause plate names Space (the ▶ is
+  gone) and game 1 hides the empty bar a BUILD banner sat on
+  (`body.pro-nobuild`).
+- **THE STATION'S HANDS** stand at its sides (above), **THE LODGE'S** hang the
+  hides (`unitPose`: `reach`, never the woodcutter's axe), and **A BERRY BUSH OR
+  ORCHARD PIECE THAT OVERHANGS ITS SLOT IS SLID INSIDE THE TILE** (`fertPiece`)
+  rather than dropping to the procedural bush and its floating shadow bar.
+- **THE SHELL**: Settings over the title stands on the night
+  (`Screens.nightBehind`), a Settings row whose button would crush its words
+  wraps (`.sxWrap`), the wide reward screen's row stands `--gap` off the banner
+  (its run met the ribbon's tail on a laptop) and its played list wears the
+  menus' caps, the Marketplace's held card stands in the middle of its room
+  (`justify-content: safe center`), the Guide's pages hang from the top so the
+  medallion never moves as they turn, the announcement's two prizes stand on
+  one line (`align-items: flex-start`), the loading plaque wears the plate rim
+  and corner, and the trial and draft screens wear the menus' gold caps and
+  the plate on their back and help buttons, the back in one corner on both.
 
 **THE HUD'S NUMBERS TELL THE TRUTH AND EXPLAIN THEMSELVES**
 (`UI.incomePerDay` / `handRate` / `smoothNet` / `chipNote` / `idleNote`

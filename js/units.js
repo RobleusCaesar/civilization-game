@@ -2257,10 +2257,12 @@ const Units = {
           else if (!this.setPath(u, b.x, b.y)) u.task = null;
         } else {
           u.path = null;
-          // a two-hand crew shares the plot side by side
+          // a two-hand crew shares the plot side by side — at its two sides (build 254,
+          // the QA sweep: at 0.25 and 0.75 the pair stood over the station's middle and
+          // over each other, the camp's or the quarry's work hidden under two bodies)
           const twin = S.units.find(o => o !== u && o.task && o.task.type === 'work' &&
             o.task.id === b.id && (o.x | 0) === b.x && (o.y | 0) === b.y);
-          const tx2 = b.x + (twin ? (twin.x <= b.x + 0.5 ? 0.75 : 0.25) : 0.5);
+          const tx2 = b.x + (twin ? (twin.x <= b.x + 0.5 ? 0.85 : 0.15) : 0.5);
           u.x += (tx2 - u.x) * Math.min(1, dt * 4);
           u.y += (b.y + 0.62 - u.y) * Math.min(1, dt * 4);
           /* WHAT THIS HAND IS BRINGING IN. A gatherer out on a forest tile

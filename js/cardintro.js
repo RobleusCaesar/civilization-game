@@ -1408,7 +1408,7 @@ CardIntro.CSS = `
 #cardIntro .ciLegends { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 100%; }
 /* THE PRIZES: the card's painting already shows its beast, so nothing is
    drawn over it or behind it but the tier's own light */
-#cardIntro .ciBeasts { position: relative; display: flex; justify-content: center; align-items: center; gap: calc(var(--k, 1) * clamp(28px, 7vw, 76px)); }
+#cardIntro .ciBeasts { position: relative; display: flex; justify-content: center; align-items: flex-start; gap: calc(var(--k, 1) * clamp(28px, 7vw, 76px)); }
 #cardIntro .ciPrize { position: relative; display: flex; flex-direction: column; align-items: center; gap: calc(12px * var(--k, 1)); }
 #cardIntro .ciStage { position: relative; width: var(--cw); height: var(--ch); }
 #cardIntro .ciStage .ccard { position: relative; z-index: 2;

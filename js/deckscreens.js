@@ -2026,7 +2026,8 @@ DeckScreens.CSS = `
 #cardEnd #savedNote { margin: 6px auto 0; }
 #cardEnd .cePlayed { width: 100%; margin: 0; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px 8px;
   font: 600 12.5px/1.35 -apple-system, "Segoe UI", Roboto, sans-serif; color: #d6c8a6; text-align: center; }
-#cardEnd .cePlayed small { font-family: var(--menufont); }
+#cardEnd .cePlayed small, #cardEnd .cePlayed span { font-family: var(--menufont); }
+#cardEnd .cePlayed span { letter-spacing: 0.5px; }
 #cardEnd.ceArtBg .cePlayed { padding: 5px 10px 6px; box-sizing: border-box;
   background: radial-gradient(closest-side, rgba(10,7,4,0.78), rgba(10,7,4,0.62) 70%, rgba(10,7,4,0) 100%); }
 #cardEnd.ceArtBg .cePlayed small { color: #a9a08c; }
@@ -2085,7 +2086,10 @@ DeckScreens.CSS = `
   #cardEnd .ceSp { display: none; }
   #cardEnd .cePlayed, #cardEnd .ceTile { display: flex; }
   #cardEnd .ceIn { margin: auto 0; flex: 0 0 auto; }
-  #cardEnd .ceStage { margin-top: var(--gap); }
+  /* the whole row stands a space off the banner (build 254): the run beside the
+     card is the taller of the two on a laptop, and its plate met the ribbon's tail */
+  #cardEnd .ceMain { margin-top: var(--gap); }
+  #cardEnd .ceStage { margin-top: 0; }
   #cardEnd .ceBtns { flex-direction: column; margin-top: 3px; }
   #cardEnd .ceLb { flex: 0 0 auto; width: 100%; padding: 0 12px; }
   #cardEnd .ceLbI { display: none; }

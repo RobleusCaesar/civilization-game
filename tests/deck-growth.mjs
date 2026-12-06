@@ -537,8 +537,10 @@ await p.evaluate(() => {
     ck(`${card}NeverMendsFasterOrTrainsFaster`, near(ratio[2], 1, 1e-6) && near(ratio[6], 1, 1e-9), `repair x${ratio[2].toFixed(4)}, training x${ratio[6].toFixed(4)}`);
     ck(`${card}NeverRaisesAnEmptySiteOrTheRivals`, g.base[3] === 0 && g.fast[3] === 0 && near(ratio[4], 1, 1e-6),
       `an empty site moved ${g.fast[3]}, the rival's x${ratio[4].toFixed(4)}`);
-    ck(`${card}DaysLeftTellTheTruth`, new RegExp(Math.ceil(g.c / g.rate) + 'd of work left').test(g.sub) && near(g.left, g.c / g.rate, 1e-9),
-      `${(g.sub.match(/\d+d of work left/) || ['?'])[0]} for ${g.c.toFixed(2)} days of work at x${g.rate}; work line ${g.left && g.left.toFixed(2)}`);
+    // the panel's one rounding (UI.daysLeft, build 254): a tenth of a day under ten, whole days past it
+    const dl = (n) => n >= 10 ? Math.ceil(n) : Math.ceil(n * 10) / 10;
+    ck(`${card}DaysLeftTellTheTruth`, new RegExp('(^|[^\\d.])' + String(dl(g.c / g.rate)).replace('.', '\\.') + 'd of work left').test(g.sub) && near(g.left, g.c / g.rate, 1e-9),
+      `${(g.sub.match(/[\d.]+d of work left/) || ['?'])[0]} for ${g.c.toFixed(2)} days of work at x${g.rate}; work line ${g.left && g.left.toFixed(2)}`);
     void names; void want;
   }
   ck('goldenAgeWorkIs50PercentRicher', r.goldenWork[0] === 1.5 && r.goldenWork[1] === 1.5, JSON.stringify(r.goldenWork));

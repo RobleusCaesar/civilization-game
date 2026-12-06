@@ -378,7 +378,7 @@ const SettingsPage = {
         this.row('Gold', `Earned by finishing games: one for every ${CFG.GOLD.RATE} points. Spend it on cards, or sell yours, at the Marketplace.`,
           `<span class="sxGold">${Gold.mark(22)}<b>${Gold.fmt(Gold.balance())}</b></span>`) +
         (!this.inGame && window.Store && Store.allowed()
-          ? this.row('The Marketplace', 'Buy and sell cards, and see your deck.', '<button class="sxBtn" type="button" data-act="store">Open the Marketplace</button>') : ''));
+          ? this.row('The Marketplace', 'Buy and sell cards, and see your deck.', '<button class="sxBtn" type="button" data-act="store">Open the Marketplace</button>', 'sxWrap') : ''));
     }
     h += this.card('Help & Tips',
       this.row('Unit tips', 'The how-to text on a selected unit’s panel.', this.toggle('unithelp', !(typeof UI !== 'undefined' && UI.helpHidden), 'Show unit tips')));
@@ -804,6 +804,9 @@ SettingsPage.CSS = `
 #scrSetx .sxRow { display: flex; align-items: center; gap: 14px; padding: 11px 0; border-bottom: 1px solid rgba(214,170,74,0.1); }
 #scrSetx .sxCard > .sxRow:last-child, #scrSetx .sxAud:last-of-type .sxRow { border-bottom: 0; }
 #scrSetx .sxRow.sxStack { padding-bottom: 6px; border-bottom: 0; }
+/* a row whose button would crush its words on a phone: the button goes under them (build 254) */
+#scrSetx .sxRow.sxWrap { flex-wrap: wrap; row-gap: 10px; }
+#scrSetx .sxRow.sxWrap .sxL { flex: 1 1 210px; }
 #scrSetx .sxL { flex: 1 1 auto; min-width: 0; }
 #scrSetx .sxL b { display: block; font: 700 15px/1.25 var(--menufont); letter-spacing: 0.5px; color: #f2e4c1; }
 #scrSetx .sxL span { display: block; margin-top: 3px; font: 13px/1.38 -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--dim); }
