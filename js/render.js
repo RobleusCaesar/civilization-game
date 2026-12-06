@@ -2351,7 +2351,7 @@ const R = {
         // a LEANING tree leans out over open ground; in a closed core it stands as a dome
         if (bigSt === 'lean' && !(oW || oE)) bigSt = 'dome';
         const smallSt = this._wpick(fam === 'needle' ? fl.smallNeedle : fl.small, u2, wxT, wyT);
-        const smallTier = has(smallSt, 'xs') && this._lh(i, j, 924) < 0.55 ? 'xs' : 's';
+        const smallTier = has(smallSt, 'xs') && this._lh(i, j, 924) < 0.4 ? 'xs' : 's';
         const lad = [];
         if (hgt === 'large') {
           if (cls === 2 && has(bigSt, 'xl') && this._lh(i, j, 925) < LAND.TREE_ELDER / Math.max(0.01, mix[0])) lad.push([bigSt, 'xl', 'large']);
@@ -2381,6 +2381,21 @@ const R = {
           ramp: Sprites.treeRamp(fam === 'needle' ? 'conifer' : 'round', r) };
         if (h3 === 'under') it.under = true;
         out.push(it);
+      }
+    }
+    /* …AND A GROWN ONE WHERE ONE WILL STAND (forest v3 review): a fringe
+       tile of small trees and shrubs alone read, from a little way off, as
+       trees no taller than the people — the very complaint the tall wood was
+       made for. A tile with no grown tree raises its best-placed small tree
+       to a grown dome or spruce where one fits. */
+    if (!out.some(t => t.tier === 'l' || t.tier === 'xl')) {
+      for (const t of out) {
+        if (t.under) continue;
+        const st = t.fam === 'needle' ? 'conifer' : 'dome';
+        if (fits(t.wx - x0, t.wy - y0, st, 'l', 'large')) {
+          Object.assign(t, { kind: st, tier: 'l', rr: RR.l, pickRr: TIER.l });
+          break;
+        }
       }
     }
     /* A FOREST TILE ALWAYS SHOWS A TREE. The caps can strip a lone islet or
