@@ -150,6 +150,36 @@ REFERENCE TOO**: it drives `Screens.startNewGame` / `foundRun` / `draftTap` /
 to any of them keeps the gate driving build 207 as well, or moves the
 reference by ruling. Main itself is not re-judged (its branch run was).
 
+**THE WORLD PASS IS THE FRAME'S OWN SCRIPT, AND IT CREEPS** (build 258 —
+build 257 was HELD on it, 0.221 → 0.308 ms, with no render change of its
+own). The fastest batch of draws is a batch in which the canvas flushed
+nothing, so the figure is the frame's JavaScript and its canvas calls, never
+the raster (a typical draw in that loop costs ~9 ms, almost all of it the
+deferred raster). Read off the CI logs it had crept a build at a time: +1–9%
+to build 248, the tall wood and forest v3 to +10–18% (249–253), build 254's
+buildings laid back over a man to +23–26%, and build 257 met two slow runners.
+**FIND IT WITH A PROFILE OF THE SCRIPT ALONE**: a CPU profile of a few
+thousand `R.draw`s, each sample counted only where its leaf is game code
+(natives, which carry the flushes, left out), set against the reference's;
+switching passes off one at a time was too noisy to rank anything under
+0.02 ms. What build 258 took back, every picture byte-identical (a frozen
+scene drawn by both builds, the control first — the frame loop stopped, the
+randomness seeded, a fixed count of draws, the clock frozen LATER than the
+real one or the timed caches decide differently): `R.occludeByHouses` reads
+the frame's own candidates (`R._houseCands`, once a frame off `R._bPos`)
+instead of asking `Bld.at` of ~35 tiles a man; `R.drawLeaves` asks a tile's
+clock before its ground and sets up no clip with no leaf in the air;
+`Relics.draw` lays nothing of a relic outside what its context can show
+(`Relics._shown`, the canvas through its transform — the contracts draw
+relics on their own scratch canvases); and the shore foam
+(`TerrainX.drawWaterLife`) sets its colour once and its strength as the
+alpha — a fresh `rgba(…)` string per mark had the canvas parse a colour for
+every mark on screen, most of the living water's time. Measured here: the
+script per draw 0.278 → ~0.24 ms, the gate's figure 0.225 → 0.179 against
+the reference's 0.188. **A pass asked per man or per building pays for
+everyone on screen**: build its question once a frame, never a tile scan per
+caller, and never a colour string per mark.
+
 ## Tap & selection contract — DO NOT re-break
 
 Tap accuracy has regressed multiple times when nearby code changed. It is now
