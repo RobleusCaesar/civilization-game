@@ -244,6 +244,38 @@ Three traps this batch found, all prompt-level or rescue-level:
   nothing touches any canvas edge", plus extending the style ref's usage
   note with "and how the scene floats isolated on transparency".
 
+## The farm: a field in the land (build 255 — SHIPPED)
+
+Three fields and their nine stages, all on 256 canvases, in the house camera
+(`create_image_pro` with the shipped house as the style image; each level an
+edit of the one before; every stage an `edit_image_pro_flash` of its finished
+field). What made them read as LAND and not a sticker, in the prompt:
+
+- **A rounded plot with a ragged earth rim and grass tufts growing into it**,
+  never a square. Ask for "an irregular rounded plot, its edge soft and broken,
+  grass creeping over the rim"; a "field" alone comes back as a rectangle.
+- **Ridges on the diagonal**, raised and shaded on their south-east side: that
+  is the perspective a flat square lacked, and the furrows give a hand
+  somewhere to stand.
+- **Nothing tall in the middle.** Props go to the rim (a hedge or a wall at the
+  back, a stump, a stone pile, a basket, a tool at the front); the middle is
+  the crop, so a villager on it reads against it. No house: the homestead bond
+  already puts one beside a field.
+- **The ground low on the canvas.** The finished art is shifted 30 px down on
+  its 256 canvas so the plot's foot lies on the footprint's foot, and the
+  headroom above is where a scarecrow, a wall and the fire's flames go.
+
+The fire strips were made the house's way (an edit of the field ablaze, then
+`animate_image` 256 × 8 from it), but an animation moves EVERYTHING a little
+— the sprouts twitched, the scarecrow waved, the ash shimmered — so each strip
+is composed: frame 0 is the still, and frames 1–7 take the animation's pixels
+only where a flame, an ember or smoke rising into open sky moved (a patch that
+holds a hot orange pixel, or smoke over transparency), the still everywhere
+else; any new near-white is pulled down off paper white (warm cores to hot
+yellow, smoke to grey 216). The cold ruins are one more edit each of the
+finished field (`assets/ruins/ruin-field-{1,2,3}.png`). Masters in
+`assets/masters/farm/` (unshifted) and `assets/masters/fire/farm-*`.
+
 ## The raising stages: three PNGs per building SLOT (SHIPPED)
 
 `assets/buildings/{id}-l{level}-b{1,2,3}.png`, loaded by `Assets.stages`

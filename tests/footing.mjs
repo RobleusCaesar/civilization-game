@@ -118,14 +118,14 @@ await frames(p, 3);
     const by = id => S.buildings.find(o => o.id === id);
     const fake = key => Footing.look({ key, x: 0, y: 0, level: 1 });
     return { yard: ['tc', 'barracks', 'range', 'stable', 'siege', 'sapper', 'trade', 'warcamp', 'lumber', 'quarry', 'lodge', 'mine'].map(fake),
-      hedge: ['house'].map(fake), shadow: ['farm', 'wonder', 'raidercamp'].map(fake), none: ['wall', 'gate', 'dock'].map(fake),
+      hedge: ['house'].map(fake), shadow: ['wonder', 'raidercamp'].map(fake), none: ['wall', 'gate', 'dock', 'farm'].map(fake),
       tower: Footing.look(by(ids.tower)), bonded: Footing.look(by(ids.bonded)), site: Footing.look(by(ids.site)),
       upgrading: Footing.look(Object.assign({}, by(ids.house), { upgrading: 2 })) };
   }, town.ids);
   ck('theWorkplacesWearAYard', r.yard.every(v => v === 'yard'), r.yard.join(','));
   ck('theHomesAndAFreeTowerWearAHedge', r.hedge.every(v => v === 'hedge') && r.tower === 'hedge', r.hedge.join(',') + ' tower:' + r.tower);
   ck('everythingElseCastsAShadow', r.shadow.every(v => v === 'shadow'), r.shadow.join(','));
-  ck('andTheFortsTheDockASiteAndABondedTowerWearNothing', r.none.every(v => v === 'none') && r.bonded === 'none' && r.site === 'none' && r.upgrading === 'none',
+  ck('andTheFortsTheDockAFieldASiteAndABondedTowerWearNothing', r.none.every(v => v === 'none') && r.bonded === 'none' && r.site === 'none' && r.upgrading === 'none',
     JSON.stringify(r));
 }
 
@@ -149,10 +149,10 @@ await frames(p, 3);
         bonded: has(ids.bonded), site: has(ids.site), wall: has(ids.wallA), earthTc: earth(ids.tc), earthHouse: earth(ids.house), calls, redraw });
     })));
   }, town.ids);
-  ck('everyFinishedBuildingIsMeasured', [r.house, r.tc, r.farm, r.tower, r.barracks].every(x => x && x[0]), JSON.stringify([r.house, r.tc, r.farm, r.tower, r.barracks]));
+  ck('everyFinishedBuildingIsMeasured', [r.house, r.tc, r.tower, r.barracks].every(x => x && x[0]), JSON.stringify([r.house, r.tc, r.tower, r.barracks]));
   ck('theHedgeStandsAroundTheHouseAndTheTower', r.house && (r.house[1] || r.house[2]) && r.tower && (r.tower[1] || r.tower[2]), JSON.stringify([r.house, r.tower]));
   ck('theYardIsPackedEarth', r.earthTc > 400 && r.earthHouse < r.earthTc / 4, `hall ${r.earthTc} earth cells, house ${r.earthHouse}`);
-  ck('andNothingForTheWallsTheSiteOrTheBondedTower', !r.bonded && !r.site && !r.wall, JSON.stringify([r.bonded, r.site, r.wall]));
+  ck('andNothingForTheWallsTheSiteTheBondedTowerOrAField', !r.bonded && !r.site && !r.wall && !r.farm, JSON.stringify([r.bonded, r.site, r.wall, r.farm]));
   ck('theBuildingPassLaysEveryLayer', r.calls.ground >= 1 && r.calls.back >= 5 && r.calls.front >= 5, JSON.stringify(r.calls));
   ck('andARedrawLaysThemAgain', r.redraw === 1, 'front calls in one _redrawPic: ' + r.redraw);
 }
@@ -305,7 +305,9 @@ await frames(p, 3);
     const houses = [], yards = [], plain = [];
     for (let k = 0; k < 14; k++) houses.push(put('house', 1 + k * 2, 1));
     for (let k = 0; k < 6; k++) yards.push(put('barracks', 1 + k * 4, 4));
-    for (let k = 0; k < 6; k++) plain.push(put('farm', 1 + k * 4, 8));
+    // the plain shadow's own variants, on the one building that still wears it
+    // (a field wears no footing since build 255: it is flat ground with its own rim)
+    for (let k = 0; k < 6; k++) plain.push(put('wonder', 1 + k * 4, 6));
     Bld._block = null; R.rebuildTerrain();
     Footing._c.clear(); Footing._q.length = 0; Footing._qs.clear();
     for (const o of [...houses, ...yards, ...plain]) { Footing._q.push(o.id); Footing._qs.add(o.id); }

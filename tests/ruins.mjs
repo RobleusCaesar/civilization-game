@@ -63,7 +63,11 @@ const out = await p.evaluate(async () => {
   const yard = raze('barracks', ox + 1, oy + 4, 1);
   const hall = raze('barracks', ox + 4, oy + 4, 3);
   const camp = raze('raidercamp', ox + 9, oy + 6, 1);
+  const field = raze('farm', ox + 12, oy + 1, 2);
   ck('aHutLeavesItsBurntFrame', hut && hut.c === 'timber', hut ? hut.c : 'no ruin');
+  // a field leaves its own level's burnt field, never a hut's frame, and unmirrored
+  ck('aFieldLeavesItsBurntStubble', field && field.c === 'field' && field.v === 2 && !field.m,
+    field ? field.c + '-' + field.v + (field.m ? ' mirrored' : '') : 'no ruin');
   ck('aStoneHouseLeavesStone', stone && (stone.c === 'stonehouse' || stone.c === 'rubble'), stone ? stone.c : 'no ruin');
   ck('aPalisadeLeavesCharredStakes', pal && pal.c === 'stakes', pal ? pal.c : 'no ruin');
   ck('aStoneWallLeavesARubbleHeap', wall2 && wall2.c === 'rubble', wall2 ? wall2.c : 'no ruin');

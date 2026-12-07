@@ -15422,10 +15422,13 @@ const R = {
       { w: 256, h: 256, f: 256, n: 192, sm: { catch: [0.438, 0.422, 0.336], blaze: [0.504, 0.332, 0.355], gutted: [0.492, 0.27, 0.258] } },
       { w: 256, h: 256, f: 256, n: 192, sm: { catch: [0.539, 0.383, 0.25], blaze: [0.469, 0.258, 0.324], gutted: [0.469, 0.234, 0.18] } },
     ] },
+    /* the farm (build 255): a field on a 256 canvas whose ground sits low in it,
+       so its fire is drawn at one footprint (f = n) and the flames rise into the
+       canvas's own headroom; nothing of the field moves but the fire */
     farm: { lv: [
-      { w: 256, h: 256, f: 256, n: 192, sm: { catch: [0.242, 0.367, 0.12], blaze: [0.484, 0.41, 0.434], gutted: [0.465, 0.383, 0.457] } },
-      { w: 256, h: 256, f: 256, n: 192, sm: { catch: [0.488, 0.434, 0.422], blaze: [0.496, 0.301, 0.379], gutted: [0.531, 0.309, 0.367] } },
-      { w: 256, h: 256, f: 256, n: 192, sm: { catch: [0.59, 0.527, 0.32], blaze: [0.477, 0.367, 0.445], gutted: [0.496, 0.336, 0.168] } },
+      { w: 256, h: 256, f: 256, n: 256, sm: { catch: [0.21, 0.34, 0.12], blaze: [0.483, 0.371, 0.6], gutted: [0.5, 0.45, 0.45] } },
+      { w: 256, h: 256, f: 256, n: 256, sm: { catch: [0.2, 0.32, 0.16], blaze: [0.478, 0.406, 0.56], gutted: [0.5, 0.42, 0.45] } },
+      { w: 256, h: 256, f: 256, n: 256, sm: { catch: [0.27, 0.44, 0.16], blaze: [0.52, 0.42, 0.57], gutted: [0.5, 0.45, 0.45] } },
     ] },
     lumber: { lv: [
       { w: 228, h: 228, f: 152, n: 114, sm: { catch: [0.632, 0.388, 0.329], blaze: [0.507, 0.263, 0.283], gutted: [0.52, 0.349, 0.217] } },

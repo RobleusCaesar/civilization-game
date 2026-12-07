@@ -130,7 +130,7 @@ const UI = {
      map always draw the live art (tests/art-pipeline.mjs §5b). Redraw one
      under its name and step MENU_ART_V. */
   MENU_ART_DIR: 'assets/ui/build/',
-  MENU_ART_V: 1,
+  MENU_ART_V: 2,
   MENU_ART_TIERS: { road: 3, wall: 3 },
   menuArt: {},      // name → the decoded picture; null while on the wire, false once it failed
   menuArtName(key) {

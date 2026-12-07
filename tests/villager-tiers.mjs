@@ -567,6 +567,20 @@ const out = await p.evaluate(() => {
       ck('aStationsHandsFaceTheirStation', st.length === 0,
         st.join('; ') || 'five stations: the pair face each other (e/w) over the middle, a lone hand faces the front (s), whatever way they walked in');
     }
+    // a farm's lone hand works it from its left edge (Units.FARM_HAND, build 255):
+    // drawn in profile hoeing INTO the field, never facing the camera over it
+    {
+      clear(1);
+      const bb = Bld.place('P', 'farm', ox, oy, { free: true, instant: true });
+      const H = Units.FARM_HAND || { x: 0.5, y: 0.62 };
+      const u = spawnAt(ox + 0.5, oy + 0.62, 's'); u.task = { type: 'work', id: bb.id };
+      for (let i = 0; i < 90; i++) Units.update(1 / 30);
+      const at = [+(u.x - ox).toFixed(2), +(u.y - oy).toFixed(2)], f = facing(u);
+      ck('aFarmsLoneHandHoesIntoTheFieldFromItsEdge',
+        !!Units.FARM_HAND && Math.abs(at[0] - H.x) < 0.05 && Math.abs(at[1] - H.y) < 0.05 && f === 'e',
+        'stood at ' + at.join(',') + ' (FARM_HAND ' + H.x + ',' + H.y + '), facing ' + f);
+      drop([u, bb]);
+    }
     // a melee batterer on an enemy plot, drawn out of its open side, faces it
     // (a villager swinging at it — the lean and the facing are one routine for
     // every melee kind, and the villager's frames are the ones installed here)

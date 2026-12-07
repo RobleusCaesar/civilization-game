@@ -509,7 +509,7 @@ const out = await p.evaluate(() => {
   const A = join(root, 'assets', 'buildings');
   const OWN = [];
   for (const k of ['lumber', 'quarry', 'mine', 'lodge']) for (const l of [1, 2, 3]) OWN.push(k + '-l' + l);
-  OWN.push('farm-l1', 'farm-l2');
+  OWN.push('farm-l1', 'farm-l2', 'farm-l3');
   // W2 group 2: the military yards, redrawn in the house camera the same way
   for (const k of ['barracks', 'range', 'stable', 'siege', 'sapper']) for (const l of [1, 2, 3]) OWN.push(k + '-l' + l);
   const bad = [];

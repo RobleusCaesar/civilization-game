@@ -42,7 +42,9 @@ const Footing = (() => {
   const F = {
     BUDGET_MS: 3,
     KINDS: {
-      none: ['wall', 'gate', 'dock'],
+      // a field is flat ground with a rim of its own: it casts no shadow
+      // (build 255 — the cast slab was half of what made a farm a sticker)
+      none: ['wall', 'gate', 'dock', 'farm'],
       yard: ['tc', 'barracks', 'range', 'stable', 'siege', 'sapper', 'trade', 'warcamp', 'lumber', 'quarry', 'lodge', 'mine'],
       hedge: ['house', 'tower']
     },

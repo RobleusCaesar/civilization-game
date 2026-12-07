@@ -417,7 +417,7 @@ node tests/world-board.mjs   # the world board: a podium for the top three and t
 node tests/test-page.mjs     # the test page is a sandbox: a run founded there starts with 2,000 of every good, the deck is all 37 cards on every load under keys of its own, the live collection never touched; the live site none of it
 node tests/barb-bands.mjs    # every band its own fight: light / mid / heavy tiers worth their cost by the square law, a strength budget bought by each people's odds (five skirmishers or two brutes), wolves with the Wolfskins and a bear with the Flintfolk (at their camps too, over the quota), harry (hurt ones run, hands first) and press (each fall calls one more up, a few a band), drawn off the seed and never G.rand, in the save
 node tests/barb-art.mjs      # the wild country's people are drawn: every people's raider man, raider woman and brute in eight facings and three poses, a raider drawn in a 28 box and a light skirmisher in a 26 (their strips fill the frame, so at the cast's 32 they stood the brute's height), a brute 80px into a 40 box, a head over the raider by the drawn ink, a strike's bigger frame on the same feet; a band wears its camp's people and its own sex; the title asks for none of them
-node tests/ruins.mjs         # a razed building leaves its own remains on the rubble: charred stakes for a palisade, a rubble heap for stone walls and towers, a burnt hut, a fallen stone house, a wrecked yard, a great hall's shell, a camp's compound; still walkable, no RNG, in every save, gone with the healed ground or under a new building, never from a site called off
+node tests/ruins.mjs         # a razed building leaves its own remains on the rubble: charred stakes for a palisade, a rubble heap for stone walls and towers, a burnt hut, a fallen stone house, a wrecked yard, a great hall's shell, a camp's compound, a field its own level's burnt field; still walkable, no RNG, in every save, gone with the healed ground or under a new building, never from a site called off
 node tests/hall-fire.mjs     # the Town Center burns in its own art: catch, blaze and gutted by the burn phase, at its own level, landing on the finished picture; asked the first time a hall is hurt, never at boot or by the demo; one picture for every caller, no flame sprite over it; the smoke and sparks draw no RNG and nothing in the black; it falls in its own place and the ground waits for it; a fall the player sees holds the end screen a beat (a hidden page, a new world, an unseen fall, no fall art: at once), in the defeat's words or the victory's
 node tests/resource-front.mjs  # a gatherer working a resource from the NORTH is drawn behind it: his feet a set depth below the art's top in his columns (measured off the V4 cache, specks ignored, the step held), the art laid back over him from the knees down and never above; from the side or the south nothing changes, at every frame of the swing (a man's and a woman's, each drawn in turn); the floor he stands on (picked-bare soil) is never laid over him, nor read as the art's top; the classic renderer stands down; a picture only; the tall wood is its own (a woodcutter keeps his lean and the trees in front of him are laid over his own pixels, never the ground under them)
 node tests/dock-shore.mjs      # a dock stands on its shore: the fuller flank is the shore, a half-land flank slides the jetty onto the land, the picture seated so its sill or footing stands on the bank at every level and facing, a site the same; a picture only
@@ -1025,7 +1025,8 @@ sticker on top of it"; of six mockups drawn in the real game the pick was a
 cast shadow under every building, a trodden yard round the workplaces and a
 hedge round the homes and towers). `Footing.look(b)` is the one answer:
 `yard` (the hall and every workplace), `hedge` (houses, a free-standing
-tower), `shadow` (everything else), `none` (walls, gates, the dock, a tower
+tower), `shadow` (everything else), `none` (walls, gates, the dock, a farm —
+flat ground with a rim of its own, build 255 —, a tower
 `R.towerLinkMask` bonds into a line, a site, an upgrade). Each building is
 MEASURED off its own sprite (`R.wornSprite`, read through a canvas — a page
 from disk taints the PNG and stands a block in for it) on the V4/V5 ground's
@@ -1049,8 +1050,8 @@ cart, clay jars and a basket, or `wild`, let grow) beside its door on one
 side, the prop taking that side's corner bush, and one of three hedge
 LAYOUTS (a corner clump, one tall shrub, a low run); a workplace one of
 three yards (bare, barrels and crates, a log pile or a stone heap with the
-far corner let grow — the door lobe wanders with it); everything else (a
-farm, the wonder; never a raider camp, which has its own dress) one of three
+far corner let grow — the door lobe wanders with it); everything else (the
+wonder; never a raider camp, which has its own dress) one of three
 shadows (bare, tufts and a flower, a bush and stones). The pick is a
 LATTICE off the building's place, never its id or an RNG — `(2x + 3y + r)`
 mod 7 for the yard, `(x + 2y + r)` mod 3 for the layout, `r` hashed per
@@ -5558,9 +5559,10 @@ framed. **One frame per slot** (`install5`): each set is re-canvassed, never
 resampled, to ONE frame fitted on its finished art (content ~86% wide, the
 houses' 9% gap under the feet) and every stage takes the same frame — which
 is what lets `R.blitStage` land the stages on the finished rect, so nothing
-moves or jumps on the frame the building completes. The farm grows rather
-than builds (shoots → green corn → turning gold); farm L1's middle stages
-are cut from farm-l1.png itself (ploughed row by row, then sprouting).
+moves or jumps on the frame the building completes. The farm is laid out
+rather than built (**A FIELD IN THE LAND**, build 255): its plot staked out
+with pegs and a cord, its ridges raised one by one, then sown — and at its
+upper levels the crop comes up green and turns gold.
 **A stage on the same canvas as its finished PNG draws through the finished
 rect** (`R.blitStage` → `artRect`); any other canvas keeps the footprint
 square its older set was fitted under, and both resample through blitBld's
@@ -5599,6 +5601,39 @@ thatched with a ladder on the other — so `R.blitStage` lands each on the
 finished rect and the house grows in place. Shipped as lossless palette PNGs
 (256 colours or fewer, about 60% under the RGBA files). The level-1
 roundhouse set keeps its fitted canvases.
+
+**A FIELD IN THE LAND** (build 255, tests/build-stages.mjs, building-fire.mjs,
+ruins.mjs, footing.mjs, villager-tiers.mjs — operator: "Farms seem too square,
+and they sit like a square sticker, versus being part of the land. They don't
+have any perspective angles, and they're just a tad boring. Level 3 also has a
+house on it… Re-evaluate the look, historical analogies, what looks good with
+a villager on it and what looks real like it's part of the land. Don't forget
+construction and destruction sprites"). The three farms are redrawn in the
+house camera (PixelLab, the shipped house as the style image), each a ROUNDED
+PLOT with a ragged earth rim and a fringe of grass growing into the meadow,
+never a square, its ridges running across it on the diagonal: level 1 the
+first cultivation ridges of a cleared plot (lazy beds, as on Neolithic
+Britain's and Ireland's fields) with sprouts, a wattle hurdle at the back, the
+stump left from the clearing, the stones picked off it, a basket and a stone
+hoe; level 2 barley on ridge and furrow behind a brushwood hedge, a clay pot
+and an ard; level 3 ripe wheat behind a drystone wall (the Céide Fields'),
+stooks on a reaped strip, a scarecrow, a sickle and a harvest basket — and NO
+HOUSE (the house is a house's, and the homestead bond already puts one beside
+a field). Each is on a 256 canvas with its ground in the lower part (shifted
+30 px down so the plot's foot lies on the footprint's foot), its three raising
+stages edits of the finished field on the same canvas (staked with pegs and a
+cord, ridges raised, then sown; the crop greening at the upper levels), so
+`R.blitStage` lands them in place. **A FIELD CASTS NO SHADOW**: the footing
+gives a farm `none` (its cast slab was half the sticker). **ITS HAND WORKS IT
+FROM ITS SIDE** (`Units.FARM_HAND`, below). **IT BURNS AS A FIELD**: its fire
+strips (`assets/fire/farm-l{n}-{catch,blaze,gutted}.png`) are animated from
+edits of the new fields, and only the flame, the embers and the smoke rising
+into the open sky move — a sprout, the scarecrow and the ash were masked back
+to the still, frame by frame — drawn at one footprint (`R.FIRE_ART.farm`'s
+`f` = `n` = 256: the canvas's headroom holds the flames). **IT LEAVES A BURNT
+FIELD** (`Ruins` class `field`, below), and the build menu wears the new field
+(`assets/ui/build/farm.png`, `MENU_ART_V` 2). Masters in
+`assets/masters/farm/`.
 
 **The Watchtower has BESPOKE stage art** (same test): the first building with
 its own three-sprite raising — `misc/towerBuild1/2/3` at DOUBLE resolution
@@ -6633,7 +6668,10 @@ charred palisade stakes). `Ruins.classOf` picks the kind: a palisade
 (walls, gates, towers at level 1) leaves **stakes**, stone forts a
 **rubble** heap, a 1x1 building a burnt **timber** frame or at level 3 a
 **stonehouse** or rubble, a 2x2 a **yard** wreck or at a great level a
-**hall** shell, a barbarian camp its compound spread over the yard. Drawn
+**hall** shell, a barbarian camp its compound spread over the yard, and a farm its own
+level's burnt **field** (black stubble on the same ridges, its hedge or wall
+charred, on the finished field's own canvas — pinned per level, like the
+house's, never mirrored; it used to leave a burnt hut). Drawn
 bottom-centre on the footprint and scaled to its width (the building art's
 rule), mirrored by a position hash, after the corpses and before the ash
 heap (which stands down where a drawn ruin stands — `Ruins.covers`) and
@@ -10950,7 +10988,11 @@ operator's physics ruling for construction); ON it (a station's hands, a
 builder with nowhere to lean), across it toward its middle, so a pair
 face each other (e/w) over the block, the fire, the cut face or the adit
 every station's art lays down the middle, and a lone hand at the middle
-faces the FRONT (`s`), where that work is drawn. Builders, repairers,
+faces the FRONT (`s`), where that work is drawn — but a FARM's lone hand
+stands at its left edge (`Units.FARM_HAND`, 0.24 / 0.62 of the tile, build
+255), so she is drawn in profile facing `e`, hoeing INTO the field, and the
+field shows beside her (at the middle she stood over the whole crop and
+held her hoe across her like a bar). Builders, repairers,
 upgrade crews, station hands and melee wall-batterers all ask it, and the
 forager joins the tile-facing rule (`FACE_TILE_POSES`: a picker faces her
 bush, not her walk in). The contract runs the matrix — 1×1 and 2×2 sites,

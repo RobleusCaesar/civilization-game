@@ -2262,9 +2262,15 @@ const Units = {
           // over each other, the camp's or the quarry's work hidden under two bodies)
           const twin = S.units.find(o => o !== u && o.task && o.task.type === 'work' &&
             o.task.id === b.id && (o.x | 0) === b.x && (o.y | 0) === b.y);
-          const tx2 = b.x + (twin ? (twin.x <= b.x + 0.5 ? 0.85 : 0.15) : 0.5);
+          /* A FARM'S HAND WORKS IT FROM ITS SIDE (build 255 — operator: "what
+             looks good with a villager on it"): a lone hand at the middle stood
+             over the whole field and faced the camera holding the hoe across
+             her like a bar; at its left edge (Units.FARM_HAND) she is drawn in
+             profile hoeing INTO the field, and the field shows beside her. */
+          const lone = b.key === 'farm' ? this.FARM_HAND : null;
+          const tx2 = b.x + (twin ? (twin.x <= b.x + 0.5 ? 0.85 : 0.15) : lone ? lone.x : 0.5);
           u.x += (tx2 - u.x) * Math.min(1, dt * 4);
-          u.y += (b.y + 0.62 - u.y) * Math.min(1, dt * 4);
+          u.y += (b.y + (lone ? lone.y : 0.62) - u.y) * Math.min(1, dt * 4);
           /* WHAT THIS HAND IS BRINGING IN. A gatherer out on a forest tile
              floats "+wood" as it works (the gather branch above); a villager
              stationed at a plot used to show nothing at all, even though a
@@ -2378,6 +2384,9 @@ const Units = {
   HERD_BREATH: 22,  // seconds for one gather → spread → gather
   HERD_JOIN: 30,    // how far a separated animal will walk to rejoin its herd
   HERD_DRIFT: 1.2,  // how far past the ring the leader steps — the herd's slow travel
+  // where a farm's lone hand stands on her plot (tile fractions): its left
+  // edge, a little below the middle — drawn in profile hoeing into the field
+  FARM_HAND: { x: 0.24, y: 0.62 },
   HERD_APART: 4,    // the distance different KINDS keep from each other's ground
   TOWN_SHY: 6,      // how close to a town's buildings a HERD will feed — the wild keeps to the periphery
   /* THE WILD KEEPS TO THE PERIPHERY (tests/wild-life.mjs): herds used to

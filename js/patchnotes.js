@@ -22,6 +22,17 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 255, date: '2026-12-07', title: 'Fields in the land',
+    items: [
+      'Farms are redrawn as rounded fields set into the land, with raised ridges of crop instead of a flat square.',
+      'Each level grows a different crop behind its own boundary: sprouts behind a woven hurdle, barley behind a brushwood hedge, then ripe wheat behind a stone wall with stooks and a scarecrow.',
+      'The level 3 farm no longer has a house on it.',
+      'A farm worked by one villager is tended from its edge, so you can see her hoe the field.',
+      'A burning farm burns as a field, and a destroyed one leaves its own burnt field instead of a burnt hut.',
+      'A new farm is staked out, its ridges raised and then sown as it is built.',
+    ],
+  },
+  {
     build: 254, date: '2026-12-06', title: 'The small things',
     items: [
       'A new, more detailed first Town Center: a great roundhouse under layered thatch with a carved stag post at its door.',
