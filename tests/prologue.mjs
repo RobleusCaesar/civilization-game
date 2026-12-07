@@ -1554,6 +1554,19 @@ const endScreen = async (p) => {
     window.__places = [];
     const rc = UI.confirmPlacement;
     UI.confirmPlacement = function () { const r = rc.apply(this, arguments); if (UI.lastPlace) window.__places.push(Object.assign({}, UI.lastPlace)); return r; };
+    // the camp's crew through the opening (its most, as each lesson to the lodge ends): later
+    // works may borrow a hand from it, so the rally lesson is judged there, not at the hall
+    window.__crew = null; window.__crewOpen = true;
+    const cp = Prologue._complete;
+    Prologue._complete = function (b) {
+      const r = cp.apply(this, arguments);
+      if (b && window.__crewOpen) {
+        const q = Prologue.mark('grove'), camp = q && S.buildings.find(x => x.owner === 'P' && x.key === 'lumber' && x.x === (q.x | 0) && x.y === (q.y | 0));
+        if (camp) window.__crew = Math.max(window.__crew || 0, Bld.workersAssigned(camp));
+        if (b.id === 'lodge') window.__crewOpen = false;
+      }
+      return r;
+    };
     // every gather target the guide points at, and whether it stood on the town's side of the wall
     window.__out = [];
     const wf = Prologue.workFor;
@@ -1591,7 +1604,7 @@ const endScreen = async (p) => {
       const m = k => Prologue.mark(k), on = (key, mk) => { const q = m(mk); return q ? S.buildings.find(b => b.owner === 'P' && b.key === key && b.x === (q.x | 0) && b.y === (q.y | 0)) : null; };
       const camp = on('lumber', 'grove'), quarry = on('quarry', 'rock'), farms = S.buildings.filter(b => b.owner === 'P' && b.key === 'farm');
       const lodge = S.buildings.find(b => b.owner === 'P' && b.key === 'lodge'), h = S.map.hunted || {};
-      return { camp: !!camp, crew: camp ? Bld.workersAssigned(camp) : 0, quarry: !!quarry, road: Prologue.roadPaved(), farms: farms.length,
+      return { camp: !!camp, crew: window.__crew != null ? window.__crew : camp ? Bld.workersAssigned(camp) : 0, crewEnd: camp ? Bld.workersAssigned(camp) : 0, quarry: !!quarry, road: Prologue.roadPaved(), farms: farms.length,
         bonded: farms.filter(f => Bld.homesteadMult(f) > 1).length, lodge: !!lodge && !!h[lodge.y * CFG.W + lodge.x] };
     })(),
     places: window.__places.slice() }));
