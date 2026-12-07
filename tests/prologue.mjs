@@ -342,7 +342,10 @@ const page = async (q, done) => {
   ck('andMiraSaysWhatItGave', g1.relic && g1.relic.aside === true && /Wayside Shrine/.test(g1.relic.text) && g1.relic.text.includes(String(g1.relic.amount)) && g1.relic.words <= 15,
     g1.relic && g1.relic.text);
   // build 256: priced for four hands gathering by hand (it was 500 wood, 350 food, 500 stone, earned by the stations)
-  ck('andGameOnesHallAsksForAllThreeGoods', g1.hallCost && g1.hallCost.wood === 250 && g1.hallCost.food === 140 && g1.hallCost.stone === 110, JSON.stringify(g1.hallCost));
+  /* FOOD BUYS HANDS (build 257 — the operator: "Food shouldn't be a requirement for the hall. How
+     about using the time to create new villagers and send them to increase the amounts they're
+     collecting"): the storey asks wood and stone alone, and the berries pay for the hands */
+  ck('andGameOnesHallAsksForWoodAndStoneAlone', g1.hallCost && g1.hallCost.wood === 250 && !g1.hallCost.food && g1.hallCost.stone === 110, JSON.stringify(g1.hallCost));
   ck('gameThreesYardsStandWhereTheGuideSays', g3.hall === 3 && g3.workshop === 'ok' && g3.stable === 'ok' && g3.camp === 'ok',
     `hall ${g3.hall}, workshop ${g3.workshop}, stable ${g3.stable}, war camp ${g3.camp}`);
   ck('andTheirLineIsAWallAGateTwoTowersABarracksAndAHall', Object.values(g3.line).every(v => v === 'ok') && g3.yard, JSON.stringify(g3.line) + ' barracks ' + g3.yard);
@@ -568,6 +571,7 @@ const follow = async (p, maxT) => {
   const read = async () => { const r = await p.evaluate(READ); r.clk += off; return r; };
   const seen = [], slow = [], blocked = [], wrong = [], said = new Set(), drags = [];
   let clicks = 0, last = '', lastKey = null, keySince = 0, lastTap = null, pend = null, minFood = Infinity;
+  const taps = [];   // when each tap landed (s of play), with the line it answered
   let st = await read();
   const t0 = st.clk;
   for (let k = 0; k < 20000 && !st.over && st.clk - t0 < maxT; k++) {
@@ -617,7 +621,7 @@ const follow = async (p, maxT) => {
           await p.mouse.move(q2.to.x, q2.to.y, { steps: 12 }); await p.mouse.up();
           drags.push({ t: Math.round(fr.clk - t0), line: fr.id, k: tg.k });
         } else await p.mouse.click(q2.x, q2.y);
-        clicks++;
+        clicks++; taps.push({ t: fr.clk - t0, line: fr.id });
         lastTap = { t: fr.clk, k: tg.k };
         pend = { t0: fr.clk, key: tg.k, txt: fr.txt, goal: fr.goal, line: fr.id };
         await p.waitForTimeout(40);
@@ -634,7 +638,7 @@ const follow = async (p, maxT) => {
     st = await read();
   }
   await p.evaluate(() => { if (G.__realStep) { G.simStep = G.__realStep; delete G.__realStep; } });
-  return { over: st.over, clk: st.clk - t0, clicks, drags, seen, said: [...said], slow, blocked, wrong, played: st.played, minFood };
+  return { over: st.over, clk: st.clk - t0, clicks, taps, drags, seen, said: [...said], slow, blocked, wrong, played: st.played, minFood };
 };
 // the end screen's card, claimed, and the doors it leaves
 const endScreen = async (p) => {
@@ -1435,9 +1439,9 @@ const endScreen = async (p) => {
      four minutes of play (a person reads too: about five) */
   const ord = run.seen.map(s => s.id).filter(id => !/^aside:/.test(id) && !['relic', 'nobuilder', 'rival'].includes(id));
   const at = id => ord.indexOf(id);
-  ck('gameOneIsSevenBeats', JSON.stringify(ord) === JSON.stringify(['open', 'wood', 'stone', 'house', 'train', 'grow', 'raise']) && win.stations === 0,
+  ck('gameOneIsEightBeats', JSON.stringify(ord) === JSON.stringify(['open', 'wood', 'stone', 'house', 'train', 'feed', 'grow', 'raise']) && win.stations === 0,
     ord.join(' › ') + '; stations ' + win.stations);
-  ck('andIsWonInAboutFourMinutesOfPlay', run.clk >= 120 && run.clk <= 300 && run.clicks <= 45, `${run.clk.toFixed(0)} s of play, ${run.clicks} taps`);
+  ck('andIsWonInAboutFourMinutesOfPlay', run.clk >= 120 && run.clk <= 300 && run.clicks <= 60, `${run.clk.toFixed(0)} s of play, ${run.clicks} taps`);
   /* ONE TAP (build 256): the house went up from the ghost the line set out, tapped where it stood */
   const hp = win.places.find(q => q && q.key === 'house');
   ck('andTheHouseWentUpFromItsGhostInOneTap', !!hp && hp.sug && !hp.moved && win.houses >= 1, JSON.stringify(win.places));
@@ -1445,8 +1449,19 @@ const endScreen = async (p) => {
   ck('aNewVillagerIsMetWithAHappyLine', run.said.some(t => /A new villager joins us/.test(t)) && at('train') < at('grow'), ord.join(' › '));
   /* MORE HANDS GATHER FASTER (operator, build 194): while the hall is gathered for, every hand
      at work and food to spare, Mira's waiting line is the tip, and the follower trains more */
-  ck('whileTheHallIsGatheredForSheTipsToTrainMoreVillagers', run.said.some(t => /Train more villagers/.test(t)) && win.vils >= 5,
+  ck('whileTheHallIsGatheredForSheTipsToTrainMoreVillagers', run.said.some(t => /Train more villagers/.test(t)) && win.vils >= 7,
     'villagers ' + win.vils + ' — ' + (run.said.filter(t => /villagers?\b/i.test(t)).join(' | ') || 'never said'));
+  /* …and the newcomer joins the berry picker first, so the food comes in fast enough to train
+     another every half minute or so — and the clan never goes hungry for it */
+  ck('theNewcomerIsSentToTheBerriesSoFoodTrainsHands', run.said.some(t => /Food trains villagers/.test(t)) && at('train') < at('feed') && at('feed') < at('grow') && run.minFood > 0,
+    `lowest food ${run.minFood}; ` + ord.join(' › '));
+  /* NEVER JUST WATCHING (build 257 — the operator, on the hall's wait: "we're slam bam up to this
+     point, but now we're just sitting and watching"): while the hall is gathered for, a tap is
+     asked of the player at least every 30 s (train, send, put an idle hand back to work) — the
+     old wait went 56 and 59 s with nothing to do */
+  const gt = run.taps.filter(q => q.line === 'grow').map(q => q.t), g0 = run.seen.find(q => q.id === 'grow'), g1t = run.seen.find(q => q.id === 'raise');
+  const gaps = g0 && g1t ? [g0.t, ...gt, g1t.t].map((t, i, a) => i ? t - a[i - 1] : 0).slice(1) : [];
+  ck('andTheHallsWaitAsksForATapAtLeastEveryHalfMinute', gaps.length >= 4 && Math.max(...gaps) <= 30, `taps in the wait ${gt.length}, longest gap ${gaps.length ? Math.max(...gaps).toFixed(0) : '?'} s`);
   ck('theHallWinsAndTheGuideHasTheLastWord', win.win && win.cause === 'hall' && win.cur === 'playing' && /first fire/i.test(win.txt), JSON.stringify(win));
   // …and it names the clan that burned the old home: the hook game 2's riders and game 3's battle answer
   ck('andHerLastWordNamesTheClanThatBurnedTheirHome', /burned our home/i.test(win.txt), win.txt);

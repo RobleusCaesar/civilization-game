@@ -747,6 +747,9 @@ const Prologue = {
      already on each — so three idle hands spread over food, wood and stone
      rather than crowding one bush */
   spread(u) {
+    // a beat that FEEDS (game 1's hall, build 257) keeps its pickers on the berries while the town has room
+    const fb = this.beat();
+    if (fb && fb.feed && this.room() && this.gatherers('food').length < fb.feed && (!u || this.workFor(u, 'food'))) return 'food';
     const cost = this.goalCost();
     let best = null, bw = 0;
     for (const k of ['food', 'wood', 'stone']) {
@@ -947,7 +950,35 @@ const Prologue = {
     const tc = this.tc(); if (!tc || tc.upgrading > 0 || !this.afford2('villager')) return false;
     if (tc.queue && tc.queue.some(q => q.unit === 'villager')) return false;
     const price = this.trainPrice('villager') || {}, lv = CFG.BUILDINGS.tc.levels[tc.level], hall = (lv && lv.cost) || {};
-    return (S.res.food || 0) - (price.food || 0) >= (hall.food || 0);
+    // a day's bread kept back for the mouths already fed: the tip never starts a famine
+    return (S.res.food || 0) - (price.food || 0) >= (hall.food || 0) + Math.max(10, this.vils().length);
+  },
+  /* room in the town for one more villager (a free place, the queue counted) */
+  room() {
+    const tc = this.tc(); if (!tc || typeof Units === 'undefined' || !Units.popUsed) return false;
+    return Units.popUsed('P') + ((tc.queue && tc.queue.length) || 0) < Bld.popCap('P');
+  },
+  /* the hall's storey, and while the town has room the food for one more villager:
+     the price a feeding beat gathers for (goalCost), so the ring and the idle hands
+     keep the berries worked — the hall itself asks no food */
+  feedCost() {
+    const tc = this.tc(), lv = tc && CFG.BUILDINGS.tc.levels[tc.level], c = Object.assign({}, (lv && lv.cost) || {});
+    const vp = this.trainPrice('villager');
+    if (this.room() && vp && vp.food) c.food = vp.food;
+    return c;
+  },
+  /* THE SECOND PICKER (build 257): the newcomer to the berries — the idle hand nearest
+     them, else the nearest hand on wood or stone; with one in hand, the berries */
+  feedRing() {
+    const t = this.mark('berries'); if (!t) return null;
+    if (this.selVil()) return t;
+    let best = null, bd = 1e9;
+    for (const u of this.vils()) {
+      if (this.busy(u) || this.onRes(u, 'food')) continue;
+      const d = Math.hypot(u.x - t.x, u.y - t.y) + (this.isIdle(u) ? 0 : 1e6);
+      if (d < bd) { bd = d; best = u; }
+    }
+    return best ? { u: best.id } : t;
   },
   /* the tip's words (build 199): train, and where to send them — the goods the hall
      is still short of, the scarcest first ("stone and wood"); never food, which the
@@ -1064,11 +1095,22 @@ const Prologue = {
           taps: () => { const r = P.hallRing('#panel [data-act="train"][data-unit="villager"]')(); return r ? [r] : []; },
           ack: () => P.trained(), wait: 'A new villager is on the way.',
           done: () => P.vils().length > P._n0, praise: 'A new villager joins us!' },
-        /* the newcomer is sent with the hall's line (the gather line rings the idle hand
-           to the good the storey is shortest of), and while the hands gather the hall's
-           price the tip (build 194) offers more of them when food is to spare */
-        { id: 'grow', face: 'thinking', text: 'Now a bigger hall. Gather food, wood and stone for it.', gather: true,
-          gwait: () => 'Our hall must grow. The ' + P.naming(P.need()) + ' is coming in.',
+        /* FOOD BUYS HANDS (build 257 — the operator, on the hall's long wait: "we're slam
+           bam up to this point, but now we're just sitting and watching. Food shouldn't be
+           a requirement for the hall. How about using the time to create new villagers and
+           send them to increase the amounts they're collecting"): the hall asks for wood
+           and stone alone, and the berries pay for the hands that gather them. The
+           newcomer joins the berry picker, so the food comes in fast enough to train
+           another villager every half minute or so */
+        { id: 'feed', face: 'point', text: 'Food trains villagers. Send the newcomer to the berries too.',
+          goal: 'Gather berries', ring: () => P.feedRing(), taps: () => { const r = P.feedRing(), t = P.mark('berries'); return [r, r && r.u !== undefined ? t : null].filter(Boolean); },
+          done: () => P.gatherers('food').length >= 2, praise: 'More food, more hands!' },
+        /* while the hands gather the hall's price the line is the loop: train a villager
+           whenever the food is in (the tip, build 194), send the newcomer for wood or
+           stone (the gather line), and wait on the berries between */
+        { id: 'grow', face: 'thinking', text: 'Our hall needs wood and stone. Train villagers to gather it.', gather: true,
+          cost: () => P.feedCost(), feed: 2,
+          gwait: () => P.room() && P.gatherers('food').length ? 'The berries will pay for our next villager soon.' : 'Our hall must grow. The ' + P.naming(P.need()) + ' is coming in.',
           tip: { when: () => P.spareHands(), face: 'excited', text: () => P.tipLine(),
             ring: P.hallRing('#panel [data-act="train"][data-unit="villager"]') },
           goal: () => 'Raise the hall: ' + P.hallNeeds(), ring: () => P.gatherRing(), taps: () => P.gatherTaps(),
@@ -2499,7 +2541,8 @@ const Prologue = {
   gatherLine() {
     const sel = this.selVil(), iv = this.idleVil();
     if ((sel && this.isIdle(sel)) || (!sel && iv && this.isIdle(iv))) return 'A villager is idle. Put them to work.';
-    const r = this.naming(this.need());
+    const r = this.naming(this.need()), fb = this.beat();
+    if (r === 'food' && fb && fb.feed) return 'Food trains villagers. Send someone to the berries.';
     return 'We need ' + r + '. Send someone to ' + (this.WHERE[r] || 'gather it') + '.';
   },
   /* THE HAND TO MOVE while the goal waits on goods, and then its work: the
@@ -2707,7 +2750,15 @@ const Prologue = {
       if (b.site && this._needsHands(b)) return 'hands';
       if (b.wait) return 'wait';
     }
-    if (b.gather && b.gwait && S.pro.said[b.id] && !this.gatherRing()) return b.tip && b.tip.when.call(this) ? 'tip' : 'gwait';
+    if (b.gather && b.gwait && S.pro.said[b.id] && !this.gatherRing()) {
+      /* a gather beat that opens with every hand already at work (game 1's hall, build
+         257: the berry picker sent just before it) holds its own line for its reading
+         time, unless the player acts: replaced by the waiting line on the next tick, the
+         instruction flashed and was never read */
+      const v = this._shown;
+      if (v && v.beat === b && v.phase === 'ask' && this._lastIn <= this._lineT0 && this.now() - this._lineT0 < this.readMs(v.text)) return 'ask';
+      return b.tip && b.tip.when.call(this) ? 'tip' : 'gwait';
+    }
     return 'ask';
   },
   // the line a phase says, and what it rings (a view: the bot, the frame and the hand all read it)
@@ -2743,8 +2794,11 @@ const Prologue = {
   },
   // a phase that waits on the beat's `when` (its line not yet asked)
   _heldPh(b, ph) { return ph === 'held' || (ph === 'gwait' && !!b.when && !S.pro.said[b.id]); },
+  // a line's reading time: the toast's own rule (UI.toast: 1.2 s and 0.26 s a word, 2.5 s at least)
+  readMs(t) { const n = String(t || '').split(/\s+/).filter(Boolean).length; return Math.max(2500, 1200 + 260 * n); },
   _show(b, ph) {
     const P = S.pro, v = this._viewOf(b, ph), now = this.now(), prev = this._shown;
+    const in0 = this._lastIn, l0 = this._lineT0;
     const fresh = prev ? prev.beat !== b : true;
     this._shown = v;
     this._lineT0 = now;
@@ -2760,7 +2814,8 @@ const Prologue = {
       this.track('shown', { game: Scenarios.game(), beat: b.id, i: P.i });
     }
     // the last hand sent: the waiting line answers it
-    if (ph === 'gwait' && prev && prev.beat === b && (prev.phase === 'held' || prev.phase === 'ask' || prev.phase === 'tip') && !this._praise) this._praise = 'Good.';
+    if (ph === 'gwait' && prev && prev.beat === b && (prev.phase === 'held' || prev.phase === 'ask' || prev.phase === 'tip') && !this._praise
+      && !(prev.phase === 'ask' && in0 <= l0)) this._praise = 'Good.';
     /* a gather line asked again (a hand went idle, a good ran short — or the
        good it named came in and the next is short): why, not the lesson again;
        a line naming a good rings that good */
