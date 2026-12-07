@@ -771,6 +771,7 @@ SettingsPage.CSS = `
 #scrSetx .sxTab[data-tab="game"] { display: none; }
 #scrSetx.sxInGame .sxTab[data-tab="game"] { display: flex; }
 #scrSetx .sxGame .sxGRow { display: flex; gap: 10px; margin-top: 10px; }
+#scrSetx .sxGame .sxGRow[hidden], #scrSetx .sxGame .sxBtn[hidden] { display: none; }
 #scrSetx .sxGame .sxGRow:first-of-type { margin-top: 0; }
 #scrSetx .sxGame .sxCard h3 + .sxGRow { margin-top: 10px; }
 #scrSetx .sxGame .sxBtn { flex: 1 1 0; min-width: 0; height: 48px; padding: 0 10px; font-size: 14px; letter-spacing: 1.6px; }

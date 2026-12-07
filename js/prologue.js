@@ -48,7 +48,8 @@ const Prologue = {
      crash snapshot, the draft help read) is a veteran and never sent on the
      journey; a fresh one is. ?prologue=reset forgets the record (testing). */
   prog() {
-    if ((this._q === 'reset' || this._q === 'new') && !this._reset) {
+    // (?prologue=new forgets nothing: it lets an automated browser meet the no-title open, on a fresh device or not)
+    if (this._q === 'reset' && !this._reset) {
       this._reset = true;
       try { if (window.Screens && Screens.lsDel) Screens.lsDel(this.KEY); else localStorage.removeItem(this.KEY); } catch (e) {}
     }
@@ -2768,10 +2769,23 @@ const Prologue = {
     if (this._praise) {
       const both = this._praise + ' ' + v.text;
       if (both.split(/\s+/).filter(Boolean).length <= 15) v.text = both;
+      else if (!this._aside && !(this.space().breath > 0)) {
+        /* …and a praise that will not fit there stands alone a beat first (build 256:
+           game 1's "A new villager joins us!" was dropped whenever the tip came next) */
+        const t = this._praise, g0 = prev && prev.goal ? (typeof prev.goal === 'function' ? prev.goal.call(this) : prev.goal) : '';
+        this._praise = '';
+        this._breathTo = now + this.PRAISE_ALONE_MS;
+        this._shown = { id: b.id, beat: b, phase: 'praise', face: 'pleased', text: t, goal: g0 ? '✓ ' + String(g0).split(': ')[0] : '' };
+        this._goalBeat = this._shown;
+        this._viewKey = null;
+        this.say(t, 'pleased');
+        return;
+      }
       this._praise = '';
     }
     if (!this._aside) this.say(v.text, v.face);
   },
+  PRAISE_ALONE_MS: 1800,
   _complete(b) {
     const P = S.pro;
     const raw = this._shown && this._shown.beat === b && this._shown.ring ? this._shown.ring.call(this) : null;

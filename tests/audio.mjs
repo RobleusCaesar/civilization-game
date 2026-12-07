@@ -841,14 +841,14 @@ ck('andTheGeneratedBedStandsInForIt',
       const p7 = await b.newPage({ viewport: { width: 900, height: 700 } });
       const e7 = [];
       p7.on('pageerror', e => e7.push(String(e)));
-      await p7.addInitScript((noMpeg) => {
+      await p7.addInitScript(([noMpeg, noAac]) => {
         window.__rej = [];
         window.addEventListener('unhandledrejection', e => __rej.push(String((e.reason && e.reason.message) || e.reason)));
-        if (noMpeg) {
+        if (noMpeg || noAac) {
           const orig = HTMLMediaElement.prototype.canPlayType;
-          HTMLMediaElement.prototype.canPlayType = function (t) { return /mpeg/.test(t) ? '' : orig.call(this, t); };
+          HTMLMediaElement.prototype.canPlayType = function (t) { return (noMpeg && /mpeg/.test(t)) || (noAac && /mp4/.test(t)) ? '' : orig.call(this, t); };
         }
-      }, !!opts.noMpeg);
+      }, [!!opts.noMpeg, !!opts.noAac]);
       noMp3 = !!opts.noMp3;
       const r0 = reqs.length;
       await p7.goto(url);
@@ -860,7 +860,8 @@ ck('andTheGeneratedBedStandsInForIt',
         window.dispatchEvent(new Event('touchstart'));
         const played = Sound.play('tick');
         await new Promise(z => setTimeout(z, 300));
-        return { ctx: !!Sound.ctx, played, exts: Sound._exts().join() };
+        const aac = !!document.createElement('audio').canPlayType('audio/mp4; codecs="mp4a.40.2"');
+        return { ctx: !!Sound.ctx, played, exts: Sound._exts().join(), aac };
       });
       const preReqs = reqs.slice(r0);
       await p7.mouse.click(450, 350);
@@ -877,14 +878,26 @@ ck('andTheGeneratedBedStandsInForIt',
     const a = await run({ noMpeg: true });
     ck('aPressThatIsNoGestureMakesNoContextAndFetchesNothing', !a.pre.ctx && a.pre.played === false && !a.preReqs.length,
       JSON.stringify({ ctx: a.pre.ctx, played: a.pre.played, fetched: a.preReqs.length }));
-    ck('aBrowserThatWillNotPlayMp3HearsTheAacCopies',
-      a.pre.exts === '.m4a' && a.got.length && a.got.every(q => /\.m4a$/.test(q)) && a.got.filter(q => /\/sfx\//.test(q)).length === 14 &&
-      a.post.bufs >= 14 && /^theme\.m4a/.test(a.post.theme || '') && a.post.playing,
-      JSON.stringify({ exts: a.pre.exts, fetched: a.got.map(q => q.split('/').pop()).join(' '), bufs: a.post.bufs, theme: a.post.theme, playing: a.post.playing }));
+    /* a browser built without AAC (the open-source Chromium CI runs) cannot
+       hear the copies at all: there the claim is the stand-down — it asks
+       for no format it cannot play, the MP3-less browser fetches nothing and
+       a missing MP3 is never asked for again as an AAC it would refuse */
+    const aac = a.pre.aac;
+    ck('aBrowserThatWillNotPlayMp3HearsTheAacCopies', aac
+      ? a.pre.exts === '.m4a' && a.got.length && a.got.every(q => /\.m4a$/.test(q)) && a.got.filter(q => /\/sfx\//.test(q)).length === 14 &&
+        a.post.bufs >= 14 && /^theme\.m4a/.test(a.post.theme || '') && a.post.playing
+      : a.pre.exts === '' && !a.got.length && !a.post.bufs,
+      JSON.stringify({ aac, exts: a.pre.exts, fetched: a.got.map(q => q.split('/').pop()).join(' '), bufs: a.post.bufs, theme: a.post.theme, playing: a.post.playing }));
     const c = await run({ noMp3: true });
-    ck('aServerWithoutTheMp3IsAskedForTheAac',
-      c.post.bufs >= 14 && /^theme\.m4a/.test(c.post.theme || '') && c.post.playing && c.got.some(q => /sfx\/chop\.mp3$/.test(q)) && c.got.some(q => /sfx\/chop\.m4a$/.test(q)),
-      JSON.stringify({ bufs: c.post.bufs, theme: c.post.theme, playing: c.post.playing }));
+    ck('aServerWithoutTheMp3IsAskedForTheAac', aac
+      ? c.post.bufs >= 14 && /^theme\.m4a/.test(c.post.theme || '') && c.post.playing && c.got.some(q => /sfx\/chop\.mp3$/.test(q)) && c.got.some(q => /sfx\/chop\.m4a$/.test(q))
+      : c.pre.exts === '.mp3' && c.got.some(q => /sfx\/chop\.mp3$/.test(q)) && !c.got.some(q => /\.m4a$/.test(q)),
+      JSON.stringify({ aac, exts: c.pre.exts, bufs: c.post.bufs, theme: c.post.theme, playing: c.post.playing, m4a: c.got.filter(q => /\.m4a$/.test(q)).length }));
+    // and a browser that plays neither (forced here whatever this one plays): nothing fetched, nothing thrown
+    const n = await run({ noMpeg: true, noAac: true });
+    ck('aBrowserThatPlaysNeitherFetchesNothingAndThrowsNothing',
+      n.pre.exts === '' && !n.got.length && !n.post.bufs && !n.post.rej.length && !n.e7.length,
+      JSON.stringify({ exts: n.pre.exts, fetched: n.got.length, bufs: n.post.bufs, rej: n.post.rej.slice(0, 2), err: n.e7.slice(0, 2) }));
     ck('andNoAudioRefusalGoesUnhandled', !a.post.rej.length && !c.post.rej.length && !a.e7.length && !c.e7.length,
       [...a.post.rej, ...c.post.rej, ...a.e7, ...c.e7].slice(0, 4).join(' | ') || 'none');
     // the net under them: a media refusal that does slip through is kept, tagged, never counted

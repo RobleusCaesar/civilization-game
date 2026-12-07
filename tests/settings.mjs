@@ -220,7 +220,7 @@ const open = async (opts) => {
     // over a game the pause's own six (build 214: the pause menu and the
     // settings are one page; their ids are what the game presses), and the
     // Load & Save tab's way into the Load page (build 224: Load left the title)
-    const KNOWN = /^(tog:unithelp|tog:boxselect|tog:mute-sfx|tog:mute-music|vol:sfx|vol:music|cad:[0125]|in:sxChief|act:export-file|act:export-id|act:import-id|act:load|kind:(bug|idea|crash|other)|in:sxEmail|in:sxName|in:sxMsg|in:sxAttach|send|act:flush|in:btnPauseResume|in:btnPauseSave|in:btnPauseLoad|in:btnPauseHow|in:btnQuitTitle|in:btnResign)$/;
+    const KNOWN = /^(tog:unithelp|tog:boxselect|tog:mute-sfx|tog:mute-music|vol:sfx|vol:music|cad:[0125]|in:sxChief|act:export-file|act:export-id|act:import-id|act:load|kind:(bug|idea|crash|other)|in:sxEmail|in:sxName|in:sxMsg|in:sxAttach|send|act:flush|in:btnPauseResume|in:btnPauseSave|in:btnPauseLoad|in:btnPauseHow|in:btnQuitTitle|in:btnResign|in:btnPauseSkipJourney)$/;
     o.controls = [];
     for (const t of SettingsPage.TABS) {
       SettingsPage.open(t.k);

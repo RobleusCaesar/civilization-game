@@ -1304,11 +1304,14 @@ const endScreen = async (p) => {
   const off = await p.evaluate(() => {
     const P = Prologue, W = CFG.W, x = 9, y = 18, shown = [], real = UI._showToast, m = Scenarios.live().marks.forest;
     UI._showToast = function (msg) { shown.push(String(msg)); return real.apply(this, arguments); };
+    // the house's ghost waits (ONE TAP): a tap while it is out moves it, and this is about the gather
+    UI.exitPlacement && UI.exitPlacement(); P._sug = { id: 'house', t: P.now() + 1e9 };
     const pre = { forest: S.map.terrain[y * W + x] === T.FOREST, seen: !!S.map.explored[y * W + x], may: Scenarios.mayGather(x, y) };
     const v = P.vils().find(o => P.onRes(o, 'wood')) || P.vils()[0];
     const z = R.cam.z, TL = CFG.TILE, sx = innerWidth / 2, sy = innerHeight / 2;
     R.cam.x = (x + 0.5) * TL - sx / z; R.cam.y = (y + 0.5) * TL - sy / z;
-    const atMark = u => !!(u.task && u.task.type === 'gather' && u.task.x === m[0] && u.task.y === m[1]);
+    // sent to the lesson's ground: a tile of the grove Mira showed (build 256: r 2.5 round its mark)
+    const atMark = u => !!(u.task && u.task.type === 'gather' && Scenarios.mayGather(u.task.x, u.task.y) && Math.hypot(u.task.x - m[0], u.task.y - m[1]) <= 2.6);
     UI.select('unit', v.id);
     UI._toastAt = {}; UI.handleTap(sx, sy);
     const held = { msgs: shown.slice(), sent: atMark(v), sel: UI.sel };
@@ -1318,7 +1321,7 @@ const endScreen = async (p) => {
     const none = { msgs: shown.slice(), sent: atMark(idle) };
     idle.task = null; idle.path = null;
     const direct = Units.assignGather(idle, x, y);
-    UI._showToast = real;
+    UI._showToast = real; P._sug = null;
     return { pre, held, none, direct };
   });
   ck('aGatherOffTheLessonsGroundIsSentToMirasGround', off.pre.forest && off.pre.seen && !off.pre.may && off.held.sent && off.held.msgs.includes('Off to the trees Mira showed you.') && !off.held.sel
@@ -1332,9 +1335,10 @@ const endScreen = async (p) => {
     const P = Prologue, m = Scenarios.live().marks;
     const cp = (k, x, y) => { const v = Bld.canPlace('P', k, x, y, { noCost: true, noSeal: true }); return v.ok ? 'ok' : v.code + ': ' + v.why; };
     for (const id of ['open', 'wood', 'stone']) { S.pro.done[id] = 1; S.pro.said[id] = 1; }
-    S.pro.i = P._beats.findIndex(b => b.id === 'house'); P._shown = null; P._viewKey = null; P._aside = null;
+    S.pro.i = P._beats.findIndex(b => b.id === 'house'); P._shown = null; P._viewKey = null; P._aside = null; P._breathTo = 0;
     S.res.wood = Math.max(S.res.wood, 40); S.res.food = Math.max(S.res.food, 60);
     UI.deselect && UI.deselect();
+    UI.exitPlacement && UI.exitPlacement(); P._sug = null;   // fresh: nothing set out yet
     P.simTick(0.05); P.simTick(0.05);
     const g = UI.placeGhost, sz = Bld.size('house');
     const ring = P._shown && P._shown.ring ? P._shown.ring.call(P) : null;
@@ -1529,10 +1533,12 @@ const endScreen = async (p) => {
   await p.waitForTimeout(3000);
   // the scout's wounds, and who dealt them: an archer up the tower, by the arrows' own source
   await p.evaluate(() => {
-    window.__scout = { hits: 0, fromTower: 0, wall: 0, toasts: [] };
+    window.__scout = { hits: 0, fromTower: 0, wall: 0, toasts: [], by: [], lost: [] };
     const dmg = Units.damage;
     Units.damage = function (u, amt, by) {
-      if (u && u.proScout) { window.__scout.hits++; const a = by && Units.get(by); if (a && a.perch) window.__scout.fromTower++; }
+      if (u && u.proScout) { window.__scout.hits++; const a = by && Units.get(by); if (a && a.perch) window.__scout.fromTower++; else window.__scout.by.push(a ? a.kind + '@' + (a.x | 0) + ',' + (a.y | 0) : String(by)); }
+      // one of ours lost while the lesson plays: who, where, by whom (the contract's diagnosis)
+      if (u && u.owner === 'P' && u.hp - amt <= 0) { const a = by && Units.get(by); window.__scout.lost.push(u.kind + '@' + (u.x | 0) + ',' + (u.y | 0) + ' by ' + (a ? a.kind + ':' + a.owner : String(by)) + ' in ' + (Prologue._shown && Prologue._shown.id)); }
       return dmg.apply(this, arguments);
     };
     const bd = Bld.damage;
@@ -1576,7 +1582,8 @@ const endScreen = async (p) => {
     isle: Prologue.onIsle(), mine: S.buildings.some(b => b.owner === 'P' && b.key === 'mine'),
     transport: S.units.some(u => u.owner === 'P' && u.kind === 'transport'), dock: S.buildings.some(b => b.owner === 'P' && b.key === 'dock' && !(b.construction > 0)),
     // the clan's farm from game 1: bonded to its house (a homestead) and worked
-    farm: (() => { const f = S.buildings.find(b => b.owner === 'P' && b.key === 'farm'); return f ? { bond: +Bld.homesteadMult(f).toFixed(2), worked: Bld.workersAssigned(f) } : null; })(),
+    farm: (() => { const fs = S.buildings.filter(b => b.owner === 'P' && b.key === 'farm'); const f = fs.find(b => Bld.workersAssigned(b) > 0 && Bld.homesteadMult(b) > 1) || fs[0];
+      return f ? { bond: +Bld.homesteadMult(f).toFixed(2), worked: Bld.workersAssigned(f), all: fs.map(b => [b.x, b.y, Bld.workersAssigned(b)]) } : null; })(),
     troops: S.units.filter(u => u.owner === 'P' && Units.isMilitary(u)).length,
     // what game 1 handed on (build 256): the camp on the grove with its two hands, the quarry on
     // the rock, the road paved along its line, a second farm bonded to a home, the lodge on hunted ground
@@ -1652,7 +1659,7 @@ const endScreen = async (p) => {
      villager's share and nothing in the lesson gathers food before the fishing boat, so
      without it the granary ran dry about the gate and the tower's archer deserted (build
      195's CI: "A hungry Archer deserts"); a reader slower than the follower starved sooner */
-  ck('andTheGrowingClanNeverGoesHungry', run.minFood > 0 && !!g2w.farm && g2w.farm.bond > 1 && g2w.farm.worked > 0 && g2w.troops >= 2,
+  ck('andTheGrowingClanNeverGoesHungry', run.minFood > 0 && !!g2w.farm && g2w.farm.bond > 1 && g2w.farm.worked > 0 && g2w.troops >= 2 && !g2w.scout.lost.length,
     `lowest food ${run.minFood}; the farm ${JSON.stringify(g2w.farm)}; soldiers ${g2w.troops}`);
   ck('andTheLineToolSaysNothingOverTheGuide', !g2w.scout.toasts.some(t => /Drag along|Wall line|needs a builder|walled in|under attack/i.test(t)), g2w.scout.toasts.join(' | ') || 'quiet');
   /* THE MAP (build 196: "We want to teach about the map"): opened from its button, a tap
@@ -1908,18 +1915,27 @@ const endScreen = async (p) => {
   ck('aBrandNewDeviceOpensOnTheFirstGameWithNoTap', at.cur === 'playing' && at.scen === 'prologue_1' && at.began && !seen.menu, JSON.stringify({ ...at, seen }));
   ck('andTheSoundWaitsForTheFirstTap', !at.ctx, 'an AudioContext at the glide: ' + at.ctx);
   ck('andALinkOverTheGlideOffersTheSkip', at.link, 'link shown ' + at.link);
-  // the pause menu over a journey world carries the skip; the reload meets the title
-  const pm = await p.evaluate(() => { Screens.show('paused'); SettingsPage.onShow && SettingsPage.onShow('game');
-    const b = document.getElementById('btnPauseSkipJourney'); const r = { shown: !!(b && b.getBoundingClientRect().width > 0) };
-    Screens.enterGame ? Screens.enterGame() : Screens.show('playing'); return r; });
-  ck('andThePauseMenuCarriesItInAJourneyWorld', pm.shown, JSON.stringify(pm));
-  // two taps on the link: the journey skipped for good, the title as a returning device's
-  await p.waitForTimeout(400);
-  const lr = await p.evaluate(() => { const el = document.getElementById('proSkipGlide'); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
-  if (lr) { await p.mouse.click(lr.x, lr.y); await p.waitForTimeout(300); await p.mouse.click(lr.x, lr.y); await p.waitForTimeout(1200); }
+  // two taps on the link, while the glide still shows it: the journey skipped for good, the title as a returning device's
+  const lr = await p.evaluate(() => { const el = document.getElementById('proSkipGlide'); if (!el || !(el.getBoundingClientRect().width > 0)) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  if (lr) { await p.mouse.click(lr.x, lr.y); await p.waitForTimeout(600); await p.mouse.click(lr.x, lr.y); await p.waitForTimeout(1200); }
   const sk = await p.evaluate(() => ({ cur: Screens.current, skipped: !!Prologue.prog().skipped, active: Prologue.active(), newGame: (() => { const e = document.getElementById('btnTitleNew'); return !!(e && e.getBoundingClientRect().width > 0); })() }));
-  ck('twoTapsOnTheLinkSkipTheJourneyForGood', !!lr && sk.cur === 'title' && sk.skipped && !sk.active && sk.newGame, JSON.stringify(sk));
+  ck('twoTapsOnTheLinkSkipTheJourneyForGood', !!lr && sk.cur === 'title' && sk.skipped && !sk.active && sk.newGame, JSON.stringify({ lr, ...sk }));
   await ctx.close();
+  // the pause menu over a journey world carries the skip, two taps too
+  {
+    const ctxP = await b.newContext({ viewport: { width: W, height: H } });
+    const pp = await ctxP.newPage();
+    pp.on('pageerror', e => errs.push(String(e)));
+    await pp.goto('file://' + join(root, 'index.html') + '?prologue=new', { waitUntil: 'domcontentloaded' });
+    await pp.waitForFunction(() => window.Screens && Screens.current === 'playing' && S && S.scenario === 'prologue_1', null, { timeout: 60000, polling: 250 }).catch(() => {});
+    const pm = await pp.evaluate(() => { Screens.show('paused'); SettingsPage.onShow && SettingsPage.onShow('game');
+      const b = document.getElementById('btnPauseSkipJourney'); return { cur: Screens.current, shown: !!(b && b.getBoundingClientRect().width > 0) }; });
+    ck('andThePauseMenuCarriesItInAJourneyWorld', pm.shown, JSON.stringify(pm));
+    if (pm.shown) { await pp.click('#btnPauseSkipJourney'); await pp.waitForTimeout(600); await pp.click('#btnPauseSkipJourney').catch(() => {}); await pp.waitForTimeout(1200); }
+    const ps = await pp.evaluate(() => ({ cur: Screens.current, skipped: !!Prologue.prog().skipped, active: Prologue.active() }));
+    ck('andTwoTapsThereSkipItToo', pm.shown && ps.cur === 'title' && ps.skipped && !ps.active, JSON.stringify(ps));
+    await ctxP.close();
+  }
   // a device that has entered the first game (a reload mid-game) meets the title as ever
   const ctx2 = await b.newContext({ viewport: { width: W, height: H } });
   await ctx2.addInitScript(() => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('neo-prologue', JSON.stringify({ v: 1, at: Date.now() - 60000, veteran: false, done: {}, began: Date.now() - 30000 })); sessionStorage.setItem('seeded', '1'); } } catch (e) {} });
