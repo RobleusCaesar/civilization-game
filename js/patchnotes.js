@@ -31,6 +31,7 @@ const PATCH_NOTES = [
       'Anywhere in the game, a building you have placed can be built by tapping it, as well as with the check mark.',
       'Skip the journey can be found over the first game and in the pause menu.',
       'Music and sound wait for your first tap, and play on more phones and browsers.',
+      'After your first gold reward, the end screen points you to the Marketplace, and its button wears a red dot when you can afford a card you do not have.',
     ],
   },
   {

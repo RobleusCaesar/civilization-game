@@ -495,7 +495,12 @@ const Prologue = {
     let best = null, bd = 1e9;
     for (const u of this.vils()) {
       if (this.buildsAt(u, w)) continue;
-      const rank = this.isIdle(u) ? 0 : u.task && u.task.type === 'work' ? 2 : 1;
+      /* a station's hand last: the lumber camp's first (wood is the plentiful good), then
+         the quarry's (the hall's storeys want stone), a FIELD's last of all — the food feeds
+         the soldiers the lesson trains (build 256: game 2's opening raises a camp, a quarry
+         and a farm from the same few hands, and the barracks took the new farm's only hand) */
+      const wb = u.task && u.task.type === 'work' ? Bld.get(u.task.id) : null;
+      const rank = this.isIdle(u) ? 0 : wb ? (wb.key === 'farm' ? 3 : wb.key === 'quarry' ? 2.5 : 2) : u.task && u.task.type === 'work' ? 2 : 1;
       const d = (Bld.cx(w) - u.x) ** 2 + (Bld.cy(w) - u.y) ** 2 + rank * 1e6;
       if (d < bd) { bd = d; best = u; }
     }
