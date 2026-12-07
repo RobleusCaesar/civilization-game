@@ -168,7 +168,7 @@ const Prologue = {
     this._skipGT = setTimeout(() => this._skipGlideOff(), this.SKIP_GLIDE_MS);
   },
   _skipGlideOff() {
-    clearTimeout(this._skipGT);
+    clearTimeout(this._skipGT); this._skipGT = 0;
     const el = document.getElementById('proSkipGlide');
     if (el) el.style.display = 'none';
   },
@@ -3045,6 +3045,9 @@ const Prologue = {
     }
     const E = this._dom();
     E.root.style.display = '';
+    /* the glide's skip link stands aside the moment anything is taken in hand: the
+       panel that opens under it is the player's, and the pause menu keeps the skip */
+    if (this._skipGT && typeof UI !== 'undefined' && (UI.sel || UI.placing)) { this._skipGlideOff(); this._skipGT = 0; }
     // nothing to build yet (game 1's first minute): no Build tab and no empty menu
     const nob = !!(S.allow && !S.allow.length) || !!(Scenarios.RULES[S.scenario] && Scenarios.RULES[S.scenario].nomenu);
     if (document.body.classList.contains('pro-nobuild') !== nob) document.body.classList.toggle('pro-nobuild', nob);

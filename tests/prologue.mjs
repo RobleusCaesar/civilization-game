@@ -1941,6 +1941,12 @@ const endScreen = async (p) => {
     pp.on('pageerror', e => errs.push(String(e)));
     await pp.goto('file://' + join(root, 'index.html') + '?prologue=new', { waitUntil: 'domcontentloaded' });
     await pp.waitForFunction(() => window.Screens && Screens.current === 'playing' && S && S.scenario === 'prologue_1', null, { timeout: 60000, polling: 250 }).catch(() => {});
+    // the link stands aside once someone is taken in hand (the panel that opens is under it)
+    const ls = await pp.evaluate(() => { const vis = () => { const el = document.getElementById('proSkipGlide'); return !!(el && el.getBoundingClientRect().width > 0 && getComputedStyle(el).display !== 'none'); };
+      const before = vis(); const u = S.units.find(x => x.owner === 'P' && x.kind === 'villager'); if (u) UI.select('unit', u.id); return { before, u: !!u }; });
+    await pp.waitForTimeout(400);
+    const lsAfter = await pp.evaluate(() => { const el = document.getElementById('proSkipGlide'); const on = !!(el && el.getBoundingClientRect().width > 0 && getComputedStyle(el).display !== 'none'); UI.deselect && UI.deselect(); return on; });
+    ck('andTheLinkStandsAsideOnceSomeoneIsInHand', ls.before && ls.u && !lsAfter, JSON.stringify({ ...ls, after: lsAfter }));
     const pm = await pp.evaluate(() => { Screens.show('paused'); SettingsPage.onShow && SettingsPage.onShow('game');
       const b = document.getElementById('btnPauseSkipJourney'); return { cur: Screens.current, shown: !!(b && b.getBoundingClientRect().width > 0) }; });
     ck('andThePauseMenuCarriesItInAJourneyWorld', pm.shown, JSON.stringify(pm));
