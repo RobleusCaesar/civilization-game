@@ -77,9 +77,7 @@ const SCENARIO_MAPS = {
    {
     "kind": "deer",
     "x": 14,
-    "y": 23,
-    "still": true,
-    "hp": 2
+    "y": 23
    },
    {
     "kind": "deer",
@@ -125,18 +123,10 @@ const SCENARIO_MAPS = {
   },
   "marks": {
    "berries": [20, 21],
-   "deer": [14, 23],
    "forest": [15, 20],
-   "houseSite": [21, 21],
+   "houseSite": [20, 18],
    "rivalPocket": [29, 3],
-   "roadFrom": [16, 20],
-   "roadTo": [20, 20],
    "stone": [21, 15]
-  },
-  "tileStock": {
-   "berries": 40,
-   "forest": 100,
-   "stone": 40
   }
  },
  "prologue_2": {
@@ -171,10 +161,10 @@ const SCENARIO_MAPS = {
    "#~^^^~~TT.....Tb...TT...~~~~......T~~#",
    "#~^^^^TT.......b...T...T~~~~..g...T~~#",
    "#~^^^^T........b.TTTT...~~~~~...T.~~~#",
-   "#~~^^^r.........TTTTT..~~~~~~~TTT~~~~#",
-   "#~~^^.TT.b......TTTT....~~~~~~~~~~~~~#",
+   "#~~^^^r:........TTTTT..~~~~~~~TTT~~~~#",
+   "#~~^^.TT.b..._..TTTT....~~~~~~~~~~~~~#",
    "#~~~.TTT.bb......~~~..TT~~~~~~~~~~~~~#",
-   "#~~TTTTT.b......~~~~~.T~~~~~~~~~~~~~~#",
+   "#~~TTTTT,b......~~~~~.T~~~~~~~~~~~~~~#",
    "#~~TTTTTT.......~~~~..~~~~~~~~~TT~~~~#",
    "#~~~TTTTTT..TT.T.~~..~~~~~~~~.TTTT~~~#",
    "#~~~~TTTTTT.TTTTT...~~~~~~~~..TTTT.~~#",
@@ -241,7 +231,9 @@ const SCENARIO_MAPS = {
    {
     "kind": "deer",
     "x": 14,
-    "y": 29
+    "y": 29,
+    "still": true,
+    "hp": 2
    },
    {
     "kind": "deer",
@@ -332,7 +324,13 @@ const SCENARIO_MAPS = {
    "stone": [31, 20],
    "berries": [9, 26],
    "forest": [6, 28],
-   "homeStone": [6, 25]
+   "homeStone": [6, 25],
+   "grove": [8, 28],
+   "rock": [7, 25],
+   "fieldSite": [13, 26],
+   "deer": [14, 29],
+   "roadFrom": [8, 27],
+   "roadTo": [8, 25]
   },
   "tileStock": {
    "homeStone": 60,

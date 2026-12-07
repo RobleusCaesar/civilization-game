@@ -951,6 +951,16 @@ const Sprites = {
       p.g.drawImage(art, cx - (art.width >> 1), foot - art.height);
       return true;
     }
+    /* …AND A PIECE THAT STILL OVERHANGS IS SLID INSIDE THE TILE (build 254,
+       the QA sweep): a slot near the tile's edge used to drop to the old
+       procedural bush — an outline-less blob in another style, its shadow a
+       bar floating two pixels under it — beside the drawn ones. */
+    if (art && art.width <= 32 && art.height <= 32) {
+      const ax = Math.max(0, Math.min(32 - art.width, cx - (art.width >> 1)));
+      const ay = Math.max(0, Math.min(32, foot) - art.height);
+      p.g.drawImage(art, ax, ay);
+      return true;
+    }
     return false;
   }
   function orchardTile(p, seed, level) {

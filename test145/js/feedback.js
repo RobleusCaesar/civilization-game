@@ -148,9 +148,20 @@ const Feedback = {
       });
       window.addEventListener('unhandledrejection', e => {
         const r = e.reason, m = (r && r.message) || String(r);
-        this.noteError('Unhandled: ' + m, r && r.stack, 'promise', /fetch|network|load failed/i.test(m) ? 'net' : null);
+        this.noteError('Unhandled: ' + m, r && r.stack, 'promise', /fetch|network|load failed/i.test(m) ? 'net' : this.mediaRefusal(r, m) ? 'media' : null);
       });
     } catch (e) {}
+  },
+
+  /* A BROWSER'S NO TO A SOUND IS NOT A GAME FAULT (build 256): a media element the
+     browser will not start ("The play method is not allowed…", autoplay), cannot
+     play ("no supported source was found") or stopped for a newer request. Every
+     play() of the game's own is caught (js/audio.js); this is the net under them —
+     kept in a report, tagged 'media', never counted for the run. */
+  mediaRefusal(r, m) {
+    const n = r && r.name;
+    if (/play method is not allowed|no supported source|play\(\) request was interrupted|media resource|not allowed by the user agent|operation is not supported/i.test(m)) return true;
+    return (n === 'NotAllowedError' || n === 'NotSupportedError' || n === 'AbortError') && /play|media|audio|source/i.test(m);
   },
 
   /* ---------------- what a report carries ---------------- */

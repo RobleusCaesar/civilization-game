@@ -103,7 +103,8 @@ const Screens = {
     document.body.classList.toggle('ingame',
       name === 'playing' && !!window.S && !this._demo);
     // …and entering a game always retires the boot splash, whatever the timer
-    if (name === 'playing' && window.Boot) Boot.force();
+    // a brand-new device's first game opens from behind the splash: it fades onto the glide
+    if (name === 'playing' && window.Boot) { if (Boot.wait && Boot.release) Boot.release(); else Boot.force(); }
     for (const s of document.querySelectorAll('.screen')) s.classList.remove('show');
     if (name === 'store' && window.Store) Store.mount();
     let scr = this.el('scr' + name[0].toUpperCase() + name.slice(1));
@@ -230,7 +231,7 @@ const Screens = {
      from the pause menu the game itself stays behind them (js/pages.js) */
   nightBehind(name) {
     return name === 'newgame' || name === 'draft' || name === 'leaders' || name === 'store' ||
-      ((name === 'load' || name === 'howto') && this.backTo !== 'paused');
+      ((name === 'load' || name === 'howto' || name === 'settings') && this.backTo !== 'paused');   // settings from the title too (build 254: the demo's black off-map bands showed round it)
   },
   wearNight() {
     if (this._night !== undefined) return this._night;
@@ -759,9 +760,11 @@ const Screens = {
       el = document.createElement('div'); el.id = 'prep';
       el.setAttribute('style', 'position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(13,11,8,0.55);pointer-events:none');
       el.innerHTML =
-        '<div id="prepPlate" style="width:min(330px,calc(100vw - 48px));box-sizing:border-box;padding:15px 22px 13px;border-radius:6px;text-align:center;' +
-          'background:linear-gradient(180deg,#2c2116 0%,#1b130c 100%);border:1px solid rgba(214,174,90,0.75);color:#e8dcc0;' +
-          'box-shadow:0 0 0 1px #000,inset 0 1px 0 rgba(255,236,190,0.14),inset 0 0 0 3px rgba(0,0,0,0.22),0 10px 32px rgba(0,0,0,0.6);' +
+        // the game's own plate (build 254: rounded corners and a plain line were the one
+        // plate not drawn like the rest): its 45° corner and its gold rim, the nine-slice
+        '<div id="prepPlate" style="width:min(330px,calc(100vw - 48px));box-sizing:border-box;padding:9px 16px 7px;text-align:center;' +
+          'background:linear-gradient(180deg,#2c2116 0%,#1b130c 100%) border-box;border:8px solid transparent;border-image:var(--plate-rim) 32 / 8px stretch;' +
+          'clip-path:var(--hud-chamfer);color:#e8dcc0;' +
           'font:500 13px/1.45 system-ui,-apple-system,sans-serif">' +
         '<div id="prepTitle" style="font-family:var(--menufont,Georgia,serif);font-weight:700;font-size:15px;letter-spacing:2.5px;text-transform:uppercase;color:#f2cf73;text-shadow:0 2px 0 #000">Preparing the world…</div>' +
         '<div id="prepBar" style="margin:11px 0 0;height:8px;width:100%;box-sizing:border-box;background:#0f0b07;border:1px solid rgba(214,174,90,0.45);border-radius:4px;overflow:hidden;box-shadow:inset 0 1px 2px rgba(0,0,0,0.7)">' +
