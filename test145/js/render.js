@@ -8764,20 +8764,16 @@ const R = {
     const clip = { x0: pic.x, y0: pic.y, x1: pic.x + pic.w, y1: pic.y + pic.h };
     const sh = pic.shadow;
     if (sh) { clip.x0 = Math.min(clip.x0, sh.x - sh.rx - 1); clip.x1 = Math.max(clip.x1, sh.x + sh.rx + 1); clip.y1 = Math.max(clip.y1, sh.y + sh.ry + 1); }
-    const tx0 = Math.floor(clip.x0 / TL) - 2, tx1 = Math.floor(clip.x1 / TL) + 2;
-    const ty0 = row + 1, ty1 = Math.floor(clip.y1 / TL) + 3;
-    let list = null, got = null;
-    for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) {
-      if (!MapGen.inB(x, y)) continue;
-      const b = Bld.at(x, y);
-      if (!b || (got && got.has(b))) continue;
-      (got || (got = new Set())).add(b);
-      if (b.y <= row || !pos.has(b) || b._fall) continue;
-      if (b.construction > 0 || b.upgrading > 0) continue;
-      if (b.key === 'wall' || b.key === 'gate' || b.key === 'tower' || b.key === 'road') continue;
-      const fa = this.FIRE_AT[b.key];
-      if (fa && fa.some(e => e.ground && (b.level || 1) >= e.lv)) continue;
-      const r = this._picRect(b);
+    // the buildings whose footprint touches these tiles (on the board), from
+    // the frame's own candidates (_houseCands): the same set a tile scan
+    // asking Bld.at of each tile finds, without asking ~35 tiles a man
+    const tx0 = Math.max(0, Math.floor(clip.x0 / TL) - 2), tx1 = Math.min(CFG.W - 1, Math.floor(clip.x1 / TL) + 2);
+    const ty0 = Math.max(0, row + 1), ty1 = Math.min(CFG.H - 1, Math.floor(clip.y1 / TL) + 3);
+    let list = null;
+    for (const e of this._houseCands(pos)) {
+      if (e.x1 < tx0 || e.x0 > tx1 || e.y1 < ty0 || e.y0 > ty1) continue;
+      const b = e.b, r = e.r;
+      if (b.y <= row) continue;
       if (r.x1 <= clip.x0 || r.x0 >= clip.x1 || r.y1 <= clip.y0 || r.y0 >= clip.y1) continue;
       (list || (list = [])).push(b);
     }
@@ -8818,6 +8814,27 @@ const R = {
       }
     }
     return { n: list.length, cover: all ? hit / all : 0 };
+  },
+  /* What occludeByHouses may lay over a man, once a frame: every building the
+     buildings pass drew (`pos`, R._bPos, made afresh each frame) that is
+     finished, standing and drawn upright — never a site or the masons' works,
+     a fort, a road site, a flat field (FIRE_AT's ground kinds) or a fall —
+     with its footprint's tiles and its picture's rect. Kept on the map it was
+     made from (and its size, should the pass still be filling it). */
+  _houseCands(pos) {
+    const c = this._houseC;
+    if (c && c.pos === pos && c.n === pos.size) return c.list;
+    const list = [];
+    for (const b of pos.keys()) {
+      if (b._fall || b.construction > 0 || b.upgrading > 0) continue;
+      if (b.key === 'wall' || b.key === 'gate' || b.key === 'tower' || b.key === 'road') continue;
+      const fa = this.FIRE_AT[b.key];
+      if (fa && fa.some(e => e.ground && (b.level || 1) >= e.lv)) continue;
+      const s = Bld.size(b);
+      list.push({ b, x0: b.x, y0: b.y, x1: b.x + s - 1, y1: b.y + s - 1, r: this._picRect(b) });
+    }
+    this._houseC = { pos, n: pos.size, list };
+    return list;
   },
   // a building: trees whose foot lies south of its front edge, over its picture.
   // A site or the masons' works is drawn in its TARGET level's frame (blitStage,
@@ -19250,15 +19267,24 @@ const R = {
     const C = this.LEAVES, v = this.viewTiles(), TL = CFG.TILE, W = CFG.W, terr = S.map.terrain;
     const x0 = Math.max(1, Math.floor(v.x0)), y0 = Math.max(1, Math.floor(v.y0)), x1 = Math.min(W - 2, Math.ceil(v.x1)), y1 = Math.min(CFG.H - 2, Math.ceil(v.y1));
     const now = performance.now() / 1000;
-    let n = 0;
+    /* the leaves falling this moment first, then one clip for all of them
+       (the smoothness gate: a tile's own clock is the cheapest question, so
+       it is asked before its ground, and a frame with no leaf in the air
+       sets up no clip) — the same leaves, in the same order, as ever */
+    let n = 0, fall = null;
+    for (let y = y0; y <= y1 && n < C.max; y++) for (let x = x0; x <= x1 && n < C.max; x++) {
+      const h = ((x * 2654435761) ^ (y * 40503) ^ 0x5bd1e995) >>> 0;
+      if (h % C.every) continue;
+      const P = 6 + (h >>> 8) % 60 / 10, ph = ((now + (h >>> 16) % 997 / 97) % P) / C.fall;
+      if (ph >= 1 || terr[y * W + x] !== T.FOREST || !G.visibleAt(x, y)) continue;
+      if (this.forestBiomeAt(x, y) !== 'temperate' || this.burningAt(y * W + x)) continue;
+      n++;
+      (fall || (fall = [])).push(x, y, h, ph);
+    }
+    if (!fall) return;
     this.clipBoard(g, () => {
-      for (let y = y0; y <= y1 && n < C.max; y++) for (let x = x0; x <= x1 && n < C.max; x++) {
-        const h = ((x * 2654435761) ^ (y * 40503) ^ 0x5bd1e995) >>> 0;
-        if (h % C.every || terr[y * W + x] !== T.FOREST || !G.visibleAt(x, y)) continue;
-        if (this.forestBiomeAt(x, y) !== 'temperate' || this.burningAt(y * W + x)) continue;
-        const P = 6 + (h >>> 8) % 60 / 10, ph = ((now + (h >>> 16) % 997 / 97) % P) / C.fall;
-        if (ph >= 1) continue;
-        n++;
+      for (let k = 0; k < fall.length; k += 4) {
+        const x = fall[k], y = fall[k + 1], h = fall[k + 2], ph = fall[k + 3];
         const sway = Math.sin(ph * 9 + (h & 7)) * 4, fx = x * TL + 6 + (h >>> 5) % 20 + sway;
         const fy = y * TL - 14 + ph * C.drop;
         g.fillStyle = C.cols[(h >>> 3) & 3];

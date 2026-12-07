@@ -486,17 +486,28 @@
           g.drawImage(P_, sx, sy, sw, sh, lx + sx, ly + sy, sw, sh); g.imageSmoothingEnabled = sm;
         }
       }
-      // swash on open shores: foam that slides up and back
+      // swash on open shores: foam that slides up and back. A mark never slides
+      // more than 2.2 px off its point (its normal is a unit vector), so a point
+      // past the view by that and the cull's own 4 px is passed over before its
+      // sine is asked (the smoothness gate): the same marks, in the same order
+      const SM = 4 + 2.2 + 0.01, ga = g.globalAlpha;
+      /* one colour, its strength the alpha: a string per mark ('rgba(…,0.12)')
+         had the canvas parse a colour for every mark on screen, which was most
+         of the living water's time in a frame (the smoothness gate) */
+      g.fillStyle = 'rgb(222,236,230)';
       for (const [X0, Y0, a] of list.length ? list : []) {
         const W_ = a.swash;
         for (let i = 0; i < W_.length; i += 5) {
+          const px_ = W_[i], py_ = W_[i + 1];
+          if (px_ < vx0 - SM || px_ > vx1 + SM || py_ < vy0 - SM || py_ > vy1 + SM) continue;
           const ph = (Math.sin(t * 0.8 + W_[i + 4]) + 1) / 2; if (ph < 0.35) continue;
           const off = (1 - ph) * 2.2, nx = W_[i + 2], ny = W_[i + 3], tx = -ny, ty = nx, cx_ = W_[i] + nx * off, cy_ = W_[i + 1] + ny * off;
           if (cx_ < vx0 - 4 || cx_ > vx1 + 4 || cy_ < vy0 - 4 || cy_ > vy1 + 4) continue;
-          g.fillStyle = 'rgba(222,236,230,' + ((ph - 0.35) / 0.65 * 0.34).toFixed(2) + ')';
+          g.globalAlpha = ga * +((ph - 0.35) / 0.65 * 0.34).toFixed(2);
           for (let s_ = -2; s_ <= 2; s_++) { const bow = (s_ * s_) * 0.12; g.fillRect(Math.round((cx_ + tx * s_ * 0.5 - nx * bow) * 2) / 2, Math.round((cy_ + ty * s_ * 0.5 - ny * bow) * 2) / 2, 0.5, 0.5); }
         }
       }
+      g.globalAlpha = ga;
     },
 
     // ---- edits ---------------------------------------------------------------------------
