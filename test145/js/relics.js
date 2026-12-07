@@ -710,6 +710,22 @@ const Relics = {
     return c;
   },
   // where a relic's art lands in the world, and whether the player knows it is there
+  /* The world rect the context `g` can show: its canvas through its
+     transform (the world pass's, or a test's translated scratch), with a
+     tile's margin; null when it turns or is no canvas (nothing is culled). */
+  _shown(g) {
+    const m = g && g.getTransform ? g.getTransform() : null, c = g && g.canvas;
+    if (!m || m.b || m.c || !m.a || !m.d || !c || !c.width) return null;
+    const TL = CFG.TILE, xa = -m.e / m.a, xb = (c.width - m.e) / m.a, ya = -m.f / m.d, yb = (c.height - m.f) / m.d;
+    return { x0: Math.min(xa, xb) - TL, x1: Math.max(xa, xb) + TL, y0: Math.min(ya, yb) - TL, y1: Math.max(ya, yb) + TL };
+  },
+  // whether a relic's picture (v) or its land's layers (gr) reach that rect
+  _meets(sh, v, gr) {
+    const hit = (x0, y0, x1, y1) => x1 > sh.x0 && x0 < sh.x1 && y1 > sh.y0 && y0 < sh.y1;
+    if (hit(v.x, Math.min(v.y, v.top), v.x + v.w, v.y + v.h)) return true;
+    for (const cv of gr ? [gr.under, gr.front] : []) if (cv && hit(cv._ox, cv._oy, cv._ox + cv.width / 2, cv._oy + cv.height / 2)) return true;
+    return false;
+  },
   _view(r, unseen) {
     const TL = CFG.TILE, expl = S.map.explored, idx = MapGen.idx;
     let anyE = false, anyV = false;
@@ -1185,6 +1201,7 @@ const Relics = {
     this._up = [];
     this._fr = [];
     this._spent = 0;
+    const shown = this._shown(g);
     for (const r of this.list()) {
       const v = this._view(r);
       if (!v) {
@@ -1195,6 +1212,9 @@ const Relics = {
         continue;
       }
       const gr = this.ground(r, v);
+      // nothing of it (its picture, its land) in what `g` can show: its ground
+      // goes on being painted above, and nothing is laid (the smoothness gate)
+      if (shown && !this._meets(shown, v, gr)) continue;
       const RW = window.R && R.relayWood ? R : null;      // the tall wood in front of it stays in front (R.relayWood)
       if (gr) {
         this._layer(g, gr, gr.under, v.vis);
