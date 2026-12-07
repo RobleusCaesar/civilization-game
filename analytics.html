@@ -182,7 +182,7 @@
 
   <div id="main">
     <h2>How it's going</h2>
-    <p class="why">Every game started in the period, counted once, with one result. Each rate sits beside its own counts; a grey rate rests on fewer than 30, so read it as a hint.</p>
+    <p class="why">Every game started in the period, counted once, with one result. Each rate sits beside its own counts; a grey rate rests on fewer than 30, so read it as a hint. <span id="kpiJourney">The journey's three guided games are won by design, so they are counted in the Prologue section below, never here: these numbers are the full game's (only the errors read every game). Needs migration 0022.</span></p>
     <div class="tiles" id="kpis"></div>
     <div class="card" style="margin-top:10px">
       <div class="note">How the period's games ended, every game in exactly one colour:</div>
@@ -202,7 +202,7 @@
     <div class="card wrap" style="margin-top:10px"><table id="tLeftAt"></table><div class="note" id="firstMinNote" style="margin-top:8px"></div></div>
 
     <h2>Prologue</h2>
-    <p class="why">A new device plays three guided games before the full game opens: The First Fire, The Growing Clan and The Reckoning. Each game's starts, how many finished and how fast a win came; the journey player by player (a rung counts only players who won the one before); every line the guide (Mira) showed, how many games got past it, how long it took and how often the hand had to point; and players whose first game was the journey beside everyone else's first game, played again within a week (counted once that week has passed). Needs migration 0018.</p>
+    <p class="why">A new device plays three guided games before the full game opens: The First Fire, The Growing Clan and The Reckoning. Each game's starts, how many finished and how fast a win came; the journey player by player (a rung counts only players who won the one before); every line the guide (Mira) showed, how many games got past it, how long it took and how often the hand had to point; and players whose first game was the journey beside everyone else's first game, played again within a week (counted once that week has passed). Its games are counted here alone: the numbers above are the full game's. Needs migration 0018.</p>
     <div class="card wrap"><table id="tProGames"></table></div>
     <div class="card wrap" style="margin-top:10px"><table id="tProJourney"></table></div>
     <div class="card wrap" style="margin-top:10px"><table id="tProBeats"></table></div>
@@ -542,7 +542,7 @@ function render(d) {
     const back = H.returning != null ? H.returning : (H.players || 0) - (H.new_players || 0);
     tiles($('kpis'), [
       { k: 'Players', v: num(H.players), n: num(H.new_players) + ' new to the game · ' + num(back) + ' returning',
-        title: 'New: everyone whose first game ever started in the period, those who left in the first minute included.' },
+        title: 'New: everyone whose first game of the full game (the journey aside) started in the period, those who left in the first minute included.' },
       { k: 'Games', v: num(H.games), n: (H.games_per_player == null ? '—' : (+H.games_per_player).toFixed(1)) + ' per player' },
       rateTile('Finished', 'b', decided, H.games || 0, num(decided) + ' of ' + num(H.games) + ' reached a win or a loss', 'no games yet', RB.finished),
       rateTile('Win rate', 'g', H.won || 0, decided, num(H.won) + ' won of ' + num(decided) + ' finished', 'no game finished yet', RB.win),

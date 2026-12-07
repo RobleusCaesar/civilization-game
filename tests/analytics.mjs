@@ -33,6 +33,11 @@
       has happened.
    6. THE INBOX: every report with its status and note; a status set is
       kept (handled follows fixed / won't fix); a bad status is refused.
+   6f. THE JOURNEY IS NOT IN THE HEADLINE (0022): the three guided games,
+      won by design, move no headline number, no table of the dashboard door
+      and neither side of the release comparison; they are the Prologue
+      section's, the errors still read them, and a player is new at their
+      first FULL game (the hook scores it, "played again" wants another).
    7. THE PAGE, against the real functions (the RPCs answered by this
       database through a request bridge): the passphrase gate; the tiles are
       the database's numbers; the split bar adds up to the games; a missing
@@ -64,7 +69,8 @@
    counted on the same terms as the games.
 
    Needs a PostgreSQL 14+ server on this machine (initdb / pg_ctl); the
-   sandbox has 16. Run after touching supabase/migrations/0010_dashboard.sql,
+   sandbox has 16. Run after touching supabase/migrations/0010_dashboard.sql
+   (or 0022_headline_no_prologue.sql, which makes two of its doors again),
    analytics.html, or the telemetry rows the game sends (js/backend.js,
    G.runReport).
 
@@ -160,6 +166,17 @@ const make = (db) => { sql('create database ' + db + ';', { db: 'postgres' }); r
   for (const f of files.filter(f => f < '0009')) sql(readFileSync(join(MIG, f), 'utf8'), { db: 'cf_bare' });
   const bare = sql(readFileSync(join(MIG, '0010_dashboard.sql'), 'utf8'), { db: 'cf_bare' });
   ck('itRefusesWithoutTheFeedbackTable', !!bare.error && /0009/.test(bare.error), bare.error ? bare.error.split('\n').find(l => /0009/.test(l)) || bare.error.split('\n')[0] : 'it applied');
+  /* 0022 is pasted again after any re-paste of 0010 (which puts the journey
+     back in the headline) — here, after the one just above, so every number
+     below is asked of the file that ships — and twice changes nothing; on a
+     database without 0010 it refuses, naming it */
+  const F22 = '0022_headline_no_prologue.sql';
+  const h1 = files.includes(F22) ? sql(readFileSync(join(MIG, F22), 'utf8')) : { error: F22 + ' is missing' };
+  const h2 = files.includes(F22) ? sql(readFileSync(join(MIG, F22), 'utf8')) : { error: F22 + ' is missing' };
+  ck('theHeadlineFileAppliesAfterItAndTwiceChangesNothing', !h1.error && !h2.error, (h1.error || h2.error || 'applied twice cleanly').split('\n')[0]);
+  const bare22 = files.includes(F22) ? sql(readFileSync(join(MIG, F22), 'utf8'), { db: 'cf_bare' }) : { error: '' };
+  ck('andItRefusesWithoutTheDashboardByName', !!bare22.error && /0010/.test(bare22.error),
+    bare22.error ? bare22.error.split('\n').find(l => /0010/.test(l)) || bare22.error.split('\n')[0] : 'it applied');
 }
 
 /* ============ 1b. THE BIG LOSS (0011), on the real door ============
@@ -645,7 +662,8 @@ const D30 = () => ({ p_token: TOKEN, p_from: new Date(Date.now() - 30 * 86400000
   // the publishable role: the doors yes, the helpers and the tables no
   const asAnon = (q) => sql(`set role anon; ${q}`);
   const door = asAnon(`select public.analytics_dashboard(${lit(TOKEN)}) ->> 'ok';`);
-  const helpers = ['analytics__games(null, null, null, null, false)', 'analytics__window(null, null, null, null, 0, false)', 'analytics__hidden()', 'analytics__net()', 'analytics__ok(\'x\')']
+  const helpers = ['analytics__games(null, null, null, null, false)', 'analytics__window(null, null, null, null, 0, false)', 'analytics__hidden()', 'analytics__net()', 'analytics__ok(\'x\')',
+    'analytics__journey(\'prologue_1\')', 'analytics__counted(\'calm\', null)']
     .filter(h => !asAnon(`select public.${h};`).error);
   const tables = ['telemetry', 'feedback', 'analytics_excluded', 'analytics_excluded_nets', 'analytics_secret', 'analytics_config']
     .filter(t => { const r = asAnon(`select count(*) from public.${t};`); return !r.error && r.out !== '0'; });
@@ -914,6 +932,78 @@ const D30 = () => ({ p_token: TOKEN, p_from: new Date(Date.now() - 30 * 86400000
   sql(`delete from public.telemetry where user_id in (${[1, 2, 3, 4].map(n => `'${J(n)}'`).join(', ')}); delete from public.telemetry where user_id = '${U('a')}' and run_id = 'jxa';`);
 }
 
+/* ================= 6f. THE JOURNEY IS NOT IN THE HEADLINE (0022) =================
+   The operator: "The headline win rate counts prologue games (100% by
+   design), showing 84%. Exclude prologue runs from the headline win rate and
+   finished rate; show them in the Prologue section only." A journey won end
+   to end moves no number of the headline, no table of the dashboard door
+   (the deck's scripted plays included) and neither side of the release
+   comparison — yet it is the Prologue section's, the errors still read it,
+   and a filter that NAMES a journey game asks for exactly that game. A
+   player who came to the full game through the journey is new to it at
+   their first full game: the hook scores that game, and "played again"
+   wants a second one (the journey's game 2 used to answer it). Its rows are
+   taken out again. */
+{
+  const K = n => '00000000-0000-0000-0000-0000000008' + String(n).padStart(2, '0');
+  const st = (u, run, mode, ago) => `('${u}', '${run}', 'run_start', ${lit(mode)}, 'mobile', now() - interval '${ago}')`;
+  const en = (u, run, mode, ago, outcome, secs, day, props) => `('${u}', '${run}', 'run_end', ${lit(mode)}, now() - interval '${ago}', ${lit(outcome)}, ` +
+    `${lit(outcome === 'win' ? 'hall' : outcome === 'loss' ? 'tc_destroyed' : 'closed_tab')}, ${secs}, ${day}, ${lit(JSON.stringify(props || {}))})`;
+  const load = (starts, ends, extra) => sql(`
+    insert into auth.users (id) values ('${K(1)}'), ('${K(2)}') on conflict do nothing;
+    insert into public.profiles (id) select id from auth.users on conflict do nothing;
+    ${starts.length ? `insert into public.telemetry (user_id, run_id, kind, mode, device, created_at) values ${starts.join(',\n')};` : ''}
+    ${ends.length ? `insert into public.telemetry (user_id, run_id, kind, mode, created_at, outcome, cause, seconds, day, props) values ${ends.join(',\n')};` : ''}
+    ${extra || ''}`);
+  // what the door says, less what moves with the clock or with a new mode in the picker
+  const same = d => JSON.stringify(Object.assign({}, d, { generated_at: null, filters: null, builds: null,
+    daily: (d.daily || []).map(x => [x.day, x.players, x.games, x.won, x.lost]) }));
+  const args = D30(), split = new Date(Date.now() - 12 * 864e5).toISOString();
+  const cmpArgs = { p_token: TOKEN, p_split: split, p_days: 10, p_min_seconds: 60 };
+  const d0 = call('analytics_dashboard', args), c0 = call('analytics_compare', cmpArgs), H0 = d0.headline || {};
+  // K1: the whole journey, every game won, five days back (inside the comparison's after window),
+  // with the journey's cards: game 1's prize and game 2's scripted Master Builders
+  const ldA = load([st(K(1), 'k1a', 'prologue_1', '5 days'), st(K(1), 'k1b', 'prologue_2', '4 days 23 hours'), st(K(1), 'k1c', 'prologue_3', '4 days 22 hours')],
+    [en(K(1), 'k1a', 'prologue_1', '4 days 23 hours 50 minutes', 'win', 330, 20), en(K(1), 'k1b', 'prologue_2', '4 days 22 hours 50 minutes', 'win', 620, 40),
+     en(K(1), 'k1c', 'prologue_3', '4 days 21 hours 50 minutes', 'win', 900, 60)],
+    `insert into public.telemetry (user_id, run_id, kind, mode, created_at, props) values
+      ('${K(1)}', 'k1a', 'card_granted', 'prologue_1', now() - interval '4 days 23 hours 49 minutes', '{"card":"master_builders","tier":"bronze","run":"k1a"}'),
+      ('${K(1)}', 'k1b', 'card_played', 'prologue_2', now() - interval '4 days 23 hours 30 minutes', '{"card":"master_builders","tier":"bronze","run":"k1b"}');`);
+  const d1 = call('analytics_dashboard', args), c1 = call('analytics_compare', cmpArgs);
+  ck('aJourneyWonEndToEndMovesNoHeadlineNumber', !ldA.error && d1.ok === true && JSON.stringify(d1.headline) === JSON.stringify(d0.headline) &&
+    d1.headline.win_pct === H0.win_pct && d1.headline.finished_pct === H0.finished_pct,
+    ldA.error ? ldA.error.split('\n')[0] : `games ${H0.games} → ${d1.headline.games}, win rate ${H0.win_pct}% → ${d1.headline.win_pct}%, finished ${H0.finished_pct}% → ${d1.headline.finished_pct}%`);
+  ck('norAnyTableOfTheDashboardDoor', same(d1) === same(d0) && !(d1.by_mode || []).some(r => /^prologue_/.test(r.mode)),
+    `by mode ${JSON.stringify((d1.by_mode || []).map(r => r.mode))}; cards earned ${(d0.cards || {}).earned} → ${(d1.cards || {}).earned}, played ${(d0.cards || {}).plays} → ${(d1.cards || {}).plays}`);
+  ck('norEitherSideOfTheReleaseComparison', c1.ok === true && JSON.stringify(c1.before) === JSON.stringify(c0.before) && JSON.stringify(c1.after) === JSON.stringify(c0.after),
+    `after window games ${(c0.after || {}).games} → ${(c1.after || {}).games}, won ${(c0.after || {}).won} → ${(c1.after || {}).won}`);
+  // K2: came to the full game through the journey — two journey wins, then a Calm win of 15 minutes
+  const ldB = load([st(K(2), 'k2a', 'prologue_1', '12 days'), st(K(2), 'k2b', 'prologue_2', '11 days 23 hours'), st(K(2), 'k2c', 'calm', '11 days')],
+    [en(K(2), 'k2a', 'prologue_1', '11 days 23 hours 50 minutes', 'win', 300, 20), en(K(2), 'k2b', 'prologue_2', '11 days 22 hours 50 minutes', 'win', 600, 40),
+     en(K(2), 'k2c', 'calm', '10 days 23 hours', 'win', 900, 90)]);
+  const H2 = (call('analytics_dashboard', args) || {}).headline || {};
+  ck('aPlayerIsNewAtTheirFirstFullGame', !ldB.error && H2.games === H0.games + 1 && H2.won === H0.won + 1 && H2.players === H0.players + 1 &&
+    H2.new_players === H0.new_players + 1 && H2.back_ripe === H0.back_ripe + 1 && H2.back === H0.back,
+    ldB.error ? ldB.error.split('\n')[0] : JSON.stringify({ games: [H0.games, H2.games], won: [H0.won, H2.won], new: [H0.new_players, H2.new_players], back: [H0.back, H0.back_ripe, H2.back, H2.back_ripe] }));
+  ck('andTheHookScoresThatGameNeverTheJourneys', H2.hook_n === H0.hook_n + 1 && H2.hook === H0.hook + 1,
+    `hook ${H0.hook}/${H0.hook_n} → ${H2.hook}/${H2.hook_n} (the Calm game ran 15 minutes; the journey's game 1 ran 5)`);
+  // an error caught in the journey's last game: the errors still read it, nothing else moves
+  const ldC = load([], [en(K(1), 'k1c', 'prologue_3', '4 days 22 hours 30 minutes', 'abandoned', 400, 50, { errors: 2, err: 'TypeError: a journey fault @ js/prologue.js:9' })]);
+  const d3 = call('analytics_dashboard', args), H3 = d3.headline || {};
+  ck('butTheErrorsStillReadTheJourney', !ldC.error && H3.err_n === H2.err_n + 1 && H3.err_games === H2.err_games + 1 && H3.games === H2.games && H3.won === H2.won &&
+    (d3.errors_top || []).some(x => /a journey fault/.test(x.err)),
+    ldC.error ? ldC.error.split('\n')[0] : `caught an error ${H2.err_games}/${H2.err_n} → ${H3.err_games}/${H3.err_n}; ${JSON.stringify((d3.errors_top || []).map(x => x.err.slice(0, 30)))}`);
+  // the Prologue section has them all
+  const A = call('analytics_prologue', { p_token: TOKEN, p_from: args.p_from, p_to: null, p_everyone: false });
+  const g = n => (A.games || []).find(x => x.game === n) || {};
+  ck('andTheyAreThePrologueSections', A.ok === true && g(1).started === 2 && g(1).won === 2 && g(2).started === 2 && g(2).won === 2 && g(3).started === 1 && g(3).won === 1 &&
+    (A.journey || {}).won3 === 1, JSON.stringify({ games: A.games, journey: A.journey }));
+  // a filter that names a journey game asks for exactly it
+  const N = call('analytics_dashboard', Object.assign({}, args, { p_mode: 'prologue_1' })).headline || {};
+  ck('aFilterThatNamesAJourneyGameGetsIt', N.games === 2 && N.won === 2 && N.win_pct === 100 && N.finished_pct === 100, JSON.stringify({ games: N.games, won: N.won, win: N.win_pct, finished: N.finished_pct }));
+  sql(`delete from public.telemetry where user_id in ('${K(1)}', '${K(2)}');`);
+}
+
 /* ================= 8. WHAT THE REVIEW OF BUILD 107 FOUND (the database) =================
    Each check here was red on the dashboard as first committed (76c70e8).
    Their rows live far back in time (240–260 days, and the comparison's
@@ -940,7 +1030,8 @@ const UNHOSTILE = `delete from public.telemetry where user_id = '00000000-0000-0
 {
   /* EVERY CAST IS GUARDED (sec00): every cast of a client's JSON in 0010
      sits behind a pattern checked first, or is a comparison */
-  const src = readFileSync(join(MIG, '0010_dashboard.sql'), 'utf8');
+  // …and 0022, which makes two of 0010's doors again
+  const src = ['0010_dashboard.sql', '0022_headline_no_prologue.sql'].filter(f => files.includes(f)).map(f => readFileSync(join(MIG, f), 'utf8')).join('\n');
   const bare = [];
   for (const m of src.matchAll(/\(\s*(?:[a-z]+\.)?(?:props|details)(?:->'[a-z_]+')*->>'([a-z_]+)'\s*\)::(boolean|int|integer|numeric|bigint|date|timestamptz)/g)) {
     const before = src.slice(Math.max(0, m.index - 220), m.index);
@@ -950,7 +1041,7 @@ const UNHOSTILE = `delete from public.telemetry where user_id = '00000000-0000-0
   // ONE function per name: an overload makes PostgREST answer 300
   const dup = sql(`select string_agg(proname || ' x' || n, ', ') from (select proname, count(*) n from pg_proc p join pg_namespace s on s.oid = p.pronamespace
                    where s.nspname = 'public' and proname in ('analytics__games', 'analytics__window', 'analytics_dashboard', 'analytics_compare',
-                     'analytics_devices', 'analytics_feedback', 'analytics_feedback_set', 'analytics_whoami', 'analytics_mark_device', 'analytics_mark_network', 'analytics_traffic', 'analytics_first_minute', 'analytics_first_quick', 'analytics_prologue', 'grant_prologue')
+                     'analytics_devices', 'analytics_feedback', 'analytics_feedback_set', 'analytics_whoami', 'analytics_mark_device', 'analytics_mark_network', 'analytics_traffic', 'analytics_first_minute', 'analytics_first_quick', 'analytics_prologue', 'grant_prologue', 'analytics__journey', 'analytics__counted')
                    group by proname having count(*) > 1) x;`).out;
   ck('andNoDoorIsLeftWithAnOverload', dup === '', dup || 'one function per name, after two applications');
 }
@@ -1311,6 +1402,31 @@ const unlock = async (p, pass) => {
     cols: getComputedStyle(document.getElementById('kpis')).gridTemplateColumns.split(' ').length }));
   ck('itFitsAPhone', f.sw <= f.cw && f.cols === 2, JSON.stringify(f));
   await ctx.close();
+}
+{
+  /* THE PAGE KEEPS THE JOURNEY IN ITS OWN SECTION (0022): a journey won end
+     to end leaves the tiles as they read without it, the Prologue table
+     carries it, and the headline says where the journey is counted */
+  const KP = '00000000-0000-0000-0000-000000000901';
+  const H = call('analytics_dashboard', D30()).headline;
+  const ld = sql(`insert into auth.users (id) values ('${KP}') on conflict do nothing; insert into public.profiles (id) values ('${KP}') on conflict do nothing;
+    insert into public.telemetry (user_id, run_id, kind, mode, device, created_at) values
+      ('${KP}', 'kp1', 'run_start', 'prologue_1', 'mobile', now() - interval '3 days'), ('${KP}', 'kp2', 'run_start', 'prologue_2', 'mobile', now() - interval '3 days' + interval '10 minutes');
+    insert into public.telemetry (user_id, run_id, kind, mode, created_at, outcome, cause, seconds, day) values
+      ('${KP}', 'kp1', 'run_end', 'prologue_1', now() - interval '3 days' + interval '6 minutes', 'win', 'hall', 330, 20),
+      ('${KP}', 'kp2', 'run_end', 'prologue_2', now() - interval '3 days' + interval '20 minutes', 'win', 'hall', 620, 40);`);
+  const { ctx, p } = await openPage();
+  await unlock(p, PASS);
+  await p.waitForFunction(() => document.querySelectorAll('#kpis .tile').length === 8 && /The First Fire/.test(document.getElementById('tProGames').textContent), null, { timeout: 15000 }).catch(() => {});
+  const v = await p.evaluate(() => {
+    const t = {}; for (const el of document.querySelectorAll('#kpis .tile')) t[el.querySelector('.k').textContent] = el.querySelector('.v').textContent;
+    return { t, pro: document.getElementById('tProGames').textContent, note: (document.getElementById('kpiJourney') || {}).textContent || '' };
+  });
+  ck('thePageCountsTheJourneyInItsOwnSectionAlone', !ld.error && v.t.Games === String(H.games) && v.t['Win rate'] === H.win_pct.toFixed(1) + '%' &&
+    v.t.Finished === H.finished_pct.toFixed(1) + '%' && /1\. The First Fire/.test(v.pro) && /2\. The Growing Clan/.test(v.pro) && /Prologue section/.test(v.note),
+    ld.error ? ld.error.split('\n')[0] : JSON.stringify({ games: v.t.Games, win: v.t['Win rate'], finished: v.t.Finished, pro: v.pro.slice(0, 120), note: v.note.slice(0, 60) }));
+  await ctx.close();
+  sql(`delete from public.telemetry where user_id = '${KP}';`);
 }
 /* ================= 9. WHAT THE REVIEW OF BUILD 107 FOUND (the page) =================
    Each check here was red on the page as first committed (76c70e8). */
