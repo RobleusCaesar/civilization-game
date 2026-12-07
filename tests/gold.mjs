@@ -55,7 +55,14 @@
    18. THE MARKETPLACE: one gold plate on the title is the cards' only door;
       the hall opens on the trader and his three offers, every one in view
       and his face clear of his words, at seven sizes; a card held up shows
-      its face, then its back, over the case; Sell through the screen. */
+      its face, then its back, over the case; Sell through the screen.
+   19. THE MARKETPLACE CALLS: the first end screen that pays gold where the
+      Marketplace can be reached offers "Visit the Marketplace" once its
+      card is claimed (never beside CLAIM), its doors in view at five sizes,
+      its tap opening the Marketplace over the title, told once a device;
+      never on a journey game 1 or 2, and a journey won end to end may; the
+      title's plate wears a dot while a card the deck lacks is newly within
+      the purse's reach, cleared by a visit, never on the journey's title. */
 import { join, dirname } from 'node:path';
 import { readdirSync, readFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { execFileSync, spawnSync, spawn } from 'node:child_process';
@@ -962,6 +969,187 @@ const MOCK = `
   ck('theEndScreenSaysTheGoldFirst', r.row && r.paid === want && r.sum === '+' + want && r.purse === (40 + want).toLocaleString('en-US') && r.after === 40 + want && !!r.first,
     `a ${r.score}-point win: the row ${r.sum}, purse ${r.purse} (the device ${r.after}), before the score ${!!r.first}`);
   await ctx.close();
+}
+
+/* ================= 19. THE MARKETPLACE CALLS =================
+   The operator: "The store: 0 purchases although 14 players can afford a
+   card. After a player's first gold reward, the end screen shows a one-time
+   'Visit the Store' prompt, and the main menu marks the Store button when
+   the player can afford something new." THE END SCREEN'S ONE CALL: the first
+   end screen that pays gold where the Marketplace can be reached offers it
+   once the card is claimed (CLAIM keeps its place: the call is not drawn
+   beside it), its doors in view at every size, and its tap leaves for the
+   title and opens the Marketplace; told once a device — the next paid end
+   screen has none; never on a journey game 1 or 2 (the journey's title has
+   no Marketplace), and a journey won end to end, whose doors lead to the
+   whole title, may. THE MARK: the title's Marketplace plate wears a dot (a
+   child of the plate) while the purse can buy a card the deck does not hold
+   that it could not buy at the last visit; opening the Marketplace clears
+   it; never on the journey's title; a storage that throws breaks nothing. */
+{
+  const endRun = async (p, seed) => p.evaluate(async (seed) => {
+    Screens._demo = false;
+    G.newGame(seed, 'moderate', 'medium');
+    Screens.show('playing'); S.paused = true;
+    S.playtime = 900; S.stats.kills = 80; S.stats.built = 20; S.day = 140; S.stats.actDays = 30;
+    G.end(true, 'test', 'razed_rival_tc');
+    await new Promise(r => setTimeout(r, 300));
+    DeckScreens._skip();
+    const root = document.getElementById('cardEnd'), shop = root.querySelector('.ceShop');
+    const shown = el => !!el && el.getClientRects().length > 0;
+    const out = { gold: DeckScreens._view.gold, shop: !!shop, inClaim: shown(shop), claimShown: shown(root.querySelector('.ceClaim')), told0: !!Deck._get(Gold.PROMPT_KEY) };
+    DeckScreens.claim();
+    for (let i = 0; i < 80 && root.querySelector('.ceBtns').dataset.s !== 'done'; i++) await new Promise(r => setTimeout(r, 100));
+    await new Promise(r => setTimeout(r, 700));   // the card fitted again, the column scrolled to the doors
+    const R = el => el.getBoundingClientRect(), sc = root.querySelector('.ceScroll'), lines = R(root.querySelector('.ceLines'));
+    const inView = el => { const r = R(el); return shown(el) && r.top >= lines.top - 0.5 && r.bottom <= Math.min(lines.bottom, innerHeight) + 0.5; };
+    out.done = root.querySelector('.ceBtns').dataset.s;
+    out.inDone = shown(shop);
+    out.doorsInView = !!shop && [shop, root.querySelector('.ceRow'), root.querySelector('.ceLb')].every(inView);
+    out.fits = !!shop && shop.scrollWidth <= shop.clientWidth + 1 && /Visit the Marketplace/.test(shop.textContent);
+    out.told = !!Deck._get(Gold.PROMPT_KEY);
+    out.scroll = sc.scrollHeight - sc.clientHeight;
+    return out;
+  }, seed);
+  const rows = [];
+  const tap = { ok: true, where: [] };
+  for (const [w, h, dpr] of [[390, 844, 3], [393, 664, 3], [375, 667, 2], [320, 568, 3], [1440, 900, 1]]) {
+    const { p, ctx } = await page({ q: '?prologue=0', w, h, dpr });
+    await p.evaluate(() => {
+      Deck._col = null; Deck._del(Deck.KEY); Deck.ensureStarter();
+      Deck._del(Gold.PROMPT_KEY); Deck._del(Gold.SEEN_KEY);
+      const c = Deck.col(); c.gold = 40; Deck.saveCol();
+      window.__rows = [];
+      Backend._emit = r => { window.__rows.push(r); };
+    });
+    const a = await endRun(p, 'gold-call-' + w);
+    rows.push(`${w}x${h}: ${JSON.stringify(a)}`);
+    if (!(a.gold > 0 && a.shop && !a.inClaim && a.claimShown && !a.told0 && a.done === 'done' && a.inDone && a.doorsInView && a.fits && a.told)) tap.ok = false;
+    if (w === 390) {
+      // its tap: the title, and the Marketplace open over it; the visit says the call sent it
+      const t = await p.evaluate(async () => {
+        document.querySelector('#cardEnd .ceShop').click();
+        await new Promise(r => setTimeout(r, 300));
+        const out = { cur: Screens.current, from: Store._from, rows: window.__rows.filter(r => r.kind === 'store').map(r => r.props.ev + ':' + (r.props.step || r.props.via || r.props.from)) };
+        Store.back();
+        out.back = Screens.current;
+        return out;
+      });
+      tap.where.push(JSON.stringify(t));
+      tap.go = t.cur === 'store' && t.from === 'title' && t.back === 'title' && t.rows.join() === 'prompt:seen,prompt:go,open:prompt';
+      // told once: the next paid end screen has no call
+      const b = await endRun(p, 'gold-call-again');
+      tap.again = b.gold > 0 && !b.shop;
+      tap.where.push('again ' + JSON.stringify({ gold: b.gold, shop: b.shop }));
+    }
+    await ctx.close();
+  }
+  ck('theFirstPaidEndScreenCallsAtTheMarketplaceOnceItsCardIsClaimed', tap.ok, rows.join(' | '));
+  ck('andItsTapOpensTheMarketplaceOverTheTitle', !!tap.go, tap.where[0] || 'never tapped');
+  ck('andItCallsOnlyOnce', !!tap.again, tap.where[1] || 'never asked');
+
+  // THE JOURNEY: games 1 and 2 lead to the journey's title — no call; game 3 won leads to the whole title — the call
+  const journey = async (done, g) => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+    await ctx.addInitScript((done) => { try {
+      localStorage.setItem('neo-prologue', JSON.stringify({ v: 1, at: Date.now(), veteran: false, done }));
+      localStorage.setItem('neo-cards-intro', '1');
+    } catch (e) {} }, done);
+    const p = await ctx.newPage();
+    p.on('pageerror', e => errs.push(String(e).slice(0, 300)));
+    await p.goto(URL0 + '?prologue=1', { waitUntil: 'domcontentloaded' });
+    await p.waitForFunction(() => typeof Screens !== 'undefined' && Screens.current === 'title' && typeof Gold !== 'undefined', null, { timeout: 30000 });
+    const r = await p.evaluate(async (g) => {
+      try { Boot.force(); } catch (e) {}
+      Deck._del(Gold.PROMPT_KEY);
+      const out = { active: Prologue.active() };
+      Scenarios.found('prologue_' + g);
+      Screens.show('playing'); S.paused = true;
+      G.end(true, 'the journey', g === 3 ? 'razed_rival_tc' : 'hall');
+      if (Prologue._held) Prologue.release();   // her last words, at once
+      for (let i = 0; i < 30 && Screens.current !== 'endgame'; i++) await new Promise(r => setTimeout(r, 100));
+      await new Promise(r => setTimeout(r, 300));
+      DeckScreens._skip();
+      const root = document.getElementById('cardEnd');
+      DeckScreens.claim();
+      for (let i = 0; i < 80 && root.querySelector('.ceBtns').dataset.s !== 'done'; i++) await new Promise(r => setTimeout(r, 100));
+      const shop = root.querySelector('.ceShop');
+      Object.assign(out, { gold: DeckScreens._view.gold, shop: !!shop && shop.getClientRects().length > 0, told: !!Deck._get(Gold.PROMPT_KEY), after: Prologue.active() });
+      if (shop && g === 3) {
+        shop.click();
+        await new Promise(r => setTimeout(r, 300));
+        out.cur = Screens.current;
+        out.pro = document.getElementById('scrTitle').classList.contains('pro');
+      }
+      return out;
+    }, g);
+    await ctx.close();
+    return r;
+  };
+  const t = Date.now();
+  const j1 = await journey({}, 1), j2 = await journey({ 1: t }, 2), j3 = await journey({ 1: t, 2: t }, 3);
+  ck('neverOnAJourneyGameOneOrTwo', j1.active && j1.gold > 0 && !j1.shop && !j1.told && j2.active && j2.gold > 0 && !j2.shop && !j2.told,
+    `game 1 ${JSON.stringify(j1)}; game 2 ${JSON.stringify(j2)}`);
+  ck('butAJourneyWonEndToEndLeadsToTheMarketplace', j3.gold > 0 && j3.shop && j3.told && !j3.after && j3.cur === 'store' && !j3.pro, JSON.stringify(j3));
+
+  // THE MARK on the title's Marketplace plate
+  {
+    const { p, ctx } = await page({ q: '?prologue=0' });
+    const r = await p.evaluate(async () => {
+      Deck._col = null; Deck._del(Deck.KEY); Deck.ensureStarter();
+      Deck._del(Gold.SEEN_KEY);
+      Screens.show('title');
+      const purse = n => { const c = Deck.col(); c.gold = n; Deck.saveCol(); };   // saveCol tells the plate (Deck.onChange)
+      const dot = () => {
+        const b = document.getElementById('btnTitleStore'), d = b && b.querySelector(':scope > .gNew');
+        return { dot: !!d && d.getClientRects().length > 0, label: b ? b.getAttribute('aria-label') : '' };
+      };
+      const B = Deck.CATALOG.find(c => c.tier === 'bronze').id, bp = Deck.price(B);
+      const out = { bronze: bp };
+      purse(0); out.none = dot();
+      purse(bp + 20); out.reach = dot();   // a CHILD of the plate (:scope > .gNew), never its ::before / ::after
+      out.opened = Store.open('title') && Screens.current === 'store';
+      Store.back();
+      out.cleared = dot();
+      purse(bp + 50); out.same = dot();   // nothing dearer within reach than at the visit
+      const iron = Deck.CATALOG.filter(c => c.tier === 'iron'), ip = Deck.price(iron[0].id);
+      purse(ip + 10); out.iron = dot();
+      // every card it could newly buy already held: nothing new
+      const c = Deck.col();
+      for (const x of Deck.CATALOG) if (Deck.price(x.id) > bp && Deck.price(x.id) <= ip + 10) c.counts[x.id] = 1;
+      Deck.saveCol(); out.held = dot();
+      return out;
+    });
+    await ctx.close();
+    ck('theMarketplacePlateMarksANewCardWithinReach', !r.none.dot && r.reach.dot && /new card within reach/.test(r.reach.label) && !/new card/.test(r.none.label),
+      `no gold: ${r.none.dot}; ${r.bronze + 20} gold, never visited: ${r.reach.dot} (${r.reach.label})`);
+    ck('andOpeningTheMarketplaceClearsIt', r.opened && !r.cleared.dot && !r.same.dot && r.iron.dot && !r.held.dot,
+      `opened ${r.opened}; after the visit ${r.cleared.dot}; a little more gold ${r.same.dot}; an Iron within reach ${r.iron.dot}; every new one held ${r.held.dot}`);
+  }
+  {
+    // the journey's title: no plate shown, no mark, and the storage that throws breaks nothing
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await ctx.addInitScript(() => { try { localStorage.setItem('neo-deck', JSON.stringify({ v: 1, gold: 900, counts: {} })); } catch (e) {} });
+    const p = await ctx.newPage();
+    p.on('pageerror', e => errs.push(String(e).slice(0, 300)));
+    await p.goto(URL0 + '?prologue=reset', { waitUntil: 'domcontentloaded' });
+    await p.waitForFunction(() => typeof Screens !== 'undefined' && Screens.current === 'title' && document.getElementById('scrTitle').classList.contains('pro'), null, { timeout: 30000 }).catch(() => {});
+    const j = await p.evaluate(() => {
+      const b = document.getElementById('btnTitleStore');
+      const out = { pro: document.getElementById('scrTitle').classList.contains('pro'), gold: Gold.balance(), dot: !!(b && b.querySelector('.gNew')), next: Gold.newCard(), due: Gold.promptDue(40) };
+      // a storage that throws: the calls answer, nothing raises
+      const gi = Storage.prototype.getItem, si = Storage.prototype.setItem;
+      Storage.prototype.getItem = () => { throw new Error('blocked'); };
+      Storage.prototype.setItem = () => { throw new Error('blocked'); };
+      try { Prologue._q = '0'; out.thrown = { next: Gold.newCard(), due: Gold.promptDue(40) }; Gold.sawStore(true); Gold.promptSeen(40); out.thrown.dueAfter = Gold.promptDue(40); }
+      catch (e) { out.threw = String(e); }
+      finally { Storage.prototype.getItem = gi; Storage.prototype.setItem = si; }
+      return out;
+    });
+    await ctx.close();
+    ck('neverOnTheJourneysTitle', j.pro && j.gold === 900 && !j.dot && j.next === null && j.due === false, JSON.stringify(j));
+    ck('andAStorageThatThrowsBreaksNothing', !j.threw && j.thrown && j.thrown.due === true && j.thrown.dueAfter === false, JSON.stringify(j.thrown || j.threw));
+  }
 }
 
 ck('noPageErrors', errs.length === 0, errs.slice(0, 4).join(' | ') || 'none');

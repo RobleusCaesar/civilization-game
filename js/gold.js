@@ -355,9 +355,81 @@ const Gold = {
   paintTitle() {
     const b = document.getElementById('btnTitleStore');
     if (!b) return;
-    const g = this.balance();
+    const g = this.balance(), fresh = !!this.newCard();
     b.querySelector('.tGoldN').textContent = this.short(g);
-    b.setAttribute('aria-label', 'Marketplace, ' + this.fmt(g) + ' gold in your purse');
+    b.setAttribute('aria-label', 'Marketplace, ' + this.fmt(g) + ' gold in your purse' + (fresh ? ', a new card within reach' : ''));
+    /* the mark is a CHILD of the plate, never a ::before/::after on it — the
+       night's plate draws itself with both (the Settings dot's rule) */
+    let d = b.querySelector('.gNew');
+    if (fresh && !d) { d = document.createElement('i'); d.className = 'gNew'; d.setAttribute('aria-hidden', 'true'); b.appendChild(d); }
+    else if (!fresh && d) d.remove();
+  },
+
+  /* ---------------- THE MARKETPLACE CALLS (operator: "The store: 0
+     purchases although 14 players can afford a card. After a player's first
+     gold reward, the end screen shows a one-time 'Visit the Store' prompt,
+     and the main menu marks the Store button when the player can afford
+     something new.") ----------------
+     A NEW CARD WITHIN REACH: the title's Marketplace plate wears a small dot
+     while the purse can buy a card the deck does not hold that it could NOT
+     buy when the Marketplace was last opened — the dearest price the purse
+     could pay at that visit is kept on the device (SEEN_KEY; a device that
+     never opened it reads 0), and opening the Marketplace clears the dot
+     (sawStore, from Store.onShow). Prices are the record's (Deck.price).
+     THE END SCREEN'S ONE CALL: the first end screen that pays gold from
+     which the Marketplace can be reached offers "Visit the Marketplace"
+     once its card is claimed (DeckScreens), shown once a device
+     (PROMPT_KEY) — never on the journey (its title has no Marketplace: a
+     journey game 1 or 2, or a game 3 lost; game 3 won leads to the whole
+     title, Prologue.active() is false by then). Both keys go through the
+     deck's storage helpers: a storage that throws keeps them for the
+     session. Telemetry rides the 'store' kind's own props (no migration):
+     ev 'prompt' with step 'seen' or 'go', and the visit it opens says
+     via 'prompt'. */
+  SEEN_KEY: 'neo-store-seen',
+  PROMPT_KEY: 'neo-store-prompt',
+  _journey() { try { return !!(window.Prologue && Prologue.active && Prologue.active()); } catch (e) { return false; } },
+  // the dearest card a purse of `gold` pays for (0: none)
+  reach(gold) {
+    let best = 0;
+    if (!window.Deck || !Deck.CATALOG) return 0;
+    for (const c of Deck.CATALOG) { const p = Deck.price(c.id); if (p > 0 && p <= gold && p > best) best = p; }
+    return best;
+  },
+  // a card the purse can buy now, not held, dearer than any it could buy at the last visit (null: none)
+  newCard() {
+    if (!this.on() || this._journey()) return null;
+    const g = this.balance(), seen = Math.max(0, Math.floor(+Deck._get(this.SEEN_KEY) || 0));
+    let best = null, bp = 0;
+    for (const c of Deck.CATALOG) {
+      const p = Deck.price(c.id);
+      if (p > 0 && p <= g && p > seen && !(Deck.count(c.id) > 0) && p > bp) { best = c.id; bp = p; }
+    }
+    return best;
+  },
+  /* the Marketplace opened (visit: a new visit begins): what the purse
+     reaches is seen, and the plate's dot goes. Asked again when the record's
+     purse lands, a visit keeps the most it reached — a card bought meanwhile
+     never lowers what was within reach */
+  sawStore(visit) {
+    if (!this.on()) return;
+    if (visit) this._reached = 0;
+    this._reached = Math.max(this._reached || 0, this.reach(this.balance()));
+    Deck._set(this.SEEN_KEY, String(this._reached));
+    this.paintTitle();
+  },
+  // the end screen's one call is owed: gold paid, the Marketplace reachable, never shown before
+  promptDue(gold) {
+    return this.on() && gold > 0 && !this._journey() && !Deck._get(this.PROMPT_KEY);
+  },
+  promptSeen(gold) {
+    if (Deck._get(this.PROMPT_KEY)) return;
+    Deck._set(this.PROMPT_KEY, String(Date.now()));
+    Deck.track('store', { ev: 'prompt', step: 'seen', gold: this.balance(), paid: gold | 0 });
+  },
+  // its tap (the visit it opens says so itself: Store.open's `via`)
+  promptGo() {
+    Deck.track('store', { ev: 'prompt', step: 'go', gold: this.balance() });
   },
 
   /* ---------------- THE COINS ---------------- */
@@ -542,6 +614,11 @@ ${gl}  100% { background-position: 0 0; }
 #btnTitleStore .tGold { display: inline-flex; align-items: center; gap: 3px; margin-left: 7px; padding: 0 6px 0 3px; height: 18px;
   border-radius: 9px; background: #1c140c; border: 1px solid #c9973e; box-sizing: border-box; pointer-events: none; }
 #btnTitleStore .tGoldN { font: 700 11px/1 var(--numfont); font-style: normal; letter-spacing: 0; color: #ffe7a0; font-variant-numeric: tabular-nums; }
+/* a new card within reach (Gold.newCard): a dot in the plate's corner, as
+   the Settings plate wears its unread note's — a child, never a pseudo */
+#btnTitleStore .gNew { position: absolute; z-index: 2; top: 6px; right: 7px; width: 10px; height: 10px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 35% 30%, #ff8a6e, #e2412b 60%, #a8220f); box-shadow: 0 0 0 2px #1d1007, 0 0 8px rgba(255,90,60,0.75); }
+#scrTitle.t2 #btnTitleStore .gNew { width: 9px; height: 9px; }
 /* the Settings page's purse (js/settings.js) */
 #scrSetx .sxGold { display: flex; align-items: center; gap: 7px; flex: 0 0 auto; font: 700 24px/1 var(--numfont); color: #ffe7a0;
   text-shadow: 0 1px 0 #000; font-variant-numeric: tabular-nums; }

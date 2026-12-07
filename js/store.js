@@ -46,6 +46,7 @@
 const Store = {
   el: null,
   _from: 'title',
+  _via: null,         // what sent the player here ('prompt'), said once with the visit
   _mode: 'land',      // 'land' | 'buy' | 'sell' | 'own'
   _id: null,          // the card held up
   _armedAt: 0,        // when a deal was armed (0: not armed)
@@ -113,9 +114,11 @@ const Store = {
     if (cur === 'title' || cur === 'store') return true;
     return cur === 'settings' && !(window.SettingsPage && SettingsPage.inGame);
   },
-  open(from, mode) {
+  // via: what sent the player here, for the visit's telemetry ('prompt': the end screen's call, Gold.promptDue)
+  open(from, mode, via) {
     if (!this.allowed()) return false;
     this._from = from === 'settings' ? 'settings' : 'title';
+    this._via = via === 'prompt' ? via : null;
     this._mode = ['buy', 'sell', 'own'].includes(mode) ? mode : 'land';
     Screens.show('store');
     return Screens.current === 'store';
@@ -239,11 +242,16 @@ const Store = {
     this.closeLook(true);
     this._shown = Gold.balance();
     this._applyMode(true);
-    Deck.track('store', { ev: 'open', gold: Gold.balance(), from: this._from });
+    Deck.track('store', Object.assign({ ev: 'open', gold: Gold.balance(), from: this._from }, this._via ? { via: this._via } : {}));
+    this._via = null;
+    // what the purse reaches now is seen: the title's mark on the plate goes (Gold.newCard)
+    if (Gold.sawStore) Gold.sawStore(true);
     // the record's purse and price list, asked as the hall opens
     if (Gold.mode() === 'cloud') {
       Deck.sync('store').then(() => {
         if (Screens.current === 'store' && !this._anim) { this._shown = Gold.balance(); this.render(); }
+        // the record's purse and prices are what was seen
+        if (Screens.current === 'store' && Gold.sawStore) Gold.sawStore();
       }).catch(() => {});
     }
   },
