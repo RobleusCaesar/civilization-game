@@ -66,14 +66,18 @@ const Scenarios = {
       /* TRIMMED TO ITS CORE (build 256 — the operator: "Keep only what's needed to raise
          the hall to level 2 … Rebalance game 1's costs so the shorter path still ends at a
          satisfying TC level 2"). The house's wood is in the stores (its line is one tap),
-         and the villager's food nearly so; the hall asks for all three goods the game
-         teaches, priced for four hands gathering by hand — no station, no road — so the
-         raise lands about four minutes in for the scripted player (tests/prologue.mjs),
-         about five for a person. It was 500 wood, 350 food and 500 stone (build 195),
-         earned by the lumber camp and the quarry that moved to game 2. */
+         and the villager's food nearly so; the hall asks for wood and stone, priced for
+         hands gathering by hand — no station, no road — so the raise lands about three
+         minutes in for the scripted player (tests/prologue.mjs), four or five for a
+         person. It was 500 wood, 350 food and 500 stone (build 195), earned by the lumber
+         camp and the quarry that moved to game 2. FOOD BUYS HANDS (build 257 — the
+         operator: "Food shouldn't be a requirement for the hall. How about using the time
+         to create new villagers and send them to increase the amounts they're
+         collecting"): the berries train the villagers who gather the hall's price
+         (Prologue's `feed` and `grow` beats); it asked 140 food too in build 256. */
       start: { food: 60, wood: 30, stone: 0, gold: 0 },
       storey: 1,
-      tc: { 2: { cost: { wood: 250, food: 140, stone: 110 }, time: 2, support: { n: 1, lv: 1 } } },
+      tc: { 2: { cost: { wood: 250, stone: 110 }, time: 2, support: { n: 1, lv: 1 } } },
       allowed: [],
       /* NO BUILD MENU (build 256, ONE TAP): every building game 1 asks for is set out on
          the map as a ghost the player taps (Prologue._trySuggest), so the Build button and

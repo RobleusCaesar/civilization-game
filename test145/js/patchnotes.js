@@ -22,10 +22,11 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
-    build: 256, date: '2026-12-07', title: 'A quicker first fire',
+    build: 257, date: '2026-12-07', title: 'A quicker first fire',
     items: [
       'A brand new player goes straight from the loading screen into the first game, with no menu to get past.',
-      'The first game is shorter: gather food, wood and stone, build a house, train a villager and raise the hall.',
+      'The first game is shorter: gather food, wood and stone, build a house, train villagers and raise the hall.',
+      'In the first game the hall asks only for wood and stone. Your berries train new villagers to gather it faster.',
       'The lumber camp, the quarry, the rally point, the road, the farm and the hunt now open the second game instead.',
       'When Mira asks for a building, it is already waiting on a good spot. Tap it once to build.',
       'Anywhere in the game, a building you have placed can be built by tapping it, as well as with the check mark.',
