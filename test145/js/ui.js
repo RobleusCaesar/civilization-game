@@ -130,7 +130,7 @@ const UI = {
      map always draw the live art (tests/art-pipeline.mjs §5b). Redraw one
      under its name and step MENU_ART_V. */
   MENU_ART_DIR: 'assets/ui/build/',
-  MENU_ART_V: 1,
+  MENU_ART_V: 2,
   MENU_ART_TIERS: { road: 3, wall: 3 },
   menuArt: {},      // name → the decoded picture; null while on the wire, false once it failed
   menuArtName(key) {
@@ -228,6 +228,15 @@ const UI = {
   buildMenu() {
     const el = document.getElementById('buildmenu');
     el.innerHTML = '';
+    /* a mouse wheel scrolls the row sideways — a desktop has no thumb to swipe
+       it, and five cards sat past the window's edge (build 254; the deck's
+       sheet does the same, js/deckui.js). Bound once: the menu is rebuilt. */
+    if (!el._wheel) {
+      el._wheel = true;
+      el.addEventListener('wheel', e => {
+        if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && el.scrollWidth > el.clientWidth + 1) { el.scrollLeft += e.deltaY; e.preventDefault(); }
+      }, { passive: false });
+    }
     for (const key of this.MENU_KEYS) {
       const d = CFG.BUILDINGS[key];
       if (d.noMenu) continue;   // claimed in the field, never bought (the Gold Mine)
@@ -518,6 +527,15 @@ const UI = {
           // half of placing well.
           this.placeDragging = true;
           this.placePtr = { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' };
+          /* TAP THE BUILDING TO BUILD IT (build 256, tests/placement.mjs §18):
+             a press on a PARKED ghost that lifts where it landed — never
+             dragged past the slop, never moved a cell — is the confirm. The
+             phone diagnosis: a player's first instinct is to tap the house,
+             and that tap parked it again and did nothing while the only door
+             was the 44px ✓ under it. A drag still moves it, and a press on a
+             ghost not yet parked (a desktop mouse's hover) only parks it. */
+          const g0 = this.placeGhost;
+          this.placePress = { x: e.clientX, y: e.clientY, far: 0, set: !!g0.set, gx: g0.x, gy: g0.y };
           this.placeGhostTo(e.clientX, e.clientY, e.pointerType === 'touch');
           this.downAt = null;
         } else if (this.armedSapper() && !panBtn) {
@@ -552,7 +570,7 @@ const UI = {
         this.terraDrag = null; this.terraGhost = null;
         this.moveDrag = null; this.moveDragArm = null; // …and the move tether
         if (this.boxArm || this.boxDrag) { this.boxArm = null; this.boxDrag = null; this.boxSync(); }
-        this.placeDragging = false; this.placePtr = null;   // ghost stays put; fingers zoom
+        this.placeDragging = false; this.placePtr = null; this.placePress = null;   // ghost stays put; fingers zoom
       }
       e.preventDefault();
     });
@@ -568,6 +586,8 @@ const UI = {
       if (this.pointers.size === 1) {
         if (this.placeDragging) {
           this.placePtr = { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' };
+          const pp = this.placePress;
+          if (pp) pp.far = Math.max(pp.far, Math.hypot(e.clientX - pp.x, e.clientY - pp.y));
           this.placeGhostTo(e.clientX, e.clientY, e.pointerType === 'touch');
         } else if (this.wallDrag) {
           this.extendWallDrag(R.screenToTile(e.clientX, e.clientY));
@@ -648,7 +668,13 @@ const UI = {
         // release parks the ghost where it sits and offers ✓/✗
         this.placeDragging = false;
         this.placePtr = null;
-        if (this.placeGhost) { this.placeGhost.set = true; this._placeCheck(); }
+        const pp = this.placePress; this.placePress = null;
+        const g1 = this.placeGhost;
+        if (g1) {
+          const tap = !!(pp && pp.set && pp.far <= this.QUICK_SLOP && g1.x === pp.gx && g1.y === pp.gy);
+          g1.set = true; this._placeCheck();
+          if (tap) this.confirmPlacement();
+        }
       } else if (this.wallDrag) {
         this.commitWallDrag();
         this.wallDrag = null; this.wallGhost = null;
@@ -717,7 +743,7 @@ const UI = {
       this.wallDrag = null; this.wallGhost = null;
       this.terraDrag = null; this.terraGhost = null;
       this.moveDrag = null; this.moveDragArm = null;
-      this.placeDragging = false; this.placePtr = null;   // ghost survives, unparked
+      this.placeDragging = false; this.placePtr = null; this.placePress = null;   // ghost survives, unparked
     });
     cv.addEventListener('wheel', e => {
       // IN PROPORTION TO THE GESTURE (tests/drag-move.mjs §10): a delta is
@@ -765,7 +791,7 @@ const UI = {
   PLACE_HYST: 0.18,      // tiles of stickiness past a cell boundary before the snap moves
   PLACE_EDGE: 44,        // css px band at the viewport edge that auto-pans while dragging
   // the line beside the ✗ until the ghost is parked (PX-11, tests/placement.mjs)
-  PLACE_HOW: 'Drag to place, then tap ✓',
+  PLACE_HOW: 'Drag to place, then tap it to build',
   /* A STATION'S CHIP SAYS THE WORK, NOT THE JOKE (tests/worked-ground.mjs,
      PX-07): the chip clips at 260px, and every station's whyGround leads
      with a joke and ends with the instruction — so on a tile that was never
@@ -817,6 +843,31 @@ const UI = {
       : 'No ground for this yet — explore or clear more land'), 'note');
     this.exitPlacement();
     this.setMenuCollapsed(false);
+  },
+
+  /* THE GHOST ALREADY STANDING (build 256 — the operator, on the journey's
+     placement data: "every placement shows a ghost of the building already
+     sitting on a good, valid spot near what it serves … pulsing … One tap on
+     the ghost confirms. The player can still drag or tap elsewhere to choose
+     a different spot"). Arms placement for `key` with the ghost PARKED on
+     (x, y) — no Build tab, no card — the menu folded so the whole map shows,
+     and `_suggest` set so the renderer breathes the ghost (R.drawPlaceGhost).
+     A tap on it builds (the placement press, above); a drag or a tap
+     elsewhere moves it as ever, and the breath stays with the suggested spot.
+     `builder` names who raises it, pulled off whatever they were doing (a
+     journey's hands are all at work), as a chosen builder is. Refused (and
+     nothing armed) when the spot is not a place it may stand. */
+  suggestPlace(key, x, y, opts) {
+    const v = Bld.canPlace('P', key, x, y, { noCost: true, noSeal: true });
+    if (!v || !v.ok) return false;
+    if (this.placing !== key) { if (this.placing) this.exitPlacement(); this.enterPlacement(key); }
+    if (this.placing !== key) return false;
+    this.placeGhost = { x, y, set: true };
+    this.setMenuCollapsed(true, true);
+    this._placeCheck();
+    this._suggest = { key, x, y, t0: performance.now() };
+    if (opts && opts.builder) this.builderFor = opts.builder;
+    return true;
   },
 
   /* the cached validity map: 0 = valid origin, 1 = invalid, 255 = draw no
@@ -968,11 +1019,15 @@ const UI = {
     // the materials land: a ring of dust billows out from under the new site
     if (R.startPlacePoof) R.startPlacePoof(g.x, g.y, Bld.size(key));
     this.cue('place');   // the voice that exists ('confirm' had none)
+    // what the journey's telemetry asks of a placement: by its suggested ghost, and where (UI.suggestPlace)
+    const sg = this._suggest && this._suggest.key === key ? this._suggest : null;
+    this.lastPlace = { key, sug: !!sg, moved: !!(sg && (sg.x !== g.x || sg.y !== g.y)), t: performance.now() };
     this.exitPlacement();
   },
   // ✗ / Esc: the ghost is discarded, the menu reopens with the selection
   // intact — one tap on the map tries again, one tap on the lit button quits
   cancelPlacement() {
+    this._suggest = null;
     this.placeGhost = null;
     this.placeVerdict = null;
     this.placeDragging = false;
@@ -991,7 +1046,8 @@ const UI = {
     this.placeMapStamp = null;
     this.placeVerdict = null;
     this.placeDragging = false;
-    this.placePtr = null;
+    this.placePtr = null; this.placePress = null;
+    this._suggest = null;
     this._placeCueOk = null;
     this._placeDom(false);
     this.refreshMenu();
@@ -3507,7 +3563,7 @@ const UI = {
       const n = w.rate.n >= 10 ? Math.round(w.rate.n) : Math.round(w.rate.n * 10) / 10;
       extra = ` <b style="color:${this.RES_TINT[w.rate.res] || '#e8d9b0'}">+${n} ${w.rate.res}/day</b>`;
     } else if (w.left != null) {
-      extra = ` <b>${Math.ceil(w.left * 10) / 10}d left</b>`;
+      extra = ` <b>${this.daysLeft(w.left)}d left</b>`;
     } else if (w.pct != null) {
       extra = ` <b>${w.pct}%</b>`;
     }
@@ -3534,7 +3590,7 @@ const UI = {
       // those in place so the layout doesn't jump every time you queue a unit
       let sig = ['b', b.id, b.level, b.construction > 0, b.upgrading > 0,
         !!Bld.cancelWork(b), this.confirmCancel === b.id,
-        b.level < 3 && Bld.canUpgrade(b).ok, b.hp < b.maxhp, Bld.hasWorker(b), Bld.queued(b),
+        b.level < 3 && Bld.canUpgrade(b).ok, b.hp < b.maxhp, Bld.hasWorker(b), Bld.queued(b), this.upgradeShortSig(b),
         d.needsWorker ? Bld.workersAssigned(b) + '/' + Bld.workersActive(b) : '-',
         !!b.rally, this.confirmDemolish === b.id,
         // the gate lever reads the OPPOSITE of the door's state, so the
@@ -3949,6 +4005,28 @@ const UI = {
      (UI.armConfirm) and the armed button keeps its slot, saying what comes
      back — half a row like every action (TWO TO A ROW, index.html). ONE
      WRITER for every such button, so the four can never drift apart. */
+  /* AN UPGRADE'S PRICE SAYS WHAT IS SHORT (build 254). A greyed Upgrade
+     used to read its price and then " — Not enough resources", which wrapped
+     under the price on a phone ("— Not / enough resources"). Short of goods
+     alone, the price wears the build cards' own red on the goods still
+     short (costHtml); any other refusal (the hall's storey, the town's
+     support, busy) still says why after the price. */
+  upgradePrice(up, cost) {
+    if (!up.ok && up.short) return this.costHtml(cost);
+    return Bld.costStr(cost) + (up.ok ? '' : ' — ' + up.why);
+  },
+  // which goods an upgrade is still short of — the red price follows the stores
+  upgradeShortSig(b) {
+    const d = Bld.def(b.key), nx = d && d.levels && d.levels[b.level];
+    if (!nx || !nx.cost || b.level >= 3) return '-';
+    return Object.keys(nx.cost).filter(k => (S.res[k] || 0) < nx.cost[k]).join('');
+  },
+  /* ONE WAY TO SAY HOW LONG WORKS HAVE LEFT (build 254): the builder's work
+     line rounded up to a tenth while the call-off button beside it rounded up
+     to a whole day, so one panel said "1.4d left" and "2d left" for the same
+     job. Every countdown asks this: a tenth of a day under ten, whole days
+     past that. */
+  daysLeft(n) { n = Math.max(0, +n || 0); return n >= 10 ? Math.ceil(n) : Math.ceil(n * 10) / 10; },
   worksButton(o) {
     const bar = o.frac == null ? '' :
       `<span class="cwTrack"><span class="cwBar" style="width:${Math.round(Math.max(0, Math.min(1, o.frac)) * 100)}%"></span></span>`;
@@ -3965,7 +4043,7 @@ const UI = {
     return this.worksButton({
       act: 'cancelbuild', attr: ` data-bid="${b.id}"`, armed: this.confirmCancel === b.id,
       label: up ? `Cancel Lv ${b.level + 1}` : 'Cancel build',
-      left: Math.ceil((up ? b.upgrading : b.construction) / rate),
+      left: this.daysLeft((up ? b.upgrading : b.construction) / rate),
       // a site carries no total of its own (its build time is the level's),
       // so the bar is the upgrade's alone
       frac: up ? 1 - b.upgrading / (b.upgTotal || b.upgrading) : null,
@@ -4072,7 +4150,7 @@ const UI = {
       if (!wb) return;
       const up = wb.upgrading > 0, n = up ? wb.upgrading : wb.construction;
       const left = btn.querySelector('.cwLeft'), bar = btn.querySelector('.cwBar');
-      if (left && n > 0) left.textContent = Math.ceil(n / Units.buildRate(wb)) + 'd';
+      if (left && n > 0) left.textContent = this.daysLeft(n / Units.buildRate(wb)) + 'd';
       if (bar && up) bar.style.width = Math.round(Math.max(0, Math.min(1, 1 - wb.upgrading / (wb.upgTotal || wb.upgrading))) * 100) + '%';
     });
     if (this.sel.type === 'bld') {
@@ -4108,7 +4186,7 @@ const UI = {
       const wc = panel.querySelector('[data-act="cancelwalls"]');
       if (wc && b.wallUp > 0) {
         const left = wc.querySelector('.cwLeft'), bar = wc.querySelector('.cwBar');
-        if (left) left.textContent = Math.ceil(b.wallUp / Units.buildRate(b)) + 'd';
+        if (left) left.textContent = this.daysLeft(b.wallUp / Units.buildRate(b)) + 'd';
         if (bar) bar.style.width = Math.round(Math.max(0, Math.min(1, 1 - b.wallUp / (b.wallUpTotal || 1))) * 100) + '%';
       }
     }
@@ -4121,9 +4199,9 @@ const UI = {
       let sub = `HP ${Math.ceil(b.hp)}/${b.maxhp}`;
       // days at the pace the works really go (a running card's quicker hands — Units.buildRate)
       if (b.construction > 0)
-        sub += ` — ${Math.ceil(b.construction / Units.buildRate(b))}d of work left${this.waitWord(b)}`;
+        sub += ` — ${this.daysLeft(b.construction / Units.buildRate(b))}d of work left${this.waitWord(b)}`;
       else if (b.upgrading > 0)
-        sub += ` — upgrading ${Math.ceil(b.upgrading / Units.buildRate(b))}d left${this.waitWord(b)}`;
+        sub += ` — upgrading ${this.daysLeft(b.upgrading / Units.buildRate(b))}d left${this.waitWord(b)}`;
       else if (b.hp < b.maxhp && Bld.hasWorker(b)) sub += ' — under repair';
       else if (b.hp < b.maxhp && Bld.queued(b)) sub += ' — repair queued for a builder';
       if (b.owner === 'P' && !b.construction && Bld.def(b.key).needsWorker) {
@@ -4144,7 +4222,7 @@ const UI = {
         // …and a road's tenth beside a station (Bld.roadBoost), never on top of the bond's
         const rm = Bld.roadMult(b, 'yield');
         sub += ' — ' + Object.entries(lv.out).map(([k, v]) => `+${Math.round(v * shown * Bld.nearBonus(b) * hs * cm * rm * 10) / 10} ${k}/day`).join(', ');
-        if (Bld.maxWorkers(b) > 1) sub += crew ? '' : ' (per worker)';
+        if (!crew) sub += Bld.maxWorkers(b) > 1 ? ' (per worker)' : ' (once worked)';   // never a rate beside "no production" unexplained (build 254)
       }
       if (lv.pop) sub += ` — +${lv.pop} pop`;
       /* THE HOMESTEAD, IN GOLD (tests/homestead.mjs). Both halves say what the
@@ -4278,7 +4356,7 @@ const UI = {
           const cost = d.levels[b.level].cost;
           // half a row, first in the grid: the barracks reads Upgrade |
           // Defender, then Axeman | Champion (TWO TO A ROW, index.html)
-          html += `<button class="abtn ${up.ok ? '' : 'cant'}" data-act="upgrade">⬆ Upgrade to Lv ${b.level + 1}<small>${Bld.costStr(cost)}${up.ok ? '' : ' — ' + up.why}</small></button>`;
+          html += `<button class="abtn ${up.ok ? '' : 'cant'}" data-act="upgrade">⬆ Upgrade to Lv ${b.level + 1}<small>${this.upgradePrice(up, cost)}</small></button>`;
         }
         // a full-row hint breaks the row it stands in (TWO TO A ROW): it goes
         // after every action, so Repair pairs with the gate's lever or Build
@@ -4315,7 +4393,10 @@ const UI = {
           for (const [uk, spec] of Object.entries(d.train)) {
             const ct = Bld.canTrain(b, uk);
             const tCost = window.Cards ? Cards.trainCost('P', uk, spec.cost) : spec.cost;
-            html += `<button class="abtn ${ct.ok ? '' : 'cant'}" data-act="train" data-unit="${uk}">Train ${CFG.UNITS[uk].name}<small>${Bld.costStr(tCost)}</small><span class="tq" aria-hidden="true"></span><span class="ttrack" aria-hidden="true"><span class="tbar"></span></span></button>`;
+            // a rank the yard's storey does not reach yet says so where it is greyed,
+            // as the Upgrade beside it does — the price alone read as a dead button (build 254)
+            const gate = spec.reqLevel && b.level < spec.reqLevel ? `Needs Lv ${spec.reqLevel} · ` : '';
+            html += `<button class="abtn ${ct.ok ? '' : 'cant'}" data-act="train" data-unit="${uk}">Train ${CFG.UNITS[uk].name}<small>${gate}${Bld.costStr(tCost)}</small><span class="tq" aria-hidden="true"></span><span class="ttrack" aria-hidden="true"><span class="tbar"></span></span></button>`;
           }
           // the TC's shelter button rides beside Train Villager so the grid
           // stays packed — pointless buttons below simply don't render
@@ -4362,7 +4443,7 @@ const UI = {
             html += this.worksButton({
               act: 'cancelwalls', armed: this.confirmCancel === 'walls',
               label: `Cancel walls Lv ${b.wallUpTarget}`, name: 'Every wall & gate',
-              left: Math.ceil(b.wallUp / Units.buildRate(b)),
+              left: this.daysLeft(b.wallUp / Units.buildRate(b)),
               frac: 1 - b.wallUp / (b.wallUpTotal || 1),
               what: 'the wall works', back: Bld.costStr(Bld.wallUpRefund(b)),
               stays: `walls stay Lv ${S.wallLevel || 1}`,
@@ -4635,7 +4716,7 @@ const UI = {
           act: 'brcancel', armed: this.confirmCancel === 'bridge',
           label: `Cancel Lv ${br.upTo}`,
           name: onWorks ? `${onWorks} sapper${onWorks > 1 ? 's' : ''} on site` : 'Reinforcing',
-          left: Math.ceil(br.upgrading / Units.buildRate(br)),
+          left: this.daysLeft(br.upgrading / Units.buildRate(br)),
           frac: 1 - br.upgrading / (br.upTotal || br.upgrading),
           what: 'the bridge works', back: Bld.costStr(Bld.bridgeUpRefund(br)),
           stays: `stays Lv ${lv}`,
@@ -4958,7 +5039,7 @@ const UI = {
         } else {
           const up = Bld.canUpgrade(wb), cost = CFG.BUILDINGS[wb.key].levels[wb.level].cost;
           html += `<button class="abtn ${up.ok ? '' : 'cant'}" data-act="upres">⬆ Upgrade ${rn} to Lv ${wb.level + 1}` +
-            `<small>${Bld.costStr(cost)}${up.ok ? '' : ' — ' + up.why}</small></button>`;
+            `<small>${this.upgradePrice(up, cost)}</small></button>`;
         }
       }
       // a bow on a tower's platform comes down from its own panel (js/lookout.js)

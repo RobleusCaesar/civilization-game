@@ -22,11 +22,53 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
-    build: 252, date: '2026-12-06', title: 'A real European forest',
+    build: 256, date: '2026-12-07', title: 'A quicker first fire',
+    items: [
+      'A brand new player goes straight from the loading screen into the first game, with no menu to get past.',
+      'The first game is shorter: gather food, wood and stone, build a house, train a villager and raise the hall.',
+      'The lumber camp, the quarry, the rally point, the road, the farm and the hunt now open the second game instead.',
+      'When Mira asks for a building, it is already waiting on a good spot. Tap it once to build.',
+      'Anywhere in the game, a building you have placed can be built by tapping it, as well as with the check mark.',
+      'Skip the journey can be found over the first game and in the pause menu.',
+      'Music and sound wait for your first tap, and play on more phones and browsers.',
+      'After your first gold reward, the end screen points you to the Marketplace, and its button wears a red dot when you can afford a card you do not have.',
+    ],
+  },
+  {
+    build: 255, date: '2026-12-07', title: 'Fields in the land',
+    items: [
+      'Farms are redrawn as rounded fields set into the land, with raised ridges of crop instead of a flat square.',
+      'Each level grows a different crop behind its own boundary: sprouts behind a woven hurdle, barley behind a brushwood hedge, then ripe wheat behind a stone wall with stooks and a scarecrow.',
+      'The level 3 farm no longer has a house on it.',
+      'A farm worked by one villager is tended from its edge, so you can see her hoe the field.',
+      'A burning farm burns as a field, and a destroyed one leaves its own burnt field instead of a burnt hut.',
+      'A new farm is staked out, its ridges raised and then sown as it is built.',
+    ],
+  },
+  {
+    build: 254, date: '2026-12-06', title: 'The small things',
+    items: [
+      'A new, more detailed first Town Center: a great roundhouse under layered thatch with a carved stag post at its door.',
+      'The level 3 Town Center now rises in three proper building stages instead of flat drawings.',
+      'Hearth smoke drifts up in soft round wisps from the smoke hole, instead of grey squares.',
+      'Villagers and soldiers walking behind a house, the hall or a workshop are hidden behind it instead of standing on its roof.',
+      'Two workers at a lumber camp, quarry or mine stand at either side of it, so you can see the work between them.',
+      'Hunters at the lodge tend the hides on the racks instead of swinging an axe over the fire.',
+      'Lone berry bushes are always drawn in the same style as the rest.',
+      'A building site no longer shows a health bar until it is actually attacked, and its progress bar is never hidden behind trees.',
+      'Days left on a build read the same everywhere, and a greyed out train or upgrade button says what it is waiting for, with the missing goods in red.',
+      'The mouse wheel scrolls the build menu on a computer.',
+      'The first game no longer shows an empty build bar before you can build.',
+      'The New Game, origin, loading, guide, settings and reward screens were tidied: matching lettering and buttons, nothing overlapping, and pages that no longer jump around.',
+    ],
+  },
+  {
+    build: 253, date: '2026-12-06', title: 'A real European forest',
     items: [
       'The forests are drawn again as real European woods: full, leafy beeches, limes and oaks, and stands of dark spruce, every tree taller than the people who fell it.',
       'Every wood is a mix of great trees, small young trees and undergrowth: bushes, ferns, saplings, wildflowers, fallen logs, mushrooms and mossy rocks.',
-      'Broadleaf woods grow wide oaks, tall limes, leaning trees and birches in clumps of their own kind, and no two trees side by side look alike.',
+      'Broadleaf woods grow wide oaks, tall limes and birches in clumps of their own kind, with the odd leaning tree at the edge, and no two trees side by side look alike.',
+      'The small things of the forest floor are bigger and more detailed: clusters of porcini and parasol mushrooms, clumps of bluebells, young beech saplings and mossy slate rocks.',
       'Some woods are evergreen: tall spruce and blue-green fir over a dark floor of fallen needles and cones.',
       'A wood thins out gradually toward open meadow, keeps back from the shore, and grows sparse and rocky at the foot of the mountains.',
       'Big forests open onto quiet glades, with a trail leading in.',

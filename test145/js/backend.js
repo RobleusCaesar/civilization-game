@@ -543,7 +543,8 @@ const Backend = {
         for (const p of e) if (p.name === 'first-paint' || p.name === 'first-contentful-paint') paint = paint == null ? p.startTime : Math.min(paint, p.startTime);
       } catch (e) {}
       if (paint != null) this.step('splash', { ms: paint });
-      if (B.done && B.liftAt != null) this.step('title', { ms: B.liftAt });
+      // `auto`: a brand-new device's splash lifted onto its first game, never a menu (build 256)
+      if (B.done && B.liftAt != null) this.step('title', B.auto ? { ms: B.liftAt, auto: 1 } : { ms: B.liftAt });
     } catch (e) {}
   },
   // a played world's clock, asked a frame at a time by G.frame (cheap: two

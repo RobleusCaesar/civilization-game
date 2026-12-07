@@ -48,6 +48,7 @@ const Prologue = {
      crash snapshot, the draft help read) is a veteran and never sent on the
      journey; a fresh one is. ?prologue=reset forgets the record (testing). */
   prog() {
+    // (?prologue=new forgets nothing: it lets an automated browser meet the no-title open, on a fresh device or not)
     if (this._q === 'reset' && !this._reset) {
       this._reset = true;
       try { if (window.Screens && Screens.lsDel) Screens.lsDel(this.KEY); else localStorage.removeItem(this.KEY); } catch (e) {}
@@ -56,7 +57,7 @@ const Prologue = {
     if (!p || typeof p !== 'object') {
       let vet = false;
       try { vet = !!(window.Screens && Screens.gamesFounded && Screens.gamesFounded() > 0); } catch (e) {}
-      if (this._q === '1' || this._q === 'reset') vet = false;
+      if (this._q === '1' || this._q === 'reset' || this._q === 'new') vet = false;
       p = { v: 1, at: Date.now(), veteran: vet, done: {} };
       this._set(p);
     }
@@ -69,7 +70,7 @@ const Prologue = {
   active() {
     if (!(typeof CFG !== 'undefined' && CFG.PROLOGUE && CFG.PROLOGUE.ON) || !window.Scenarios) return false;
     if (this._q === '0') return false;
-    if (this.automated() && this._q !== '1' && this._q !== 'reset') return false;
+    if (this.automated() && this._q !== '1' && this._q !== 'reset' && this._q !== 'new') return false;
     const p = this.prog();
     if (p.skipped || p.veteran) return false;
     return this.next() <= 3;
@@ -81,11 +82,95 @@ const Prologue = {
     p.done[g] = Date.now();
     this._set(p);
   },
-  skip(from) {
+  skip(from, at) {
     const p = this.prog();
     p.skipped = Date.now();
     this._set(p);
-    this.track('skip', { from: from || 'title', game: this.next() });
+    this.track('skip', Object.assign({ from: from || 'title', game: this.next() }, at ? { at } : {}));
+  },
+  /* A BRAND-NEW DEVICE NEVER SEES THE TITLE (build 256 — the operator: "~30% of
+     brand-new players see the title and never tap New Game … A device with no
+     history skips the title screen: splash → straight into game 1's establishing
+     glide over the preloaded map → the Elder's first line"). A device on its
+     journey that has never entered a journey world (the record's `began`) opens
+     game 1 from behind the splash (autoBegin, from onTitle); every device that
+     has — a reload mid-game 1, a returning player — meets the title as ever. An
+     automated browser meets it only with ?prologue=new (?prologue=reset and =1
+     keep the title, for the suites that press BEGIN). */
+  fresh() {
+    if (!this.active() || this.next() !== 1) return false;
+    const p = this.prog();
+    if (p.began || (p.done && p.done[1])) return false;
+    if (this.automated() && this._q !== 'new') return false;
+    return true;
+  },
+  _autoBegin() {
+    if (this._autoTried) return false;
+    this._autoTried = true;
+    const t = document.getElementById('scrTitle');
+    // nothing of the menu while the world opens: the logo stands alone over the night
+    if (t) t.classList.add('t2auto');
+    // the splash holds for the world (a fade onto the glide), or lets go onto the logo
+    // and the plaque after a breath if the art is still on its way (Boot.WAIT_SOFT_MS)
+    if (window.Boot && Boot.hold && !Boot.done) { Boot.auto = true; Boot.hold(); }
+    setTimeout(() => {
+      if (!window.Screens || Screens.current !== 'title') return;
+      this.begin();
+      // a world that never opened: the title comes back as it is for a returning device
+      // (never while it is still being entered: a slow phone's plaque can stand longer than that)
+      const back = () => {
+        if (Screens.current !== 'title' || !t) return;
+        if (Screens.opening && Screens.opening()) { setTimeout(back, 2000); return; }
+        t.classList.remove('t2auto'); this._autoTried = true; Screens.onTitle();
+      };
+      setTimeout(back, 26000);
+    }, 0);
+    return true;
+  },
+  /* "Skip the journey" from inside a journey world (build 256: "a small link during
+     the glide and in the pause menu"): the journey is skipped for good, the world is
+     left as a walk-away (its crash-net copy dropped, so Continue never offers it), and
+     the title opens as it does for any returning device */
+  skipFromGame(at) {
+    this.skip('game', at || 'menu');
+    this._pre = null; this._endS = null;
+    this._skipGlideOff();
+    try { if (typeof G !== 'undefined' && G.noteLeaving) G.noteLeaving(); } catch (e) {}
+    try { if (window.Backend && Backend.clearLocalSnapshot) Backend.clearLocalSnapshot(); } catch (e) {}
+    if (window.Screens) { Screens._demo = false; Screens.show('title'); }
+  },
+  // two taps arm and fire a skip (a slip never ends the journey)
+  _armTap(el, idle, armed, go) {
+    const now = performance.now();
+    if (!(el._arm && now - el._arm < 2800)) {
+      el._arm = now; el.textContent = armed; el.classList.add('arm');
+      clearTimeout(el._armT);
+      el._armT = setTimeout(() => { el.textContent = idle; el.classList.remove('arm'); el._arm = 0; }, 2800);
+      return;
+    }
+    el._arm = 0; clearTimeout(el._armT);
+    el.textContent = idle; el.classList.remove('arm');
+    go();
+  },
+  /* the small link over the first game's glide and its first line (SKIP_GLIDE_MS) */
+  SKIP_GLIDE_MS: 12000,
+  _skipGlideOn() {
+    if (!(typeof S !== 'undefined' && S && S.scenario === 'prologue_1') || !this.active()) return;
+    let el = document.getElementById('proSkipGlide');
+    if (!el) {
+      el = document.createElement('button');
+      el.id = 'proSkipGlide'; el.type = 'button'; el.textContent = 'Skip the journey';
+      el.addEventListener('click', e => { e.stopPropagation(); this._armTap(el, 'Skip the journey', 'Tap again to skip', () => this.skipFromGame('glide')); });
+      document.body.appendChild(el);
+    }
+    el.style.display = '';
+    clearTimeout(this._skipGT);
+    this._skipGT = setTimeout(() => this._skipGlideOff(), this.SKIP_GLIDE_MS);
+  },
+  _skipGlideOff() {
+    clearTimeout(this._skipGT);
+    const el = document.getElementById('proSkipGlide');
+    if (el) el.style.display = 'none';
   },
 
   /* ================= TELEMETRY (Backend.lesson, migration 0018) ================= */
@@ -101,6 +186,7 @@ const Prologue = {
     this._css();
     const on = this.active();
     t.classList.toggle('pro', on);
+    if (on && this.fresh() && !this._autoTried && this._autoBegin()) return;
     let btn = document.getElementById('btnBegin');
     let skip = document.getElementById('btnSkipJourney');
     if (!on) { if (btn) btn.remove(); if (skip) skip.remove(); return; }
@@ -237,9 +323,11 @@ const Prologue = {
     if (Screens._founding) return;
     const g = this.next();
     if (g > 3) { Screens.onTitle(); return; }
-    if (window.Backend && Backend.step) Backend.step('newgame');   // the first-minute funnel's door
+    if (window.Backend && Backend.step) Backend.step('newgame', this._autoTried && window.Boot && Boot.auto ? { auto: 1 } : null);   // the first-minute funnel's door
     if (!(this.holding() && S.scenario === 'prologue_' + g)) this.found(g, true);
     this._pre = null;
+    // a journey world entered: this device is no longer brand-new (fresh)
+    const p = this.prog(); if (!p.began) { p.began = Date.now(); this._set(p); }
     this._enterGame(g);
   },
   _enterGame(g) {
@@ -407,7 +495,12 @@ const Prologue = {
     let best = null, bd = 1e9;
     for (const u of this.vils()) {
       if (this.buildsAt(u, w)) continue;
-      const rank = this.isIdle(u) ? 0 : u.task && u.task.type === 'work' ? 2 : 1;
+      /* a station's hand last: the lumber camp's first (wood is the plentiful good), then
+         the quarry's (the hall's storeys want stone), a FIELD's last of all — the food feeds
+         the soldiers the lesson trains (build 256: game 2's opening raises a camp, a quarry
+         and a farm from the same few hands, and the barracks took the new farm's only hand) */
+      const wb = u.task && u.task.type === 'work' ? Bld.get(u.task.id) : null;
+      const rank = this.isIdle(u) ? 0 : wb ? (wb.key === 'farm' ? 3 : wb.key === 'quarry' ? 2.5 : 2) : u.task && u.task.type === 'work' ? 2 : 1;
       const d = (Bld.cx(w) - u.x) ** 2 + (Bld.cy(w) - u.y) ** 2 + rank * 1e6;
       if (d < bd) { bd = d; best = u; }
     }
@@ -451,6 +544,81 @@ const Prologue = {
     const g = CFG.GATHER[S.map.terrain[(t.y | 0) * CFG.W + (t.x | 0)]];
     return !!g && this.gatherers(g.res).length > 0;
   },
+  /* ================= ONE TAP (build 256) =================
+     The operator, on ~120 new players: "Placement is the wall: the guide's hand
+     had to show 89% of players how to place the house … Each placement step loses
+     players. Phones are worse than desktop at every step." The diagnosis on a phone:
+     the line named a place the camera was not showing, the chain was four taps (the
+     Build tab, the card, the camera's jump, the ✓), the ghost stood in a grid of
+     "not here" cells, and the tap every player tries first — on the house itself —
+     did nothing; only the 44px ✓ under it built. So where the journey SUGGESTS a
+     building (game 1: every one; game 2: the first of each kind this device places),
+     its ghost already stands on good ground near what it serves (`spot`), breathing,
+     and one tap on it builds (UI.suggestPlace). A drag or a tap elsewhere still moves
+     it; ✗ lets it go — game 1 (which has no build menu) sets it out again after a
+     breath, game 2 falls back to the build chain below. */
+  suggests(key) {
+    const g = typeof Scenarios !== 'undefined' && Scenarios.game ? Scenarios.game() : 0;
+    if (g === 1) return true;
+    if (g === 2) { const p = this.prog(); return !(p.placed && p.placed[key]); }
+    return false;
+  },
+  sugOn(key) { return typeof UI !== 'undefined' && !!UI._suggest && UI._suggest.key === key && UI.placing === key; },
+  sugText(key, on, off) { return this.sugOn(key) ? on : off; },
+  // a kind this device has placed on the journey: game 2 suggests only the first of each
+  notePlaced(key) {
+    const p = this.prog();
+    p.placed = p.placed || {};
+    if (!p.placed[key]) { p.placed[key] = Date.now(); this._set(p); }
+  },
+  // the suggestion's ground: the beat's spot (a mark, or a function), or the nearest good ground round it
+  spotFor(key, spot) {
+    const m = typeof spot === 'function' ? spot.call(this) : this.mark(spot);
+    if (!m) return null;
+    const mx = Math.floor(m.x), my = Math.floor(m.y);
+    const ok = (x, y) => { try { const v = Bld.canPlace('P', key, x, y, { noCost: true, noSeal: true }); return !!(v && v.ok); } catch (e) { return false; } };
+    if (ok(mx, my)) return { x: mx, y: my };
+    let best = null, bd = 1e9;
+    for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+      const d = Math.hypot(dx, dy);
+      if (d >= bd || !ok(mx + dx, my + dy)) continue;
+      bd = d; best = { x: mx + dx, y: my + dy };
+    }
+    return best;
+  },
+  SUG_AGAIN_MS: 2600,   // game 1: a suggestion let go (✗) is set out again after this
+  /* asked every tick of a build beat's line: set the ghost out on its ground */
+  _trySuggest(b) {
+    if (!b || !b.key || !b.spot || typeof UI === 'undefined' || !UI.suggestPlace) return;
+    if (!this.suggests(b.key) || UI.placing || !window.Screens || Screens.current !== 'playing') return;
+    if ((window.DeckUI && DeckUI.open) || (window.Deck && Deck.acting && Deck.acting()) || this._asking) return;
+    if (b.ack && b.ack.call(this)) return;
+    const now = this.now(), s = this._sug;
+    if (s && s.id === b.id && (Scenarios.game() !== 1 || now - s.t < this.SUG_AGAIN_MS)) return;
+    this._sug = { id: b.id, t: now };
+    const at = this.spotFor(b.key, b.spot);
+    if (!at) return;
+    // the hands are all at work in game 1: the nearest is the builder (as a chosen builder is pulled off his work)
+    let hand = this.selVil();
+    if (!hand && Scenarios.game() === 1) hand = this.handFor({ key: b.key, owner: 'P', x: at.x, y: at.y, sz: Bld.size(b.key) });
+    if (UI.sel && UI.deselect) UI.deselect();
+    // the card the line's own `on` opens (said later this same tick): opened first, so the line is
+    // said once, with its ghost, never its other words for a tick
+    try { if (Scenarios.allows && !Scenarios.allows(b.key) && Scenarios.unlock) Scenarios.unlock(b.key); } catch (e) {}
+    // refused all the same: try again next tick
+    if (!UI.suggestPlace(b.key, at.x, at.y, { builder: hand ? hand.id : null })) this._sug = null;
+  },
+  /* game 1's storey: the nearest hand goes to build the moment the Upgrade is
+     ordered (once — the hands phase takes over if he is pulled away) */
+  raiseHands() {
+    const tc = this.tc();
+    if (!tc || !(tc.upgrading > 0) || Scenarios.game() !== 1 || this._raised === tc.id) return;
+    this._raised = tc.id;
+    if (this.builders(tc).length) return;
+    const u = this.handFor(tc);
+    if (u && Units.assignBuild) Units.assignBuild(u, tc);
+  },
+
   /* THE BUILD CHAIN: the Build tab → the card (marked NEW) → the ghost
      already standing on the right ground → ✓. One ring at a time, wherever
      the player is in it. */
@@ -465,6 +633,12 @@ const Prologue = {
         // finger moves it onto ground it cannot take, and a tap on the site
         // jumps it back (the ✓ there is greyed and answers nothing)
         const v = UI.placeVerdict;
+        // ONE TAP: a suggested ghost is its own target — the building itself, wherever it stands
+        const g = UI.placeGhost;
+        if (this.sugOn(key) && g && g.set && !UI.placeDragging && (!v || v.ok)) {
+          const sz = Bld.size(key);
+          return { x: g.x + sz / 2, y: g.y + sz / 2, r: 0.42 * sz + 0.25 };
+        }
         if ((!v || v.ok) && this.vis('#placeOk')) return { sel: '#placeOk' };
         const m = this.siteMark(site); return m || null;
       }
@@ -848,6 +1022,19 @@ const Prologue = {
      next thing … can take between two and three seconds to pop up … shoot
      for a second at Max"): every line follows the ORDER, never its result. */
   SCRIPTS: {
+    /* THE FIRST FIRE, TRIMMED TO ITS CORE (build 256 — the operator, on ~120 new
+       players: "Game 1 runs ~22 steps and 7.8 min median vs a 5 min target; only 22%
+       of starters win it … Keep only what's needed to raise the hall to level 2:
+       gather food, gather wood, build a house, train a villager, and the hall
+       upgrade — plus stone or a farm only if the upgrade truly requires them").
+       Seven beats, every one an action: the three goods (the hall's storey asks for
+       all three, so stone stays), a house the player taps where it already stands
+       (ONE TAP: the ghost is set on good ground near the hall, UI.suggestPlace), a
+       villager trained and sent to work, and the hall raised. The lumber camp, the
+       quarry, the rally, the road, the hunt, the lodge and the farm with its
+       homestead moved to the opening of game 2; the newcomer's line is the praise
+       of the next. No build menu in game 1 at all (RULES.prologue_1.nomenu): every
+       building it asks for is already standing on the map, waiting for a tap. */
     1() {
       const P = this;
       return [
@@ -860,36 +1047,14 @@ const Prologue = {
         { id: 'stone', face: 'point', text: 'Now send someone to the grey rocks for stone.',
           goal: 'Gather stone', ring: P.sendTo('stone'), taps: P.sendTaps('stone'),
           done: () => P.ordered('stone'), praise: 'Good stone!' },
-        { id: 'house', face: 'point', text: 'A house shelters our people. Build one beside the berry bush.', key: 'house',
+        { id: 'house', face: 'point', key: 'house', spot: 'houseSite',
+          text: () => P.sugText('house', 'A house shelters our people. Tap to build here.', 'A house shelters our people. Build one near the hall.'),
           goal: () => P.buildGoal('house', 'Build a house'),
           when: () => P.afford('house') || P.has('house'), hold: (c) => P.needLine('A house', null, c),
           on: () => Scenarios.unlock('house'),
           ring: P.buildRing('house', 'houseSite'), taps: () => { const r = P.buildRing('house', 'houseSite')(); return r ? [r] : []; },
           ack: () => P.has('house'), site: () => P.siteOf('house'), wait: 'The house is going up.',
           done: () => P.has('house', true), praise: 'A home!' },
-        /* THE BUSH, THE FARM AND THE HOME (operator, build 190: "build a farm
-           after exhausting the berry bush … a house next to the berry bush
-           that was picked … teach them about berries, a farm, and the benefits
-           of building a home next to the farm"): the bush is picked bare, its
-           soil takes the farm beside the house, and the two bond. Held until the bush is bare — the line says to
-           pick it — and then until the wood is in. Before the villager is
-           trained: the clan eats every day, and the farm (and the bushes
-           round it, open once it stands) feed the newcomer; the bond's
-           extra room is where the newcomer sleeps */
-        { id: 'farm', face: 'point', text: 'The bush is picked bare. Build a farm on its soil.', key: 'farm',
-          cost: () => P.farmCost(), goal: () => P.farmGoal(),
-          when: () => (P.bare() && P.afford('farm')) || P.has('farm'),
-          hold: (c) => P.bare() ? P.needLine('A farm', null, c) : P.pickLine(c),
-          on: () => Scenarios.unlock('farm'),
-          ring: P.buildRing('farm', 'berries'), taps: () => { const r = P.buildRing('farm', 'berries')(); return r ? [r] : []; },
-          ack: () => P.has('farm'), site: () => P.siteOf('farm'), wait: 'The farm is going up.',
-          done: () => P.has('farm', true) },
-        /* WHAT THE HOMESTEAD GIVES, IN NUMBERS (operator, build 191: "explain what the
-           player gets by building a house next to a farm. Make the dazzle a little more
-           noticeable"): the food and people chips flutter big */
-        { id: 'bond', face: 'excited', text: 'Beside a home, a farm grows 10% more food. The home fits one more villager.', auto: 7000,
-          goal: 'Farm + home: more food, more room', look: () => P.homeView(),
-          on: () => { P.flutter('food', true); P.flutter('pop', true); } },
         /* WHY WE TRAIN (operator, build 191: "Next we must collect more food so we can
            expand and add more villagers … Make why we create villagers more obvious") */
         { id: 'train', face: 'point', text: 'More hands gather more. Train a new villager at the hall.', unit: 'villager',
@@ -898,128 +1063,24 @@ const Prologue = {
           ring: P.hallRing('#panel [data-act="train"][data-unit="villager"]'),
           taps: () => { const r = P.hallRing('#panel [data-act="train"][data-unit="villager"]')(); return r ? [r] : []; },
           ack: () => P.trained(), wait: 'A new villager is on the way.',
-          done: () => P.vils().length > P._n0 },
-        /* THE NEWCOMER IS MET (operator, build 191: "when the villager was created the game
-           skipped right to 'Raise the hall!' Give Mira a happy look and say, 'A new villager
-           joins our clan.'"): a beat of its own before the next instruction */
-        { id: 'newcomer', face: 'excited', text: 'A new villager joins our clan! More hands for food, wood and stone.', auto: 5600,
-          goal: 'A new villager', look: () => P.newcomerView() },
-        /* STATIONS THAT NEVER RUN OUT, AND THE RALLY THAT FILLS THEM (operator, build 193:
-           "Have the player create a second villager … teach them how to use the move / set
-           rally button to have a villager automatically start traveling to and collecting
-           resources when they're created at the Town Center … the creation of a wood
-           chopping station and an ore mining station and show the player putting up to two
-           villagers on one of those stations … the stations will allow them to collect
-           resources much faster and they don't expire which leaves people stranded after
-           they chopped down a grove or a berry bush"). The grove Mira named is felled to its
-           stumps (its woodcutter left standing idle) and a lumber camp raised there; the
-           hall's rally is set on the camp, and the villager trained next walks there and
-           works it — two to the camp; then the rock is broken bare and a quarry raised on it.
-           The stand round each opens to hand-gathering once its station stands
-           (Scenarios.RULES.prologue_1.strict), and game 1's stations outwork a hand
-           (CFG.MODES.prologue_1.output), so what Mira says of them is true here */
-        { id: 'lumber', face: 'thinking', text: 'Groves run out and leave hands idle. A lumber camp never does. Build one here.', key: 'lumber',
-          cost: () => P.spentCost('forest', 'lumber'), goal: () => P.spentGoal('forest', 'lumber', 'Fell the grove', 'Build a lumber camp'),
-          when: () => (P.spent('forest') && P.afford('lumber')) || P.has('lumber'),
-          hold: (c) => P.spent('forest') ? P.needLine('A lumber camp', null, c) : P.fellLine(c),
-          on: () => Scenarios.unlock('lumber'),
-          ring: P.buildRing('lumber', 'forest'), taps: () => { const r = P.buildRing('lumber', 'forest')(); return r ? [r] : []; },
-          ack: () => P.has('lumber'), site: () => P.siteOf('lumber'), wait: 'The lumber camp is going up.',
-          done: () => P.has('lumber', true), praise: 'A lumber camp!' },
-        { id: 'rally', face: 'point', text: 'Tap the hall, then Set rally, then the camp. New villagers go straight there.',
-          goal: 'Set the hall\'s rally on the camp',
-          ring: () => P.rallyRing('lumber'), taps: () => { const r = P.rallyRing('lumber'); return r ? [r] : []; },
-          done: () => P.rallied('lumber'), praise: 'Good.' },
-        { id: 'train2', face: 'point', text: 'Now train a villager. They walk to the camp and start chopping.', unit: 'villager',
-          goal: () => 'Train a villager' + (P.afford2('villager') ? '' : ': ' + P.priceLine(P.trainPrice('villager'))),
-          when: () => P.afford2('villager') || P.trained2(), hold: (c) => P.trainLine(c),
-          ring: P.hallRing('#panel [data-act="train"][data-unit="villager"]'),
-          taps: () => { const r = P.hallRing('#panel [data-act="train"][data-unit="villager"]')(); return r ? [r] : []; },
-          ack: () => P.trained2(), wait: 'The new villager is on the way to the camp.',
-          done: () => P.crew('lumber') >= 2, look: () => P.stationView('lumber') },
-        { id: 'stations', face: 'excited', text: 'Two at the camp! A station works faster than hands, and never runs out.', auto: 6400,
-          goal: 'Two at the lumber camp', look: () => P.stationView('lumber'), on: () => P.flutter('wood', true) },
-        { id: 'quarry', face: 'point', text: 'Now a quarry where you broke the rock. It never runs out either.', key: 'quarry',
-          cost: () => P.spentCost('stone', 'quarry'), goal: () => P.spentGoal('stone', 'quarry', 'Break the rock', 'Build a quarry'),
-          when: () => (P.spent('stone') && P.afford('quarry')) || P.has('quarry'),
-          hold: (c) => P.spent('stone') ? P.needLine('A quarry', null, c) : P.breakLine(c),
-          on: () => Scenarios.unlock('quarry'),
-          ring: P.buildRing('quarry', 'stone'), taps: () => { const r = P.buildRing('quarry', 'stone')(); return r ? [r] : []; },
-          ack: () => P.has('quarry'), site: () => P.siteOf('quarry'), wait: 'The quarry is going up.',
-          done: () => P.has('quarry', true), praise: 'A quarry!' },
-        /* …and the rally MOVED there (operator: "the move / set rally button"): the hall's
-           chip reads Move rally once a rally stands, and the next villager works the quarry */
-        { id: 'rally2', face: 'point', text: 'Tap the hall, then Move rally, then the quarry.',
-          goal: 'Move the hall\'s rally to the quarry',
-          ring: () => P.rallyRing('quarry'), taps: () => { const r = P.rallyRing('quarry'); return r ? [r] : []; },
-          done: () => P.rallied('quarry'), praise: 'Good.' },
-        { id: 'train3', face: 'point', text: 'Train one more villager. They go straight to the quarry.', unit: 'villager',
-          goal: () => 'Train a villager' + (P.afford2('villager') ? '' : ': ' + P.priceLine(P.trainPrice('villager'))),
-          when: () => P.afford2('villager') || P.trained3(), hold: (c) => P.trainLine(c),
-          ring: P.hallRing('#panel [data-act="train"][data-unit="villager"]'),
-          taps: () => { const r = P.hallRing('#panel [data-act="train"][data-unit="villager"]')(); return r ? [r] : []; },
-          ack: () => P.trained3(), wait: 'The new villager is on the way to the quarry.',
-          done: () => P.crew('quarry') >= 2, look: () => P.stationView('quarry'), praise: 'Both stations full!' },
-        /* THE WAIT IS SPENT ON ROADS AND THE HUNT (operator, build 195: "Teach the player
-           about roads while the villagers are collecting resources (pull that back from
-           game 2). We need to fill some of the time while the villagers collect resources.
-           Do the same with the hunting hut … most key basic economics and movement which
-           also gives a resource bump"): the hall is named, and while the stations bring
-           its price in a road is laid beside the lumber camp (a building on a road works
-           10% better: the camp's twinkle and its gold line say so), a deer is hunted and a
-           hunter's lodge raised where it fell */
-        { id: 'hallnext', face: 'thinking', text: 'Next, a bigger hall. Our stations will gather what it needs.', auto: 5600,
-          goal: () => 'Raise the hall: ' + P.hallNeeds(), look: () => P.stationView('lumber') },
-        /* …and the road JOINS the village (operator, build 199: "we don't want them to just
-           stick a single individual road in front of the town center … have the road stretch
-           between two or three locations cause then we also teach the player how to click and
-           drag"): one drag from the lumber camp's door, past the hall's, to the farm's — a ring
-           at each end, gold dashes between and the hand sliding from one to the other (roadRing),
-           every stretch of it on that line (Scenarios.RULES.prologue_1.strict.sites.road) */
-        { id: 'road', face: 'point', text: 'While they work, drag a road from the camp past the hall to the farm.', key: 'road',
-          goal: () => 'Lay a road' + (Bld.canAfford(P.roadCost(), S.res) ? '' : ': ' + P.priceLine(P.roadCost())),
-          cost: () => P.roadCost(),
-          when: () => Bld.canAfford(P.roadCost(), S.res) || P.roadLeft().length < P.roadLine().length, hold: (c) => P.needLine('The road', null, c),
-          on: () => Scenarios.unlock('road'),
-          ring: () => P.roadRing(), taps: () => { const r = P.roadRing(); return r ? [r] : []; },
-          ack: () => P.roadLaid(), site: () => P.siteOf('road'), wait: 'The road is going down.',
-          done: () => P.roadPaved(), praise: 'A fine road!' },
-        { id: 'roadboost', face: 'excited', text: 'The camp and the hall now work 10% faster. People walk faster on roads.', auto: 6400,
-          goal: 'Roads: faster work, faster feet', look: () => P.stationView('lumber'), on: () => P.flutter('wood', true) },
-        { id: 'hunt', face: 'point', text: 'A deer grazes nearby. Send someone to hunt it.',
-          goal: 'Hunt a deer', ring: () => P.huntRing(), taps: () => P.huntTaps(),
-          ack: () => P.hunting() || P.killed(), wait: 'The hunt is on.',
-          done: () => P.killed(), praise: 'Fresh meat!' },
-        { id: 'lodge', face: 'point', text: "Build a hunter's lodge where the deer fell. It brings food for good.", key: 'lodge',
-          goal: () => P.buildGoal('lodge', "Build a hunter's lodge"),
-          when: () => P.afford('lodge') || P.has('lodge'), hold: (c) => P.needLine("A hunter's lodge", null, c),
-          on: () => Scenarios.unlock('lodge'),
-          ring: P.buildRing('lodge', () => P.huntSpot()), taps: () => { const r = P.buildRing('lodge', () => P.huntSpot())(); return r ? [r] : []; },
-          ack: () => P.has('lodge'), site: () => P.siteOf('lodge'), wait: "The hunter's lodge is going up.",
-          done: () => P.raised('lodge'), praise: 'A lodge!' },
-        /* MORE HANDS GATHER FASTER (operator, build 194, on the hall's long wait at
-           221/650 wood with 864 food banked: "Give a tip here that the player should
-           create more villagers to collect resources faster"): while every hand is at
-           work and food is to spare, the waiting line is the tip, ringing the hall's
-           Train Villager; the villager it brings stands by the full quarry and the
-           gather line sends them out — and the tip comes back until the houses are full.
-           It says WHERE they go (operator, build 199: "it has you placed them on the
-           quarry and you already have two people on the quarry … create more villagers
-           and send them to collect ore and wood so that you can upgrade your town
-           center"): to the goods the hall is still short of (tipLine) */
-        { id: 'grow', face: 'thinking', text: 'The hall needs more yet. Gather the food, wood and stone.', gather: true,
+          done: () => P.vils().length > P._n0, praise: 'A new villager joins us!' },
+        /* the newcomer is sent with the hall's line (the gather line rings the idle hand
+           to the good the storey is shortest of), and while the hands gather the hall's
+           price the tip (build 194) offers more of them when food is to spare */
+        { id: 'grow', face: 'thinking', text: 'Now a bigger hall. Gather food, wood and stone for it.', gather: true,
           gwait: () => 'Our hall must grow. The ' + P.naming(P.need()) + ' is coming in.',
           tip: { when: () => P.spareHands(), face: 'excited', text: () => P.tipLine(),
             ring: P.hallRing('#panel [data-act="train"][data-unit="villager"]') },
           goal: () => 'Raise the hall: ' + P.hallNeeds(), ring: () => P.gatherRing(), taps: () => P.gatherTaps(),
           done: () => { const tc = P.tc(); return !!tc && (tc.level >= 2 || tc.upgrading > 0 || Bld.canUpgrade(tc).ok); },
           praise: 'We have enough!' },
-        // an upgrade rises only with hands on it (the game's rule): the guide sends them
+        /* the storey's builder goes by himself (build 256, ONE TAP's own rule): the
+           nearest hand is sent the moment the Upgrade is ordered (raiseHands), so the
+           order is the lesson and the hall rises on it */
         { id: 'raise', face: 'excited', text: 'Tap the hall, then Upgrade. A bigger hall, a stronger clan.',
           goal: 'Raise the hall', ring: P.hallRing('#panel [data-act="upgrade"]'),
           taps: () => { const r = P.hallRing('#panel [data-act="upgrade"]')(); return r ? [r] : []; },
-          ack: () => { const tc = P.tc(); return !!tc && (tc.level >= 2 || tc.upgrading > 0); },
-          // one builder (build 193): every other hand stands at a station by now, and the guide never empties one
+          ack: () => { const tc = P.tc(); const up = !!tc && (tc.level >= 2 || tc.upgrading > 0); if (up) P.raiseHands(); return up; },
           site: () => P.tcWorks(), hands: 1, handsText: 'Send villagers to build it. Many hands, quick work.',
           wait: 'Everyone helps. The hall is rising.', waitFace: 'proud',
           done: () => { const tc = P.tc(); return !!tc && tc.level >= 2; } },
@@ -1038,6 +1099,79 @@ const Prologue = {
            1 (SPACE[2]): a line's ring waits a few seconds for the player to find the way. */
         { id: 'welcome', face: 'pleased', text: () => 'Welcome back, ' + P.hail() + '. Our clan has grown on these lake isles.', auto: 5200,
           goal: 'The Growing Clan' },
+        /* WHAT GAME 1 USED TO TEACH, NOW GAME 2's OPENING (build 256 — the operator:
+           "Move lumber camp, quarry, roads, hunting, the lodge, rally points and any other
+           steps into the opening of game 2, in a sensible order"). The economy first, as a
+           village is laid out: a lumber camp on the grove felled last winter (the map's
+           stumps, so it rises at once), the hall's rally set on it and a villager trained who
+           walks there, a quarry on the rock broken by the hills, a road DRAGGED from the camp
+           past the quarry (a tenth faster work beside it), a farm broadside to a home (the
+           homestead), and the hunt with a lodge where the deer fell. Each new kind is placed
+           ONE TAP the first time (Prologue.suggests): its ghost already stands on its ground */
+        { id: 'lumber', face: 'thinking', key: 'lumber', spot: 'grove',
+          text: () => P.sugText('lumber', 'Our old grove is felled. A lumber camp works it forever. Tap to build here.',
+            'Our old grove is felled. Build a lumber camp on its stumps.'),
+          goal: () => P.buildGoal('lumber', 'Build a lumber camp'),
+          when: () => P.afford('lumber') || P.has('lumber'), hold: (c) => P.needLine('A lumber camp', null, c),
+          on: () => Scenarios.unlock('lumber'),
+          ring: P.buildRing('lumber', 'grove'), taps: () => R1(P.buildRing('lumber', 'grove')()),
+          ack: () => P.has('lumber'), site: () => P.siteOf('lumber'), wait: 'The lumber camp is going up.',
+          done: () => P.has('lumber', true), praise: 'A lumber camp!' },
+        { id: 'rally', face: 'point', hint: 'new', text: 'Tap the hall, then Set rally, then the camp.',
+          goal: 'Set the hall\'s rally on the camp',
+          ring: () => P.rallyRing('lumber'), taps: () => R1(P.rallyRing('lumber')),
+          done: () => P.rallied('lumber'), praise: 'New villagers will go straight there.' },
+        { id: 'train2', face: 'point', text: 'Now train a villager. They walk to the camp and start chopping.', unit: 'villager',
+          goal: () => 'Train a villager' + (P.afford2('villager') ? '' : ': ' + P.priceLine(P.trainPrice('villager'))),
+          when: () => P.afford2('villager') || P.trained(), hold: (c) => P.trainLine(c),
+          ring: P.hallRing('#panel [data-act="train"][data-unit="villager"]'),
+          taps: () => R1(P.hallRing('#panel [data-act="train"][data-unit="villager"]')()),
+          ack: () => P.trained(), wait: 'The new villager is on the way to the camp.',
+          done: () => P.crew('lumber') >= 2, look: () => P.stationView('lumber'),
+          praise: 'Two at the camp! A station never runs out.' },
+        { id: 'quarry', face: 'point', key: 'quarry', spot: 'rock',
+          text: () => P.sugText('quarry', 'Rock lies broken by the hills. A quarry never runs out. Tap to build here.',
+            'Rock lies broken by the hills. Build a quarry on it.'),
+          goal: () => P.buildGoal('quarry', 'Build a quarry'),
+          when: () => P.afford('quarry') || P.has('quarry'), hold: (c) => P.needLine('A quarry', null, c),
+          on: () => Scenarios.unlock('quarry'),
+          ring: P.buildRing('quarry', 'rock'), taps: () => R1(P.buildRing('quarry', 'rock')()),
+          ack: () => P.has('quarry'), site: () => P.siteOf('quarry'), wait: 'The quarry is going up.',
+          done: () => P.has('quarry', true), praise: 'A quarry!' },
+        /* the road is DRAGGED (build 199), the line from the camp's door past the quarry's */
+        { id: 'road', face: 'point', text: 'Drag a road from the camp to the quarry. Roads make work faster.', key: 'road',
+          goal: () => 'Lay a road' + (Bld.canAfford(P.roadCost(), S.res) ? '' : ': ' + P.priceLine(P.roadCost())),
+          cost: () => P.roadCost(),
+          when: () => Bld.canAfford(P.roadCost(), S.res) || P.roadLeft().length < P.roadLine().length, hold: (c) => P.needLine('The road', null, c),
+          on: () => Scenarios.unlock('road'),
+          ring: () => P.roadRing(), taps: () => R1(P.roadRing()),
+          ack: () => P.roadLaid(), site: () => P.siteOf('road'), wait: 'The road is going down.',
+          done: () => P.roadPaved(), praise: 'A fine road! Work beside it goes 10% faster.' },
+        /* THE HOMESTEAD (build 190's lesson, moved): a farm on the cleared soil broadside to a
+           home bonds the two — the field grows a tenth more and the home fits one more */
+        { id: 'farm', face: 'point', key: 'farm', spot: 'fieldSite',
+          text: () => P.sugText('farm', 'A farm beside a home grows more food. Tap to build here.',
+            'A farm beside a home grows more food. Build one on the cleared soil.'),
+          goal: () => P.buildGoal('farm', 'Build a farm'),
+          when: () => P.afford('farm') || P.count('farm') >= 2, hold: (c) => P.needLine('A farm', null, c),
+          on: () => Scenarios.unlock('farm'),
+          ring: P.buildRing('farm', 'fieldSite'), taps: () => R1(P.buildRing('farm', 'fieldSite')()),
+          ack: () => P.count('farm') >= 2, site: () => P.siteOf('farm'), wait: 'The farm is going up.',
+          done: () => P.count('farm', true) >= 2,
+          praise: () => { P.flutter('food', true); P.flutter('pop', true); return 'Farm and home: 10% more food, room for one more.'; } },
+        { id: 'hunt', face: 'point', text: 'A deer grazes by the shore. Send someone to hunt it.',
+          goal: 'Hunt a deer', ring: () => P.huntRing(), taps: () => P.huntTaps(),
+          ack: () => P.hunting() || P.killed(), wait: 'The hunt is on.',
+          done: () => P.killed(), praise: 'Fresh meat!' },
+        { id: 'lodge', face: 'point', key: 'lodge', spot: () => P.huntSpot(),
+          text: () => P.sugText('lodge', "A hunter's lodge where the deer fell brings food for good. Tap to build here.",
+            "Build a hunter's lodge where the deer fell. It brings food for good."),
+          goal: () => P.buildGoal('lodge', "Build a hunter's lodge"),
+          when: () => P.afford('lodge') || P.has('lodge'), hold: (c) => P.needLine("A hunter's lodge", null, c),
+          on: () => Scenarios.unlock('lodge'),
+          ring: P.buildRing('lodge', () => P.huntSpot()), taps: () => R1(P.buildRing('lodge', () => P.huntSpot())()),
+          ack: () => P.has('lodge'), site: () => P.siteOf('lodge'), wait: "The hunter's lodge is going up.",
+          done: () => P.raised('lodge'), praise: 'A lodge!' },
         /* THE MAP (build 196: "We want to teach about the map"): open it, carry the view to
            the isle by a tap on it, come home the same way, fold it away */
         { id: 'map', face: 'point', hint: 'new', text: 'Tap the map button at the top to see all our land.',
@@ -1079,7 +1213,8 @@ const Prologue = {
         /* WHY A BARRACKS (build 191): a short warning of its own, then the instruction */
         { id: 'danger', face: 'concerned', text: 'Dangerous times. Wolves, raiders, or the clan that burned us may strike.', auto: 5200,
           goal: 'Dangerous times' },
-        { id: 'barracks', face: 'determined', text: 'So we need soldiers. Build a barracks to train them.', key: 'barracks',
+        { id: 'barracks', face: 'determined', key: 'barracks', spot: 'barracksSite',
+          text: () => P.sugText('barracks', 'So we need soldiers. A barracks trains them. Tap to build here.', 'So we need soldiers. Build a barracks to train them.'),
           goal: () => P.buildGoal('barracks', 'Build a barracks'),
           when: () => P.afford('barracks') || P.has('barracks'), hold: (c) => P.needLine('A barracks', null, c),
           on: () => Scenarios.unlock('barracks'), look: () => P.mark('barracksSite'),
@@ -1087,7 +1222,8 @@ const Prologue = {
           ack: () => P.has('barracks'), site: () => P.siteOf('barracks'), hands: 2, handsText: 'Send villagers to build it. Many hands, quick work.',
           wait: 'The barracks is going up.',
           done: () => P.has('barracks', true), praise: 'A barracks, and its first soldier!' },
-        { id: 'range', face: 'point', text: 'Archers guard our towers. Build an archery range.', key: 'range',
+        { id: 'range', face: 'point', key: 'range', spot: 'rangeSite',
+          text: () => P.sugText('range', 'Archers guard our towers. A range trains them. Tap to build here.', 'Archers guard our towers. Build an archery range.'),
           goal: () => P.buildGoal('range', 'Build an archery range'),
           when: () => P.afford('range') || P.has('range'), hold: (c) => P.needLine('An archery range', null, c),
           on: () => Scenarios.unlock('range'), look: () => P.mark('rangeSite'),
@@ -1095,7 +1231,8 @@ const Prologue = {
           ack: () => P.has('range'), site: () => P.siteOf('range'), hands: 2, handsText: 'Send villagers to build it. Many hands, quick work.',
           wait: 'The range is going up.',
           done: () => P.has('range', true), praise: 'A range, and its first archer!' },
-        { id: 'tower', face: 'point', text: 'Build a watchtower on the neck of the land bridge.', key: 'tower',
+        { id: 'tower', face: 'point', key: 'tower', spot: 'towerSite',
+          text: () => P.sugText('tower', 'A watchtower guards the neck of the land bridge. Tap to build here.', 'Build a watchtower on the neck of the land bridge.'),
           goal: () => P.buildGoal('tower', 'Build a watchtower'),
           when: () => P.afford('tower') || P.has('tower'), hold: (c) => P.needLine('A tower', null, c),
           on: () => Scenarios.unlock('tower'), look: () => P.mark('towerSite'),
@@ -1156,7 +1293,8 @@ const Prologue = {
            the dock cause that's very important"): the dock on the shore that faces the isle;
            a fishing boat sent out (food from the water); a transport, two villagers aboard,
            the crossing and the landing; the isle's gold seam claimed and its stone broken */
-        { id: 'dock', face: 'point', text: 'A dock puts boats on the water. Build one on the east shore.', key: 'dock',
+        { id: 'dock', face: 'point', key: 'dock', spot: 'dockSite',
+          text: () => P.sugText('dock', 'A dock puts boats on the water. Tap to build here.', 'A dock puts boats on the water. Build one on the east shore.'),
           goal: () => P.buildGoal('dock', 'Build a dock'),
           when: () => P.afford('dock') || P.has('dock'), hold: (c) => P.needLine('A dock', null, c),
           on: () => Scenarios.unlock('dock'), look: () => P.mark('dockSite'),
@@ -2506,8 +2644,11 @@ const Prologue = {
       const ph = this._phaseOf(b);
       this._goalBeat = b;
       if (ph === 'silent') { if (!this._aside) this._shown = null; this._viewKey = null; break; }
+      // ONE TAP: a build line's ghost is set out on its ground before the line is said
+      if (ph === 'ask' && b.spot) this._trySuggest(b);
       if (this._viewKey !== this._keyOf(b, ph, this._shown) || !this._shown) this._show(b, ph);
-      if (b.auto) { if (now - this._beatT0 >= b.auto) { this._advance(b); continue; } break; }
+      // an info line is DONE when it is read out (build 256: the dashboard counted it never done)
+      if (b.auto) { if (now - this._beatT0 >= b.auto) { this._trackDone(b, { auto: 1 }); this._advance(b); continue; } break; }
       // the result: the next beat is asked in this same tick
       // (with a breath, the praise stands alone: the next line waits for the breath's end)
       if (!this._heldPh(b, ph) && b.done && b.done.call(this)) { this._complete(b); if (this._breathTo) break; continue; }
@@ -2541,6 +2682,8 @@ const Prologue = {
   // a line's ring may show: at once in game 1, else once the player has been left alone with it long enough
   _hintOpen(v, now) {
     if (!v || !v.beat || this._aside === v) return true;
+    // a suggested ghost is rung at once: the building is already standing there, waiting for the tap
+    if (v.beat.spot && this.sugOn(v.beat.key)) return true;
     const sp = this.space(), h = v.beat.hint;
     const wait = typeof h === 'number' ? h : h === 'new' ? sp.fresh : sp.ring;
     if (!wait || (this._hintKey && this._hintKey === this._viewKey)) return true;
@@ -2592,7 +2735,8 @@ const Prologue = {
      good it would name NOW (need() is kept while still short, so the key moves
      only when that good is in, and the line naming the next is said at once) */
   _keyOf(b, ph, v) {
-    const k = b.id + ':' + ph;
+    // a suggested ghost set out or let go says its line again (sugText)
+    const k = b.id + ':' + ph + (b.spot && this.sugOn(b.key) ? ':s' : '');
     // a held line that rings its own target is said again when its words change
     if (ph === 'held' && b.holdRing && b.hold) { try { return k + ':' + b.hold.call(this); } catch (e) { return k; } }
     return v && v.beat === b && v.phase === ph && v.good ? k + ':' + this.need() : k;
@@ -2630,17 +2774,30 @@ const Prologue = {
     if (this._praise) {
       const both = this._praise + ' ' + v.text;
       if (both.split(/\s+/).filter(Boolean).length <= 15) v.text = both;
+      else if (!this._aside && !(this.space().breath > 0)) {
+        /* …and a praise that will not fit there stands alone a beat first (build 256:
+           game 1's "A new villager joins us!" was dropped whenever the tip came next) */
+        const t = this._praise, g0 = prev && prev.goal ? (typeof prev.goal === 'function' ? prev.goal.call(this) : prev.goal) : '';
+        this._praise = '';
+        this._breathTo = now + this.PRAISE_ALONE_MS;
+        this._shown = { id: b.id, beat: b, phase: 'praise', face: 'pleased', text: t, goal: g0 ? '✓ ' + String(g0).split(': ')[0] : '' };
+        this._goalBeat = this._shown;
+        this._viewKey = null;
+        this.say(t, 'pleased');
+        return;
+      }
       this._praise = '';
     }
     if (!this._aside) this.say(v.text, v.face);
   },
+  PRAISE_ALONE_MS: 1800,
   _complete(b) {
     const P = S.pro;
     const raw = this._shown && this._shown.beat === b && this._shown.ring ? this._shown.ring.call(this) : null;
     this.celebrate(raw ? this._resolve(raw) : null);
-    this.track('beat', { game: Scenarios.game(), beat: b.id, i: P.i,
-      shown_ms: Math.round(((P.t[b.id] != null ? P.t[b.id] : 0)) * 1000),
-      done_ms: Math.round((S.playtime || 0) * 1000), hints: this._handN, hand: this._handN ? 1 : 0 });
+    const lp = typeof UI !== 'undefined' && UI.lastPlace && b.key && UI.lastPlace.key === b.key ? UI.lastPlace : null;
+    if (b.key) this.notePlaced(b.key);
+    this._trackDone(b, lp ? { sug: lp.sug ? 1 : 0, moved: lp.moved ? 1 : 0 } : null);
     this._advance(b);
     this._praise = (typeof b.praise === 'function' ? b.praise.call(this) : b.praise) || '';
     /* SPACE: games 2 and 3 let the deed land — its praise stands alone a
@@ -2664,6 +2821,20 @@ const Prologue = {
       this._acted = false;
       if (!this._aside) this.say(t, 'pleased');
     }
+  },
+  /* a beat done, for the dashboard's funnel (migration 0018: ev 'beat'). `hand` counts
+     only a hand that SHOWED SOMETHING TO DO (build 256): it used to tick after six
+     still seconds of any line — the wait while the wood "is coming in" included,
+     with nothing to tap — so the house read "hand shown to 89%" largely for players
+     waiting on goods; a drag's demonstration (shown at once, by design) is a hint
+     but not a rescue. `auto` marks an info line read out, `final` the line a win
+     ends on (the run ends inside its tick), `sug` a building placed by its
+     suggested ghost (`moved`: somewhere else) */
+  _trackDone(b, extra) {
+    const P = S.pro;
+    this.track('beat', Object.assign({ game: Scenarios.game(), beat: b.id, i: P.i,
+      shown_ms: Math.round(((P.t[b.id] != null ? P.t[b.id] : 0)) * 1000),
+      done_ms: Math.round((S.playtime || 0) * 1000), hints: this._handN, hand: this._handN ? 1 : 0 }, extra || {}));
   },
   _advance(b, silent) {
     const P = S.pro;
@@ -2875,7 +3046,7 @@ const Prologue = {
     const E = this._dom();
     E.root.style.display = '';
     // nothing to build yet (game 1's first minute): no Build tab and no empty menu
-    const nob = !!(S.allow && !S.allow.length);
+    const nob = !!(S.allow && !S.allow.length) || !!(Scenarios.RULES[S.scenario] && Scenarios.RULES[S.scenario].nomenu);
     if (document.body.classList.contains('pro-nobuild') !== nob) document.body.classList.toggle('pro-nobuild', nob);
     const now = this.now();
     const B = this._band();
@@ -3326,7 +3497,10 @@ const Prologue = {
     const held = !!(drag && typeof UI !== 'undefined' && UI.pointers && UI.pointers.size);
     if (held || now - this._lastIn < (drag ? this.DRAG_HAND_MS : this.space().idle)) { h.style.display = 'none'; this._hand = null; return; }
     if (!this._hand) {
-      this._hand = { t0: now, i: 0 }; this._handN++; if (this._handN === 1) this._collapsed = false;
+      this._hand = { t0: now, i: 0 };
+      // counted only when it shows something to do (see _trackDone): never a wait, never a drag's demonstration
+      const ph = this._shown && this._shown.phase;
+      if (taps.length && !drag && ph !== 'gwait' && ph !== 'wait') { this._handN++; this._collapsed = false; }
       this._looked = null;   // a player who has stopped is shown the target again, wherever the camera went
     }
     if (!taps.length) { h.style.display = 'none'; return; }
@@ -3494,6 +3668,8 @@ const Prologue = {
     if (typeof S === 'undefined' || !S || !S.scenario || (window.Screens && Screens._demo)) return false;
     const g = Scenarios.game();
     if (win) this.markDone(g);
+    // the line the win ends on is done too (its deed ended the run inside its own tick)
+    if (win && S.pro) { try { const b = this.beat(); if (b && S.pro.said[b.id] && !S.pro.done[b.id]) { this._trackDone(b, { final: 1 }); S.pro.done[b.id] = 1; } } catch (e) {} }
     this.track('finish', { game: g, outcome: win ? 'win' : (cause === 'struck_banner' ? 'abandoned' : 'loss'), seconds: Math.round(S.playtime || 0) });
     // game 3 is won on their hall's fall: she has the last word over it, as she does over a raised hall
     if (win && !this._finale && g === 3 && cause === 'razed_rival_tc') this._finale = { game: g };
@@ -3647,7 +3823,11 @@ const Prologue = {
       if (typeof UI !== 'undefined' && UI.setMiniCollapsed) UI.setMiniCollapsed(true);
       this.track('start', { game: Scenarios.game() });
       this.glide();
+      this._skipGlideOn();
+      // the title's menu comes back for whenever it is next shown
+      const t = document.getElementById('scrTitle'); if (t) t.classList.remove('t2auto');
     }
+    if (name !== 'playing') this._skipGlideOff();
     if (name === 'title') this._began = null;
   },
   /* THE ESTABLISHING GLIDE: from over the valley down to the village, eased,
@@ -3687,7 +3867,18 @@ const Prologue = {
     st.textContent = `
 body:not(.ingame) #proUI { display: none !important; }
 body.pro-nobuild #bmToggle, body.pro-nobuild #buildmenu, body.pro-nobuild #panel [data-act="gobuild"] { display: none !important; }
+/* …and the bar that would only hold it: with nothing selected it was an empty
+   frame wearing a BUILD banner that did nothing (build 254) */
+body.pro-nobuild #bottombar[data-bm="open"], body.pro-nobuild #bottombar[data-bm="closed"] { display: none !important; }
 #proUI { position: fixed; inset: 0; z-index: 16; pointer-events: none; }
+/* the first game opened with no title (build 256): its menu stays put away until the world opens */
+#scrTitle.t2auto .tmenu, #scrTitle.t2auto #btnSkipJourney { visibility: hidden; }
+/* "Skip the journey" over the first game's glide: small, quiet, never a plate */
+#proSkipGlide { position: fixed; z-index: 17; left: 50%; transform: translateX(-50%); bottom: calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 22px);
+  min-height: 40px; padding: 9px 18px; border: 0; border-radius: 20px; background: rgba(14, 10, 6, .55); cursor: pointer;
+  font: 600 12px/1 'Cinzel','Times New Roman',Georgia,serif; letter-spacing: .14em; text-transform: uppercase; color: #e8d6a8; }
+#proSkipGlide.arm { color: #ffd77a; background: rgba(40, 24, 8, .8); }
+body:not(.ingame) #proSkipGlide { display: none !important; }
 #proRing { position: fixed; border-radius: 50%; border: 3px solid #ffd77a; box-shadow: 0 0 0 2px rgba(20,12,4,.75), 0 0 14px 2px rgba(255,205,96,.55);
   pointer-events: none; animation: proPulse 1.4s ease-in-out infinite; box-sizing: border-box; }
 #proRing.box { border-radius: 10px; }

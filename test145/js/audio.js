@@ -194,6 +194,8 @@ const Sound = {
      iOS re-suspends on every trip to the background. */
   unlock() {
     try {
+      // an explicit unlock is a gesture's own (a Settings switch, a dial): from here a context may be made
+      this._gestured = true;
       const ctx = this.ac();
       if (!ctx) return;
       const go = () => { try { if (this.musicOn()) this.startMusic(); if (this.sfxOn()) this._sfxLoad(); } catch (e) {} };
@@ -405,6 +407,9 @@ const Sound = {
   play(kind, opts) {
     try {
       if (!this.sfxOn()) return false;
+      // NOTHING BEFORE THE FIRST GESTURE (build 256): a sound asked for before the player
+      // has touched the page makes no context — a blow before any tap is silent
+      if (!this.ctx && !this._gestured) return false;
       const ctx = this.ac(); if (!ctx) return false;
       if (ctx.state === 'suspended') this._wake();
       const now = ctx.currentTime;
@@ -667,6 +672,35 @@ const Sound = {
      a byte of audio), every file that fails stands down to the synthesised
      voice it replaced, and none of it rides in a save. */
   _url(p) { return p + '?v=' + ((typeof CFG !== 'undefined' && CFG.ART_V) || 1); },
+  /* A FORMAT EVERY BROWSER PLAYS (build 256 — the operator: "no supported source was
+     found … ship a Safari-compatible format fallback"). Every recording ships twice:
+     the MP3 and an AAC copy (.m4a, ffmpeg's aac at 96k). The browser is asked once
+     which it plays (canPlayType); a file that still will not decode or load is asked
+     for again in the other format, once, before it stands down to its synthesised
+     voice. A browser that plays neither fetches nothing. */
+  EXTS: ['.mp3', '.m4a'],
+  MIME: { '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4; codecs="mp4a.40.2"' },
+  _exts() {
+    if (this._extList) return this._extList;
+    let ok = this.EXTS.slice();
+    try {
+      const a = typeof Audio !== 'undefined' ? new Audio() : null;
+      if (a && a.canPlayType) ok = this.EXTS.filter(e => a.canPlayType(this.MIME[e]) !== '');
+    } catch (e) {}
+    return (this._extList = ok);
+  },
+  // a path written with .mp3, in the k-th format this browser plays (null past the last)
+  _src(p, k) { const e = this._exts()[k || 0]; return e ? this._url(p.replace(/\.mp3$/, e)) : null; },
+  // fetch and decode one recording, the next format if the first will not
+  _decodeAny(p, k) {
+    k = k || 0;
+    const u = this._src(p, k), ctx = this.ctx;
+    if (!u || !ctx) return Promise.reject('none');
+    return fetch(u)
+      .then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
+      .then(ab => new Promise((res, rej) => { const q = ctx.decodeAudioData(ab, res, rej); if (q && q.then) q.then(res, rej); }))
+      .catch(err => this._exts()[k + 1] ? this._decodeAny(p, k + 1) : Promise.reject(err));
+  },
   // a page opened from disk cannot fetch (the browser refuses the file:
   // scheme, loudly): it keeps the synthesised voices
   _fetchable() { return typeof fetch !== 'undefined' && !(typeof location !== 'undefined' && location.protocol === 'file:'); },
@@ -744,6 +778,13 @@ const Sound = {
     const d = { el, i, g: null, src: null };
     el.addEventListener('error', () => {
       if (d.i == null) return;                         // the breath of silence, or nothing loaded yet
+      // the other format first (a browser that will not play the MP3 plays the AAC)
+      if (this._src((this.THEMES[d.i] || this.THEMES[0]).src, (d.k || 0) + 1)) {
+        const was = !el.paused || d === this._theme;
+        this._load(d, d.i, (d.k || 0) + 1);
+        if (was && d === this._theme && this._music) { try { const q = el.play(); if (q && q.catch) q.catch(() => {}); } catch (e) {} }
+        return;
+      }
       if (d.i === 0 && d === this._theme && !this._rotated) {
         // the first tune will not play: the generated bed takes its place
         this._themeFailed = true;
@@ -758,16 +799,17 @@ const Sound = {
     d.src.connect(d.g).connect(this.musicBus);
     return d;
   },
-  _load(d, i) {
-    d.i = i;
-    d.el.src = this._url((this.THEMES[i] || this.THEMES[0]).src);
+  _load(d, i, k) {
+    d.i = i; d.k = k || 0;
+    const u = this._src((this.THEMES[i] || this.THEMES[0]).src, d.k);
+    if (u) d.el.src = u;
   },
   _themeEnsure() {
     if (this._theme) return this._theme;
     if (this._themeFailed) return null;
     try {
       const ctx = this.ac();
-      if (!ctx || !ctx.createMediaElementSource || typeof Audio === 'undefined') { this._themeFailed = true; return null; }
+      if (!ctx || !ctx.createMediaElementSource || typeof Audio === 'undefined' || !this._exts().length) { this._themeFailed = true; return null; }
       const d = this._deck(0);
       this._load(d, 0);
       this._theme = d;
@@ -781,8 +823,13 @@ const Sound = {
     try {
       const d = this._deck(null);
       d.el.loop = false;
-      d.el.src = this._silence();
-      if (inGesture) { const p = d.el.play(); if (p && p.catch) p.catch(() => {}); }
+      let wav = true;
+      try { wav = !d.el.canPlayType || d.el.canPlayType('audio/wav') !== ''; } catch (e) {}
+      // a browser that will not play WAV is never handed one (it answered "no supported source")
+      if (wav) {
+        d.el.src = this._silence();
+        if (inGesture) { const p = d.el.play(); if (p && p.catch) p.catch(() => {}); }
+      }
       this._deck2 = d;
     } catch (e) { this._deck2 = null; }
     return this._deck2;
@@ -901,9 +948,7 @@ const Sound = {
     if (!this._fetchable()) { this._batFailed = true; return; }
     const ctx = this.ac(); if (!ctx) return;
     this._batLoading = true;
-    fetch(this._url(this.BATTLE_SRC))
-      .then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
-      .then(ab => new Promise((res, rej) => { const p = ctx.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }))
+    this._decodeAny(this.BATTLE_SRC)
       .then(buf => { this._bat = { buf, loop: this._bakeLoop(buf) }; })
       .catch(() => { this._batFailed = true; })
       .then(() => { this._batLoading = false; });
@@ -1091,9 +1136,7 @@ const Sound = {
     const ctx = this.ac(); if (!ctx) return;
     this._sfxLoading = true;
     for (const name of Object.keys(this.SFX)) {
-      fetch(this._url(this.SFX_DIR + name + '.mp3'))
-        .then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
-        .then(ab => new Promise((res, rej) => { const p = ctx.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }))
+      this._decodeAny(this.SFX_DIR + name + '.mp3')
         .then(buf => { this._buf[name] = buf; })
         .catch(() => {});   // a missing file keeps its synthesised voice (or silence)
     }
@@ -1301,11 +1344,21 @@ const Sound = {
      what brings it back after iOS suspends the context in the background. */
   init() {
     try {
-      const wake = () => this.unlock();
-      for (const ev of ['pointerdown', 'touchstart', 'mousedown', 'keydown'])
+      /* ONLY A GESTURE THE BROWSER COUNTS (build 256): a touch's press is not
+         one (Chrome and Safari grant leave to play on its LIFT — touchend,
+         pointerup, click), so asking on pointerdown/touchstart was refused
+         ("The play method is not allowed…") on every phone's first touch.
+         Where the browser says whether the page holds a gesture
+         (navigator.userActivation), it is asked first. */
+      const wake = () => {
+        try { const ua = navigator.userActivation; if (ua && !ua.isActive) return; } catch (e) {}
+        this.unlock();
+      };
+      for (const ev of ['pointerup', 'touchend', 'mousedown', 'click', 'keydown'])
         window.addEventListener(ev, wake, { passive: true });
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
+          if (!this._gestured) return;          // nothing was ever started: nothing to bring back
           this.unlock();
           if (this._music && this._music.rec && this._theme && this._battle.mode === 'off') this._themeIn(1);
         } else if (this.ctx) {

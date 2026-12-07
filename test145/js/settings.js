@@ -276,6 +276,9 @@ const SettingsPage = {
       // the pause menu's own buttons, moved in whole (their handlers ride them)
       pane.textContent = '';
       pane.appendChild(this.gameNode());
+      // the journey's own way out, in a journey world only
+      const sk = document.getElementById('btnPauseSkipJourney');
+      if (sk) { const on = !!(typeof S !== 'undefined' && S && S.scenario && window.Prologue && Prologue.active && Prologue.active()); sk.hidden = !on; if (sk.parentNode) sk.parentNode.hidden = !on; }
       this.paintGame();
       pane.insertAdjacentHTML('beforeend', this.chronicle());
     } else pane.innerHTML = this['tab_' + k]();
@@ -327,6 +330,11 @@ const SettingsPage = {
     g.appendChild(play);
     const leave = card('Leave this game', 'sxGLeave');
     leave.appendChild(row(take('btnQuitTitle', 'sxG sxQuiet', 'Main menu'), take('btnResign', 'sxG sxQuiet', 'Resign')));
+    /* "Skip the journey" in a journey world (build 256): two taps, as on the title */
+    const sk = document.createElement('button');
+    sk.id = 'btnPauseSkipJourney'; sk.type = 'button'; sk.className = 'sxBtn sxG sxQuiet'; sk.textContent = 'Skip the journey';
+    sk.addEventListener('click', () => { if (window.Prologue && Prologue._armTap) Prologue._armTap(sk, 'Skip the journey', 'Tap again to skip', () => Prologue.skipFromGame('menu')); });
+    leave.appendChild(row(sk));
     const lp = document.createElement('p'); lp.className = 'sxNote';
     lp.textContent = 'Resign ends this game as a defeat. The main menu keeps it to Continue later.';
     leave.appendChild(lp);
@@ -378,7 +386,7 @@ const SettingsPage = {
         this.row('Gold', `Earned by finishing games: one for every ${CFG.GOLD.RATE} points. Spend it on cards, or sell yours, at the Marketplace.`,
           `<span class="sxGold">${Gold.mark(22)}<b>${Gold.fmt(Gold.balance())}</b></span>`) +
         (!this.inGame && window.Store && Store.allowed()
-          ? this.row('The Marketplace', 'Buy and sell cards, and see your deck.', '<button class="sxBtn" type="button" data-act="store">Open the Marketplace</button>') : ''));
+          ? this.row('The Marketplace', 'Buy and sell cards, and see your deck.', '<button class="sxBtn" type="button" data-act="store">Open the Marketplace</button>', 'sxWrap') : ''));
     }
     h += this.card('Help & Tips',
       this.row('Unit tips', 'The how-to text on a selected unit’s panel.', this.toggle('unithelp', !(typeof UI !== 'undefined' && UI.helpHidden), 'Show unit tips')));
@@ -763,6 +771,7 @@ SettingsPage.CSS = `
 #scrSetx .sxTab[data-tab="game"] { display: none; }
 #scrSetx.sxInGame .sxTab[data-tab="game"] { display: flex; }
 #scrSetx .sxGame .sxGRow { display: flex; gap: 10px; margin-top: 10px; }
+#scrSetx .sxGame .sxGRow[hidden], #scrSetx .sxGame .sxBtn[hidden] { display: none; }
 #scrSetx .sxGame .sxGRow:first-of-type { margin-top: 0; }
 #scrSetx .sxGame .sxCard h3 + .sxGRow { margin-top: 10px; }
 #scrSetx .sxGame .sxBtn { flex: 1 1 0; min-width: 0; height: 48px; padding: 0 10px; font-size: 14px; letter-spacing: 1.6px; }
@@ -804,6 +813,9 @@ SettingsPage.CSS = `
 #scrSetx .sxRow { display: flex; align-items: center; gap: 14px; padding: 11px 0; border-bottom: 1px solid rgba(214,170,74,0.1); }
 #scrSetx .sxCard > .sxRow:last-child, #scrSetx .sxAud:last-of-type .sxRow { border-bottom: 0; }
 #scrSetx .sxRow.sxStack { padding-bottom: 6px; border-bottom: 0; }
+/* a row whose button would crush its words on a phone: the button goes under them (build 254) */
+#scrSetx .sxRow.sxWrap { flex-wrap: wrap; row-gap: 10px; }
+#scrSetx .sxRow.sxWrap .sxL { flex: 1 1 210px; }
 #scrSetx .sxL { flex: 1 1 auto; min-width: 0; }
 #scrSetx .sxL b { display: block; font: 700 15px/1.25 var(--menufont); letter-spacing: 0.5px; color: #f2e4c1; }
 #scrSetx .sxL span { display: block; margin-top: 3px; font: 13px/1.38 -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--dim); }

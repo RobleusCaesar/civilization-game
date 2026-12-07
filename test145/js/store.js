@@ -46,6 +46,7 @@
 const Store = {
   el: null,
   _from: 'title',
+  _via: null,         // what sent the player here ('prompt'), said once with the visit
   _mode: 'land',      // 'land' | 'buy' | 'sell' | 'own'
   _id: null,          // the card held up
   _armedAt: 0,        // when a deal was armed (0: not armed)
@@ -113,9 +114,11 @@ const Store = {
     if (cur === 'title' || cur === 'store') return true;
     return cur === 'settings' && !(window.SettingsPage && SettingsPage.inGame);
   },
-  open(from, mode) {
+  // via: what sent the player here, for the visit's telemetry ('prompt': the end screen's call, Gold.promptDue)
+  open(from, mode, via) {
     if (!this.allowed()) return false;
     this._from = from === 'settings' ? 'settings' : 'title';
+    this._via = via === 'prompt' ? via : null;
     this._mode = ['buy', 'sell', 'own'].includes(mode) ? mode : 'land';
     Screens.show('store');
     return Screens.current === 'store';
@@ -239,11 +242,16 @@ const Store = {
     this.closeLook(true);
     this._shown = Gold.balance();
     this._applyMode(true);
-    Deck.track('store', { ev: 'open', gold: Gold.balance(), from: this._from });
+    Deck.track('store', Object.assign({ ev: 'open', gold: Gold.balance(), from: this._from }, this._via ? { via: this._via } : {}));
+    this._via = null;
+    // what the purse reaches now is seen: the title's mark on the plate goes (Gold.newCard)
+    if (Gold.sawStore) Gold.sawStore(true);
     // the record's purse and price list, asked as the hall opens
     if (Gold.mode() === 'cloud') {
       Deck.sync('store').then(() => {
         if (Screens.current === 'store' && !this._anim) { this._shown = Gold.balance(); this.render(); }
+        // the record's purse and prices are what was seen
+        if (Screens.current === 'store' && Gold.sawStore) Gold.sawStore();
       }).catch(() => {});
     }
   },
@@ -1047,7 +1055,7 @@ Store.CSS = `
   background: linear-gradient(#f2e5c2, #ddc79b); border: 2px solid #3a2414; border-radius: 6px;
   box-shadow: 0 3px 0 rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.5); --tx: 30px; --ty: 20px; }
 #scrStore .mkSay[hidden] { display: none; }
-#scrStore .mkSay em { font-style: normal; font-weight: 700; color: #6a3a0c; }
+#scrStore .mkSay em { font-style: normal; font-weight: 700; color: #6a3a0c; padding: 0 0.12em; }   /* an italic word ran into the upright one: "overyour deck" (build 254) */
 #scrStore .mkWho { display: block; margin-bottom: 4px; font: 800 9px/1 var(--menufont); letter-spacing: 1.8px; text-transform: uppercase; color: #7a4a16; }
 #scrStore .mkSay::after { content: ''; position: absolute; width: 12px; height: 12px; background: #ddc79b; border: 2px solid #3a2414; }
 #scrStore .mkSay[data-tail="b"]::after { left: var(--tx); bottom: -8px; border-top: 0; border-left: 0; transform: rotate(45deg); }
@@ -1179,7 +1187,9 @@ Store.CSS = `
 #scrStore .stHow[hidden] { display: none; }
 /* A CARD HELD UP, over the case */
 #scrStore .stCase.holding > .stModes, #scrStore .stCase.holding > .stTiers, #scrStore .stCase.holding > .stPane { filter: brightness(0.26) saturate(0.7); }
-#scrStore .stLook { position: absolute; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 10px;
+/* the held card stands in the MIDDLE of the room over the case (build 254): pinned to its
+   top it sat on the case's gold rim with its top stones sawn off and the room empty below */
+#scrStore .stLook { position: absolute; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; justify-content: safe center; gap: 10px;
   padding: 4px 12px; box-sizing: border-box; }
 #scrStore .stLook[hidden] { display: none; }
 #scrStore .stLook.row { flex-direction: row; justify-content: center; align-items: center; gap: 14px; padding-top: 8px; }

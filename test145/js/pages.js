@@ -340,7 +340,10 @@ ShellPages.CSS = `
   -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; position: relative; inset: auto; height: auto; }
 #scrHowto.pg #howPanels::-webkit-scrollbar { display: none; }
 #scrHowto.pg #howPanels > section { flex: 0 0 100%; min-width: 0; scroll-snap-align: center; overflow-y: auto; display: flex; flex-direction: row; padding: 0; touch-action: pan-x pan-y; }
-#scrHowto.pg .gpage { margin: auto; max-width: 31em; padding: 6px 14px 10px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0; }
+/* every page's medallion and heading stand in ONE place (build 254): centred top to
+   bottom, each page's own words moved them 30px up and down as the pages turned under a
+   NEXT that stays put. The page hangs from the top, a small part of the room above it */
+#scrHowto.pg .gpage { margin: min(4vh, 36px) auto auto; max-width: 31em; padding: 6px 14px 10px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 0; }
 #scrHowto.pg .gmed { position: relative; display: flex; align-items: center; justify-content: center; width: 112px; height: 112px; flex: 0 0 auto; margin: 4px 0 12px; border-radius: 50%;
   background: radial-gradient(circle at 50% 45%, rgba(255,214,120,0.24), rgba(150,96,30,0.12) 55%, rgba(0,0,0,0.35) 72%);
   box-shadow: 0 0 0 1px #0b0704, 0 0 0 3px #a87b2e, 0 0 0 4px #f3d27a, 0 0 0 5px #4a3210, 0 0 22px 6px rgba(255,190,80,0.16), inset 0 0 16px rgba(0,0,0,0.5); }
@@ -409,7 +412,7 @@ ShellPages.CSS = `
   .screen.pg .pgFrame { max-width: 900px; margin-bottom: calc(var(--sab, env(safe-area-inset-bottom, 0px)) + 10px); }
   #scrHowto.pg .pgPane { padding: 8px 12px 0; }
   #scrHowto.pg .gpage { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; align-items: start; justify-items: start;
-    text-align: left; max-width: 46em; column-gap: 22px; }
+    text-align: left; max-width: 46em; column-gap: 22px; margin: auto; }
   #scrHowto.pg .gpage > * { grid-column: 2; }
   #scrHowto.pg .gmed { grid-column: 1; grid-row: 1 / span 4; align-self: center; width: 104px; height: 104px; margin: 0; }
   #scrHowto.pg .gart { width: 78px; height: 78px; }

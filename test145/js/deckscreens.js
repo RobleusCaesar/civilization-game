@@ -170,6 +170,12 @@ const DeckScreens = {
       gold: (window.Gold && Gold.on()) ? Math.max(0, res.gold | 0) : null,
       purse: (window.Gold && Gold.on()) ? Gold.balance() : 0,
     };
+    /* THE MARKETPLACE'S ONE CALL (Gold.promptDue — operator: "0 purchases
+       although 14 players can afford a card. After a player's first gold
+       reward, the end screen shows a one-time 'Visit the Store' prompt"):
+       the first end screen that pays gold where the Marketplace can be
+       reached offers it once the card is claimed (_setButtons) */
+    this._view.shop = !!(window.Gold && Gold.promptDue && Gold.promptDue(this._view.gold));
     // a fresh run plays its reveal; a resumed or already-told one just stands there
     const fresh = prior == null && !res.again, play = fresh && !this.reduced();
     this._armBoard(win, sc, opts.msg);
@@ -453,6 +459,10 @@ const DeckScreens = {
             `<p class="cePlayed" style="--i:2"><small>Cards played this run</small><span>${this.esc(this._playedLine())}</span></p>` +
             `<div class="ceTile" style="--i:3">${this.DECK_SVG}<b class="ceTileN"></b><small>Cards in<br>your deck</small></div>` +
             '<i class="ceSp ceSpBtns" aria-hidden="true"></i>' +
+            /* the Marketplace's one call stands over the row once the card is
+               claimed (never beside CLAIM, which keeps its place) */
+            (v.shop ? '<button class="ceBtn gold ceShop" type="button" data-act="shop" aria-label="Visit the Marketplace: your gold buys cards">' +
+              Gold.mark(22) + '<span>Visit the Marketplace</span></button>' : '') +
             /* on a phone the Leaderboard rides the buttons' own row as a
                square plaque with the podium (it fell below the fold under
                Claim); a wide window has the room for its words */
@@ -725,9 +735,33 @@ const DeckScreens = {
       '<button class="ceBtn" type="button" data-act="menu">Menu</button>';
   },
   _setButtons(state) {
-    const root = this._rootEl(), b = root.querySelector('.ceBtns');
+    const root = this._rootEl(), b = root.querySelector('.ceBtns'), v = this._view;
     b.dataset.s = state;
     root.classList.toggle('ceDone', state === 'done');
+    // the Marketplace's call is on screen from here: told once a device (Gold.promptSeen)
+    if (state === 'done' && v && v.shop && !v.shopSeen && root.querySelector('.ceShop') && window.Gold && Gold.promptSeen) {
+      v.shopSeen = true;
+      Gold.promptSeen(v.gold);
+      /* the card is fitted again first (shrinking, _watchFit); a phone that
+         still cannot hold the call and the row together (a 2x SE, a 320 —
+         the column there may already scroll, §5e) is scrolled to them, so
+         the doors are never left under the frame's foot */
+      this._after(160, () => {
+        const sc = root.querySelector('.ceScroll');
+        if (sc && sc.scrollHeight - sc.clientHeight > 1) sc.scrollTop = sc.scrollHeight;
+      });
+    }
+  },
+  /* its tap leaves the end screen by Menu's own door (the run posted to the
+     board on the way out, Screens.leaveEnd) for the title, and opens the
+     Marketplace there; its back arrow comes home to the title Menu leads to */
+  _shop() {
+    Screens.leaveEnd(() => {
+      if (window.Gold && Gold.promptGo) Gold.promptGo();
+      Screens._demo = false;
+      Screens.show('title');
+      if (window.Store && Store.open) Store.open('title', null, 'prompt');
+    });
   },
 
   /* the deck's count as the player should SEE it: the collection minus the
@@ -786,6 +820,7 @@ const DeckScreens = {
       return this.openCollection('endgame', best ? best.tier : null, ids);
     }
     if (act === 'board') { this._skip(); Screens.backTo = 'endgame'; Screens.show('leaders'); return; }
+    if (act === 'shop') { this._skip(); this._shop(); return; }
     // the journey's own doors (js/prologue.js)
     if (window.Prologue && Prologue.endAct && Prologue.endAct(act)) { this._skip(); return; }
     // REPLAY and MENU leave through Screens' own door, which posts the
@@ -2026,7 +2061,8 @@ DeckScreens.CSS = `
 #cardEnd #savedNote { margin: 6px auto 0; }
 #cardEnd .cePlayed { width: 100%; margin: 0; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px 8px;
   font: 600 12.5px/1.35 -apple-system, "Segoe UI", Roboto, sans-serif; color: #d6c8a6; text-align: center; }
-#cardEnd .cePlayed small { font-family: var(--menufont); }
+#cardEnd .cePlayed small, #cardEnd .cePlayed span { font-family: var(--menufont); }
+#cardEnd .cePlayed span { letter-spacing: 0.5px; }
 #cardEnd.ceArtBg .cePlayed { padding: 5px 10px 6px; box-sizing: border-box;
   background: radial-gradient(closest-side, rgba(10,7,4,0.78), rgba(10,7,4,0.62) 70%, rgba(10,7,4,0) 100%); }
 #cardEnd.ceArtBg .cePlayed small { color: #a9a08c; }
@@ -2043,6 +2079,13 @@ DeckScreens.CSS = `
 #cardEnd .ceRow { display: flex; gap: 10px; }
 #cardEnd .ceRow .ceBtn { flex: 1 1 0; }
 #cardEnd .ceBtns[data-s="claim"] .ceRow, #cardEnd .ceBtns[data-s="done"] .ceClaim { display: none; }
+/* THE MARKETPLACE'S ONE CALL (Gold.promptDue): a gold plate over the row,
+   shown once the card is claimed — CLAIM keeps its place, and a phone short
+   of room fits the card again (DeckScreens._watchFit) */
+#cardEnd .ceShop { flex: 0 0 auto; margin: 0 0 10px; gap: 10px; font-size: 14px; letter-spacing: 1.8px; line-height: 1.15;
+  padding: 6px 14px; text-align: center; }
+#cardEnd:not(.ceDone) .ceShop { display: none; }
+#cardEnd .ceShop .gmark { flex: 0 0 auto; }
 #cardEnd .ceBtn { position: relative; isolation: isolate; width: 100%; min-height: 50px; padding: 0 12px; border: 0; background: none;
   display: flex; align-items: center; justify-content: center; gap: 16px; cursor: pointer;
   color: #f4e8cc; font: 700 15px/1 var(--menufont); letter-spacing: 2.4px; text-transform: uppercase;
@@ -2085,8 +2128,12 @@ DeckScreens.CSS = `
   #cardEnd .ceSp { display: none; }
   #cardEnd .cePlayed, #cardEnd .ceTile { display: flex; }
   #cardEnd .ceIn { margin: auto 0; flex: 0 0 auto; }
-  #cardEnd .ceStage { margin-top: var(--gap); }
+  /* the whole row stands a space off the banner (build 254): the run beside the
+     card is the taller of the two on a laptop, and its plate met the ribbon's tail */
+  #cardEnd .ceMain { margin-top: var(--gap); }
+  #cardEnd .ceStage { margin-top: 0; }
   #cardEnd .ceBtns { flex-direction: column; margin-top: 3px; }
+  #cardEnd .ceShop { margin: 3px 0 1px; }
   #cardEnd .ceLb { flex: 0 0 auto; width: 100%; padding: 0 12px; }
   #cardEnd .ceLbI { display: none; }
   #cardEnd .ceLbW { display: inline; }

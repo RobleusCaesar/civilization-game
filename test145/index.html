@@ -572,6 +572,7 @@
     font-variant-numeric: lining-nums tabular-nums; text-shadow: 0 1px 0 #000; letter-spacing: 0; white-space: nowrap; }
   .bbtn .bcost .bc { white-space: nowrap; display: inline-flex; align-items: center; }
   .bbtn .bcost .bc.short { color: #ff8f78; }
+  #panel .abtn .bc.short { color: #ff8f78; }   /* an upgrade short of a good wears it in red (UI.upgradePrice, build 254) */
   .bbtn .bcost .ri { width: 10.5px; height: 10.5px; vertical-align: 0; margin: 0 1px 0 0; flex: 0 0 auto; }
   /* a long price steps down a size, then another (UI.priceFit) */
   .bbtn .bcost.long { font-size: 11px; gap: 2px; }
@@ -1770,6 +1771,22 @@
   .dname { font-size: 14px; font-weight: 900; color: var(--gold); text-align: center; line-height: 1.1; }
   .dline { font-size: 10px; color: var(--dim); font-style: italic; text-align: center; line-height: 1.35; }
   #ngTitle { color: var(--gold); font-size: 21px; letter-spacing: 1px; margin-bottom: 2px; }
+  /* THE TRIAL AND THE DRAFT WEAR THE MENUS' LETTERING (build 254, the QA sweep:
+     their headings were the system's sans and their back plaque jumped from the
+     middle of a laptop's screen to its corner between the two): the headings in
+     the menus' gold caps, the back, help and "Got it" on the game's own plate, the
+     back in the same corner on both screens */
+  #ngTitle, #draftTitle { font: 700 22px/1.3 var(--menufont); letter-spacing: 2px; text-transform: uppercase;
+    color: var(--gold); text-shadow: 0 2px 0 rgba(0,0,0,0.85); margin-bottom: 2px; }
+  #scrNewgame .shead { max-width: none; padding-left: 12px; }
+  #scrNewgame .shead h2 { font: 700 15px/1 var(--menufont); letter-spacing: 2px; text-transform: uppercase; color: #cdb98a; text-shadow: 0 2px 0 #000; }
+  #ngBack, #btnDraftBack, #btnDraftHelp { position: relative; isolation: isolate; width: 46px; min-width: 46px; height: 44px; min-height: 44px; padding: 0;
+    border: 0; border-radius: 0; background: none; box-shadow: none; color: #f1d17a; font: 700 22px/1 var(--menufont); }
+  #btnDraftBack, #btnDraftHelp { position: absolute; }
+  #ngBack::before, #btnDraftBack::before, #btnDraftHelp::before { content: ''; position: absolute; inset: 0; z-index: -1; clip-path: var(--hud-chamfer);
+    border: 8px solid transparent; border-image: var(--plate-rim) 32 / 8px stretch;
+    background: linear-gradient(rgba(255,240,200,0.06), rgba(255,240,200,0) 10px) border-box, linear-gradient(#3b3020, #241c11) border-box; }
+  #ngBack::after, #btnDraftBack::after, #btnDraftHelp::after { content: none; }
   /* the selected trial's description — a steady block, so swapping the
      selection never shoves the button around */
   #ngDesc {
@@ -1799,7 +1816,7 @@
   #draftOverlay {
     position: absolute; inset: 0; z-index: 5; display: none;
     flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-    background: rgba(13,11,8,0.88); padding: 30px; text-align: center;
+    background: rgba(13,11,8,0.96); padding: 30px; text-align: center;   /* the cards' words read through at 0.88 (build 254) */
   }
   #draftOverlay p { font-size: 14px; line-height: 1.6; max-width: 330px; }
   #draftOverlay b { color: var(--gold); }
@@ -1873,10 +1890,10 @@
        .tbg carries the same sources, so the lift has no scene change in it.
        Their ?v= is hand-kept and must equal CFG.ART_V. -->
   <picture style="display:contents">
-    <source srcset="assets/ui/title/night-wide.webp?v=76" type="image/webp" media="(min-aspect-ratio: 4/3)">
-    <source srcset="assets/ui/title/night-wide.jpg?v=76" type="image/jpeg" media="(min-aspect-ratio: 4/3)">
-    <source srcset="assets/ui/title/night-tall.webp?v=76" type="image/webp">
-    <img src="assets/ui/title/night-tall.jpg?v=76" alt="" decoding="sync" fetchpriority="high"
+    <source srcset="assets/ui/title/night-wide.webp?v=79" type="image/webp" media="(min-aspect-ratio: 4/3)">
+    <source srcset="assets/ui/title/night-wide.jpg?v=79" type="image/jpeg" media="(min-aspect-ratio: 4/3)">
+    <source srcset="assets/ui/title/night-tall.webp?v=79" type="image/webp">
+    <img src="assets/ui/title/night-tall.jpg?v=79" alt="" decoding="sync" fetchpriority="high"
          style="width:100%;height:100%;object-fit:cover;pointer-events:none;-webkit-user-select:none;user-select:none">
   </picture>
 </div>
@@ -1905,9 +1922,33 @@
     t0: now(),
     held: false, ready: false, skipped: false, done: false,
     /* the title's world is built and its first frame is on the canvas */
-    markReady: function () { this.ready = true; this._try(); },
+    markReady: function () {
+      this.ready = true;
+      /* a held splash (hold) lets go onto the title's logo and the world's plaque if
+         the world has not opened WAIT_SOFT_MS after the title would have lifted */
+      if (this.wait && !this._soft) { var s = this; this._soft = setTimeout(function () { s.release(); }, s.WAIT_SOFT_MS); }
+      this._try();
+    },
     /* a tap anywhere shortens the wait — it never skips the readiness */
     skip: function () { this.skipped = true; this._try(); },
+    /* A BRAND-NEW DEVICE NEVER SEES THE TITLE (build 256, js/prologue.js
+       autoBegin): its first game is entered from behind the splash, so the
+       splash holds (`wait`) until the world opens and then FADES onto the
+       establishing glide — release(), from Screens.show('playing'). A world
+       that never opens lets it go after WAIT_MAX_MS, onto the title. */
+    wait: false, WAIT_MAX_MS: 25000, WAIT_SOFT_MS: 1500, auto: false,
+    hold: function () {
+      var self = this;
+      this.wait = true;
+      clearTimeout(this._waitT);
+      this._waitT = setTimeout(function () { self.release(); }, this.WAIT_MAX_MS);
+    },
+    release: function () {
+      clearTimeout(this._waitT);
+      this.wait = false;
+      this.ready = this.held = this.skipped = true;
+      this._try();
+    },
     /* a game is starting (or a test drove straight in): go NOW, no fade */
     force: function () {
       this.ready = this.held = this.skipped = true;
@@ -1923,6 +1964,7 @@
     },
     _try: function (instant) {
       if (this.done || !this.ready) return;
+      if (this.wait && !instant) return;
       if (!this.held && !this.skipped) return;
       this.done = true;
       /* THE FIRST MINUTE: the title answers taps from here (Backend.step) */
@@ -1966,11 +2008,11 @@
        webp with a jpg behind it. These URLs are markup in all but name, so
        their ?v= is hand-kept like the glen's and must equal CFG.ART_V. */
     T2_SRC: [
-      ['assets/ui/title/night-wide.webp?v=76', 'image/webp', '(min-aspect-ratio: 4/3)'],
-      ['assets/ui/title/night-wide.jpg?v=76', 'image/jpeg', '(min-aspect-ratio: 4/3)'],
-      ['assets/ui/title/night-tall.webp?v=76', 'image/webp', ''],
+      ['assets/ui/title/night-wide.webp?v=79', 'image/webp', '(min-aspect-ratio: 4/3)'],
+      ['assets/ui/title/night-wide.jpg?v=79', 'image/jpeg', '(min-aspect-ratio: 4/3)'],
+      ['assets/ui/title/night-tall.webp?v=79', 'image/webp', ''],
     ],
-    T2_IMG: 'assets/ui/title/night-tall.jpg?v=76',
+    T2_IMG: 'assets/ui/title/night-tall.jpg?v=79',
     T2_BG: '#0a0d18',       // the night's own dark: no frame is ever green, black or white
     /* a soft dark under the column, so the plaques stand on calm ground —
        part of the SCENE, worn by the splash too, so the lift adds only the
@@ -2182,10 +2224,10 @@
          sources, so the lift has no seam; the .screen gradient over the live
          demo world remains behind it as the no-image fallback -->
     <picture class="tbg">
-      <source srcset="assets/ui/title/night-wide.webp?v=76" type="image/webp" media="(min-aspect-ratio: 4/3)">
-      <source srcset="assets/ui/title/night-wide.jpg?v=76" type="image/jpeg" media="(min-aspect-ratio: 4/3)">
-      <source srcset="assets/ui/title/night-tall.webp?v=76" type="image/webp">
-      <img src="assets/ui/title/night-tall.jpg?v=76" alt="" decoding="async">
+      <source srcset="assets/ui/title/night-wide.webp?v=79" type="image/webp" media="(min-aspect-ratio: 4/3)">
+      <source srcset="assets/ui/title/night-wide.jpg?v=79" type="image/jpeg" media="(min-aspect-ratio: 4/3)">
+      <source srcset="assets/ui/title/night-tall.webp?v=79" type="image/webp">
+      <img src="assets/ui/title/night-tall.jpg?v=79" alt="" decoding="async">
     </picture>
     <div class="tcol">
       <div class="thead">
@@ -2210,7 +2252,7 @@
   <div class="screen" id="scrNewgame">
     <header class="shead"><button class="abtn back" id="ngBack">‹</button><h2>New game</h2></header>
     <div class="sbody center">
-      <h2 id="ngTitle">⚔ Choose your Trial</h2>
+      <h2 id="ngTitle">Choose your Trial</h2>
       <p class="hint">Every game rolls a fresh, unknown world.</p>
       <!-- one short line per card; the full description lives below and
            follows the SELECTION (Screens.MODE_DESC) — tapping each trial to
@@ -2241,7 +2283,7 @@
 
   <div class="screen" id="scrDraft">
     <div class="sbody center">
-      <h2 id="draftTitle">🎲 Choose your Origin</h2>
+      <h2 id="draftTitle">Choose your Origin</h2>
       <p class="hint" id="draftSub">The gift your people begin with — your rival is choosing too.</p>
       <p id="draftWorld"></p>
       <div id="draftCards"></div>
@@ -2565,61 +2607,61 @@
 
 </div>
 
-<script src="test145/js/feedback.js?v=252"></script>
-<script src="test145/js/config.js?v=252"></script>
-<script src="test145/js/audio.js?v=252"></script>
-<script src="test145/js/config.supabase.js?v=252"></script>
-<script src="test145/js/vendor/supabase.js?v=252"></script>
-<script src="test145/js/backend.js?v=252"></script>
-<script src="test145/js/competition.js?v=252"></script>
-<script src="test145/js/score.js?v=252"></script>
-<script src="test145/js/cards.js?v=252"></script>
-<script src="test145/js/deck.js?v=252"></script>
-<script src="test145/js/artstyle.js?v=252"></script>
-<script src="test145/js/sprites.js?v=252"></script>
-<script src="test145/js/formations.js?v=252"></script>
-<script src="test145/js/relics.js?v=252"></script>
-<script src="test145/js/assets.js?v=252"></script>
-<script src="test145/js/dev.js?v=252"></script>
-<script src="test145/js/map.js?v=252"></script>
-<script src="test145/js/buildings.js?v=252"></script>
-<script src="test145/js/units.js?v=252"></script>
-<script src="test145/js/combat.js?v=252"></script>
-<script src="test145/js/ai.js?v=252"></script>
-<script src="test145/js/render.js?v=252"></script>
-<script src="test145/js/battlefx.js?v=252"></script>
-<script src="test145/js/goldfx.js?v=252"></script>
-<script src="test145/js/footing.js?v=252"></script>
-<script src="test145/js/ruins.js?v=252"></script>
-<script src="test145/js/roads.js?v=252"></script>
-<script src="test145/js/beasts.js?v=252"></script>
-<script src="test145/js/defeatart.js?v=252"></script>
-<script src="test145/js/victoryart.js?v=252"></script>
-<script src="test145/js/ui.js?v=252"></script>
-<script src="test145/js/feel.js?v=252"></script>
-<script src="test145/js/lookout.js?v=252"></script>
-<script src="test145/js/screens.js?v=252"></script>
-<script src="test145/js/patchnotes.js?v=252"></script>
-<script src="test145/js/settings.js?v=252"></script>
-<script src="test145/js/board.js?v=252"></script>
-<script src="test145/js/pages.js?v=252"></script>
-<script src="test145/js/titlescreen.js?v=252"></script>
-<script src="test145/js/scenario-maps.js?v=252"></script>
-<script src="test145/js/scenarios.js?v=252"></script>
-<script src="test145/js/prologue.js?v=252"></script>
-<script src="test145/js/deckfx.js?v=252"></script>
-<script src="test145/js/deckfx-town.js?v=252"></script>
-<script src="test145/js/deckfx-army.js?v=252"></script>
-<script src="test145/js/deckfx-growth.js?v=252"></script>
-<script src="test145/js/deckfx-rival.js?v=252"></script>
-<script src="test145/js/deckui.js?v=252"></script>
-<script src="test145/js/deckscreens.js?v=252"></script>
-<script src="test145/js/gold.js?v=252"></script>
-<script src="test145/js/store.js?v=252"></script>
-<script src="test145/js/cardintro.js?v=252"></script>
-<script src="test145/js/game.js?v=252"></script>
-<script src="test145/js/terrain-core.js?v=252"></script>
-<script src="test145/js/terrain.js?v=252"></script>
-<script src="test145/js/terrain-v5.js?v=252"></script>
+<script src="test145/js/feedback.js?v=256"></script>
+<script src="test145/js/config.js?v=256"></script>
+<script src="test145/js/audio.js?v=256"></script>
+<script src="test145/js/config.supabase.js?v=256"></script>
+<script src="test145/js/vendor/supabase.js?v=256"></script>
+<script src="test145/js/backend.js?v=256"></script>
+<script src="test145/js/competition.js?v=256"></script>
+<script src="test145/js/score.js?v=256"></script>
+<script src="test145/js/cards.js?v=256"></script>
+<script src="test145/js/deck.js?v=256"></script>
+<script src="test145/js/artstyle.js?v=256"></script>
+<script src="test145/js/sprites.js?v=256"></script>
+<script src="test145/js/formations.js?v=256"></script>
+<script src="test145/js/relics.js?v=256"></script>
+<script src="test145/js/assets.js?v=256"></script>
+<script src="test145/js/dev.js?v=256"></script>
+<script src="test145/js/map.js?v=256"></script>
+<script src="test145/js/buildings.js?v=256"></script>
+<script src="test145/js/units.js?v=256"></script>
+<script src="test145/js/combat.js?v=256"></script>
+<script src="test145/js/ai.js?v=256"></script>
+<script src="test145/js/render.js?v=256"></script>
+<script src="test145/js/battlefx.js?v=256"></script>
+<script src="test145/js/goldfx.js?v=256"></script>
+<script src="test145/js/footing.js?v=256"></script>
+<script src="test145/js/ruins.js?v=256"></script>
+<script src="test145/js/roads.js?v=256"></script>
+<script src="test145/js/beasts.js?v=256"></script>
+<script src="test145/js/defeatart.js?v=256"></script>
+<script src="test145/js/victoryart.js?v=256"></script>
+<script src="test145/js/ui.js?v=256"></script>
+<script src="test145/js/feel.js?v=256"></script>
+<script src="test145/js/lookout.js?v=256"></script>
+<script src="test145/js/screens.js?v=256"></script>
+<script src="test145/js/patchnotes.js?v=256"></script>
+<script src="test145/js/settings.js?v=256"></script>
+<script src="test145/js/board.js?v=256"></script>
+<script src="test145/js/pages.js?v=256"></script>
+<script src="test145/js/titlescreen.js?v=256"></script>
+<script src="test145/js/scenario-maps.js?v=256"></script>
+<script src="test145/js/scenarios.js?v=256"></script>
+<script src="test145/js/prologue.js?v=256"></script>
+<script src="test145/js/deckfx.js?v=256"></script>
+<script src="test145/js/deckfx-town.js?v=256"></script>
+<script src="test145/js/deckfx-army.js?v=256"></script>
+<script src="test145/js/deckfx-growth.js?v=256"></script>
+<script src="test145/js/deckfx-rival.js?v=256"></script>
+<script src="test145/js/deckui.js?v=256"></script>
+<script src="test145/js/deckscreens.js?v=256"></script>
+<script src="test145/js/gold.js?v=256"></script>
+<script src="test145/js/store.js?v=256"></script>
+<script src="test145/js/cardintro.js?v=256"></script>
+<script src="test145/js/game.js?v=256"></script>
+<script src="test145/js/terrain-core.js?v=256"></script>
+<script src="test145/js/terrain.js?v=256"></script>
+<script src="test145/js/terrain-v5.js?v=256"></script>
 </body>
 </html>
