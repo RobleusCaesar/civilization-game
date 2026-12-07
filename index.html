@@ -1920,9 +1920,33 @@
     t0: now(),
     held: false, ready: false, skipped: false, done: false,
     /* the title's world is built and its first frame is on the canvas */
-    markReady: function () { this.ready = true; this._try(); },
+    markReady: function () {
+      this.ready = true;
+      /* a held splash (hold) lets go onto the title's logo and the world's plaque if
+         the world has not opened WAIT_SOFT_MS after the title would have lifted */
+      if (this.wait && !this._soft) { var s = this; this._soft = setTimeout(function () { s.release(); }, s.WAIT_SOFT_MS); }
+      this._try();
+    },
     /* a tap anywhere shortens the wait — it never skips the readiness */
     skip: function () { this.skipped = true; this._try(); },
+    /* A BRAND-NEW DEVICE NEVER SEES THE TITLE (build 256, js/prologue.js
+       autoBegin): its first game is entered from behind the splash, so the
+       splash holds (`wait`) until the world opens and then FADES onto the
+       establishing glide — release(), from Screens.show('playing'). A world
+       that never opens lets it go after WAIT_MAX_MS, onto the title. */
+    wait: false, WAIT_MAX_MS: 25000, WAIT_SOFT_MS: 1500, auto: false,
+    hold: function () {
+      var self = this;
+      this.wait = true;
+      clearTimeout(this._waitT);
+      this._waitT = setTimeout(function () { self.release(); }, this.WAIT_MAX_MS);
+    },
+    release: function () {
+      clearTimeout(this._waitT);
+      this.wait = false;
+      this.ready = this.held = this.skipped = true;
+      this._try();
+    },
     /* a game is starting (or a test drove straight in): go NOW, no fade */
     force: function () {
       this.ready = this.held = this.skipped = true;
@@ -1938,6 +1962,7 @@
     },
     _try: function (instant) {
       if (this.done || !this.ready) return;
+      if (this.wait && !instant) return;
       if (!this.held && !this.skipped) return;
       this.done = true;
       /* THE FIRST MINUTE: the title answers taps from here (Backend.step) */
@@ -2580,61 +2605,61 @@
 
 </div>
 
-<script src="js/feedback.js?v=255"></script>
-<script src="js/config.js?v=255"></script>
-<script src="js/audio.js?v=255"></script>
-<script src="js/config.supabase.js?v=255"></script>
-<script src="js/vendor/supabase.js?v=255"></script>
-<script src="js/backend.js?v=255"></script>
-<script src="js/competition.js?v=255"></script>
-<script src="js/score.js?v=255"></script>
-<script src="js/cards.js?v=255"></script>
-<script src="js/deck.js?v=255"></script>
-<script src="js/artstyle.js?v=255"></script>
-<script src="js/sprites.js?v=255"></script>
-<script src="js/formations.js?v=255"></script>
-<script src="js/relics.js?v=255"></script>
-<script src="js/assets.js?v=255"></script>
-<script src="js/dev.js?v=255"></script>
-<script src="js/map.js?v=255"></script>
-<script src="js/buildings.js?v=255"></script>
-<script src="js/units.js?v=255"></script>
-<script src="js/combat.js?v=255"></script>
-<script src="js/ai.js?v=255"></script>
-<script src="js/render.js?v=255"></script>
-<script src="js/battlefx.js?v=255"></script>
-<script src="js/goldfx.js?v=255"></script>
-<script src="js/footing.js?v=255"></script>
-<script src="js/ruins.js?v=255"></script>
-<script src="js/roads.js?v=255"></script>
-<script src="js/beasts.js?v=255"></script>
-<script src="js/defeatart.js?v=255"></script>
-<script src="js/victoryart.js?v=255"></script>
-<script src="js/ui.js?v=255"></script>
-<script src="js/feel.js?v=255"></script>
-<script src="js/lookout.js?v=255"></script>
-<script src="js/screens.js?v=255"></script>
-<script src="js/patchnotes.js?v=255"></script>
-<script src="js/settings.js?v=255"></script>
-<script src="js/board.js?v=255"></script>
-<script src="js/pages.js?v=255"></script>
-<script src="js/titlescreen.js?v=255"></script>
-<script src="js/scenario-maps.js?v=255"></script>
-<script src="js/scenarios.js?v=255"></script>
-<script src="js/prologue.js?v=255"></script>
-<script src="js/deckfx.js?v=255"></script>
-<script src="js/deckfx-town.js?v=255"></script>
-<script src="js/deckfx-army.js?v=255"></script>
-<script src="js/deckfx-growth.js?v=255"></script>
-<script src="js/deckfx-rival.js?v=255"></script>
-<script src="js/deckui.js?v=255"></script>
-<script src="js/deckscreens.js?v=255"></script>
-<script src="js/gold.js?v=255"></script>
-<script src="js/store.js?v=255"></script>
-<script src="js/cardintro.js?v=255"></script>
-<script src="js/game.js?v=255"></script>
-<script src="js/terrain-core.js?v=255"></script>
-<script src="js/terrain.js?v=255"></script>
-<script src="js/terrain-v5.js?v=255"></script>
+<script src="js/feedback.js?v=256"></script>
+<script src="js/config.js?v=256"></script>
+<script src="js/audio.js?v=256"></script>
+<script src="js/config.supabase.js?v=256"></script>
+<script src="js/vendor/supabase.js?v=256"></script>
+<script src="js/backend.js?v=256"></script>
+<script src="js/competition.js?v=256"></script>
+<script src="js/score.js?v=256"></script>
+<script src="js/cards.js?v=256"></script>
+<script src="js/deck.js?v=256"></script>
+<script src="js/artstyle.js?v=256"></script>
+<script src="js/sprites.js?v=256"></script>
+<script src="js/formations.js?v=256"></script>
+<script src="js/relics.js?v=256"></script>
+<script src="js/assets.js?v=256"></script>
+<script src="js/dev.js?v=256"></script>
+<script src="js/map.js?v=256"></script>
+<script src="js/buildings.js?v=256"></script>
+<script src="js/units.js?v=256"></script>
+<script src="js/combat.js?v=256"></script>
+<script src="js/ai.js?v=256"></script>
+<script src="js/render.js?v=256"></script>
+<script src="js/battlefx.js?v=256"></script>
+<script src="js/goldfx.js?v=256"></script>
+<script src="js/footing.js?v=256"></script>
+<script src="js/ruins.js?v=256"></script>
+<script src="js/roads.js?v=256"></script>
+<script src="js/beasts.js?v=256"></script>
+<script src="js/defeatart.js?v=256"></script>
+<script src="js/victoryart.js?v=256"></script>
+<script src="js/ui.js?v=256"></script>
+<script src="js/feel.js?v=256"></script>
+<script src="js/lookout.js?v=256"></script>
+<script src="js/screens.js?v=256"></script>
+<script src="js/patchnotes.js?v=256"></script>
+<script src="js/settings.js?v=256"></script>
+<script src="js/board.js?v=256"></script>
+<script src="js/pages.js?v=256"></script>
+<script src="js/titlescreen.js?v=256"></script>
+<script src="js/scenario-maps.js?v=256"></script>
+<script src="js/scenarios.js?v=256"></script>
+<script src="js/prologue.js?v=256"></script>
+<script src="js/deckfx.js?v=256"></script>
+<script src="js/deckfx-town.js?v=256"></script>
+<script src="js/deckfx-army.js?v=256"></script>
+<script src="js/deckfx-growth.js?v=256"></script>
+<script src="js/deckfx-rival.js?v=256"></script>
+<script src="js/deckui.js?v=256"></script>
+<script src="js/deckscreens.js?v=256"></script>
+<script src="js/gold.js?v=256"></script>
+<script src="js/store.js?v=256"></script>
+<script src="js/cardintro.js?v=256"></script>
+<script src="js/game.js?v=256"></script>
+<script src="js/terrain-core.js?v=256"></script>
+<script src="js/terrain.js?v=256"></script>
+<script src="js/terrain-v5.js?v=256"></script>
 </body>
 </html>

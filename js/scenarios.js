@@ -63,50 +63,37 @@ const Scenarios = {
   RULES: {
     prologue_1: {
       game: 1, mode: 'prologue_1', title: 'The First Fire',
-      start: { food: 15, wood: 5, stone: 0, gold: 0 },
+      /* TRIMMED TO ITS CORE (build 256 — the operator: "Keep only what's needed to raise
+         the hall to level 2 … Rebalance game 1's costs so the shorter path still ends at a
+         satisfying TC level 2"). The house's wood is in the stores (its line is one tap),
+         and the villager's food nearly so; the hall asks for all three goods the game
+         teaches, priced for four hands gathering by hand — no station, no road — so the
+         raise lands about four minutes in for the scripted player (tests/prologue.mjs),
+         about five for a person. It was 500 wood, 350 food and 500 stone (build 195),
+         earned by the lumber camp and the quarry that moved to game 2. */
+      start: { food: 60, wood: 30, stone: 0, gold: 0 },
       storey: 1,
-      /* the hall asks for all three goods the game teaches (food, wood, stone) — and,
-         since build 193, enough of them that the lumber camp and the quarry earn it
-         (operator: "use that as a way for the player to gather even more resources
-         to then ultimately build the town center … more like 4 to 5 minutes"); 500 wood
-         and 500 stone since build 195 ("reduce wood and stone to 500"), the wait now
-         filled with a road, a hunt and a hunter's lodge */
-      tc: { 2: { cost: { wood: 500, food: 350, stone: 500 }, time: 2, support: { n: 1, lv: 1 } } },
+      tc: { 2: { cost: { wood: 250, food: 140, stone: 110 }, time: 2, support: { n: 1, lv: 1 } } },
       allowed: [],
+      /* NO BUILD MENU (build 256, ONE TAP): every building game 1 asks for is set out on
+         the map as a ghost the player taps (Prologue._trySuggest), so the Build button and
+         its empty menu are never shown (body.pro-nobuild) */
+      nomenu: true,
       win: { hall: 2 },
       draft: false, stock: 1.4,
-      /* THE LESSON'S OWN GROUND (operator, build 190: "force people to build
-         and gather resources in a selected spot and no where else so we can
-         tightly control the flow and education"): each good is gathered only
-         round its mark (`r` tiles; `wide` once the beat `after` is done), and
-         each building the game teaches stands only on its site — the bush is
-         picked bare where the house stands beside it, and the farm goes on its
-         soil, so the two bond (Scenarios.mayGather / siteRefusal) */
+      /* THE LESSON'S OWN GROUND (operator, build 190: "force people to build and gather
+         resources in a selected spot and no where else so we can tightly control the flow
+         and education"): each good is gathered round its mark — the berry bushes by the
+         hall, the edge of the west wood, the grey rocks to the north — so the guide's ring
+         and the hands it sends agree. The house stands wherever the player sets it (its
+         ghost is suggested on houseSite, by the hall): game 1 no longer keeps sites */
       strict: {
         gather: {
-          food: { mark: 'berries', r: 0, wide: 3, after: 'farm', why: 'Pick the berries Mira showed you.',
-            sent: 'Off to the berry bush Mira showed you.', spentWhy: 'The bush is picked bare. A farm opens the other bushes.' },
-          /* the grove and the rock Mira names are felled and broken BARE first: a lumber
-             camp then stands on the stumps and a quarry on the broken rock (build 193),
-             and the stand round each opens once its station is raised */
-          wood: { mark: 'forest', r: 0, wide: 2.5, after: 'lumber', why: 'Cut the trees Mira showed you.',
-            sent: 'Off to the trees Mira showed you.', spentWhy: 'The grove is felled. A lumber camp opens the woods.' },
-          stone: { mark: 'stone', r: 0, wide: 2.5, after: 'quarry', why: 'Break the grey rocks Mira showed you.',
-            sent: 'Off to the grey rocks Mira showed you.', spentWhy: 'The rock is broken. A quarry opens the other rocks.' },
+          food: { mark: 'berries', r: 3, why: 'Pick the berries Mira showed you.', sent: 'Off to the berry bushes Mira showed you.' },
+          wood: { mark: 'forest', r: 2.5, why: 'Cut the trees Mira showed you.', sent: 'Off to the trees Mira showed you.' },
+          stone: { mark: 'stone', r: 2.5, why: 'Break the grey rocks Mira showed you.', sent: 'Off to the grey rocks Mira showed you.' },
         },
         fishWhy: 'Not here. Gather where Mira points.',
-        sites: {
-          house: { mark: 'houseSite', why: 'The house goes beside the berry bush.' },
-          farm: { mark: 'berries', why: 'The farm goes where the berries grew.' },
-          lumber: { mark: 'forest', why: 'The lumber camp goes on the trees you felled.' },
-          quarry: { mark: 'stone', why: 'The quarry goes where you broke the rock.' },
-          /* the road is DRAGGED from the lumber camp past the hall to the farm (operator,
-             build 199: "have the road stretch between two or three locations … then we
-             also teach the player how to click and drag"): every stretch of it goes on
-             Mira's line until the whole line is down, so a drag that wanders lays only
-             the line and spends nothing on the wander */
-          road: { path: ['roadFrom', 'roadTo'], why: 'Lay the road along the line Mira shows you.' },
-        },
       },
     },
     prologue_2: {
@@ -121,12 +108,25 @@ const Scenarios = {
          storey wants the far isle's stone and gold (the dock lesson's reason —
          operator: "really spend some time on teaching the player the dock").
          Game 1's stations are open in the menu from the start. */
-      start: { food: 150, wood: 560, stone: 160, gold: 80 },
+      /* build 256: the opening game 1 handed on (a lumber camp, a road, a quarry, a farm
+         and a lodge) is paid from the stores too (+140 wood, +15 stone, +20 gold: the
+         camp's own hands bring the rest). The quarry it raises breaks stone all game, so
+         the hall's storey asks for more of it (330 stone, was 100 — at 220 the follower
+         already held ~255 when the grey Upgrade's line came, and that lesson and the
+         hall's gathering passed over themselves): still short when the grey Upgrade is
+         tapped, and gathered on the far isle and at the quarry after */
+      start: { food: 150, wood: 700, stone: 175, gold: 100 },
       storey: 2,
-      tc: { 3: { cost: { wood: 220, stone: 100, gold: 50 }, time: 3, support: { n: 3, lv: 1 } } },
+      tc: { 3: { cost: { wood: 220, stone: 330, gold: 50 }, time: 3, support: { n: 3, lv: 1 } } },
       allowed: ['house', 'road', 'lodge', 'farm', 'lumber', 'quarry'],
       win: { hall: 3 },
       draft: false, stock: 1.3,
+      /* the road is DRAGGED along Mira's line (from the camp's door past the quarry's):
+         every stretch goes on that line until it is laid. Nothing else is kept: game 2
+         gathers anywhere, and builds anywhere its rules allow */
+      strict: {
+        sites: { road: { path: ['roadFrom', 'roadTo'], why: 'Lay the road along the line Mira shows you.' } },
+      },
     },
     /* THE RECKONING (build 196: "create a pitched battle between the two
        villages, but set it up in the way where the player is set up for

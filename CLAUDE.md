@@ -355,7 +355,7 @@ node tests/board-post.mjs      # every victory goes on the world board — the n
 node tests/worked-ground.mjs   # a station stands only on ground its own resource was taken out of
 node tests/footprint.mjs       # the primary works stand on 2×2; old saves keep the ground they were raised on
 node tests/art-pipeline.mjs    # PNG art lands by FILENAME alone; one anchoring rule; ?dev=1 preview = the shipping path
-node tests/placement.mjs       # ONE placement truth (canPlace codes); ghost+confirm flow; the seal clamp; AI parity
+node tests/placement.mjs       # ONE placement truth (canPlace codes); ghost+confirm flow (a tap on the parked ghost builds, a drag moves it); the seal clamp; AI parity
 node tests/boot.mjs            # frame one is the logo; no chrome before a game; the notch inset
 node tests/land.mjs            # the coast is TRACED and the rock field SCATTERED, not tiled; tile data still decides everything; formation art (§17) writes no map array, packs deterministically, re-solves one region per edit; the small stones between the piles are the piles' own stone (§9d: their kit, their colours, a rim as dark for its size, no two neighbours alike, the chips in their ramp)
 node tests/calm-peace.mjs      # Calm starts at PEACE: nobody auto-engages until the player's first strike; the rival races for its own wonder, and its countdown banner fits every screen; the first Calm game opens on its two roads to victory (once a device, a session where storage throws, the Wonder card dressed as the goal) and the rival's intel waits for a screen that can show it
@@ -383,7 +383,7 @@ node tests/relics.mjs        # the wilderness relics: thirty, ten big, ten mediu
 node tests/variants.mjs      # 16 landform variants: classic byte-identical, every combo×size playable+symmetric, difficulty leans the size, a pinned seed founds that world once, saves carry the world's name
 node tests/animal-art.mjs    # character-class art path: 8-way facing from real displacement (WeakMap, never in a save), strip sheets slice+set playback, per-lookup fallback to the procedural cast; each animal strip holds ITS OWN view (front/rear narrow, profiles wide)
 node tests/archer-art.mjs    # archer line plumbing: military sheet keys {kind}-{p|a}-{tunic} recolored at install, no kind in the boot probe, ranged fight pose vs buildings at reach, deterministic miss overshoot, capped fire-arrow ground strikes
-node tests/audio.mjs         # the game's voice: nothing fetched before a gesture, two switches and two dials (mute and zero are one state); the recorded theme, the battle that answers the player's attack (timed on the march, back to the theme when it ends), and the effects heard by what the camera sees (a quiet din of work, blows capped and muted, the foe faint unless alone); a recording that will not play stands down to the synthesised voice
+node tests/audio.mjs         # the game's voice: nothing fetched before a gesture, two switches and two dials (mute and zero are one state); the recorded theme, the battle that answers the player's attack (timed on the march, back to the theme when it ends), and the effects heard by what the camera sees (a quiet din of work, blows capped and muted, the foe faint unless alone); a recording that will not play stands down to the synthesised voice; only a gesture the browser counts unlocks (no context before it), an AAC copy for a browser or server without the MP3, a media refusal kept but never counted
 node tests/wild-grass.mjs    # the meadow + taming on build: cover writes no map arrays, kept ground DERIVED from standing buildings (grows back on raze, byte-identical), the flatten fires from Bld.finish alone, the 32px cover-art door snaps alpha binary
 node tests/frame-hotpath.mjs  # the late-game town costs no more per tile: Bld.at is an index (= the linear definition on every tile), the building loop culls to the camera, the cull changes no pixel; a siege frame redraws only the water that moved, and a fallen building's verge grows back in slices
 node tests/worn-paths.mjs     # the ground wears where WORK walks: distinct days, never a march, never in the fog; a band not a square; repaint == rebake; few roads, worth walking (+10%), the road calls the walker
@@ -400,7 +400,7 @@ node tests/deck-rival.mjs    # rival and sky: a card's map is never the tribe's 
 node tests/deck-sync.mjs     # the deck's cloud: in order, a duplicate done, an unreached op (and slow_down) kept, a poisoned 4xx stepped past, no_run waits on its evidence (sent first, its owner's, aged out), the record replaces the mirror and a card it takes back is SAID, one mirror per player, two tabs never erase each other, one old save is one run; off (not even a listener) / disk / a test deck never sync; 0008 sealed, idempotent, its resend guard, evidence order, catalog, loss-deeds and pity the game's; the drop tiers read from every migration, 0011 one changed line of the door and its big-loss number the game's
 node tests/gold.mjs          # gold and the Marketplace: a run pays gold once (1 a 200 points, floor 10, cap 150; a defeat by the card rule), the journey its fixed purse once a player, never below nothing; the purchase is ONE door (buy_card) under the player's lock, its id kept for a lost answer, two tabs never spend one coin twice; the sale is ONE door too (sell_card, 0020): four fifths, never a card not held, never paid twice, two tabs never sell one card twice; a stopped card drain never spins; the Marketplace is the main menu's alone (never in a game, never in the journey), the one gold plate, no ware wearing a count; the hall at seven windows: the trader in view, his face clear, three offers whole and answering, the counter to the window's foot, a card held up face then back, Escape one step at a time; on a phone with a home bar the case ends above it with its ornaments whole and a held card's notes inside its trim (the test page's badge too), the signs cream on dark wood with the clan's cloths behind, a heap of gold and the plinth, the hearth flickering in the painting's own pixels and the counter dressed (the gold left and the tankard right, painted at the hall's own pixels, none under a sign), the wide row in the window's middle, and a ware wears its price alone, red when short; 0019 and 0020 sealed, idempotent, their numbers the game's; the end screen's coins; the test page's purse
 node tests/settings.mjs      # the settings page, PUBLIC since build 106 (every device; the old screen stays in the markup as the stand-down and still paints itself switched off), and since build 214 the pause too (over a game its Game tab first: five tabs, four from the title), only real settings, a small cadence bar, the feedback form's email + Supabase copy + outbox, the error ring, the inbox never in the page source, no chrome past its own pixels at 3x, one frame height on every wide tab, the fit at every size
-node tests/prologue.mjs      # the journey: three authored worlds, every mark on its own ground; game 1 (a wooded glen) teaches food, wood and stone, the stations, the rally, a road dragged from the camp past the hall to the farm, the hunt and the lodge where the deer fell; game 2 is islands and lakes and teaches the map, the land as a defence, what a card is, a barracks, a range, a manned tower, the wall, its gate and the dock (a boat fishing, a transport sailing two hands to the far isle's seam and stone); game 3 is a pitched battle — a yard's storey and a soldier's rank, a workshop, the trading post, a stable, a sapper's bridge, a war camp, Group nearby, Army 1's banner, a march in three ranks, Chaos on the sally, a heal by the war camp, Siege on the wall, Strike on a tower, their barracks and their hall; each game's ring, look and hand wait their game's SPACE; one BEGIN and a two-tap skip, its name read in dark ink on the gold, centred under the word inside the groove at six sizes; each game won by following Mira's rings alone, every tap answered within a second, no ring drawn where a tap cannot land and every ring on the good its line names, no line past fifteen words; a held line names its own beat's price and keeps that good while it is short; the first berries, wood and stone flutter their chips gold, and the first house and newborn the people chip, once each a game (carried in the save); her nine faces on disk; her card stays at the top whatever its line points at (a covered target is brought out below it), carries the task where her name stood (her name a plate on her portrait) and is no taller for it, folds to a strip in its own corner that keeps the task, an opened map stands below it, no deed of the journey is cut short at 430px, and a NEW tag is whole in the menu; a lesson opens with the map folded and the unit tips put away; a ringed build card is brought into view until it is seen, even when its first scroll is undone, and then left to the player; a paused world (the Wonder's held frame) is not stepped; a journey world toasts only what the guide does not say (a refusal, a famine, an attack); the guide never rings under the minimap, a slipped ghost is pointed back, a toast lands below her line; the hall's last word, the chief's name, one card a game ever (Bronze, Iron, Imperial), the journey's doors, off the board; a lost third game tries again; a veteran never meets it
+node tests/prologue.mjs      # the journey: three authored worlds, every mark on its own ground; a brand-new device opens on game 1 with no title and no tap (the sound waiting for the first, the skip over the glide and in the pause menu), a device that entered it meets the title; game 1 (a wooded glen) is seven beats — food, wood and stone, a house set out as a ghost and built by one tap, a villager, the hall's gathering and its storey — in about four minutes of the follower's play; game 2 is islands and lakes and opens on what game 1 gave up (a lumber camp on its grove, the rally, a second hand, a quarry on its rock, a road dragged from the camp to the quarry, a farm bonded to a home, the hunt and the lodge where the deer fell, the first of each new kind from its ghost), then teaches the map, the land as a defence, what a card is, a barracks, a range, a manned tower, the wall, its gate and the dock (a boat fishing, a transport sailing two hands to the far isle's seam and stone); game 3 is a pitched battle — a yard's storey and a soldier's rank, a workshop, the trading post, a stable, a sapper's bridge, a war camp, Group nearby, Army 1's banner, a march in three ranks, Chaos on the sally, a heal by the war camp, Siege on the wall, Strike on a tower, their barracks and their hall; each game's ring, look and hand wait their game's SPACE; one BEGIN and a two-tap skip, its name read in dark ink on the gold, centred under the word inside the groove at six sizes; each game won by following Mira's rings alone, every tap answered within a second, no ring drawn where a tap cannot land and every ring on the good its line names, no line past fifteen words; a held line names its own beat's price and keeps that good while it is short; the first berries, wood and stone flutter their chips gold, and the first house and newborn the people chip, once each a game (carried in the save); her nine faces on disk; her card stays at the top whatever its line points at (a covered target is brought out below it), carries the task where her name stood (her name a plate on her portrait) and is no taller for it, folds to a strip in its own corner that keeps the task, an opened map stands below it, no deed of the journey is cut short at 430px, and a NEW tag is whole in the menu; a lesson opens with the map folded and the unit tips put away; a ringed build card is brought into view until it is seen, even when its first scroll is undone, and then left to the player; a paused world (the Wonder's held frame) is not stepped; a journey world toasts only what the guide does not say (a refusal, a famine, an attack); the guide never rings under the minimap, a slipped ghost is pointed back, a toast lands below her line; the hall's last word, the chief's name, one card a game ever (Bronze, Iron, Imperial), the journey's doors, off the board; a lost third game tries again; a veteran never meets it
 node tests/patch-notes.mjs   # a release players would notice adds a player-facing note: the newest note never ahead of the code's ?v=, newest first, player words only, the unread dot
 node tests/title.mjs         # the night title, PUBLIC since build 106: every device in every case of the link and the storage, the glen retired (the markup IS the night, one fetch for both pictures), the splash IS the title's scene, vector plaques built to their box (the Leaderboard navy, the one Marketplace plate gold under New Game and as tall, a Continue with nothing to continue put away, Load gone to the Settings' Load & Save tab, the menu in the middle), the art by filename with its hand-kept ?v=, the fit at seven sizes
 node tests/card-intro.mjs    # the card announcement: the switch ships on, and thrown off builds nothing (no element, stylesheet, listener, write or art fetch); once per device over the title after the splash (a blocked storage: once a session), never over a run, the reward screen or the lesson; X/Escape/backdrop close; five screens by NEXT/BACK/dots/arrows/swipe; real catalog faces at whole device pixels; the operator's words word for word, every number the rule's own, every tier's line backed by its own tier's cards; the chrome is vector or 3x its CSS size; the prizes wear no beast; the tiers a level screen of their own; the X clear of the laurels; no spark behind the copy; fits 320–1920 at rest; a wide panel at seven tenths; the defeat shield broken with blood behind it; reopened from the collection
@@ -2679,6 +2679,90 @@ BE PASTED BEFORE THE PROLOGUE GOES LIVE, AFTER 0016 AND 0017** (re-pasting
 0018 after any of them), or every journey row and card is refused. 0017 (the
 retired first game's server half) stays in the repo: 0018 builds on its
 checks, and the dashboard's First game section reads it.
+
+**THE FIRST FIRE IS FIVE MINUTES; ITS OLD MIDDLE OPENS GAME 2** (build 256 —
+the operator, from ~120 new players: "Game 1 runs ~22 steps and 7.8 min median vs
+a 5 min target; only 22% of starters win it … Keep only what's needed to raise the
+hall to level 2 … Move lumber camp, quarry, roads, hunting, the lodge, rally points
+and any other steps into the opening of game 2"; tests/prologue.mjs). THIS
+SUPERSEDES the paragraphs above that put the farm and its bond, the lumber camp,
+the quarry, the rally, the road and the hunt in game 1: those beats are game 2's
+opening now. **GAME 1 IS SEVEN BEATS**: `open` (berries), `wood`, `stone`, `house`
+(one tap — below), `train` (its praise "A new villager joins us!" is the old
+`newcomer` line), `grow` (the hall's gathering, with the tip to train more hands)
+and `raise`. The stores hold the house's wood and most of the villager's food
+(`start` 60 food, 30 wood); the hall's storey is 250 wood, 140 food, 110 stone
+(`Scenarios.RULES.prologue_1.tc`), priced for four hands gathering by hand. Each
+good is gathered within `r` of its mark (berries 3, forest 2.5, stone 2.5): no
+mark is felled bare, no site is kept, no `tileStock`; game 1 shows no build menu
+at all (`nomenu`). On `raise` the nearest hand is sent to the upgrade the moment it
+is ordered (`Prologue.raiseHands`, once). Measured with the scripted follower: 193 s
+of play and 25 taps (was 336 s, 81); a person reads too, about five minutes. **GAME
+2 OPENS ON WHAT GAME 1 GAVE UP**: `welcome`, `lumber` (on its `grove` stumps),
+`rally` (the hall's rally on the camp), `train2` (a second hand to it), `quarry` (on
+its `rock`), `road` (DRAGGED along `roadFrom`→`roadTo`, the camp's door past the
+quarry's, `strict.sites.road`; its praise says the tenth), `farm` (on `fieldSite`'s
+picked soil beside the first house, its praise the homestead's food and room),
+`hunt` (the `still` deer at `deer`) and `lodge`, then the map and everything after
+as before. Its stores carry the extra price (700 wood, 175 stone, 100 gold) and the
+hall's third storey asks 330 stone (was 100), so the grey Upgrade still has
+something to say. **EVERY LINE ENDS IN THE DATA**: an auto line (`welcome`) sends
+its `beat` row when it has been read (`{auto: 1}`), the last beat its own just
+before the run ends (`{final: 1}`, from `holdEnd`), a build beat says whether its
+ghost was the suggested one and whether it was moved (`sug`, `moved`, from
+`UI.lastPlace`), and `hand` counts the hand's appearances only where it shows taps
+(never a `gwait` or `wait` phase, never the road's drag demonstration) — the
+dashboard read bond, newcomer, stations, hallnext, roadboost, raise and welcome as
+"0% done" because no row ever said they were.
+
+**ONE TAP PLACEMENT** (`Prologue.suggests` / `sugOn` / `sugText` / `spotFor` /
+`_trySuggest` / `notePlaced`, a beat's `spot`, `UI.suggestPlace` / `_suggest`,
+`R.drawPlaceGhost`'s breath; tests/prologue.mjs, tests/placement.mjs — the
+operator: "the guide's hand had to show 89% of players how to place the house …
+diagnose WHY placement fails on a phone"). THE DIAGNOSIS, recorded on a phone
+viewport: the line named a place off the screen ("beside the berry bush"), the
+chain was four taps (Build tab, card, the camera's jump, ✓), the ghost stood in a
+grid of "not here" cells, and the tap every player tried first — on the house
+itself — did nothing: only the 44px ✓ under it built. So: **A PARKED GHOST BUILDS
+ON A TAP, FOR EVERYONE** — a press on the ghost that was already parked (`set`),
+lifted without moving it more than `QUICK_SLOP`, confirms exactly as ✓ does (the
+re-validation included); a drag still moves it, and a press on an unparked ghost
+parks it. `PLACE_HOW` reads "Drag to place, then tap it to build". **WHERE THE
+JOURNEY SUGGESTS A BUILDING** (game 1: every one; game 2: the first of each kind
+this device places — `neo-prologue`'s `placed`), its build beat carries a `spot`
+(a mark, or a function), and the tick that asks the line first sets the ghost out
+on the nearest good ground to it (`spotFor`, a spiral to 4 tiles, `canPlace` with
+`noCost`), PARKED, the menu folded, through `UI.suggestPlace`; the line reads "…
+Tap to build here." (`sugText`) and the ring is the ghost itself. The ghost
+breathes gold (`R.drawPlaceGhost`, a pure function of the clock; still under
+reduced motion). A suggestion refused (its card not yet opened by the line's own
+`on`) is asked again the next tick; let go with ✗, game 1 sets it out again after
+`SUG_AGAIN_MS` (2.6 s) and game 2 falls back to the build chain. In game 1 the
+nearest hand is its builder (a chosen builder is pulled off his work,
+`Bld.place`'s `builderId`). Measured on the phone recording: the house built at
+the first tap on its ghost.
+
+**A BRAND-NEW DEVICE NEVER SEES THE TITLE** (`Prologue.fresh` / `_autoBegin` /
+`skipFromGame` / `_skipGlideOn`, `Boot.hold` / `release` / `wait`, the record's
+`began`, `#proSkipGlide`, `#btnPauseSkipJourney`; tests/prologue.mjs — the
+operator: "~30% of brand-new players see the title and never tap New Game … splash
+→ straight into game 1's establishing glide"). A device on its journey that has
+never entered a journey world opens game 1 from `Prologue.onTitle` the moment the
+title is first shown: the menu is hidden (`#scrTitle.t2auto`), the splash HOLDS
+(`Boot.hold`) and fades straight onto the glide when the world opens
+(`Screens.show('playing')` → `Boot.release`), or lets go onto the logo and the
+plaque after `WAIT_SOFT_MS` (1.5 s) when the art is still on its way, never past
+`WAIT_MAX_MS`; a world that never opens gives the title back after 26 s. Every
+device that has entered one (a reload mid-game, a returning player) meets the
+title as ever. An automated browser meets it only with `?prologue=new`. **SKIP
+STAYS REACHABLE**: a small "Skip the journey" link over the glide and the first
+line (`SKIP_GLIDE_MS` 12 s) and a quiet plate on the pause menu's Game tab while a
+journey world is played, both two taps, both `skipFromGame` (the journey skipped
+for good, the world left as a walk-away, its crash-net copy dropped, the title).
+The sound waits for the first tap (**THE FIRST GESTURE**, below). Measured from
+navigation on a phone profile: playable at 10.5 s with no title, 12.4 s through
+the title with BEGIN pressed the instant it showed; the First minute section
+compares the real funnel, its title step carrying `auto: 1`.
 
 **SPACE TO THINK** (`Prologue.SPACE` / `space()` / `_hintOpen`, the
 praise's breath in the beat's advance; tests/prologue.mjs — operator, build
@@ -12019,6 +12103,34 @@ never paused a tune; a theme paused under a battle picks up where it left
 off. The contract holds each faded deck at 3% (what an on-time timer sees)
 and runs §16 with nobody of ours under arms, so a late timer cannot pass the
 old test by accident and a real battle cannot fade the theme under the check.
+
+**THE FIRST GESTURE, AND A FORMAT EVERY BROWSER PLAYS** (`Sound._gestured` /
+`_exts` / `_src` / `_decodeAny`, the deck's `k`, `Feedback.mediaRefusal`;
+tests/audio.mjs §17 — the operator, build 256: two unhandled errors on the
+dashboard, "play method is not allowed" and "no supported source was found":
+"Gate all audio behind a first user gesture, catch play() rejections, and ship a
+Safari-compatible format fallback. Zero unhandled audio errors"). **ONLY A
+GESTURE THE BROWSER COUNTS UNLOCKS**: a touch going DOWN is none (Chrome and
+Safari grant leave to play on its lift), so the speaker is asked on `pointerup`,
+`touchend`, `mousedown`, `click` and `keydown`, and where the browser says
+(`navigator.userActivation`) only while the page holds a gesture; the old
+`pointerdown`/`touchstart` listeners asked on every phone's first touch and were
+refused. An explicit `Sound.unlock()` (a Settings switch, a dial) counts as the
+gesture. **NOTHING BEFORE IT**: `Sound.play` makes no context until a gesture
+has (`_gestured`), and a tab coming back wakes only what a gesture began. **EVERY
+RECORDING SHIPS TWICE**: the MP3 and an AAC copy beside it (`.m4a`, ffmpeg's aac
+at 96k, inside the same budgets); the browser is asked once which it plays
+(`canPlayType`), a decoded effect or the battle that will not fetch or decode in
+the first format is asked for in the next (`_decodeAny`), a theme deck whose
+element errors loads the next format before the tune is skipped, and a browser
+that plays neither fetches nothing (the theme stands down to the generated bed,
+the effects to their synthesised voices). The second deck's breath of silence is
+WAV and is handed only to a browser that plays WAV. **THE NET UNDER THEM**: every
+`play()` was already caught; a media refusal that slips through anyway
+("…play method is not allowed…", "no supported source", an interrupted play, a
+`NotAllowedError` / `NotSupportedError` / `AbortError` naming media) is kept in a
+report tagged `media` and never counted for the run. Re-encode the copies when a
+recording changes: `ffmpeg -i x.mp3 -c:a aac -b:a 96k -movflags +faststart x.m4a`.
 
 **Four hulls, and one of them is a siege engine** (`tests/boats-moat-scuttle.mjs`
 covers the hulls; the roster lives in `CFG.BUILDINGS.dock.train`): the dock

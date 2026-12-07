@@ -22,6 +22,18 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 256, date: '2026-12-07', title: 'A quicker first fire',
+    items: [
+      'A brand new player goes straight from the loading screen into the first game, with no menu to get past.',
+      'The first game is shorter: gather food, wood and stone, build a house, train a villager and raise the hall.',
+      'The lumber camp, the quarry, the rally point, the road, the farm and the hunt now open the second game instead.',
+      'When Mira asks for a building, it is already waiting on a good spot. Tap it once to build.',
+      'Anywhere in the game, a building you have placed can be built by tapping it, as well as with the check mark.',
+      'Skip the journey can be found over the first game and in the pause menu.',
+      'Music and sound wait for your first tap, and play on more phones and browsers.',
+    ],
+  },
+  {
     build: 255, date: '2026-12-07', title: 'Fields in the land',
     items: [
       'Farms are redrawn as rounded fields set into the land, with raised ridges of crop instead of a flat square.',

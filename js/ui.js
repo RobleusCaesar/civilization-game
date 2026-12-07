@@ -527,6 +527,15 @@ const UI = {
           // half of placing well.
           this.placeDragging = true;
           this.placePtr = { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' };
+          /* TAP THE BUILDING TO BUILD IT (build 256, tests/placement.mjs §18):
+             a press on a PARKED ghost that lifts where it landed — never
+             dragged past the slop, never moved a cell — is the confirm. The
+             phone diagnosis: a player's first instinct is to tap the house,
+             and that tap parked it again and did nothing while the only door
+             was the 44px ✓ under it. A drag still moves it, and a press on a
+             ghost not yet parked (a desktop mouse's hover) only parks it. */
+          const g0 = this.placeGhost;
+          this.placePress = { x: e.clientX, y: e.clientY, far: 0, set: !!g0.set, gx: g0.x, gy: g0.y };
           this.placeGhostTo(e.clientX, e.clientY, e.pointerType === 'touch');
           this.downAt = null;
         } else if (this.armedSapper() && !panBtn) {
@@ -561,7 +570,7 @@ const UI = {
         this.terraDrag = null; this.terraGhost = null;
         this.moveDrag = null; this.moveDragArm = null; // …and the move tether
         if (this.boxArm || this.boxDrag) { this.boxArm = null; this.boxDrag = null; this.boxSync(); }
-        this.placeDragging = false; this.placePtr = null;   // ghost stays put; fingers zoom
+        this.placeDragging = false; this.placePtr = null; this.placePress = null;   // ghost stays put; fingers zoom
       }
       e.preventDefault();
     });
@@ -577,6 +586,8 @@ const UI = {
       if (this.pointers.size === 1) {
         if (this.placeDragging) {
           this.placePtr = { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' };
+          const pp = this.placePress;
+          if (pp) pp.far = Math.max(pp.far, Math.hypot(e.clientX - pp.x, e.clientY - pp.y));
           this.placeGhostTo(e.clientX, e.clientY, e.pointerType === 'touch');
         } else if (this.wallDrag) {
           this.extendWallDrag(R.screenToTile(e.clientX, e.clientY));
@@ -657,7 +668,13 @@ const UI = {
         // release parks the ghost where it sits and offers ✓/✗
         this.placeDragging = false;
         this.placePtr = null;
-        if (this.placeGhost) { this.placeGhost.set = true; this._placeCheck(); }
+        const pp = this.placePress; this.placePress = null;
+        const g1 = this.placeGhost;
+        if (g1) {
+          const tap = !!(pp && pp.set && pp.far <= this.QUICK_SLOP && g1.x === pp.gx && g1.y === pp.gy);
+          g1.set = true; this._placeCheck();
+          if (tap) this.confirmPlacement();
+        }
       } else if (this.wallDrag) {
         this.commitWallDrag();
         this.wallDrag = null; this.wallGhost = null;
@@ -726,7 +743,7 @@ const UI = {
       this.wallDrag = null; this.wallGhost = null;
       this.terraDrag = null; this.terraGhost = null;
       this.moveDrag = null; this.moveDragArm = null;
-      this.placeDragging = false; this.placePtr = null;   // ghost survives, unparked
+      this.placeDragging = false; this.placePtr = null; this.placePress = null;   // ghost survives, unparked
     });
     cv.addEventListener('wheel', e => {
       // IN PROPORTION TO THE GESTURE (tests/drag-move.mjs §10): a delta is
@@ -774,7 +791,7 @@ const UI = {
   PLACE_HYST: 0.18,      // tiles of stickiness past a cell boundary before the snap moves
   PLACE_EDGE: 44,        // css px band at the viewport edge that auto-pans while dragging
   // the line beside the ✗ until the ghost is parked (PX-11, tests/placement.mjs)
-  PLACE_HOW: 'Drag to place, then tap ✓',
+  PLACE_HOW: 'Drag to place, then tap it to build',
   /* A STATION'S CHIP SAYS THE WORK, NOT THE JOKE (tests/worked-ground.mjs,
      PX-07): the chip clips at 260px, and every station's whyGround leads
      with a joke and ends with the instruction — so on a tile that was never
@@ -826,6 +843,31 @@ const UI = {
       : 'No ground for this yet — explore or clear more land'), 'note');
     this.exitPlacement();
     this.setMenuCollapsed(false);
+  },
+
+  /* THE GHOST ALREADY STANDING (build 256 — the operator, on the journey's
+     placement data: "every placement shows a ghost of the building already
+     sitting on a good, valid spot near what it serves … pulsing … One tap on
+     the ghost confirms. The player can still drag or tap elsewhere to choose
+     a different spot"). Arms placement for `key` with the ghost PARKED on
+     (x, y) — no Build tab, no card — the menu folded so the whole map shows,
+     and `_suggest` set so the renderer breathes the ghost (R.drawPlaceGhost).
+     A tap on it builds (the placement press, above); a drag or a tap
+     elsewhere moves it as ever, and the breath stays with the suggested spot.
+     `builder` names who raises it, pulled off whatever they were doing (a
+     journey's hands are all at work), as a chosen builder is. Refused (and
+     nothing armed) when the spot is not a place it may stand. */
+  suggestPlace(key, x, y, opts) {
+    const v = Bld.canPlace('P', key, x, y, { noCost: true, noSeal: true });
+    if (!v || !v.ok) return false;
+    if (this.placing !== key) { if (this.placing) this.exitPlacement(); this.enterPlacement(key); }
+    if (this.placing !== key) return false;
+    this.placeGhost = { x, y, set: true };
+    this.setMenuCollapsed(true, true);
+    this._placeCheck();
+    this._suggest = { key, x, y, t0: performance.now() };
+    if (opts && opts.builder) this.builderFor = opts.builder;
+    return true;
   },
 
   /* the cached validity map: 0 = valid origin, 1 = invalid, 255 = draw no
@@ -977,11 +1019,15 @@ const UI = {
     // the materials land: a ring of dust billows out from under the new site
     if (R.startPlacePoof) R.startPlacePoof(g.x, g.y, Bld.size(key));
     this.cue('place');   // the voice that exists ('confirm' had none)
+    // what the journey's telemetry asks of a placement: by its suggested ghost, and where (UI.suggestPlace)
+    const sg = this._suggest && this._suggest.key === key ? this._suggest : null;
+    this.lastPlace = { key, sug: !!sg, moved: !!(sg && (sg.x !== g.x || sg.y !== g.y)), t: performance.now() };
     this.exitPlacement();
   },
   // ✗ / Esc: the ghost is discarded, the menu reopens with the selection
   // intact — one tap on the map tries again, one tap on the lit button quits
   cancelPlacement() {
+    this._suggest = null;
     this.placeGhost = null;
     this.placeVerdict = null;
     this.placeDragging = false;
@@ -1000,7 +1046,8 @@ const UI = {
     this.placeMapStamp = null;
     this.placeVerdict = null;
     this.placeDragging = false;
-    this.placePtr = null;
+    this.placePtr = null; this.placePress = null;
+    this._suggest = null;
     this._placeCueOk = null;
     this._placeDom(false);
     this.refreshMenu();

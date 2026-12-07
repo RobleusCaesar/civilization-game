@@ -103,7 +103,8 @@ const Screens = {
     document.body.classList.toggle('ingame',
       name === 'playing' && !!window.S && !this._demo);
     // …and entering a game always retires the boot splash, whatever the timer
-    if (name === 'playing' && window.Boot) Boot.force();
+    // a brand-new device's first game opens from behind the splash: it fades onto the glide
+    if (name === 'playing' && window.Boot) { if (Boot.wait && Boot.release) Boot.release(); else Boot.force(); }
     for (const s of document.querySelectorAll('.screen')) s.classList.remove('show');
     if (name === 'store' && window.Store) Store.mount();
     let scr = this.el('scr' + name[0].toUpperCase() + name.slice(1));

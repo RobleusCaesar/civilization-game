@@ -32,9 +32,7 @@
   {
    "kind": "deer",
    "x": 14,
-   "y": 23,
-   "still": true,
-   "hp": 2
+   "y": 23
   },
   {
    "kind": "deer",
@@ -64,10 +62,10 @@
  ],
  "buildings": [],
  "relic": {
-    "key": "shrine",
-    "x": 20,
-    "y": 33
-  },
+  "key": "shrine",
+  "x": 20,
+  "y": 33
+ },
  "ruins": [],
  "camera": {
   "x": 18,
@@ -83,39 +81,22 @@
    20,
    21
   ],
-  "deer": [
-   14,
-   23
-  ],
   "forest": [
    15,
    20
   ],
   "houseSite": [
-   21,
-   21
+   20,
+   18
   ],
   "rivalPocket": [
    29,
    3
   ],
-  "roadFrom": [
-   16,
-   20
-  ],
-  "roadTo": [
-   20,
-   20
-  ],
   "stone": [
    21,
    15
   ]
- },
- "tileStock": {
-  "berries": 40,
-  "forest": 100,
-  "stone": 40
  },
  "rows": [
   "######################################",

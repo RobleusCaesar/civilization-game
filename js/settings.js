@@ -276,6 +276,9 @@ const SettingsPage = {
       // the pause menu's own buttons, moved in whole (their handlers ride them)
       pane.textContent = '';
       pane.appendChild(this.gameNode());
+      // the journey's own way out, in a journey world only
+      const sk = document.getElementById('btnPauseSkipJourney');
+      if (sk) { const on = !!(typeof S !== 'undefined' && S && S.scenario && window.Prologue && Prologue.active && Prologue.active()); sk.hidden = !on; if (sk.parentNode) sk.parentNode.hidden = !on; }
       this.paintGame();
       pane.insertAdjacentHTML('beforeend', this.chronicle());
     } else pane.innerHTML = this['tab_' + k]();
@@ -327,6 +330,11 @@ const SettingsPage = {
     g.appendChild(play);
     const leave = card('Leave this game', 'sxGLeave');
     leave.appendChild(row(take('btnQuitTitle', 'sxG sxQuiet', 'Main menu'), take('btnResign', 'sxG sxQuiet', 'Resign')));
+    /* "Skip the journey" in a journey world (build 256): two taps, as on the title */
+    const sk = document.createElement('button');
+    sk.id = 'btnPauseSkipJourney'; sk.type = 'button'; sk.className = 'sxBtn sxG sxQuiet'; sk.textContent = 'Skip the journey';
+    sk.addEventListener('click', () => { if (window.Prologue && Prologue._armTap) Prologue._armTap(sk, 'Skip the journey', 'Tap again to skip', () => Prologue.skipFromGame('menu')); });
+    leave.appendChild(row(sk));
     const lp = document.createElement('p'); lp.className = 'sxNote';
     lp.textContent = 'Resign ends this game as a defeat. The main menu keeps it to Continue later.';
     leave.appendChild(lp);

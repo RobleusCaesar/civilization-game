@@ -122,43 +122,11 @@ const page = async (q, done) => {
         G.updateVisibility();
         o.rival = { n: rb.length, seen: rb.some(x => { for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) { const i = (x.y + dy) * W + x.x + dx; if (G.visibleAt(x.x + dx, x.y + dy) || (S.map.seenB && S.map.seenB[i])) return true; } return false; }), close: +close.toFixed(1) };
         o.build = Array.isArray(S.allow) ? S.allow.length : -1;
-        /* THE ROAD AND THE HUNT ARE GAME 1's (operator, build 195: "Teach the player about
-           roads while the villagers are collecting resources (pull that back from game 2)
-           … Do the same with the hunting hut"): the road's ground beside the lumber camp's
-           grove (an edge, so the camp works a tenth better), and the deer grazing in sight
-           of the village, where a lodge may stand once it falls */
-        /* …and the road JOINS the village (operator, build 199: "have the road stretch
-           between two or three locations cause then we also teach the player how to click
-           and drag"): one straight line of open ground, roadFrom to roadTo, on an edge of
-           the grove the lumber camp stands on, of the hall and of the bush the farm stands
-           on — every stretch placeable, and a road off the line refused by the lesson until
-           the whole line is down */
-        Scenarios.unlock('road');
-        const line = Scenarios.pathTiles(['roadFrom', 'roadTo']);
-        const verdict = (x, y) => { const v = Bld.canPlace('P', 'road', x, y, { noCost: true, noSeal: true }); return v && v.ok ? 'ok' : (v && (v.code || v.why)); };
-        const edge = (t, x0, y0, s) => (t[0] >= x0 && t[0] < x0 + s && (t[1] === y0 - 1 || t[1] === y0 + s)) || (t[1] >= y0 && t[1] < y0 + s && (t[0] === x0 - 1 || t[0] === x0 + s));
-        const tc0 = Bld.tcOf('P');
-        o.road = { n: line.length, tiles: line.map(t => verdict(t[0], t[1])),
-          camp: !!m.forest && line.some(t => edge(t, m.forest[0], m.forest[1], 1)),
-          hall: tc0 ? line.filter(t => edge(t, tc0.x, tc0.y, Bld.size(tc0))).length : 0,
-          farm: !!m.berries && line.some(t => edge(t, m.berries[0], m.berries[1], 1)) };
-        // open grass beside the line: refused while the line waits, free once it is laid
-        let off = null;
-        for (const t of line) for (const dy of [1, -1]) {
-          const x = t[0], y = t[1] + dy;
-          if (!off && S.map.terrain[y * W + x] === T.GRASS && !Bld.at(x, y) && !line.some(q => q[0] === x && q[1] === y)) off = [x, y];
-        }
-        o.road.off = off ? verdict(off[0], off[1]) : 'no open ground beside the line';
-        const laid = line.map(t => Bld.place('P', 'road', t[0], t[1], { free: true, noAutoAssign: true }));
-        o.road.offAfter = off ? verdict(off[0], off[1]) : null;
-        S.buildings = S.buildings.filter(b => !laid.includes(b)); Bld._block = null;
-        G.updateVisibility();
-        const deer = S.units.filter(u => u.owner === 'W' && u.kind === 'deer');
-        const d0 = m.deer && deer.find(u => Math.hypot(u.x - m.deer[0] - 0.5, u.y - m.deer[1] - 0.5) < 1.5);
-        // and falls to a villager's first blow (a deer bolts from every blow, away from the hall)
-        o.deer = { n: deer.length, mark: !!d0, seen: !!(d0 && G.visibleAt(d0.x | 0, d0.y | 0)), reach: !!(d0 && near(d0.x | 0, d0.y | 0)),
-          oneBlow: !!(d0 && d0.hp > 0 && d0.hp <= CFG.UNITS.villager.atk && d0.maxhp === d0.hp) };
-        if (d0) { G.noteHunt(d0.x | 0, d0.y | 0); o.lodge = place('lodge', 'deer'); }
+        /* TRIMMED TO ITS CORE (build 256): game 1 keeps no site and shows no build menu
+           (its buildings are set out as ghosts to tap); the road, the hunt and the stations
+           moved to game 2's opening (below) */
+        o.sites = !!(Scenarios.RULES.prologue_1.strict && Scenarios.RULES.prologue_1.strict.sites);
+        o.nomenu = !!Scenarios.RULES.prologue_1.nomenu;
         // the hall's storey, 500 wood and 500 stone (operator, build 195)
         o.hallCost = Scenarios.RULES.prologue_1.tc[2].cost;
         /* THE EASTER EGG (build 210, a playtest: "explored the starter map looking for easter
@@ -186,6 +154,38 @@ const page = async (q, done) => {
         o.berryKind = m.berries ? R.fertileKindAt(m.berries[0], m.berries[1]) : null;
         o.hall = Bld.tcOf('P') && Bld.tcOf('P').level;
         o.relic = !!S.relic;
+        /* GAME 2 OPENS ON WHAT GAME 1 GAVE UP (build 256): the lumber camp on its grove's
+           stumps, the quarry on its broken rock, the farm on picked soil beside the first
+           house (a homestead), the road DRAGGED along one line from the camp's door past the
+           quarry's (every stretch placeable, a road off the line refused until it is down),
+           and a deer grazing in sight where a lodge may stand once it falls */
+        o.stations = { lumber: place('lumber', 'grove'), quarry: place('quarry', 'rock'), farm: place('farm', 'fieldSite') };
+        {
+          const f0 = Bld.place('P', 'farm', m.fieldSite[0], m.fieldSite[1], { free: true, instant: true, noAutoAssign: true });
+          o.stations.bond = !!f0 && Bld.homesteadMult(f0) > 1;
+          S.buildings = S.buildings.filter(b => b !== f0); Bld._block = null;
+        }
+        const line = Scenarios.pathTiles(['roadFrom', 'roadTo']);
+        const verdict = (x, y) => { const v = Bld.canPlace('P', 'road', x, y, { noCost: true, noSeal: true }); return v && v.ok ? 'ok' : (v && (v.code || v.why)); };
+        const edge = (t, x0, y0, s) => (t[0] >= x0 && t[0] < x0 + s && (t[1] === y0 - 1 || t[1] === y0 + s)) || (t[1] >= y0 && t[1] < y0 + s && (t[0] === x0 - 1 || t[0] === x0 + s));
+        o.road = { n: line.length, tiles: line.map(t => verdict(t[0], t[1])),
+          camp: !!m.grove && line.some(t => edge(t, m.grove[0], m.grove[1], 1)),
+          quarry: !!m.rock && line.some(t => edge(t, m.rock[0], m.rock[1], 1)) };
+        let off = null;
+        for (const t of line) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const x = t[0] + dx, y = t[1] + dy;
+          if (!off && S.map.terrain[y * W + x] === T.GRASS && !Bld.at(x, y) && !line.some(q => q[0] === x && q[1] === y)) off = [x, y];
+        }
+        o.road.off = off ? verdict(off[0], off[1]) : 'no open ground beside the line';
+        const laid = line.map(t => Bld.place('P', 'road', t[0], t[1], { free: true, noAutoAssign: true }));
+        o.road.offAfter = off ? verdict(off[0], off[1]) : null;
+        S.buildings = S.buildings.filter(b => !laid.includes(b)); Bld._block = null;
+        G.updateVisibility();
+        const deer = S.units.filter(u => u.owner === 'W' && u.kind === 'deer');
+        const d0 = m.deer && deer.find(u => Math.hypot(u.x - m.deer[0] - 0.5, u.y - m.deer[1] - 0.5) < 1.5);
+        o.deer = { n: deer.length, mark: !!d0, seen: !!(d0 && G.visibleAt(d0.x | 0, d0.y | 0)), reach: !!(d0 && near(d0.x | 0, d0.y | 0)),
+          oneBlow: !!(d0 && d0.hp > 0 && d0.hp <= CFG.UNITS.villager.atk && d0.maxhp === d0.hp) };
+        if (d0) { G.noteHunt(d0.x | 0, d0.y | 0); o.lodge = place('lodge', 'deer'); }
         /* ISLANDS AND LAKES (operator, build 184): the board's land in pieces
            the sea parts (4-connected, a few tiles or more), lakes the sea
            never reaches (water off the board's edge), and water a large
@@ -326,19 +326,23 @@ const page = async (q, done) => {
   // the road and the hunt moved to game 1 (operator, build 195)
   /* build 199: the road is a dragged LINE joining the camp, the hall and the farm (it was one
      stretch beside the camp, "a single individual road in front of the town center") */
-  ck('gameOnesRoadJoinsTheCampTheHallAndTheFarm', g1.road.n >= 4 && g1.road.tiles.every(v => v === 'ok') && g1.road.camp && g1.road.hall >= 2 && g1.road.farm,
-    JSON.stringify(g1.road) + ' ' + JSON.stringify([g1.marks.roadFrom, g1.marks.roadTo]));
-  ck('andARoadGoesOnlyOnItsLineUntilTheLineIsDown', g1.road.off === 'lesson' && g1.road.offAfter === 'ok', `beside the line: ${g1.road.off}, once it is laid: ${g1.road.offAfter}`);
-  ck('andItsDeerGrazesInSightWhereALodgeMayStand', g1.deer.mark && g1.deer.seen && g1.deer.reach && g1.lodge === 'ok', JSON.stringify(g1.deer) + ' lodge ' + g1.lodge);
+  ck('gameTwosRoadJoinsTheCampAndTheQuarry', g2.road.n >= 3 && g2.road.tiles.every(v => v === 'ok') && g2.road.camp && g2.road.quarry,
+    JSON.stringify(g2.road) + ' ' + JSON.stringify([g2.marks.roadFrom, g2.marks.roadTo]));
+  ck('andARoadGoesOnlyOnItsLineUntilTheLineIsDown', g2.road.off === 'lesson' && g2.road.offAfter === 'ok', `beside the line: ${g2.road.off}, once it is laid: ${g2.road.offAfter}`);
+  ck('andItsStationsStandOnTheGroundItWasWorked', g2.stations.lumber === 'ok' && g2.stations.quarry === 'ok' && g2.stations.farm === 'ok' && g2.stations.bond,
+    JSON.stringify(g2.stations));
+  ck('andItsDeerGrazesInSightWhereALodgeMayStand', g2.deer.mark && g2.deer.seen && g2.deer.reach && g2.lodge === 'ok', JSON.stringify(g2.deer) + ' lodge ' + g2.lodge);
   /* build 185: at a deer's 20 health a villager's hunt bolted it from blow to
      blow, away from the hunter and so from the hall — three hunts in ten ended
      11+ tiles out, and the lodge with them. The lesson deer falls to the first */
-  ck('andFallsToTheFirstBlowWhereItGrazes', g1.deer.oneBlow, JSON.stringify(g1.deer));
+  ck('andFallsToTheFirstBlowWhereItGrazes', g2.deer.oneBlow, JSON.stringify(g2.deer));
+  ck('gameOneKeepsNoSiteAndShowsNoBuildMenu', !g1.sites && g1.nomenu, JSON.stringify({ sites: g1.sites, nomenu: g1.nomenu }));
   ck('gameOneHidesARelicThatIsSeenToBeFound', !!g1.relic && g1.relic.key === 'shrine' && g1.relic.sight && g1.relic.charted && g1.relic.reach && !g1.relic.found0 && g1.relic.asideBefore === false
     && g1.relic.found > 0 && g1.relic.gain > 0 && g1.relic.paidOnce, JSON.stringify(g1.relic));
   ck('andMiraSaysWhatItGave', g1.relic && g1.relic.aside === true && /Wayside Shrine/.test(g1.relic.text) && g1.relic.text.includes(String(g1.relic.amount)) && g1.relic.words <= 15,
     g1.relic && g1.relic.text);
-  ck('andGameOnesHallAsksFiveHundredWoodAndStone', g1.hallCost && g1.hallCost.wood === 500 && g1.hallCost.stone === 500, JSON.stringify(g1.hallCost));
+  // build 256: priced for four hands gathering by hand (it was 500 wood, 350 food, 500 stone, earned by the stations)
+  ck('andGameOnesHallAsksForAllThreeGoods', g1.hallCost && g1.hallCost.wood === 250 && g1.hallCost.food === 140 && g1.hallCost.stone === 110, JSON.stringify(g1.hallCost));
   ck('gameThreesYardsStandWhereTheGuideSays', g3.hall === 3 && g3.workshop === 'ok' && g3.stable === 'ok' && g3.camp === 'ok',
     `hall ${g3.hall}, workshop ${g3.workshop}, stable ${g3.stable}, war camp ${g3.camp}`);
   ck('andTheirLineIsAWallAGateTwoTowersABarracksAndAHall', Object.values(g3.line).every(v => v === 'ok') && g3.yard, JSON.stringify(g3.line) + ' barracks ' + g3.yard);
@@ -1314,139 +1318,58 @@ const endScreen = async (p) => {
     const none = { msgs: shown.slice(), sent: atMark(idle) };
     idle.task = null; idle.path = null;
     const direct = Units.assignGather(idle, x, y);
-    // the grove felled and wood in the store: the refusal says what opens the woods
-    const mi = m[1] * W + m[0], amt0 = S.map.resAmount[mi], ter0 = S.map.terrain[mi], w0 = S.res.wood, i0 = S.pro.i;
-    S.map.resAmount[mi] = 0; S.map.terrain[mi] = CFG.DEPLETED[T.FOREST]; S.res.wood = 9999;   // felled to stumps, as the work leaves it
-    shown.length = 0; UI._toastAt = {}; UI.handleTap(sx, sy);
-    const spent = { msgs: shown.slice(), task: !idle.task };
-    // …and short of the wood the beat asks, the woods round the grove open (no lesson waits on wood it cannot cut)
-    let near = null;
-    for (let dy = -2; dy <= 2 && !near; dy++) for (let dx = -2; dx <= 2 && !near; dx++) {
-      const tx = m[0] + dx, ty = m[1] + dy, i = ty * W + tx;
-      if ((dx || dy) && Math.hypot(dx, dy) <= 2.5 && S.map.terrain[i] === T.FOREST && S.map.resAmount[i] > 0) near = [tx, ty];
-    }
-    // the farm's beat on the bush's picked-bare soil asks wood (the house beside it had spent the grove's)
-    const bm = Scenarios.live().marks.berries, bi = bm[1] * W + bm[0], bt0 = S.map.terrain[bi], ba0 = S.map.resAmount[bi];
-    S.map.terrain[bi] = CFG.DEPLETED[T.FERTILE]; S.map.resAmount[bi] = 0;
-    const dn0 = S.pro.done.lumber, why = { done: !!dn0, lost: Scenarios.siteLost('lumber') };
-    delete S.pro.done.lumber;
-    S.pro.i = P._beats.findIndex(b => b.id === 'farm'); Scenarios._needC = null;
-    why.price = JSON.stringify(P.goalCost(P.beat()));
-    const rich = near ? Scenarios.mayGather(near[0], near[1]) : null;
-    S.res.wood = 0; Scenarios._needC = null;
-    const starved = near ? Scenarios.mayGather(near[0], near[1]) : null;
-    S.map.resAmount[mi] = amt0; S.map.terrain[mi] = ter0; S.map.terrain[bi] = bt0; S.map.resAmount[bi] = ba0;
-    S.res.wood = w0; S.pro.i = i0; Scenarios._needC = null;
-    if (dn0) S.pro.done.lumber = dn0;
     UI._showToast = real;
-    return { pre, held, none, direct, spent, near, rich, starved, why };
+    return { pre, held, none, direct };
   });
   ck('aGatherOffTheLessonsGroundIsSentToMirasGround', off.pre.forest && off.pre.seen && !off.pre.may && off.held.sent && off.held.msgs.includes('Off to the trees Mira showed you.') && !off.held.sel
     && off.none.sent && off.none.msgs.includes('Off to the trees Mira showed you.') && off.direct === false, JSON.stringify(off));
-  ck('andOnceItsGroundIsSpentTheRefusalSaysWhatOpensTheWoods', off.spent.task && off.spent.msgs.includes('The grove is felled. A lumber camp opens the woods.'), JSON.stringify(off.spent));
-  ck('andAPlayerShortOfTheWoodTheLessonAsksMayCutTheTreesRoundIt', !!off.near && off.rich === false && off.starved === true, `tile ${off.near}: rich ${off.rich}, short ${off.starved} ${JSON.stringify(off.why)}`);
-  // the two buildings the game teaches stand on their sites and nowhere else, until one stands there
-  const site = await p.evaluate(() => {
-    const m = Scenarios.live().marks, cp = (k, x, y) => { const v = Bld.canPlace('P', k, x, y, { noCost: true, noSeal: true }); return v.ok ? 'ok' : v.code + ': ' + v.why; };
-    const a0 = S.allow.slice();   // the cards are opened for the asking alone: the farm's beat opens its own
-    Scenarios.unlock('house'); Scenarios.unlock('farm');
-    const out = { house: cp('house', m.houseSite[0], m.houseSite[1]), houseElse: cp('house', m.houseSite[0] + 1, m.houseSite[1] + 2), farmElse: cp('farm', m.berries[0] - 1, m.berries[1] + 1),
-      side: Math.abs(m.houseSite[0] - m.berries[0]) + Math.abs(m.houseSite[1] - m.berries[1]) };
-    S.allow = a0;
-    return out;
-  });
-  ck('theHouseAndTheFarmStandOnlyOnTheirSites', site.house === 'ok' && site.side === 1 && site.houseElse === 'lesson: The house goes beside the berry bush.' && site.farmElse === 'lesson: The farm goes where the berries grew.',
-    JSON.stringify(site));
-  // THE LESSON'S SITES ARE KEPT (build 210, a playtest: a second house on the berry bush's spent soil, and
-  // the farm could stand nowhere): once a house stands, another house may not take the farm's soil, the
-  // camp's stumps, the quarry's broken rock or the road's line; and an older save whose farm site a house
-  // already holds lets the farm stand elsewhere and opens the bushes
-  const kept = await p.evaluate(() => {
-    const m = Scenarios.live().marks, W = CFG.W, line = Scenarios.pathTiles(['roadFrom', 'roadTo']);
-    const cp = (k, x, y) => { const v = Bld.canPlace('P', k, x, y, { noCost: true, noSeal: true }); return v.ok ? 'ok' : v.code + ': ' + v.why; };
-    const a0 = S.allow.slice(), keep = [], t0 = {};
-    for (const k of ['house', 'farm', 'road']) Scenarios.unlock(k);
-    const spend = (mk, t) => { const i = m[mk][1] * W + m[mk][0]; t0[i] = [S.map.terrain[i], S.map.resAmount[i]]; S.map.terrain[i] = t; S.map.resAmount[i] = 0; };
-    spend('berries', CFG.DEPLETED[T.FERTILE]); spend('forest', CFG.DEPLETED[T.FOREST]); spend('stone', CFG.DEPLETED[T.HILLS]);
-    Bld._block = null;
-    const h1 = Bld.place('P', 'house', m.houseSite[0], m.houseSite[1], { free: true, instant: true }); keep.push(h1);
-    const out = {
-      onFarm: cp('house', m.berries[0], m.berries[1]), onCamp: cp('house', m.forest[0], m.forest[1]),
-      onQuarry: cp('house', m.stone[0], m.stone[1]), onRoad: line.length ? cp('house', line[2][0], line[2][1]) : 'no line',
-      farmOwn: cp('farm', m.berries[0], m.berries[1]),
-    };
-    // an older save: a house already stands on the farm's soil
-    const h2 = Bld.place('P', 'house', m.berries[0], m.berries[1], { free: true, instant: true }); keep.push(h2);
-    Bld._block = null;
-    let bush = null;
-    for (let dy = -3; dy <= 3 && !bush; dy++) for (let dx = -3; dx <= 3 && !bush; dx++) {
-      const tx = m.berries[0] + dx, ty = m.berries[1] + dy, i = ty * W + tx;
-      if ((dx || dy) && Math.hypot(dx, dy) <= 3 && S.map.terrain[i] === T.FERTILE && S.map.resAmount[i] > 0) bush = [tx, ty];
-    }
-    out.lost = Scenarios.siteLost('farm');
-    out.bush = bush ? Scenarios.mayGather(bush[0], bush[1]) : null;
-    out.farmElse = cp('farm', m.berries[0] - 1, m.berries[1] + 1);
-    for (const b of keep) if (b) { const j = S.buildings.indexOf(b); if (j >= 0) S.buildings.splice(j, 1); }
-    for (const i in t0) { S.map.terrain[i] = t0[i][0]; S.map.resAmount[i] = t0[i][1]; }
-    Bld._block = null; S.allow = a0;
-    return out;
-  });
-  const keptWords = k => 'lesson: Mira keeps this ground for the ' + k + '.';
-  ck('theLessonsSitesAreKeptForTheirOwnBuildings', kept.onFarm === keptWords('farm') && kept.onCamp === keptWords('lumber camp') && kept.onQuarry === keptWords('quarry')
-    && kept.onRoad === keptWords('road') && kept.farmOwn === 'ok', JSON.stringify(kept));
-  ck('andASaveWhoseFarmSiteIsTakenLetsTheFarmStandElsewhere', kept.lost === true && kept.bush === true && !/^lesson/.test(kept.farmElse), JSON.stringify(kept));
-  // the farm's line: held while the bush stands (pick it bare), then on the wood, then the build chain onto its soil
-  const fm = await p.evaluate(() => {
-    const P = Prologue, m = Scenarios.live().marks, W = CFG.W, bi = m.berries[1] * W + m.berries[0];
-    const tile = t => { if (!t || t.x === undefined) return t && t.u !== undefined ? 'hand' : null; const g = CFG.GATHER[S.map.terrain[(t.y | 0) * W + (t.x | 0)]]; return g ? g.res + '@' + (t.x | 0) + ',' + (t.y | 0) : 'none'; };
-    for (const id of ['open', 'wood', 'stone', 'house', 'train']) { S.pro.done[id] = 1; S.pro.said[id] = 1; }
-    S.pro.i = P._beats.findIndex(b => b.id === 'farm'); P._shown = null; P._viewKey = null; P._aside = null; P._needS = null;
-    S.map.resAmount[bi] = 10; S.res.food = 0; S.res.wood = 0;
-    const v = P.vils(); for (const u of v) { u.task = null; u.path = null; }
-    UI.select('unit', v[0].id);
-    P.simTick(0.05);
-    const pick = { phase: P._shown.phase, line: P._el.txt.textContent, good: P._shown.good, ring: tile(P._shown.ring.call(P)), goal: P._shown.goal.call(P), menu: Scenarios.allows('farm') };
-    S.map.resAmount[bi] = 0; S.map.terrain[bi] = CFG.DEPLETED[T.FERTILE]; R.updateTile(m.berries[0], m.berries[1]);
-    P.simTick(0.05);
-    const wood = { phase: P._shown.phase, line: P._el.txt.textContent, good: P._shown.good, ring: tile(P._shown.ring.call(P)) };
-    S.res.wood = 200; S.res.gold = Math.max(S.res.gold || 0, 20);
-    UI.deselect && UI.deselect();
-    P.simTick(0.05);
-    const ask = { phase: P._shown.phase, line: P._el.txt.textContent, menu: Scenarios.allows('farm') };
-    return { pick, wood, ask, bush: m.berries };
-  });
-  ck('theBushHoldsTheFarmsLineUntilItIsPickedBare', fm.pick.phase === 'held' && /Pick the berry bush bare/.test(fm.pick.line) && fm.pick.good === 'food'
-    && fm.pick.ring === 'food@' + fm.bush.join(',') && /Food \d+\/40/.test(fm.pick.goal) && !fm.pick.menu, JSON.stringify(fm.pick));
-  ck('thenTheWoodItAsks', fm.wood.phase === 'held' && /A farm needs more wood/.test(fm.wood.line) && fm.wood.good === 'wood' && /^wood@/.test(fm.wood.ring || ''), JSON.stringify(fm.wood));
-  ck('thenAFarmOnItsSoil', fm.ask.phase === 'ask' && /Build a farm on its soil/.test(fm.ask.line) && fm.ask.menu, JSON.stringify(fm.ask));
-  await p.evaluate(() => UI.enterPlacement('farm'));
-  await p.waitForTimeout(500);
-  const ghost = await p.evaluate(() => { const gh = UI.placeGhost, v = UI.placeVerdict, m = Scenarios.live().marks; return { at: gh && [gh.x, gh.y], bush: m.berries, ok: !!(v && v.ok) }; });
-  ck('andItsGhostIsSeatedOnTheBushsSoil', !!ghost.at && ghost.at[0] === ghost.bush[0] && ghost.at[1] === ghost.bush[1] && ghost.ok, JSON.stringify(ghost));
-  // the farm beside the house: the two bond, and Mira says what a homestead gives, both chips fluttering
-  const bond = await p.evaluate(() => {
+  /* ONE TAP (build 256 — the diagnosis: the line named a place off the screen, the chain was
+     four taps, and the tap every player tried first, on the house itself, did nothing). Game 1
+     keeps no site: the house may stand wherever its rules allow. Its line sets the ghost out,
+     parked on its ground by the hall, and says so; the ring is the ghost itself; a tap on it
+     builds, the nearest hand its builder; let go with the cross, it is set out again */
+  const one = await p.evaluate(() => {
     const P = Prologue, m = Scenarios.live().marks;
-    UI.exitPlacement && UI.exitPlacement();
-    window.__fl2 = [];
-    window.__big = {};
-    const real = P.flutter; P.flutter = function (c, big) { window.__fl2.push(c); if (big) window.__big[c] = 1; return real.call(this, c, big); };
-    const h = Bld.place('P', 'house', m.houseSite[0], m.houseSite[1], { free: true, noAutoAssign: true }); Bld.finish(h);
-    const f = Bld.place('P', 'farm', m.berries[0], m.berries[1], { free: true, noAutoAssign: true });
-    G.simStep(0.05, 0.05);
-    const wait = P._shown && P._shown.phase;
-    Bld.finish(f);
-    for (let i = 0; i < 4; i++) G.simStep(0.05, 0.05);
-    const out = { wait, line: P._el.txt.textContent, id: P._shown && P._shown.id, bonded: !!Bld.homesteadOf(f), fl: window.__fl2.slice(), big: window.__big,
-      room: Bld.homesteadPop ? Bld.homesteadPop(h) : null };
-    P.flutter = real;
+    const cp = (k, x, y) => { const v = Bld.canPlace('P', k, x, y, { noCost: true, noSeal: true }); return v.ok ? 'ok' : v.code + ': ' + v.why; };
+    for (const id of ['open', 'wood', 'stone']) { S.pro.done[id] = 1; S.pro.said[id] = 1; }
+    S.pro.i = P._beats.findIndex(b => b.id === 'house'); P._shown = null; P._viewKey = null; P._aside = null;
+    S.res.wood = Math.max(S.res.wood, 40); S.res.food = Math.max(S.res.food, 60);
+    UI.deselect && UI.deselect();
+    P.simTick(0.05); P.simTick(0.05);
+    const g = UI.placeGhost, sz = Bld.size('house');
+    const ring = P._shown && P._shown.ring ? P._shown.ring.call(P) : null;
+    const out = { placing: UI.placing, sug: !!UI._suggest, parked: !!(g && g.set), at: g && [g.x, g.y], site: m.houseSite, line: P._el.txt.textContent,
+      ringOnGhost: !!(ring && g && Math.abs(ring.x - (g.x + sz / 2)) < 0.01 && Math.abs(ring.y - (g.y + sz / 2)) < 0.01),
+      nomenu: document.body.classList.contains('pro-nobuild'), elsewhere: cp('house', m.houseSite[0] + 2, m.houseSite[1] + 3), builder: UI.builderFor };
+    // the cross lets it go; a breath later the line sets it out again
+    UI.cancelPlacement(); UI.exitPlacement();
+    P.simTick(0.05);
+    out.gone = !UI.placing;
+    for (let i = 0; i < 60; i++) P.simTick(0.05);
+    out.again = UI.placing === 'house' && !!UI._suggest && !!(UI.placeGhost && UI.placeGhost.set);
     return out;
   });
-  /* in numbers (operator, build 191: "explain what the player gets by building a house next to
-     a farm. Make the dazzle a little more noticeable"): the line says the tenth and the bed,
-     and both chips flutter big */
-  ck('theFarmBesideTheHouseBondsAndMiraSaysWhatItGives', bond.bonded && bond.id === 'bond' && /10% more food/.test(bond.line) && /one more villager/.test(bond.line)
-    && bond.fl.includes('food') && bond.fl.includes('pop') && bond.big.food && bond.big.pop,
-    JSON.stringify(bond));
+  ck('gameOnesHouseStandsWhereverItsRulesAllow', one.elsewhere === 'ok', one.elsewhere);
+  ck('itsLineSetsTheHouseOutAsAGhostToTap', one.placing === 'house' && one.sug && one.parked && !!one.at && Math.abs(one.at[0] - one.site[0]) + Math.abs(one.at[1] - one.site[1]) <= 2
+    && /Tap to build here\./.test(one.line) && one.ringOnGhost && one.nomenu && one.builder != null, JSON.stringify(one));
+  ck('andLetGoWithTheCrossItIsSetOutAgain', one.gone && one.again, JSON.stringify({ gone: one.gone, again: one.again }));
+  // the tap itself, as a finger makes it: on the ghost, where the guide has brought it into the open
+  await p.waitForTimeout(1500);
+  const tgt = await p.evaluate(() => {
+    const g = UI.placeGhost, sz = Bld.size('house');
+    if (!g) return null;
+    const x = ((g.x + sz / 2) * CFG.TILE - R.cam.x) * R.cam.z, y = ((g.y + sz / 2) * CFG.TILE - R.cam.y) * R.cam.z;
+    const el = document.elementFromPoint(x, y);
+    return { x, y, gx: g.x, gy: g.y, open: el === R.cv };
+  });
+  if (tgt && tgt.open) { await p.mouse.move(tgt.x, tgt.y); await p.mouse.down(); await p.waitForTimeout(60); await p.mouse.up(); await p.waitForTimeout(300); }
+  const built = await p.evaluate((t) => {
+    const b = t && Bld.at(t.gx, t.gy);
+    return { b: b ? b.key + (b.construction > 0 ? ':site' : '') : null, placing: UI.placing, last: UI.lastPlace,
+      builders: b ? S.units.filter(u => u.task && u.task.type === 'build' && u.task.id === b.id).length : 0 };
+  }, tgt);
+  ck('andOneTapOnItBuilds', !!tgt && tgt.open && built.b === 'house:site' && built.placing === null && built.last && built.last.sug && !built.last.moved && built.builders >= 1,
+    JSON.stringify({ tgt, built }));
   await ctx.close();
 }
 
@@ -1485,6 +1408,7 @@ const endScreen = async (p) => {
      like, 'We have arrived in an untamed world. Send our people to gather food so we do
      not go hungry.'") — the burned home is game 1's last word now (below) */
   ck('andOpensOnAnUntamedWorld', /untamed world/i.test(e1.txt) && /hungry/i.test(e1.txt) && !/burn/i.test(e1.txt), e1.txt);
+  await p.evaluate(() => { window.__places = []; const rc = UI.confirmPlacement; UI.confirmPlacement = function () { const r = rc.apply(this, arguments); if (UI.lastPlace) window.__places.push(Object.assign({}, UI.lastPlace)); return r; }; });
   const run = await follow(p, 700);
   ck('gameOneIsWonByFollowingTheGuideAlone', run.over && run.clicks > 4, `over ${run.over} at ${run.clk.toFixed(0)} s of play, ${run.clicks} taps, lines ${run.seen.map(s => s.id).join(' › ')}`);
   ck('andEveryLineItSaidWasShort', run.said.length > 5 && run.said.every(t => t.split(/\s+/).filter(Boolean).length <= 15), run.said.filter(t => t.split(/\s+/).filter(Boolean).length > 15).join(' | ') || run.said.length + ' lines');
@@ -1492,89 +1416,33 @@ const endScreen = async (p) => {
   ck('andTheRingWasNeverDrawnWhereATapCannotLand', !run.blocked.length, run.blocked.join('; ') || 'clear');
   ck('andItRangTheGoodItsLineNamed', !run.wrong.length, run.wrong.join('; ') || 'agreed');
   const win = await p.evaluate(() => {
-    const m = Scenarios.live().marks, on = (k, mk) => S.buildings.find(b => b.owner === 'P' && b.key === k && b.x === m[mk][0] && b.y === m[mk][1]) || null;
-    const farm = on('farm', 'berries'), house = on('house', 'houseSite');
-    const camp = on('lumber', 'forest'), quarry = on('quarry', 'stone'), tc = S.buildings.find(b => b.owner === 'P' && b.key === 'tc');
-    // a station's hand against a hand at the same good, in this world's own dials (CFG.MODES.prologue_1)
-    const md = CFG.MODES[S.mode], day = Units.dayLen();
-    const rate = (b, res, t) => b ? { st: Bld.lv(b).out[res] * Bld.nearBonus(b) * md.output, hand: CFG.GATHER[t].rate * day * md.gather } : null;
+    const tc = S.buildings.find(b => b.owner === 'P' && b.key === 'tc');
     return { win: !!(S.over && S.over.win), cause: S.over && S.over.cause, cur: Screens.current, txt: (document.querySelector('#proElder .peTxt') || {}).textContent || '',
-      done: Object.keys((S.pro && S.pro.done) || {}), farm: !!farm, house: !!house, bond: !!(farm && house && Bld.homesteadOf(farm) === house),
-      camp: !!camp, quarry: !!quarry, crew: camp ? Bld.workersAssigned(camp) : 0, qcrew: quarry ? Bld.workersAssigned(quarry) : 0, rally: !!(tc && quarry && tc.rally && tc.rally.bid === quarry.id),
-      // the road beside the camp (and the camp's tenth more for it), and the lodge where the deer fell
-      roads: Object.keys((S.map && S.map.roads) || {}).length, boost: !!(camp && Bld.roadBoost && Bld.roadBoost(camp)),
-      // the dragged line: every stretch of it a road, and the hall it passes boosted too
-      line: Prologue.roadLine().map(t => !!(S.map.roads && S.map.roads[t[1] * CFG.W + t[0]])), hallBoost: !!(tc && Bld.roadBoost && Bld.roadBoost(tc)),
-      lodge: (() => { const l = S.buildings.find(b => b.owner === 'P' && b.key === 'lodge'); if (!l) return null;
-        const h = S.map.hunted || {}; return { hunted: !!h[l.y * CFG.W + l.x], fromDeer: +Math.hypot(l.x - m.deer[0], l.y - m.deer[1]).toFixed(1), done: !(l.construction > 0), crew: Bld.workersAssigned(l) }; })(),
-      vils: S.units.filter(u => u.owner === 'P' && u.kind === 'villager').length, wood: rate(camp, 'wood', T.FOREST), stone: rate(quarry, 'stone', T.HILLS) };
+      done: Object.keys((S.pro && S.pro.done) || {}), level: tc && tc.level, houses: S.buildings.filter(b => b.owner === 'P' && b.key === 'house').length,
+      stations: S.buildings.filter(b => b.owner === 'P' && ['lumber', 'quarry', 'farm', 'lodge', 'road'].includes(b.key)).length,
+      places: (window.__places || []).slice(), vils: S.units.filter(u => u.owner === 'P' && u.kind === 'villager').length };
   });
   // food, wood and stone, then a roof and a new villager (operator, build 184)
   ck('andGameOneTeachesFoodWoodAndStone', ['open', 'wood', 'stone', 'house', 'train'].every(k => win.done.includes(k)), win.done.join(', '));
-  /* …and the farm on the picked bush, beside the house, before the newcomer
-     (operator, build 190): the farm feeds the clan, the bond houses the child */
-  const ord = run.seen.map(s => s.id);
-  ck('andTheFarmStandsOnThePickedBushBondedToTheHouse', ['farm', 'bond'].every(k => win.done.includes(k)) && win.farm && win.house && win.bond
-    && ord.indexOf('house') < ord.indexOf('farm') && ord.indexOf('farm') < ord.indexOf('bond') && ord.indexOf('bond') < ord.indexOf('train'),
-    JSON.stringify({ farm: win.farm, house: win.house, bond: win.bond }) + ' ' + ord.join(' › '));
-  /* THE NEWCOMER IS MET (operator, build 191: "when the villager was created the game skipped
-     right to 'Raise the hall!' Give Mira a happy look and say, 'A new villager joins our
-     clan.'"): a line of its own, happy, between the training and the hall's gathering */
-  const nc = run.seen.find(s => s.id === 'newcomer');
-  ck('aNewVillagerIsMetWithAHappyLineOfItsOwn', !!nc && win.done.includes('newcomer') && ord.indexOf('train') < ord.indexOf('newcomer') && ord.indexOf('newcomer') < ord.indexOf('grow')
-    && run.said.some(t => /A new villager joins our clan/.test(t)), (nc ? JSON.stringify(nc) : 'never said') + ' ' + ord.join(' › '));
-  /* STATIONS THAT NEVER RUN OUT, AND THE RALLY THAT FILLS THEM (operator, build 193:
-     "Have the player create a second villager … teach them how to use the move / set
-     rally button … the creation of a wood chopping station and an ore mining station …
-     putting up to two villagers on one of those stations … the stations will allow them
-     to collect resources much faster and they don't expire"): the grove felled and a
-     lumber camp raised on its stumps, the hall's rally set ON the camp, a second villager
-     trained who walks there and works it beside the first, then a quarry on the broken
-     rock — all before the hall's gathering, and the camp still crewed when the hall rises */
+  /* TRIMMED TO ITS CORE (build 256 — the operator: "Game 1 runs ~22 steps and 7.8 min median vs a
+     5 min target … Keep only what's needed to raise the hall to level 2: gather food, gather wood,
+     build a house, train a villager, and the hall upgrade"): seven beats in this order and nothing
+     between them, no station, road or lodge raised, and the scripted follower wins it in about
+     four minutes of play (a person reads too: about five) */
+  const ord = run.seen.map(s => s.id).filter(id => !/^aside:/.test(id) && !['relic', 'nobuilder', 'rival'].includes(id));
   const at = id => ord.indexOf(id);
-  ck('gameOneRaisesALumberCampAndAQuarryOnTheGroundItWorked', win.camp && win.quarry && ['lumber', 'quarry'].every(k => win.done.includes(k))
-    && at('newcomer') < at('lumber') && at('quarry') < at('grow'), JSON.stringify({ camp: win.camp, quarry: win.quarry }) + ' ' + ord.join(' › '));
-  ck('andTeachesTheHallsRallyOnTheCamp', win.done.includes('rally') && at('lumber') < at('rally') && at('rally') < at('train2')
-    && run.said.some(t => /Set rally/.test(t)), ord.join(' › ') + ' — ' + run.said.filter(t => /rally/i.test(t)).join(' | '));
-  ck('andTheSecondVillagerWalksToTheCampAndWorksItBesideTheFirst', ['train2', 'stations'].every(k => win.done.includes(k)) && at('train2') < at('stations')
-    && at('stations') < at('quarry') && win.vils >= 5 && run.said.some(t => /never runs out/.test(t)), 'villagers ' + win.vils + ', ' + ord.join(' › '));
-  // …then the rally MOVED to the quarry (the chip reads Move rally once one stands), and a third villager works it
-  ck('andTheRallyIsMovedToTheQuarryForAThirdVillager', ['rally2', 'train3'].every(k => win.done.includes(k)) && at('quarry') < at('rally2')
-    && at('rally2') < at('train3') && at('train3') < at('grow') && win.rally && win.qcrew === 2 && win.vils >= 6 && run.said.some(t => /Move rally/.test(t)),
-    'rally on the quarry ' + win.rally + ', quarry crew ' + win.qcrew + ', villagers ' + win.vils + ', ' + ord.join(' › '));
-  // …and the camp Mira praised is still worked when the hall rises (the hall's builders come from elsewhere)
-  ck('andTheCampKeepsItsTwoHandsToTheEnd', win.crew === 2, 'crew ' + win.crew);
-  /* MORE HANDS GATHER FASTER (operator, build 194: "Give a tip here that the player
-     should create more villagers to collect resources faster"): while the hall is
-     gathered for, every hand at work and food to spare, Mira's waiting line is the tip,
-     and the follower — tapping only her rings — trains past the third villager */
-  ck('whileTheHallIsGatheredForSheTipsToTrainMoreVillagers', run.said.some(t => /Train more villagers/.test(t)) && win.vils > 6,
+  ck('gameOneIsSevenBeats', JSON.stringify(ord) === JSON.stringify(['open', 'wood', 'stone', 'house', 'train', 'grow', 'raise']) && win.stations === 0,
+    ord.join(' › ') + '; stations ' + win.stations);
+  ck('andIsWonInAboutFourMinutesOfPlay', run.clk >= 120 && run.clk <= 300 && run.clicks <= 45, `${run.clk.toFixed(0)} s of play, ${run.clicks} taps`);
+  /* ONE TAP (build 256): the house went up from the ghost the line set out, tapped where it stood */
+  const hp = win.places.find(q => q && q.key === 'house');
+  ck('andTheHouseWentUpFromItsGhostInOneTap', !!hp && hp.sug && !hp.moved && win.houses >= 1, JSON.stringify(win.places));
+  // the newcomer is still met happily: the training's praise (the old `newcomer` line, folded in)
+  ck('aNewVillagerIsMetWithAHappyLine', run.said.some(t => /A new villager joins us/.test(t)) && at('train') < at('grow'), ord.join(' › '));
+  /* MORE HANDS GATHER FASTER (operator, build 194): while the hall is gathered for, every hand
+     at work and food to spare, Mira's waiting line is the tip, and the follower trains more */
+  ck('whileTheHallIsGatheredForSheTipsToTrainMoreVillagers', run.said.some(t => /Train more villagers/.test(t)) && win.vils >= 5,
     'villagers ' + win.vils + ' — ' + (run.said.filter(t => /villagers?\b/i.test(t)).join(' | ') || 'never said'));
-  /* THE WAIT IS SPENT ON A ROAD AND A HUNT (operator, build 195: "Teach the player about
-     roads while the villagers are collecting resources (pull that back from game 2). We
-     need to fill some of the time while the villagers collect resources. Do the same with
-     the hunting hut"): the hall named, a road laid beside the lumber camp (which then works
-     a tenth better, and she says so), a deer hunted and a lodge raised where it fell — all
-     after the stations are full and before the hall's last gathering */
-  ck('gameOneLaysARoadWhileTheHallIsGatheredFor', ['hallnext', 'road', 'roadboost'].every(k => win.done.includes(k))
-    && at('train3') < at('hallnext') && at('hallnext') < at('road') && at('road') < at('roadboost') && at('roadboost') < at('grow')
-    && win.boost && run.said.some(t => /10% faster/.test(t)), `road tiles ${win.roads}, camp boosted ${win.boost}; ${ord.join(' › ')}`);
-  /* …DRAGGED, from the lumber camp past the hall to the farm (operator, build 199: "we don't want
-     them to just stick a single individual road in front of the town center … have the road
-     stretch between two or three locations cause then we also teach the player how to click and
-     drag"): the line names the drag and its three places, the follower — tapping and dragging only
-     what she rings — lays it in one drag, every stretch of it is a road, and the hall it passes
-     works a tenth better as well as the camp */
-  ck('andTheRoadIsDraggedFromTheCampPastTheHallToTheFarm', run.said.some(t => /drag a road from the camp past the hall to the farm/.test(t))
-    && run.drags.some(d => d.line === 'road') && win.line.length >= 4 && win.line.every(Boolean) && win.hallBoost && run.said.some(t => /camp and the hall/.test(t)),
-    `drags ${JSON.stringify(run.drags)}; line ${JSON.stringify(win.line)}; hall boosted ${win.hallBoost}`);
-  ck('andHuntsADeerAndRaisesAHuntersLodgeWhereItFell', ['hunt', 'lodge'].every(k => win.done.includes(k))
-    && at('roadboost') < at('hunt') && at('hunt') < at('lodge') && at('lodge') < at('grow')
-    && !!win.lodge && win.lodge.hunted && win.lodge.fromDeer <= 2 && win.lodge.done && win.lodge.crew > 0,
-    JSON.stringify(win.lodge) + ' ' + ord.join(' › '));
-  // what she says of a station is true in this world: a station's hand outworks a hand at the same good
-  ck('andAStationsHandOutworksAHandHere', win.wood && win.stone && win.wood.st > win.wood.hand && win.stone.st > win.stone.hand,
-    JSON.stringify({ wood: win.wood, stone: win.stone }));
   ck('theHallWinsAndTheGuideHasTheLastWord', win.win && win.cause === 'hall' && win.cur === 'playing' && /first fire/i.test(win.txt), JSON.stringify(win));
   // …and it names the clan that burned the old home: the hook game 2's riders and game 3's battle answer
   ck('andHerLastWordNamesTheClanThatBurnedTheirHome', /burned our home/i.test(win.txt), win.txt);
@@ -1676,6 +1544,10 @@ const endScreen = async (p) => {
       if (/still needs/.test(String(msg))) window.__grey.push(String(msg));
       return t.apply(this, arguments);
     };
+    // every confirmed placement: the first of each new kind goes up from its suggested ghost (build 256)
+    window.__places = [];
+    const rc = UI.confirmPlacement;
+    UI.confirmPlacement = function () { const r = rc.apply(this, arguments); if (UI.lastPlace) window.__places.push(Object.assign({}, UI.lastPlace)); return r; };
     // every gather target the guide points at, and whether it stood on the town's side of the wall
     window.__out = [];
     const wf = Prologue.workFor;
@@ -1705,13 +1577,38 @@ const endScreen = async (p) => {
     transport: S.units.some(u => u.owner === 'P' && u.kind === 'transport'), dock: S.buildings.some(b => b.owner === 'P' && b.key === 'dock' && !(b.construction > 0)),
     // the clan's farm from game 1: bonded to its house (a homestead) and worked
     farm: (() => { const f = S.buildings.find(b => b.owner === 'P' && b.key === 'farm'); return f ? { bond: +Bld.homesteadMult(f).toFixed(2), worked: Bld.workersAssigned(f) } : null; })(),
-    troops: S.units.filter(u => u.owner === 'P' && Units.isMilitary(u)).length }));
+    troops: S.units.filter(u => u.owner === 'P' && Units.isMilitary(u)).length,
+    // what game 1 handed on (build 256): the camp on the grove with its two hands, the quarry on
+    // the rock, the road paved along its line, a second farm bonded to a home, the lodge on hunted ground
+    opening: (() => {
+      const m = k => Prologue.mark(k), on = (key, mk) => { const q = m(mk); return q ? S.buildings.find(b => b.owner === 'P' && b.key === key && b.x === (q.x | 0) && b.y === (q.y | 0)) : null; };
+      const camp = on('lumber', 'grove'), quarry = on('quarry', 'rock'), farms = S.buildings.filter(b => b.owner === 'P' && b.key === 'farm');
+      const lodge = S.buildings.find(b => b.owner === 'P' && b.key === 'lodge'), h = S.map.hunted || {};
+      return { camp: !!camp, crew: camp ? Bld.workersAssigned(camp) : 0, quarry: !!quarry, road: Prologue.roadPaved(), farms: farms.length,
+        bonded: farms.filter(f => Bld.homesteadMult(f) > 1).length, lodge: !!lodge && !!h[lodge.y * CFG.W + lodge.x] };
+    })(),
+    places: window.__places.slice() }));
   /* THE LAKE ISLES' WORKS (operator, build 184: "Add roads, hunters lodge, barracks,
      archers towers and walls to level 2"; the road and the lodge went to game 1 in build
      195): the clan greeted, each work taught and standing, an archer on the tower */
   ck('gameTwoTeachesTheDefences', ['welcome', 'barracks', 'range', 'tower', 'man', 'wall', 'deck'].every(k => g2w.done.includes(k))
-    && !['hunt', 'lodge', 'road'].some(k => g2w.done.includes(k)) && g2w.has.length === 5 && g2w.up > 0,
+    && g2w.has.length === 5 && g2w.up > 0,
     `taught ${g2w.done.join(', ')}; standing ${g2w.has.join(', ')}; archers up ${g2w.up}`);
+  /* GAME 2 OPENS ON WHAT GAME 1 GAVE UP (build 256 — the operator: "Move lumber camp, quarry,
+     roads, hunting, the lodge, rally points and any other steps into the opening of game 2, in a
+     sensible order"): after the welcome and before the map, in this order; each standing at the
+     end; and the first of each new kind raised from its suggested ghost, one tap */
+  {
+    const o2 = run.seen.map(s => s.id), at2 = id => o2.indexOf(id);
+    const OPEN = ['welcome', 'lumber', 'rally', 'train2', 'quarry', 'road', 'farm', 'hunt', 'lodge', 'map'];
+    const inOrder = OPEN.every((k, i) => at2(k) >= 0 && (!i || at2(OPEN[i - 1]) < at2(k)));
+    ck('gameTwoOpensOnWhatGameOneGaveUp', inOrder && OPEN.every(k => g2w.done.includes(k)) && g2w.opening.camp && g2w.opening.crew >= 2 && g2w.opening.quarry
+      && g2w.opening.road && g2w.opening.farms >= 2 && g2w.opening.bonded >= 2 && g2w.opening.lodge,
+      o2.slice(0, 12).join(' › ') + ' ' + JSON.stringify(g2w.opening));
+    const firsts = ['lumber', 'quarry', 'farm', 'lodge'].map(k => g2w.places.find(q => q && q.key === k));
+    ck('andTheFirstOfEachNewKindGoesUpFromItsGhost', firsts.every(q => q && q.sug), JSON.stringify(g2w.places));
+    ck('andTheRoadIsDraggedAlongItsLine', run.drags.some(d => d.line === 'road') && g2w.opening.road && run.said.some(t => /10% faster/.test(t)), JSON.stringify(run.drags));
+  }
   /* THE WALL, THE SCOUT AND THE GATE (operator, build 187): three sections laid one
      beside the other close the bridge, a scout comes out of the wood to the finished
      wall and falls to the archer on the tower (his blows land on the wall, never on
@@ -1979,6 +1876,65 @@ const endScreen = async (p) => {
   ck('aDeviceWithAnyTraceOfEarlierPlayIsAVeteran', Object.values(c.seeded).every(s => s.n === 1 && s.vet === true), JSON.stringify(c.seeded));
   ck('aReplayFoundsNoNewGame', c.replay.before === 5 && c.replay.after === 5 && c.replay.same && !c.replay.scen && !c.replay.err, JSON.stringify(c.replay));
   await ctx.close();
+}
+
+/* ---- 9. A BRAND-NEW DEVICE NEVER SEES THE TITLE (build 256 — the operator: "~30% of
+   brand-new players see the title and never tap New Game … A device with no history skips
+   the title screen: splash → straight into game 1's establishing glide over the preloaded
+   map → the Elder's first line … 'Skip the journey' stays reachable: a small link during the
+   glide and in the pause menu. Returning devices see the title as today"). No tap opens the
+   world; the menu is never shown on the way; the sound waits for the first tap; the link over
+   the glide skips the journey in two taps; a reload meets the title (the world was entered);
+   the pause menu's Game tab carries the skip in a journey world and not in any other ---- */
+{
+  const ctx = await b.newContext({ viewport: { width: W, height: H } });
+  const p = await ctx.newPage();
+  p.on('pageerror', e => errs.push(String(e)));
+  await p.goto('file://' + join(root, 'index.html') + '?prologue=new', { waitUntil: 'domcontentloaded' });
+  const seen = { menu: false, title: false };
+  for (let i = 0; i < 240; i++) {
+    const st = await p.evaluate(() => {
+      const m = document.querySelector('#scrTitle .tmenu'), t = document.getElementById('scrTitle');
+      const shown = el => !!(el && el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none');
+      return { cur: window.Screens && Screens.current, menu: !!(t && t.classList.contains('show') && shown(m) && !document.getElementById('splash')), title: !!(window.Screens && Screens.current === 'title') };
+    }).catch(() => ({}));
+    if (st.menu) seen.menu = true;
+    if (st.title) seen.title = true;
+    if (st.cur === 'playing') break;
+    await p.waitForTimeout(250);
+  }
+  const at = await p.evaluate(() => ({ cur: Screens.current, scen: S && S.scenario, began: !!Prologue.prog().began, ctx: !!Sound.ctx,
+    link: (() => { const el = document.getElementById('proSkipGlide'); return !!(el && el.getBoundingClientRect().width > 0 && getComputedStyle(el).display !== 'none'); })() }));
+  ck('aBrandNewDeviceOpensOnTheFirstGameWithNoTap', at.cur === 'playing' && at.scen === 'prologue_1' && at.began && !seen.menu, JSON.stringify({ ...at, seen }));
+  ck('andTheSoundWaitsForTheFirstTap', !at.ctx, 'an AudioContext at the glide: ' + at.ctx);
+  ck('andALinkOverTheGlideOffersTheSkip', at.link, 'link shown ' + at.link);
+  // the pause menu over a journey world carries the skip; the reload meets the title
+  const pm = await p.evaluate(() => { Screens.show('paused'); SettingsPage.onShow && SettingsPage.onShow('game');
+    const b = document.getElementById('btnPauseSkipJourney'); const r = { shown: !!(b && b.getBoundingClientRect().width > 0) };
+    Screens.enterGame ? Screens.enterGame() : Screens.show('playing'); return r; });
+  ck('andThePauseMenuCarriesItInAJourneyWorld', pm.shown, JSON.stringify(pm));
+  // two taps on the link: the journey skipped for good, the title as a returning device's
+  await p.waitForTimeout(400);
+  const lr = await p.evaluate(() => { const el = document.getElementById('proSkipGlide'); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  if (lr) { await p.mouse.click(lr.x, lr.y); await p.waitForTimeout(300); await p.mouse.click(lr.x, lr.y); await p.waitForTimeout(1200); }
+  const sk = await p.evaluate(() => ({ cur: Screens.current, skipped: !!Prologue.prog().skipped, active: Prologue.active(), newGame: (() => { const e = document.getElementById('btnTitleNew'); return !!(e && e.getBoundingClientRect().width > 0); })() }));
+  ck('twoTapsOnTheLinkSkipTheJourneyForGood', !!lr && sk.cur === 'title' && sk.skipped && !sk.active && sk.newGame, JSON.stringify(sk));
+  await ctx.close();
+  // a device that has entered the first game (a reload mid-game) meets the title as ever
+  const ctx2 = await b.newContext({ viewport: { width: W, height: H } });
+  await ctx2.addInitScript(() => { try { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('neo-prologue', JSON.stringify({ v: 1, at: Date.now() - 60000, veteran: false, done: {}, began: Date.now() - 30000 })); sessionStorage.setItem('seeded', '1'); } } catch (e) {} });
+  const p2 = await ctx2.newPage();
+  p2.on('pageerror', e => errs.push(String(e)));
+  await p2.goto('file://' + join(root, 'index.html') + '?prologue=new', { waitUntil: 'domcontentloaded' });
+  await p2.waitForFunction(() => window.Screens && Screens.current === 'title' && !document.getElementById('splash'), null, { timeout: 30000 }).catch(() => {});
+  await p2.waitForTimeout(2500);
+  const back = await p2.evaluate(() => ({ cur: Screens.current, begin: (() => { const e = document.getElementById('btnBegin'); return !!(e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility !== 'hidden'); })() }));
+  ck('aDeviceThatHasEnteredTheJourneyMeetsTheTitle', back.cur === 'title' && back.begin, JSON.stringify(back));
+  // an ordinary (veteran) world: no skip in the pause menu
+  const pv = await p2.evaluate(() => { Prologue.skip('test'); G.newGame('vet', 'calm', 'small'); Screens._demo = false; Screens.show('playing'); Screens.show('paused'); SettingsPage.onShow && SettingsPage.onShow('game');
+    const b = document.getElementById('btnPauseSkipJourney'); return { shown: !!(b && b.getBoundingClientRect().width > 0) }; });
+  ck('butNotInAnyOtherWorld', !pv.shown, JSON.stringify(pv));
+  await ctx2.close();
 }
 
 for (const [k, v] of Object.entries(res)) console.log((v.startsWith('PASS') ? ' ' : '✗') + ' ' + k + ': ' + v);

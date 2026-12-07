@@ -10205,11 +10205,33 @@ const R = {
     const now = performance.now() / 1000;
     rings.forEach((r, i) => this.drawOrbit(g, gh.x + sz / 2, gh.y + sz / 2, r, now, { phase: this.RING_PHASE[i % this.RING_PHASE.length] }));
 
+    /* THE SUGGESTED GHOST BREATHES (build 256, UI.suggestPlace): a building
+       the journey has already set on good ground pulses — its pane and its
+       gold outline swell and settle once a second and a half, the art a
+       little more solid at the top of each breath — so "tap to build here"
+       is said by the thing itself. Parked, valid ground only; still under
+       reduced motion. A picture: the clock and nothing else. */
+    const sug = UI._suggest && UI._suggest.key === key && gh.set && !UI.placeDragging && state === 'ok';
+    let br = 0;
+    if (sug) {
+      let still = false;
+      try { still = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) {}
+      br = still ? 0.6 : 0.5 - 0.5 * Math.cos((performance.now() - UI._suggest.t0) / 1500 * Math.PI * 2);
+    }
     // footprint pane + strong outline
-    g.fillStyle = wash.replace(/[\d.]+\)$/, '0.16)');
+    g.fillStyle = wash.replace(/[\d.]+\)$/, (0.16 + 0.14 * br).toFixed(3) + ')');
     g.fillRect(bx, by, bw, bw);
     g.strokeStyle = line; g.lineWidth = 2;
     g.strokeRect(bx + 1, by + 1, bw - 2, bw - 2);
+    if (sug) {
+      const k = Math.max(0.6, 1 / this.cam.z), o = (1.5 + 3 * br) * k;
+      g.save();
+      g.strokeStyle = 'rgba(26,18,8,' + (0.55 * (0.4 + 0.6 * br)).toFixed(3) + ')'; g.lineWidth = 3.4 * k;
+      g.strokeRect(bx - o, by - o, bw + 2 * o, bw + 2 * o);
+      g.strokeStyle = 'rgba(255,214,110,' + (0.45 + 0.5 * br).toFixed(3) + ')'; g.lineWidth = 1.8 * k;
+      g.strokeRect(bx - o, by - o, bw + 2 * o, bw + 2 * o);
+      g.restore();
+    }
 
     // the building itself — true art, true anchor, translucent, with only a
     // BREATH of wash: the pane, outline and badge carry the validity, and a
@@ -10217,7 +10239,7 @@ const R = {
     const bobj = { key, owner: 'P', level: lv, x: gh.x, y: gh.y, construction: 0,
                    sz, id: 'g' + gh.x + '_' + gh.y };
     const spr = this.bldSprite(bobj);
-    g.globalAlpha = 0.78;
+    g.globalAlpha = 0.78 + 0.17 * br;
     this.blitBld(g, spr, bx, by, bw, bw);
     g.globalAlpha = 0.15;
     this.blitBld(g, this.tintOf(spr, line), bx, by, bw, bw);

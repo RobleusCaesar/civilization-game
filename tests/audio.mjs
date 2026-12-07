@@ -82,14 +82,19 @@ const ck = (n, ok, i) => { res[n] = (ok ? 'PASS' : 'FAIL') + (i ? ' — ' + i : 
   walk(root);
   const SFX = ['chop', 'chip', 'gold', 'rake', 'hammer', 'sword', 'arrows', 'trebuchet', 'boulder', 'ship', 'gallop', 'complete', 'select', 'horn'];
   const TUNES = ['theme', 'theme-2', 'theme-3', 'theme-4'];
-  const want = [...TUNES.map(n => 'assets/music/' + n + '.mp3'), 'assets/music/battle.mp3', ...SFX.map(n => 'assets/sfx/' + n + '.mp3')];
+  // every recording twice: the MP3 and its AAC copy (build 256, the Safari-compatible fallback)
+  const one = [...TUNES.map(n => 'assets/music/' + n), 'assets/music/battle', ...SFX.map(n => 'assets/sfx/' + n)];
+  const want = [...one.map(f => f + '.mp3'), ...one.map(f => f + '.m4a')];
   const extra = found.filter(f => !want.includes(f)), missing = want.filter(f => !found.includes(f));
   ck('theOnlyAudioIsTheGamesOwnRecordings', !extra.length && !missing.length,
     (extra.length ? 'unexpected: ' + extra.join(', ') : '') + (missing.length ? ' missing: ' + missing.join(', ') : '') || want.length + ' files, all named');
   const size = f => { try { return statSync(join(root, f)).size; } catch (e) { return Infinity; } };
   const sfxTotal = SFX.reduce((t, n) => t + size('assets/sfx/' + n + '.mp3'), 0);
   ck('andEachIsInsideItsBudget', TUNES.every(n => size('assets/music/' + n + '.mp3') <= 4.2e6) && size('assets/music/battle.mp3') <= 0.6e6 &&
-    SFX.every(n => size('assets/sfx/' + n + '.mp3') <= 80e3) && sfxTotal <= 600e3,
+    SFX.every(n => size('assets/sfx/' + n + '.mp3') <= 80e3) && sfxTotal <= 600e3 &&
+    // the AAC copies inside the same budgets
+    TUNES.every(n => size('assets/music/' + n + '.m4a') <= 4.2e6) && size('assets/music/battle.m4a') <= 0.6e6 &&
+    SFX.every(n => size('assets/sfx/' + n + '.m4a') <= 80e3) && SFX.reduce((t, n) => t + size('assets/sfx/' + n + '.m4a'), 0) <= 600e3,
     `tunes ${TUNES.map(n => (size('assets/music/' + n + '.mp3') / 1e6).toFixed(2)).join('/')}MB, battle ${(size('assets/music/battle.mp3') / 1e3).toFixed(0)}KB, effects ${(sfxTotal / 1e3).toFixed(0)}KB`);
   // the module's own source names the same effects it ships
   const src = readFileSync(join(root, 'js/audio.js'), 'utf8');
@@ -466,12 +471,14 @@ ck('andTheGeneratedBedStandsInForIt',
 {
   const { createServer } = await import('node:http');
   const { readFile } = await import('node:fs/promises');
-  const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.json': 'application/json', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.css': 'text/css', '.svg': 'image/svg+xml' };
+  const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.json': 'application/json', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.css': 'text/css', '.svg': 'image/svg+xml' };
   const reqs = [];
+  let noMp3 = false;   // §17: a server that will not give the MP3s
   const srv = createServer(async (rq, rs) => {
     try {
       let q = decodeURIComponent(new URL(rq.url, 'http://x').pathname); if (q.endsWith('/')) q += 'index.html';
-      if (/\.mp3$/.test(q)) reqs.push(q);
+      if (/\.(mp3|m4a)$/.test(q)) reqs.push(q);
+      if (noMp3 && /\.mp3$/.test(q)) throw new Error('404');
       const buf = await readFile(join(root, q));
       rs.writeHead(200, { 'content-type': MIME[q.slice(q.lastIndexOf('.'))] || 'application/octet-stream' }); rs.end(buf);
     } catch (e) { rs.writeHead(404); rs.end(); }
@@ -818,6 +825,84 @@ ck('andTheGeneratedBedStandsInForIt',
     JSON.stringify({ ready: fade.ready2, ...fade.battle }));
   ck('andTheOldDeckStopsAfterARotation', fade.ready3 && fade.rot.paused && fade.rot.isTheOtherDeck, JSON.stringify({ ready: fade.ready3, ...fade.rot }));
   await p5.close();
+
+  /* ---- 17. THE FIRST GESTURE, AND A FORMAT EVERY BROWSER PLAYS (build 256 —
+     the operator: "play method is not allowed" and "no supported source was
+     found": "Gate all audio behind a first user gesture, catch play()
+     rejections, and ship a Safari-compatible format fallback. Zero unhandled
+     audio errors"). A touch going DOWN is no gesture to a browser (it grants
+     leave to play on the lift), so it makes no context and fetches nothing; a
+     browser that will not play MP3 hears the AAC copies, decoded and streamed;
+     a server that will not give an MP3 is asked for the AAC; a media refusal
+     that does slip through is kept, tagged, and never counted. ---- */
+  {
+    const url = `http://127.0.0.1:${srv.address().port}/index.html`;
+    const run = async (opts) => {
+      const p7 = await b.newPage({ viewport: { width: 900, height: 700 } });
+      const e7 = [];
+      p7.on('pageerror', e => e7.push(String(e)));
+      await p7.addInitScript((noMpeg) => {
+        window.__rej = [];
+        window.addEventListener('unhandledrejection', e => __rej.push(String((e.reason && e.reason.message) || e.reason)));
+        if (noMpeg) {
+          const orig = HTMLMediaElement.prototype.canPlayType;
+          HTMLMediaElement.prototype.canPlayType = function (t) { return /mpeg/.test(t) ? '' : orig.call(this, t); };
+        }
+      }, !!opts.noMpeg);
+      noMp3 = !!opts.noMp3;
+      const r0 = reqs.length;
+      await p7.goto(url);
+      await p7.waitForFunction(() => window.Screens && Screens.current === 'title', null, { timeout: 30000 });
+      const pre = await p7.evaluate(async () => {
+        Sound.lsSet('neo-music', '1'); Sound.lsSet('neo-sfx', '1');
+        // a touch going down (no gesture to the browser), and a sound asked for
+        window.dispatchEvent(new PointerEvent('pointerdown'));
+        window.dispatchEvent(new Event('touchstart'));
+        const played = Sound.play('tick');
+        await new Promise(z => setTimeout(z, 300));
+        return { ctx: !!Sound.ctx, played, exts: Sound._exts().join() };
+      });
+      const preReqs = reqs.slice(r0);
+      await p7.mouse.click(450, 350);
+      await p7.waitForFunction(() => Object.keys(Sound._buf).length >= 14, null, { timeout: 30000 }).catch(() => {});
+      for (let i = 0; i < 100 && !(await p7.evaluate(() => !!(Sound._theme && !Sound._theme.el.paused && Sound._theme.el.currentTime > 0.2))); i++) await p7.waitForTimeout(100);
+      const post = await p7.evaluate(() => ({ bufs: Object.keys(Sound._buf).length,
+        theme: Sound._theme ? Sound._theme.el.currentSrc.split('/').pop() : null,
+        playing: !!(Sound._theme && !Sound._theme.el.paused && Sound._theme.el.currentTime > 0.2), rej: __rej.slice() }));
+      noMp3 = false;
+      const got = reqs.slice(r0);
+      await p7.close();
+      return { pre, preReqs, post, got, e7 };
+    };
+    const a = await run({ noMpeg: true });
+    ck('aPressThatIsNoGestureMakesNoContextAndFetchesNothing', !a.pre.ctx && a.pre.played === false && !a.preReqs.length,
+      JSON.stringify({ ctx: a.pre.ctx, played: a.pre.played, fetched: a.preReqs.length }));
+    ck('aBrowserThatWillNotPlayMp3HearsTheAacCopies',
+      a.pre.exts === '.m4a' && a.got.length && a.got.every(q => /\.m4a$/.test(q)) && a.got.filter(q => /\/sfx\//.test(q)).length === 14 &&
+      a.post.bufs >= 14 && /^theme\.m4a/.test(a.post.theme || '') && a.post.playing,
+      JSON.stringify({ exts: a.pre.exts, fetched: a.got.map(q => q.split('/').pop()).join(' '), bufs: a.post.bufs, theme: a.post.theme, playing: a.post.playing }));
+    const c = await run({ noMp3: true });
+    ck('aServerWithoutTheMp3IsAskedForTheAac',
+      c.post.bufs >= 14 && /^theme\.m4a/.test(c.post.theme || '') && c.post.playing && c.got.some(q => /sfx\/chop\.mp3$/.test(q)) && c.got.some(q => /sfx\/chop\.m4a$/.test(q)),
+      JSON.stringify({ bufs: c.post.bufs, theme: c.post.theme, playing: c.post.playing }));
+    ck('andNoAudioRefusalGoesUnhandled', !a.post.rej.length && !c.post.rej.length && !a.e7.length && !c.e7.length,
+      [...a.post.rej, ...c.post.rej, ...a.e7, ...c.e7].slice(0, 4).join(' | ') || 'none');
+    // the net under them: a media refusal that does slip through is kept, tagged, never counted
+    const p8 = await b.newPage({ viewport: { width: 900, height: 700 } });
+    await p8.goto(url);
+    await p8.waitForFunction(() => window.Screens && Screens.current === 'title', null, { timeout: 30000 });
+    const fb = await p8.evaluate(async () => {
+      const e0 = Feedback.runErrs || 0;
+      Promise.reject(new DOMException('The play method is not allowed by the user agent or the platform in the current context, possibly because the user has denied permission.', 'NotAllowedError'));
+      Promise.reject(new DOMException('Failed to load because no supported source was found.', 'NotSupportedError'));
+      Promise.reject(new Error('a real fault'));
+      await new Promise(z => setTimeout(z, 200));
+      const list = Feedback.errors();
+      return { counted: (Feedback.runErrs || 0) - e0, tags: list.slice(-3).map(e => e.tag || 'game') };
+    });
+    await p8.close();
+    ck('aMediaRefusalIsKeptButNeverCounted', fb.counted === 1 && fb.tags.join() === 'media,media,game', JSON.stringify(fb));
+  }
   srv.close();
 }
 

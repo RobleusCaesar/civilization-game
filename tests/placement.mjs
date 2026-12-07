@@ -483,7 +483,8 @@ const out = await p.evaluate(() => {
       !!g0 && g0.set === false && onTop(no) && !shown(okB),
       `ghost ${JSON.stringify(g0)}; ✗ shown ${shown(no)} on top ${onTop(no)}; ✓ shown ${shown(okB)}`);
     ck('andTheRowSaysHowToPlace',
-      !!how && onTop(how) && /drag/i.test(how.textContent) && /✓/.test(how.textContent),
+      // build 256: the parked ghost builds on a tap (ONE TAP PLACEMENT), and the row says so
+      !!how && onTop(how) && /drag/i.test(how.textContent) && /tap it/i.test(how.textContent),
       how ? `"${how.textContent}" shown ${shown(how)} on top ${onTop(how)}` : 'no instruction');
     // the row is FIXED: it never rides the ghost, and it is never over the
     // ground round it (a tap meant for the ground must land on the ground)
@@ -599,6 +600,60 @@ const out = await p.evaluate(() => {
     (post ? `mid-drag ${JSON.stringify(mid)}; after: placing ${post.placing}, parked ${post.set}, clicks ${JSON.stringify(post.clicks)}` :
       `no ✗ before the drag (${JSON.stringify(pre)})`);
   if (!ok) out.fails.push('aReleaseOverTheCancelIsARelease');
+}
+
+/* ---- 18. A PARKED GHOST BUILDS ON A TAP (build 256, ONE TAP PLACEMENT — the
+   operator: "One tap on the ghost confirms"; the diagnosis found the tap every
+   player tries first, on the building itself, did nothing). Real input: the
+   first press on an unparked ghost parks it and builds nothing; a press on the
+   parked ghost, lifted where it went down, builds exactly as ✓ does; a press
+   that drags a parked ghost moves it and builds nothing. ---- */
+{
+  const at = () => p.evaluate(() => {
+    const g = UI.placeGhost, TL = CFG.TILE, z = R.cam.z, sz = Bld.size('house');
+    return g ? { x: ((g.x + sz / 2) * TL - R.cam.x) * z, y: ((g.y + sz / 2) * TL - R.cam.y) * z, gx: g.x, gy: g.y, set: !!g.set } : null;
+  });
+  const houses = () => p.evaluate(() => S.buildings.filter(b => b.owner === 'P' && b.key === 'house').length);
+  await p.evaluate(() => {
+    const tc = Bld.tcOf('P');
+    S.res = { food: 999, wood: 999, stone: 999, gold: 999 };
+    R.centerOn(Bld.cx(tc), Bld.cy(tc));
+    UI.deselect(); UI.setMenuCollapsed(true, true);
+    UI.enterPlacement('house');
+    UI._placeDomSync();
+  });
+  const h0 = await houses(), g0 = await at();
+  const tapAt = async (x, y) => { await p.mouse.move(x, y); await p.mouse.down(); await p.waitForTimeout(60); await p.mouse.up(); await p.waitForTimeout(200); };
+  // 1. a press on the unparked ghost parks it
+  if (g0) await tapAt(g0.x, g0.y);
+  const g1 = await at(), h1 = await houses();
+  // 2. a press that DRAGS the parked ghost moves it (two tiles east) and builds nothing
+  let g2 = null, h2 = h1;
+  if (g1) {
+    const step = await p.evaluate(() => CFG.TILE * R.cam.z);
+    await p.mouse.move(g1.x, g1.y); await p.mouse.down();
+    for (let i = 1; i <= 8; i++) { await p.mouse.move(g1.x + step * 2 * i / 8, g1.y); await p.waitForTimeout(16); }
+    await p.mouse.up(); await p.waitForTimeout(200);
+    g2 = await at(); h2 = await houses();
+  }
+  // 3. a tap on the parked ghost builds, where it stands
+  let h3 = h2, built = null, placing = null;
+  if (g2) {
+    await tapAt(g2.x, g2.y);
+    h3 = await houses();
+    const r = await p.evaluate((g) => ({ b: (() => { const b = Bld.at(g.gx, g.gy); return b ? b.key + (b.construction > 0 ? ':site' : '') : null; })(), placing: UI.placing }), g2);
+    built = r.b; placing = r.placing;
+  }
+  const ok1 = !!g0 && !g0.set && !!g1 && g1.set && h1 === h0;
+  const ok2 = !!g2 && g2.set && g2.gx !== g1.gx && h2 === h0;
+  const ok3 = h3 === h0 + 1 && built === 'house:site' && placing === null;
+  out.res.aPressOnAnUnparkedGhostParksIt = (ok1 ? 'PASS' : 'FAIL') + ' — ' + JSON.stringify({ g0, g1, built: h1 - h0 });
+  out.res.aDragOfAParkedGhostMovesItAndBuildsNothing = (ok2 ? 'PASS' : 'FAIL') + ' — ' + JSON.stringify({ from: g1 && g1.gx, to: g2 && g2.gx, built: h2 - h0 });
+  out.res.aTapOnAParkedGhostBuildsThere = (ok3 ? 'PASS' : 'FAIL') + ' — ' + JSON.stringify({ built, houses: h3 - h0, placing });
+  if (!ok1) out.fails.push('aPressOnAnUnparkedGhostParksIt');
+  if (!ok2) out.fails.push('aDragOfAParkedGhostMovesItAndBuildsNothing');
+  if (!ok3) out.fails.push('aTapOnAParkedGhostBuildsThere');
+  await p.evaluate(() => UI.exitPlacement());
 }
 
 console.log(JSON.stringify(out.res, null, 1));
