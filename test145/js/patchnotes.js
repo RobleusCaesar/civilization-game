@@ -22,6 +22,15 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 259, date: '2026-12-08', title: 'Ground worth building on',
+    items: [
+      'Berry bushes and fruit trees picked bare now leave rounded patches of worked earth in the meadow, instead of square brown tiles.',
+      'Tap picked bare ground, a felled stand or broken rock to see what it is and what can be built there, with a button that sets that building out on the spot.',
+      'Ground where you could build a farm, a lumber camp or a quarry right now carries a small stake with a strip of your clan\'s cloth.',
+      'In the first game the hall needs 200 wood instead of 250.',
+    ],
+  },
+  {
     build: 257, date: '2026-12-07', title: 'A quicker first fire',
     items: [
       'A brand new player goes straight from the loading screen into the first game, with no menu to get past.',

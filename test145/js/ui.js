@@ -865,9 +865,25 @@ const UI = {
     this.placeGhost = { x, y, set: true };
     this.setMenuCollapsed(true, true);
     this._placeCheck();
-    this._suggest = { key, x, y, t0: performance.now() };
+    this._suggest = { key, x, y, t0: performance.now(), ground: !!(opts && opts.ground) };
     if (opts && opts.builder) this.builderFor = opts.builder;
     return true;
+  },
+
+  /* the ground panel's Build: the station set out on the very tile tapped,
+     parked and breathing, a tap from built — the build card's own rules for
+     a price not yet in hand (placement opens amber and the bar points at what
+     is short, js/feel.js) */
+  groundBuild(key, x, y) {
+    const d = CFG.BUILDINGS[key], off = this.groundOffer(key, x, y);
+    if (!off.ok) { this.toast(off.why, true); return; }
+    if (!off.afford && typeof Feel !== 'undefined' && Feel.short) Feel.short(off.cost, { kind: 'build', key, name: d.name });
+    if (window.Scenarios && Scenarios.seen) Scenarios.seen(key);
+    this.deselect();
+    if (this.suggestPlace(key, x, y, { ground: true })) {
+      this.toast(`Tap the ${d.name.toLowerCase()} to build it here, or drag it to move it`, 'note');
+      this.refreshMenu();
+    }
   },
 
   /* the cached validity map: 0 = valid origin, 1 = invalid, 255 = draw no
@@ -1021,7 +1037,7 @@ const UI = {
     this.cue('place');   // the voice that exists ('confirm' had none)
     // what the journey's telemetry asks of a placement: by its suggested ghost, and where (UI.suggestPlace)
     const sg = this._suggest && this._suggest.key === key ? this._suggest : null;
-    this.lastPlace = { key, sug: !!sg, moved: !!(sg && (sg.x !== g.x || sg.y !== g.y)), t: performance.now() };
+    this.lastPlace = { key, sug: !!sg && !sg.ground, ground: !!(sg && sg.ground), moved: !!(sg && (sg.x !== g.x || sg.y !== g.y)), t: performance.now() };
     this.exitPlacement();
   },
   // ✗ / Esc: the ghost is discarded, the menu reopens with the selection
@@ -3018,6 +3034,9 @@ const UI = {
         return;
       }
     }
+    // …and spent ground says what it is and what may stand on it (selectGround)
+    // (a building, a span or another patch in hand is let go for it; a unit in hand took the tap as an order above)
+    if (explored && (!this.sel || (this.sel.type !== 'unit' && this.sel.type !== 'group')) && Bld.groundUse(tile.x, tile.y)) { this.selectGround(tile.x, tile.y); return; }
     this.deselect();
   },
 
@@ -3121,6 +3140,36 @@ const UI = {
   bridgeLine(br) {
     return Bld.bridgeLifts(br) ? (Bld.bridgeUp(br) ? 'hauled up — ships pass, nobody crosses' : 'down — people cross, ships pass under')
       : Bld.bridgeSails(br) ? 'people cross, ships sail under' : 'people cross — too low for ships';
+  },
+  /* SPENT GROUND ANSWERS A TAP (build 259 — the operator: "for someone who
+     doesn't understand the game these spots could be confusing. We should
+     make spent food, wood and ore tiles clickable letting you know they're
+     buildable and by what"). A tap on picked-bare soil, a felled stand,
+     broken rock or a killing ground with nothing in hand opens its panel
+     (renderPanel, 'ground'): what the ground is, the station that may stand
+     there in that station's own art, and a Build button that sets that
+     station out on this very tile, parked, a tap from built (suggestPlace).
+     Bld.groundUse says what the ground is good for; groundOffer whether the
+     player may build it there now, and if not, why. A selection like a
+     bridge's — no unit, no building, nothing in a save. */
+  selectGround(x, y) {
+    this.sel = { type: 'ground', x, y };
+    this.builderFor = null; this.builderIds = null; this.confirmDemolish = 0; this.confirmCancel = 0; this.terraMode = null; this.panelHidden = false; this.tacticsOpen = false;
+    this.renderPanel();
+  },
+  groundOffer(key, x, y) {
+    const d = CFG.BUILDINGS[key];
+    if (!d) return { ok: false, why: '' };
+    // the journey shows only what its lesson has taught (Scenarios.allows; game 1 has no build menu at all)
+    const nomenu = typeof document !== 'undefined' && document.body && document.body.classList.contains('pro-nobuild');
+    if (nomenu || (window.Scenarios && Scenarios.allows && !Scenarios.allows(key)))
+      return { ok: false, later: true, why: `Mira will teach you to build ${/^[AEIOU]/i.test(d.name) ? 'an' : 'a'} ${d.name.toLowerCase()} later in the journey.` };
+    const tc = Bld.tcOf('P');
+    if (d.reqTC && (!tc || tc.level < d.reqTC)) return { ok: false, why: `Needs Town Center Lv ${d.reqTC}` };
+    const v = Bld.canPlace('P', key, x, y, { noCost: true, noSeal: true });
+    if (!v || !v.ok) return { ok: false, why: (v && v.why) || 'Nothing can be built here now' };
+    const cost = Bld.effCost('P', key);
+    return { ok: true, cost, afford: Bld.canAfford(cost) };
   },
   selectBridge(x, y) {
     this.sel = { type: 'bridge', x, y };
@@ -3242,7 +3291,7 @@ const UI = {
     return false;
   },
   // panel buttons that only turn the page — never an order (UI.init's listener)
-  VIEW_ACTS: { tradeneed: 1, tradeback: 1, gtactics: 1, gobuild: 1, ggobuild: 1, garmysave: 1, garmyremove: 1, armyremove: 1 },
+  VIEW_ACTS: { tradeneed: 1, tradeback: 1, gtactics: 1, gobuild: 1, ggobuild: 1, gbuild: 1, garmysave: 1, garmyremove: 1, armyremove: 1 },
 
   // the − / ℹ️ button on unit panels: tuck the how-to text away (or bring it
   // back), and remember the choice on this device across games
@@ -3642,6 +3691,12 @@ const UI = {
       // the party (a war party, or villagers, sappers, boats in hand) picks the panel
       return 'g|' + this.groupClass(this.sel.ids) + '|' + mem.length + '|' + (defEl > 0) + '|' + mem.every(o => !Units.canDefend(o) || !o.defend) + '|' + gStrat +
         '|' + busy + '|' + siegeable + '|' + (aboard > 0) + '|' + this.healSig(this.sel.ids);
+    }
+    if (this.sel.type === 'ground') {
+      const gu = Bld.groundUse(this.sel.x, this.sel.y);
+      if (!gu || Bld.at(this.sel.x, this.sel.y)) return 'gone';
+      const off = this.groundOffer(gu.key, this.sel.x, this.sel.y);
+      return ['gr', this.sel.x, this.sel.y, gu.key, gu.t, off.ok, off.ok ? off.afford + Bld.costStr(off.cost) : off.why].join('|');
     }
     if (this.sel.type === 'bridge') {
       const br = Bld.bridgeAt(this.sel.x, this.sel.y);
@@ -4256,6 +4311,7 @@ const UI = {
     if (this.sel.type === 'group') return this.groupClass(this.sel.ids) === 'mil'
       ? this.groupComposition(this.sel.ids) : this.partyLine(this.sel.ids);   // a party says what it is doing
     if (this.sel.type === 'bridge') { const br = Bld.bridgeAt(this.sel.x, this.sel.y); return br ? `HP ${Math.ceil(br.hp)}/${br.maxhp} · ${this.bridgeLine(br)}` : ''; }
+    if (this.sel.type === 'ground') { const gu = Bld.groundUse(this.sel.x, this.sel.y); return gu ? `A ${gu.name} can stand here` : ''; }
     const u = Units.get(this.sel.id);
     return u ? `HP ${Math.ceil(u.hp)}/${u.maxhp} · ATK ${this.atkShown(u)} · DEF ${Units.effDef(u)}` : '';
   },
@@ -4273,6 +4329,31 @@ const UI = {
        building's, no actions at all: the name, the art, the story, and the
        line recording what was found there. Reachable any time after the
        discovery, not just at the moment of it. */
+    if (this.sel.type === 'ground') {
+      const { x: gx, y: gy } = this.sel, gu = Bld.groundUse(gx, gy);
+      if (!gu || Bld.at(gx, gy)) { this.deselect(); return; }
+      const off = this.groundOffer(gu.key, gx, gy);
+      html += `<div class="phead"><canvas id="pIcon"></canvas><div>
+        <div class="ptitle">${gu.title}</div>
+        <div class="psub">${this.panelSub()}</div></div>
+        <button class="abtn" id="panelClose">✕</button></div>`;
+      html += `<div class="psub" style="padding:2px 10px 6px;line-height:1.45">${gu.was}${gu.back ? ' ' + gu.back : ''}</div>`;
+      html += '<div class="pactions">';
+      if (off.ok) html += `<button class="abtn" data-act="gbuild">🔨 Build ${gu.name} here<small>${this.costHtml(off.cost)}</small></button>`;
+      else html += `<span class="psub">${off.why}</span>`;
+      html += '</div>';
+      panel.innerHTML = this.iconHtml(html);
+      const ic = document.getElementById('pIcon');
+      if (ic) this.iconInto(ic, this.menuIconSprite(gu.key));
+      const close = panel.querySelector('#panelClose');
+      if (close) close.addEventListener('click', () => this.deselect());
+      const gb = panel.querySelector('[data-act="gbuild"]');
+      if (gb) gb.addEventListener('click', () => this.groundBuild(gu.key, gx, gy));
+      panel.classList.toggle('show', !this.panelHidden);
+      document.getElementById('buildmenu').style.display = 'none';
+      this.syncBottomToggle();
+      return;
+    }
     if (this.sel.type === 'relic') {
       const r = Relics.at ? Relics.at(this.sel.id) : S.relic, def = r && Relics.DEFS[r.key];
       if (!r || !r.found || !def) { this.deselect(); return; }
