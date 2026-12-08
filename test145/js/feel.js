@@ -620,13 +620,16 @@ const Feel = {
     else if (t === T.FERTILE) { title = R.fertileKindAt && R.fertileKindAt(tx, ty) === 'berry' ? 'Berry bushes' : 'Orchard'; sub = left(amt, 'food'); }
     else if (t === T.GOLDORE) { title = 'Gold seam'; sub = 'A villager can claim it as a mine'; }
     else if (t === T.WATER && seen && amt > 0) { title = 'Fishing water'; sub = `${amt} food in its fish`; }
-    else if (t === T.STUMPS) { title = 'Felled stand'; sub = 'A lumber camp can stand here'; }
-    else if (t === T.PEBBLES) { title = 'Broken rock'; sub = 'A quarry can stand here'; }
-    else if (t === T.BARREN) { title = 'Picked bare'; sub = 'A farm can stand here'; }
+    else if (t === T.STUMPS || t === T.PEBBLES || t === T.BARREN) {
+      // what spent ground is good for — the panel's own words (Bld.groundUse)
+      const gu = Bld.groundUse ? Bld.groundUse(tx, ty) : null;
+      if (gu) { title = gu.title; sub = `A ${gu.name} can stand here`; }
+    }
     else if (t === T.MOUNTAIN) { title = 'Mountain'; sub = 'No way across'; }
     else if (t === T.TRENCH) { title = 'Trench'; sub = 'Blocks the way on foot'; }
     else if (t === T.MOAT) { title = 'Moat'; sub = 'Open water to a boat'; }
     else if (t === T.RUIN) { title = 'Rubble'; sub = 'It clears in time'; }
+    else if (t === T.GRASS && Bld.groundUse) { const gu = Bld.groundUse(tx, ty); if (gu) { title = gu.title; sub = `A ${gu.name} can stand here`; } }
     if (!title) return null;
     return { key: 't' + i + ':' + title + ':' + sub, title, sub };
   },

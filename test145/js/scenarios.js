@@ -77,7 +77,7 @@ const Scenarios = {
          (Prologue's `feed` and `grow` beats); it asked 140 food too in build 256. */
       start: { food: 60, wood: 30, stone: 0, gold: 0 },
       storey: 1,
-      tc: { 2: { cost: { wood: 250, stone: 110 }, time: 2, support: { n: 1, lv: 1 } } },
+      tc: { 2: { cost: { wood: 200, stone: 110 }, time: 2, support: { n: 1, lv: 1 } } },
       allowed: [],
       /* NO BUILD MENU (build 256, ONE TAP): every building game 1 asks for is set out on
          the map as a ghost the player taps (Prologue._trySuggest), so the Build button and
