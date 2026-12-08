@@ -847,6 +847,42 @@ const Bld = {
       return { ok: false, why: d.whyGround || 'No game has ever fallen here' };
     return { ok: true };
   },
+  /* WHAT SPENT GROUND IS GOOD FOR (build 259 — the operator: "for someone
+     who doesn't understand the game these spots could be confusing. We should
+     make spent food, wood and ore tiles clickable letting you know they're
+     buildable and by what"). The station whose ground a tile is — read off
+     the stations' own `onWorked` / `onHunted`, never a hand-kept list, so a
+     station added later answers for its ground by itself — and the words for
+     it. Asked of the ground as the PLAYER remembers it (seenTerrain): the
+     panel a tap opens (UI.selectGround), the hover note (js/feel.js) and
+     the claim stakes (R.drawClaimStakes). A gold seam is the mine's, and has
+     its own tap. */
+  GROUND_WORDS: {
+    [T.BARREN]: { title: 'Picked-bare ground', was: 'Berry bushes or fruit trees were picked bare here.', back: 'Left alone, they grow back in time.' },
+    [T.STUMPS]: { title: 'Felled stand', was: 'Trees were felled here.', back: 'Left alone, the wood grows back in time.' },
+    [T.PEBBLES]: { title: 'Broken rock', was: 'Stone was broken out of the ground here.', back: 'Stone never grows back.' },
+    hunt: { title: 'Killing ground', was: 'Game was hunted down here.', back: '' },
+  },
+  _stationOn: null,
+  stationFor(t) {
+    if (!this._stationOn) {
+      const m = {};
+      for (const k in CFG.BUILDINGS) { const d = CFG.BUILDINGS[k]; if (d.onWorked != null && m[d.onWorked] == null) m[d.onWorked] = k; if (d.onHunted && !m.hunt) m.hunt = k; }
+      this._stationOn = m;
+    }
+    return this._stationOn[t] || null;
+  },
+  groundUse(x, y) {
+    if (!S || !S.map || !MapGen.onBoard(x, y)) return null;
+    const i = MapGen.idx(x, y), t = (S.map.seenTerrain || S.map.terrain)[i];
+    let key = this.stationFor(t), words = this.GROUND_WORDS[t];
+    // a killing ground answers only while its remains still lie there: past them it
+    // is plain grass to the eye, and a tap on grass must stay a tap on grass
+    if (!key && t === T.GRASS && G.huntedAt && G.huntedAt(x, y) && S.corpses &&
+        S.corpses.some(c => (c.x | 0) === x && (c.y | 0) === y)) { key = this.stationFor('hunt'); words = this.GROUND_WORDS.hunt; }
+    if (!key || !words || !CFG.BUILDINGS[key]) return null;
+    return { key, t, name: CFG.BUILDINGS[key].name, title: words.title, was: words.was, back: words.back };
+  },
   // does this key care where it stands? (the build menu asks, to explain itself)
   needsWorkedGround(key) {
     const d = this.def(key);

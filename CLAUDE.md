@@ -383,6 +383,7 @@ node tests/build-queue.mjs     # Send builder with nobody free queues the works 
 node tests/build-cancel.mjs    # works can be called off until they finish — everything paid comes back, clean ground, every hand freed; the order's own button BECOMES the call-off (upgrades, sites, the wall works, a span's reinforcing); every panel two buttons to a row, none full width unless alone
 node tests/board-post.mjs      # every victory goes on the world board — the name box is on the scene, leaving still posts, the cloud gets a second chance, file:// never touches the cloud; a card-assisted win asks a board not asked yet and goes up marked
 node tests/worked-ground.mjs   # a station stands only on ground its own resource was taken out of
+node tests/spent-ground.mjs    # picked-bare soil is the round scars of its bushes, never a square, and the repaint is the rebake; a tap on spent ground (or a killing ground while its remains lie) says what it is and offers its station on that tile, a unit in hand still takes an order; one clan stake a patch its station could stand on now; the hover says the same
 node tests/footprint.mjs       # the primary works stand on 2×2; old saves keep the ground they were raised on
 node tests/art-pipeline.mjs    # PNG art lands by FILENAME alone; one anchoring rule; ?dev=1 preview = the shipping path
 node tests/placement.mjs       # ONE placement truth (canPlace codes); ghost+confirm flow (a tap on the parked ghost builds, a drag moves it); the seal clamp; AI parity
@@ -2725,7 +2726,8 @@ opening now. **GAME 1 IS EIGHT BEATS**: `open` (berries), `wood`, `stone`, `hous
 (one tap — below), `train` (its praise "A new villager joins us!" is the old
 `newcomer` line), `feed`, `grow` (the hall's gathering) and `raise`. The stores
 hold the house's wood and most of the villager's food (`start` 60 food, 30 wood);
-the hall's storey is 250 wood and 110 stone (`Scenarios.RULES.prologue_1.tc`).
+the hall's storey is 200 wood and 110 stone (`Scenarios.RULES.prologue_1.tc`;
+250 until build 259 — the operator: "for the level 1, it's still a bit slow").
 **FOOD BUYS HANDS** (build 257 — the operator, on the hall's wait: "we're slam bam
 up to this point, but now we're just sitting and watching. Food shouldn't be a
 requirement for the hall. How about using the time to create new villagers and
@@ -2745,7 +2747,8 @@ that opens with every hand already at work holds its own line for its reading ti
 the waiting line, the instruction flashed unread — and the waiting line says
 "Good." only when the player did something. Measured with the follower: the wait
 went from two silences of 56 and 59 s (5 villagers) to a tap asked at least every
-23 s (8 villagers), 184 s of play and 46 taps (was 203 s and 31);
+23 s (8 villagers), 184 s of play and 46 taps (was 203 s and 31); at build
+259's 200 wood, 162 s and 45 taps, the longest gap still 23 s;
 `andTheHallsWaitAsksForATapAtLeastEveryHalfMinute` holds it to 30 s. Each
 good is gathered within `r` of its mark (berries 3, forest 2.5, stone 2.5): no
 mark is felled bare, no site is kept, no `tileStock`; game 1 shows no build menu
@@ -9321,6 +9324,58 @@ distinct, and each must name the work that makes its ground.
 resource has to actually be TAKEN, by hand, not bulldozed. **Density does not
 matter**: spent is spent, and what the tile happened to hold is not the
 question. An ordinary building (a hut, a barracks) is untouched by any of this.
+
+**SPENT GROUND IS A PATCH THAT SAYS WHAT MAY STAND ON IT** (`R.spentSoil` /
+`_spentDiscs` / `SPENT`, `R.claimStakes` / `drawClaimStakes` / `STAKE`,
+`Bld.groundUse` / `stationFor` / `GROUND_WORDS`, `UI.selectGround` /
+`groundOffer` / `groundBuild`, `Feel._groundInfo`; tests/spent-ground.mjs —
+operator, build 259, on game 1's picked bushes: "Spent berry / orchard plots
+are important signifiers for building, but the squares are unnatural…
+for someone who doesn't understand the game these spots could be
+confusing. We should make spent food, wood and ore tiles clickable letting
+you know they're buildable and by what. We may also want to give a slight
+nod visually that they're buildable"). **A PATCH, NEVER A SQUARE**:
+`T.BARREN` was one opaque sprite of furrowed earth edge to edge (its straight
+furrows and cracks read as a laid floor of planks); it now paints the ground
+and then the round SCARS where the bushes stood (`_spentDiscs`: three a tile,
+hashed off it, plus one across each edge shared with a spent neighbour and one
+over a corner four share), loose earth in the soil ramp crumbling into the
+grass at its rim, its north-west lip shaded, clods, the odd stone, fallen
+leaves in the litter's russet and ochre, a weed at its edge. A scar keeps
+`SPENT.M` clear of an open side and of an open corner, so no earth ever lies
+on a tile that is not spent soil and no tile's box cuts it; a pure function
+of the ground two tiles round, inside the ±2 repaint (cache == rebake). A
+ragged inset of a tile-shaped field was tried first and still read as a
+rectangle (an edge that wanders off a tile's sides keeps its outline; clamped
+short of them it runs flat). `Sprites.blendCol[T.BARREN]` is grass (no soil
+fringe past the rim), and `R.floorAt` answers a floor for spent soil by what
+it is (its earth no longer fills the band, but laid back over a man it would
+still bury him — tests/resource-front.mjs). **A TAP SAYS WHAT IT IS**: with no
+unit in hand, a tap on picked-bare soil, a felled stand, broken rock, or a
+killing ground WHILE ITS REMAINS STILL LIE THERE (past them it is plain grass
+to the eye, and a tap on grass stays a tap on grass) opens a `ground`
+selection (`UI.selectGround`, a bridge's kind: no unit, no building, nothing in
+a save): its name, "A Farm can stand here", the station's own build-menu
+picture, what happened there and whether it grows back, and one button,
+"Build Farm here" with its price (`groundBuild` → `suggestPlace(…, {ground:
+true})`: the station set out on that very tile, parked and breathing, a tap
+from built; a price not in hand opens amber and flashes the bar, as a build
+card does). `UI.lastPlace` says `ground`, never `sug`, so the journey's
+telemetry never counts it as Mira's suggestion. A station the journey has not
+taught yet (`Scenarios.allows`, game 1's `pro-nobuild`) says Mira will teach
+it later and offers nothing; ground in another tribe's yard says
+`canPlace`'s why. A unit in hand still takes the tap as an order (tap rule 2).
+`Bld.groundUse` is the one answer — the station read off the stations' own
+`onWorked` / `onHunted`, the words from `GROUND_WORDS` — and the hover note
+reads it too. **ONE STAKE A PATCH**: on each 4-connected patch of remembered
+spent ground whose station the player could raise now (`groundOffer`) and
+none of that station stands beside it yet, one wooden peg with a strip of the
+clan's dye stirring in the wind, on the patch's tile nearest its middle that
+the station may stand on — the work site's own stake, "ours to build on".
+Found off `seenTerrain` and `explored`, kept `STAKE.MS` (900 ms) or until
+`Bld._blockGen` moves, drawn in the ground pass after the footings (clipped to
+the board), still under reduced motion; none for a station not yet taught,
+none for a killing ground (its carcass is its mark). A picture only.
 
 **The hunting ground** (same test): the lodge is the one station whose ground is
 not terrain at all, so it is REMEMBERED — `G.noteHunt(x, y)` stamps the tile

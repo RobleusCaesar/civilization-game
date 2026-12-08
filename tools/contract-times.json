@@ -126,5 +126,6 @@
   "work-order.mjs": 3,
   "worked-ground.mjs": 6,
   "world-board.mjs": 32,
-  "worn-paths.mjs": 4
+  "worn-paths.mjs": 4,
+  "spent-ground.mjs": 8
 }

@@ -345,7 +345,7 @@ const page = async (q, done) => {
   /* FOOD BUYS HANDS (build 257 — the operator: "Food shouldn't be a requirement for the hall. How
      about using the time to create new villagers and send them to increase the amounts they're
      collecting"): the storey asks wood and stone alone, and the berries pay for the hands */
-  ck('andGameOnesHallAsksForWoodAndStoneAlone', g1.hallCost && g1.hallCost.wood === 250 && !g1.hallCost.food && g1.hallCost.stone === 110, JSON.stringify(g1.hallCost));
+  ck('andGameOnesHallAsksForWoodAndStoneAlone', g1.hallCost && g1.hallCost.wood === 200 && !g1.hallCost.food && g1.hallCost.stone === 110, JSON.stringify(g1.hallCost));
   ck('gameThreesYardsStandWhereTheGuideSays', g3.hall === 3 && g3.workshop === 'ok' && g3.stable === 'ok' && g3.camp === 'ok',
     `hall ${g3.hall}, workshop ${g3.workshop}, stable ${g3.stable}, war camp ${g3.camp}`);
   ck('andTheirLineIsAWallAGateTwoTowersABarracksAndAHall', Object.values(g3.line).every(v => v === 'ok') && g3.yard, JSON.stringify(g3.line) + ' barracks ' + g3.yard);
