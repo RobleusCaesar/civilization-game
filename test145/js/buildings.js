@@ -988,6 +988,14 @@ const Bld = {
           return this.ashAt(x + dx, y + dy)
             ? { ok: false, code: 'ash', why: 'Ashes still smoulder here' }
             : { ok: false, code: 'blocked', why: this._blockedWhy(x + dx, y + dy) };
+      /* ONE TIER (js/tiers.js): a building stands on one level of the land, never
+         across a cliff or a ramp. The cliffs and ramps are unbuildable tiles already,
+         so this is the backstop that says it in words. */
+      if (S.map.tiered && S.map.elev) {
+        const e0 = S.map.elev[MapGen.idx(x, y)];
+        for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++)
+          if (S.map.elev[MapGen.idx(x + dx, y + dy)] !== e0) return { ok: false, code: 'tier', why: 'A building stands on one level of the land' };
+      }
       /* A SEAM IS FOR THE MINE, AND THE MINE IS FOR A SEAM (tests/gold-mine.mjs).
          Both halves matter: a mine sited on ordinary grass would be gold from
          nothing, and a house dropped on a seam would spend the map's rarest
@@ -1120,6 +1128,7 @@ const Bld = {
       [T.WATER]: 'Open water', [T.FOREST]: 'Blocked by forest',
       [T.MOUNTAIN]: 'Blocked by rock', [T.FERTILE]: 'Blocked by orchards',
       [T.MOAT]: 'A moat is dug here',
+      [T.CLIFF]: 'A cliff', [T.RAMP]: 'A ramp between two levels',
     };
     return N[t] || 'Blocked tile';
   },

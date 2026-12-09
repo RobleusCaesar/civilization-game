@@ -61,12 +61,14 @@ const Roads = (() => {
   // ---- the data ------------------------------------------------------------
   const map = () => S.map.roads || (S.map.roads = {});
   const PAVE = () => [T.STUMPS, T.BARREN, T.RUIN, T.PEBBLES];
-  Rd.ground = t => t === T.GRASS || PAVE().includes(t);
+  // a ramp between two terraces (js/tiers.js) is road ground too: a road goes up it
+  Rd.flat = t => t === T.GRASS || t === T.RAMP;
+  Rd.ground = t => Rd.flat(t) || PAVE().includes(t);
   // a finished road the player can walk on: laid, and its ground still ground
   Rd.at = (x, y) => {
     if (!Rd.on() || !S.map || !S.map.roads || !MapGen.onBoard(x, y)) return false;
     const i = y * CFG.W + x;
-    return !!S.map.roads[i] && S.map.terrain[i] === T.GRASS;
+    return !!S.map.roads[i] && Rd.flat(S.map.terrain[i]);
   };
   Rd.siteAt = (x, y) => { const b = MapGen.onBoard(x, y) && Bld.at(x, y); return b && b.key === 'road' && b.construction > 0 ? b : null; };
   /* THE ROAD GOES THROUGH THE GATE (operator, 2026-11-04, on a gate with a
@@ -97,9 +99,32 @@ const Roads = (() => {
         if (S.map.terrain[j] === T.GRASS && !Bld.at(nx, ny)) gr.set(j, 'a');
       }
     }
+    /* THE TERRACES' RAMPS (js/tiers.js): a worn track runs down every ramp along its
+       slope and a tile on past each end onto the tiers (its APRON, 'A') — the worn
+       track's own look whatever the hall's level, a picture only, like a gate's. */
+    if (S.map.tiered && typeof Tiers !== 'undefined' && Tiers._prep && (typeof TIER === 'undefined' || TIER.RAMP_ROAD)) {
+      const pp = Tiers._prep(), ramps = [];
+      for (let i = 0; i < pp.rdir.length; i++) {
+        const d = pp.rdir[i]; if (!d || gr.has(i) || !S.map.explored[i]) continue;
+        // one track to a run of ramps, down its middle (a wide ramp is one way up, not two)
+        const v = d <= 2, at = v ? i % W : (i / W) | 0;
+        if (at !== ((pp.rA[i] + pp.rB[i]) >> 1)) continue;
+        gr.set(i, v ? 'NS' : 'EW'); ramps.push(i);
+      }
+      for (const i of ramps) {
+        const x = i % W, y = (i / W) | 0, ax = gr.get(i);
+        for (const d of (ax === 'NS' ? [[0, -1], [0, 1]] : [[-1, 0], [1, 0]])) {
+          const nx = x + d[0], ny = y + d[1], j = ny * W + nx;
+          if (gr.has(j) || !MapGen.onBoard(nx, ny) || !S.map.explored[j]) continue;
+          if (S.map.terrain[j] === T.GRASS && !Bld.at(nx, ny)) gr.set(j, ax === 'NS' ? 'AN' : 'AE');
+        }
+      }
+    }
     return gr;
   };
-  const gateAx = (x, y) => { const v = Rd._gr && MapGen.inB(x, y) && Rd._gr.get(y * CFG.W + x); return v === 'ns' || v === 'ew' ? v : null; };
+  const gateAx = (x, y) => { const v = Rd._gr && MapGen.inB(x, y) && Rd._gr.get(y * CFG.W + x); return v === 'ns' || v === 'ew' ? v : v === 'NS' || v === 'AN' ? 'ns' : v === 'EW' || v === 'AE' ? 'ew' : null; };
+  // a ramp's track (and its apron) is the worn track at every storey of the hall
+  const rampLv = (i, lv) => { const v = Rd._gr && Rd._gr.get(i); return v === 'NS' || v === 'EW' || v === 'AN' || v === 'AE' ? 1 : lv; };
   // what the picture joins to: a road, a road going up, a gate's passage or its apron
   const link = (x, y) => Rd.at(x, y) || !!Rd.siteAt(x, y) || !!(Rd._gr && MapGen.inB(x, y) && Rd._gr.has(y * CFG.W + x));
   // …and a gate joins only along its passage, from either side of the step
@@ -107,7 +132,7 @@ const Roads = (() => {
   const joins = (x, y, dx, dy) => link(x + dx, y + dy) && byGate(x, y, dx, dy) && byGate(x + dx, y + dy, -dx, -dy);
   Rd.count = () => {
     if (Rd._world !== S.map) { Rd._world = S.map; Rd._n = -1; Rd._c.clear(); }
-    if (Rd._n < 0) { let n = 0; const m = S.map.roads || {}; for (const k in m) if (S.map.terrain[+k] === T.GRASS) n++; Rd._n = n; }
+    if (Rd._n < 0) { let n = 0; const m = S.map.roads || {}; for (const k in m) if (Rd.flat(S.map.terrain[+k])) n++; Rd._n = n; }
     return Rd._n;
   };
   /* THE ROAD CALLS THE WALKER: a road step costs `prefer`, open ground 1 — the
@@ -143,7 +168,7 @@ const Roads = (() => {
     map()[i] = 1;
     // paved: what was spent there stops regrowing under the road
     const t = S.map.terrain[i];
-    if (t !== T.GRASS) {
+    if (!Rd.flat(t)) {
       S.map.terrain[i] = T.GRASS;
       if (S.map.resAmount) S.map.resAmount[i] = 0;
       if (S.map.decay) delete S.map.decay[i];
@@ -629,11 +654,11 @@ const Roads = (() => {
       if (siteSet.has(i)) {
         const b = Bld.at(x, y), tot = (Bld.lv(b) && Bld.lv(b).time) || 1, p = Math.max(0, Math.min(1, 1 - b.construction / tot));
         stage = p < 0.34 ? 0 : p < 0.67 ? 1 : 2;
-      } else if ((m[i] && S.map.terrain[i] === T.GRASS) || gr.has(i)) stage = 3;
+      } else if ((m[i] && Rd.flat(S.map.terrain[i])) || gr.has(i)) stage = 3;
       else continue;
       // a gate's road and its aprons are never left to the budget: a few
       // tiles, and a passage must not open onto grass for a frame
-      const e = entry(x, y, stage, budget, lv, gr.has(i));
+      const e = entry(x, y, stage, budget, stage === 3 && !m[i] ? rampLv(i, lv) : lv, gr.has(i));
       if (!e) continue;
       { const d = snap(x * T_, y * T_, T_, T_); blit(g, e.surf, d[0], d[1], d[2], d[3]); }   // whole device pixels: no seam between two tiles of road (R.snapper)
       laid.push([x, y]);

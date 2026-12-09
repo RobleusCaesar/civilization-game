@@ -827,13 +827,22 @@
       ['MTN', 'LIFT_MIN', 0, 2, 0.05], ['MTN', 'LIFT_MAX', 0, 3, 0.05], ['MTN', 'PEAK_LIFT', 0, 2, 0.05],
       ['MTN', 'SHADOW_K', 0, 1.5, 0.05], ['MTN', 'SHADOW_A', 0, 1, 0.05],
       ['MTN', 'SNOW', 0, 1, 1], ['MTN', 'SNOW_MIND', 0, 6, 1], ['MTN', 'SNOW_ABOVE', 0.5, 1, 0.01],
+      // the terraces (js/tiers.js): every look of a tier, a cliff and a ramp
+      ['TIER', 'FACE_H', 8, 30, 1], ['TIER', 'FACE_VAR', 0, 8, 1], ['TIER', 'WANDER', 0, 8, 0.2], ['TIER', 'LIP', 0, 4, 1],
+      ['TIER', 'OVERHANG', 0, 1, 0.02], ['TIER', 'ROCK_TEX', 0, 1, 1], ['TIER', 'STRATA', 3, 10, 1], ['TIER', 'BLOCK', 5, 20, 1],
+      ['TIER', 'CRACKS', 0, 0.5, 0.02], ['TIER', 'SIDE_W', 2, 12, 1], ['TIER', 'RIM_W', 1, 4, 1], ['TIER', 'CREST_W', 0, 6, 1],
+      ['TIER', 'SHADOW_X', 0, 16, 1], ['TIER', 'SHADOW_Y', 0, 24, 1], ['TIER', 'SHADOW_A', 0, 0.8, 0.02],
+      ['TIER', 'SCREE', 0, 1, 0.05], ['TIER', 'SCREE_W', 0, 16, 1], ['TIER', 'SHELF_W', 0, 10, 1],
+      ['TIER', 'RAMP_TAPER', 0, 20, 1], ['TIER', 'RAMP_ROAD', 0, 1, 1], ['TIER', 'RAMP_PATH', 2, 10, 1], ['TIER', 'RAMP_EXT', 0, 20, 1],
+      ['TIER', 'RAMP_SHADE', 0, 0.6, 0.02], ['TIER', 'TINT', 0, 0.2, 0.005],
+      ['TIER', 'CORE_LIFT', 0, 0.5, 0.01], ['TIER', 'CORE_DRY', 0, 1, 0.02],
     ],
     BENCH_KEY: 'neo-dev-bench',           // localStorage: the seed + camera bookmark
     GOLDEN_HOUR: 10.16,                   // dayF at the warm peak (R.draw's dusk block)
     forceDayF: null,
     _bench: null,
     _benchGroup(g) {
-      try { return g === 'LAND' ? LAND : g === 'MTN' ? MTN : null; } catch (e) { return null; }
+      try { return g === 'LAND' ? LAND : g === 'MTN' ? MTN : g === 'TIER' ? (typeof TIER !== 'undefined' ? TIER : null) : null; } catch (e) { return null; }
     },
     benchDials() {
       const out = [];
@@ -868,6 +877,7 @@
     },
     _benchApply() {
       if (!window.R || typeof S === 'undefined' || !S || !S.map) return;
+      if (typeof Tiers !== 'undefined' && Tiers.reset) Tiers.reset();     // a tier dial moves the painter's cached lines
       R.rebakeAll();
       if (window.Formations && Formations.onNewGame) { /* regions unchanged — nothing to re-solve */ }
     },
