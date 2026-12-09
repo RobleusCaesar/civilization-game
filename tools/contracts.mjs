@@ -75,6 +75,8 @@ const PATHS = [
   [/^assets\/(fire|masters\/(tc|fire))\//, ['hall-fire.mjs', 'burn-down.mjs', 'building-fire.mjs', 'ruins.mjs']],
   // the tall wood's trees and their fire (builds 249 and 250: the broadleaf and the spruce)
   [/^assets\/(terrain\/trees\/(dome|conifer|wide|tall|lobed|lean|birch|fir|bush|fern|fernd|sapling|bloom|fallen|shroom|dead|rock)-|fx\/(burn|char)-(dome|conifer|wide|tall|lobed|lean|birch|fir)-|masters\/trees\/)/, ['tall-wood.mjs', 'tree-fall.mjs', 'specials.mjs', 'resource-front.mjs', 'land.mjs', 'art-pipeline.mjs']],
+  // the terraces' drawn cliff rock and the script that installs it (js/tiers-rock.js)
+  [/^(assets\/masters\/terrain\/cliff|tools\/cliff-art)/, ['terraces.mjs']],
   [/^assets\//, ['art-pipeline.mjs', 'animal-art.mjs', 'build-stages.mjs', 'fort-states.mjs', 'land.mjs', 'mountain.mjs']],
   [/^tools\/(terrain-core\.src\.js|build-terrain-core\.cjs)$/, ['terrain-v4.mjs']],
   [/^tools\/ai-harness/, ['rival-scorecard.mjs', 'ai-coverage.mjs']],

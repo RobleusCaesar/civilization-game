@@ -74,7 +74,15 @@
       const mk = pred => { const f = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) f[i] = pred(terr[i]) ? 1 : 0; const d = this.edt(f, W, H), o = new Float32Array(W * H); for (let i = 0; i < W * H; i++) o[i] = Math.sqrt(d[i]); return o; };
       F.dForest = mk(t => t === T.FOREST || t === T.FERTILE);
       F.dMtn = mk(t => t === T.MOUNTAIN);
-      F.dRock = mk(t => t === T.HILLS || t === T.MOUNTAIN || t === T.PEBBLES);
+      F.dRock = mk(t => t === T.HILLS || t === T.MOUNTAIN || t === T.PEBBLES || t === T.CLIFF);
+      // THE TERRACES: each tier's grass a little lighter and drier than the one below it
+      // (a ramp halfway between its two tiers). Absent on a flat world, so its chunks are
+      // byte for byte what they were.
+      if (S.map && S.map.tiered && S.map.elev && typeof Tiers !== 'undefined' && (TIER.CORE_LIFT || TIER.CORE_DRY)) {
+        const e = S.map.elev, tz = new Float32Array(W * H);
+        for (let i = 0; i < W * H; i++) tz[i] = terr[i] === T.RAMP ? Math.max(0, e[i] - 0.5) : e[i];
+        F.tz = tz; F.tzK = Float32Array.of(TIER.CORE_LIFT, TIER.CORE_DRY);
+      }
       F.dMoat = mk(t => t === T.MOAT);
       F.dSea = mk(t => t === T.WATER);
       F.dWet = mk(t => t === T.WATER || t === T.MOAT);

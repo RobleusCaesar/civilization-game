@@ -512,9 +512,10 @@ function TCCore() {
       // the coarse lattice: every quarter tile
       const P5 = this.P5;
       let gBk = -1, gBo = 0;                                           // V5: the gravel texture's offset, per 4-tile block
-      const cn = N / CQ + 1, CN = cn * cn, NF = P5 ? 23 : 18, C = [];
+      const TZ = F.tz, TZK = F.tzK, cn = N / CQ + 1, CN = cn * cn, NF = (P5 ? 23 : 18) + (TZ ? 1 : 0), C = [];
       for (let f = 0; f < NF; f++) C.push(new Float32Array(CN));
       const [cL0, cDRY, cLUSH, cWM, cSHELF, cDMAX, cTOPO, cPERT, cSAND, cROCK, cMUD, cSANDW, cRK, cWN, cEXPO, cKIND, cREFL, cHUE, cSH5, cM5, cG5, cK5, cAP5] = C, MT = [0, 0, 0];
+      const cTZ = TZ ? C[NF - 1] : null;                      // the terraces: the tier, sharpened about each tier line
       for (let j = 0; j < cn; j++) for (let i = 0; i < cn; i++) {
         const u = (ox + i * CQ) / TS, v = (oy + j * CQ) / TS, k = j * cn + i;
         const fF = this.tf(F.dForest, u, v), fM = this.tf(F.dMtn, u, v), fR = this.tf(F.dRock, u, v), fW = this.tf(F.dWet, u, v);
@@ -573,6 +574,7 @@ function TCCore() {
           if (e < 1) worn = Math.max(worn, 1 - e);
         }
         cWN[k] = worn;
+        if (TZ) { const z = this.tf(TZ, u, v), z0 = Math.floor(z), fz = Math.max(0, Math.min(1, (z - z0 - 0.3) / 0.4)); cTZ[k] = z0 + fz * fz * (3 - 2 * fz); }
         if (P5) {
           /* V5 — THE LIE OF THE LAND: the elevation (a smooth tile field read as a C2
              spline, plus a finer swell) lit from the upper left. Continuous to the last
@@ -601,6 +603,7 @@ function TCCore() {
         }
       }
       const [fL0, fDRY, fLUSH, fWM, fSHELF, fDMAX, fTOPO, , fSAND, fROCK, fMUD, fSANDW, fRK, fWN, fEXPO, fKIND, fREFL, fHUE, fSH5, fM5, fG5, fK5, fAP5] = FN;
+      const fTZ = TZ ? FN[NF - 1] : null, tzL = TZ ? TZK[0] : 0, tzD = TZ ? TZK[1] : 0;
       const items = this.decorItems(cx, cy, ox, oy, nearB);
       // relief buffer for the tufts, stamped before the pixel pass
       const TB = new Float32Array(N * N);
@@ -715,7 +718,8 @@ function TCCore() {
             }
             // grass: macro x meso x micro, in the ramp the place calls for
             const t3 = NZ3[t256];
-            let L = ip(fL0) + GM[t512] + TB[q] - ip(fWN) * 0.14 - (s < 14 ? (14 - s) * 0.004 : 0);
+            const tzv = TZ ? ip(fTZ) : 0;
+            let L = ip(fL0) + GM[t512] + TB[q] - ip(fWN) * 0.14 - (s < 14 ? (14 - s) * 0.004 : 0) + tzv * tzL;
             const rk = fRK[k00] + fRK[k10] + fRK[k01] + fRK[k11] > 0 ? ip(fRK) : 0;
             // at a mountain's foot: patches of scree in the grass, thinning outward, never a band;
             // between them the grass sits a shade darker in the rock's lee
@@ -740,7 +744,7 @@ function TCCore() {
                  turns to its own talus — bare, in the mountain's rock colours, strewn with its
                  fallen stones — so a range rises out of the land instead of sitting on it. */
               const dm = ip(fAP5), apL = dm >= 2.6 ? 0 : dm <= 0.4 ? 1 : (2.6 - dm) / 2.2, ap = apL * apL * (3 - 2 * apL);
-              const mj = ip(fM5) + (t3 - 0.5) * 0.08 + HM[t512] * 0.1, gv = ip(fG5) + (CL[t512] > 0.04 ? P5.geoCob : 0) + ap * 0.4;
+              const mj = ip(fM5) + (t3 - 0.5) * 0.08 + HM[t512] * 0.1 - tzv * tzD * 0.5, gv = ip(fG5) + (CL[t512] > 0.04 ? P5.geoCob : 0) + ap * 0.4;
               const bD = 0.16, xD = (P5.dryT + bD - mj) / (2 * bD), xL = (mj - P5.lushT + bD) / (2 * bD);
               const tD = xD <= 0 ? 0 : xD >= 1 ? 1 : xD * xD * (3 - 2 * xD), tL = xL <= 0 ? 0 : xL >= 1 ? 1 : xL * xL * (3 - 2 * xL);
               const clp = this.CLP[t512], want = Math.max((gv - 0.36) / 0.34, tD * P5.soilGap * 0.55);
@@ -754,7 +758,7 @@ function TCCore() {
                 const bareG = (gv - 0.36) / 0.34 > 0.45 || pf, useB = ip(fK5) + (this.CLP[(t512 + 131101) & 262143] - 0.5) * 0.3 > 0.5;
                 const stoneK = bareG && (useB ? P5.stoneB : P5.stoneA) && !pf, sEdge = want + (this.CLP[(t512 + 3001) & 262143] - 0.5) * 0.3 - 0.66, stone = stoneK && sEdge > 0;
                 const R5_ = !bareG ? P5.soil : stone ? (useB ? P5.geoB : P5.geoA) : (useB ? P5.stoneB : P5.stoneA) ? P5.soil : useB ? P5.geoB : P5.geoA;
-                const Ls = ip(fL0) + (this.CLP[(t512 + 77777) & 262143] - 0.5) * 0.3;
+                const Ls = ip(fL0) + (this.CLP[(t512 + 77777) & 262143] - 0.5) * 0.3 + tzv * tzL;
                 let gl;
                 if (stone) {
                   // weathered stone: a broad soft mottle, a few long wandering cracks and their shade
@@ -808,7 +812,7 @@ function TCCore() {
               continue;
             }
             // a dry or lush patch is a DENSITY of such blades, thinning to its edge, never a flat blob
-            const dry = ip(fDRY) * 1.05 + (t3 - 0.5) * 0.95 + HM[t512] * 0.3, lush = ip(fLUSH) + (t3 - 0.5) * 0.8 + HM[t512] * 0.3;
+            const dry = ip(fDRY) * 1.05 + (t3 - 0.5) * 0.95 + HM[t512] * 0.3 + tzv * tzD, lush = ip(fLUSH) + (t3 - 0.5) * 0.8 + HM[t512] * 0.3 - tzv * tzD;
             const R_ = dry > 0.78 ? PC.dry : lush > 0.62 ? PC.lush : PC.cool;
             const kk = Math.floor(L * 8.6);
             out[q] = R_[kk < 0 ? 0 : kk > 8 ? 8 : kk];

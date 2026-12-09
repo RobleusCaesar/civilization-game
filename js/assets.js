@@ -2797,7 +2797,7 @@ const Assets = {
        trees and the mountain kit, then the buildings, then everything else
        the bake composes with; the wild beasts (the LATE tier) only once the
        world's art has settled, so they never stand in front of it. */
-    for (const k of Object.keys(T)) this._tryTerrain(T[k], 1);
+    for (const k of Object.keys(T)) if (T[k] !== T.CLIFF && T[k] !== T.RAMP) this._tryTerrain(T[k], 1);   // the terraces draw themselves (js/tiers.js)
     for (const tName of this.COVER_CATALOG)
       for (const slot of this.COVER_SLOTS) this._tryCover(tName, slot, 1);
     this._tryFish(1);
