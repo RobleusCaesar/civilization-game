@@ -190,6 +190,10 @@ const G = {
         resAmount: gen.resAmount,
         resMax: gen.resMax,                 // what each tile held when the world was made
         fishStocked: true,                  // water tiles carry fish from generation
+        // THE TERRACES (js/tiers.js): the tier of every tile (0 the base), and whether
+        // this world was founded with them — a flat world carries zeros and false
+        elev: typeof Tiers !== 'undefined' ? Tiers.wrap(gen.elev || new Uint8Array(CFG.W * CFG.H)) : (gen.elev || new Uint8Array(CFG.W * CFG.H)),
+        tiered: !!gen.elev,
 
         scarce: gen.scarce,
         landform: gen.landform,
@@ -1883,7 +1887,8 @@ const G = {
     (this._wearToday || (this._wearToday = new Set())).add(this.wearPull(x, y));
   },
   wearable(x, y) {
-    return MapGen.onBoard(x, y) && S.map.terrain[y * CFG.W + x] === T.GRASS && !Bld.at(x, y);
+    const t = MapGen.onBoard(x, y) ? S.map.terrain[y * CFG.W + x] : -1;
+    return (t === T.GRASS || t === T.RAMP) && !Bld.at(x, y);   // a ramp wears like the grass: the road up the terrace
   },
   /* THE ROAD TAKES THE STEP (CFG.WEAR.pull). A foot that lands beside a path
      already walked `pull` more days than its own tile credits the PATH: the
@@ -3498,6 +3503,11 @@ const G = {
     if (Array.isArray(data.units)) data.units = data.units.filter(u => !(u && u.tutScout));
     if (!data.map.seenTerrain) data.map.seenTerrain = data.map.terrain.slice();
     if (!data.map.seenB) data.map.seenB = {};
+    /* THE TERRACES (js/tiers.js): the elevation comes back as it was founded; a save
+       from before them is a flat world (zeros, untiered) */
+    data.map.elev = typeof Tiers !== 'undefined' ? Tiers.wrap(Tiers.decode(data.map.elev, data.map.terrain.length))
+      : new Uint8Array(data.map.terrain.length);
+    data.map.tiered = !!data.map.tiered;
     if (!data.map.decay) data.map.decay = {};
     // pre-RUIN_FADE saves scheduled rubble on the 60-day regrowth clock; bring
     // any tile that is still rubble onto its own shorter one

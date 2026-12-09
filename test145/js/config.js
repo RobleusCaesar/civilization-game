@@ -12,6 +12,10 @@ const T = {
                                                 // ground a Gold Mine may be sunk on. Walkable and buildable, but never
                                                 // diggable/clearable/mound-able: a seam cannot be paved over or trenched away
                                                 // (the three terraform whitelists in map.js exclude it by construction)
+  CLIFF: 15,                                    // THE TERRACES (js/tiers.js): the rock face where one tier drops to the
+                                                // next — impassable, unbuildable, never terraformed (no whitelist names it)
+  RAMP: 16,                                     // …and the worn slope that joins two tiers — walkable, unbuildable,
+                                                // a road may be laid on it (Roads.ground), worn paths take it
 };
 
 const CFG = {
@@ -23,6 +27,13 @@ const CFG = {
      landscape the world's own landform calls for; false here paints plain V4 again,
      and so does ?biome=v4 on one device (?biome=auto undoes it). */
   TERRAIN: { V4: true, V5: true },
+  /* THE TERRACES (js/tiers.js, tests/terraces.mjs): a founded world steps in two or three
+     flat tiers joined by short cliffs and ramps. EXPERIMENTAL — off for the live game
+     (ON false) and on for the test page (TEST true); ?tiers=1 / ?tiers=0 choose for one
+     device (remembered in neo-tiers until ?tiers=auto). A world keeps the elevation it
+     was founded with (S.map.elev, in every save); turning this off only changes the
+     NEXT world. */
+  TIERS: { ON: false, TEST: true },
   // THE GROUND UNDER A BUILDING (js/footing.js): a cast shadow under every building, a trodden yard
   // round the workplaces, a hedge round the homes and towers. A picture only; false (or ?footing=0) stands it down.
   FOOTING: { ON: true },
