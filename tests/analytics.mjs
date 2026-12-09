@@ -63,6 +63,12 @@
       keeps its build, the funnel is a funnel, and Send to Claude carries
       nothing live of a player's (no fence or span escape, no mention, no
       comment, no lone surrogate at a cut).
+   7b. THE THREE VIEWS (build 260): Full game, Onboarding and Inbox, one at
+      a time, the filters a view cannot use put away and the view kept in
+      the address; the daily chart's y axis, days and hover; every table
+      folded under "More detail"; a one-line summary a section; and Export,
+      the view in hand as a CSV, never a player's email or name, a formula
+      kept as text.
    And what the game sends from build 107 is read: the errors list takes
    the first error of every game, a crash in its first minute included
    (the run filter would have hidden it), and the deck's own rows are
@@ -1368,7 +1374,8 @@ const unlock = async (p, pass) => {
   await p.waitForTimeout(600);
   const idea = json(`select json_build_object('s', status, 'n', note) from public.feedback where kind = 'idea';`);
   ck('aStatusSavedFromThePageIsKept', idea.s === 'wontfix' && idea.n === 'not this year', JSON.stringify(idea));
-  // THIS DEVICE IS MINE, from the page: B leaves the numbers
+  // THIS DEVICE IS MINE, from the page: B leaves the numbers (its button lives on the Inbox view)
+  await p.click('.views button[data-view="inbox"]');
   await p.click('#mine button[data-mine-dev]');
   await p.waitForFunction(() => /Left out/.test(document.getElementById('mine').textContent), null, { timeout: 10000 }).catch(() => {});
   const after = await p.evaluate(() => { const t = {}; for (const el of document.querySelectorAll('#kpis .tile')) t[el.querySelector('.k').textContent] = el.querySelector('.v').textContent; return { t, mine: document.getElementById('mine').textContent }; });
@@ -1434,6 +1441,77 @@ const ready = async (p) => p.waitForFunction(() => document.querySelectorAll('#k
   document.querySelectorAll('#inbox .rep').length > 0 && document.querySelector('#mine button') && document.querySelectorAll('#tCmp tr').length > 1, null, { timeout: 15000 }).catch(() => {});
 const kpi = p => p.evaluate(() => { const t = {}; for (const el of document.querySelectorAll('#kpis .tile')) t[el.querySelector('.k').textContent] = el.querySelector('.v').textContent; return t; });
 {
+  /* THE THREE VIEWS, THE PICTURE FIRST, AND THE EXPORT (build 260 — the
+     operator: "a toggle; toggle to onboard analytics, toggle to regular game
+     analytics … a simple export button for visible data … the bar / line
+     chart more detailed with a y axis … so much data visible, I don't know
+     what to do with all of it … easy to view and understand then buttons to
+     drill down"). One view shows at a time and the filters it cannot use are
+     put away; the bookmark keeps the view; the daily chart wears a y axis of
+     round steps and its days, and answers a hover; every table but the
+     comparison's and the errors' waits under a closed "More detail"; each
+     section says its key numbers in one line; Export saves the view in hand
+     as a CSV — its tiles, its days and its tables — and never a player's
+     email or name, and a report written as a formula stays text. */
+  const H = call('analytics_dashboard', D30()).headline;
+  const { ctx, p } = await openPage({ device: U('b') });
+  await unlock(p, PASS); await ready(p);
+  const vis = (sels) => p.evaluate(list => Object.fromEntries(list.map(s => { const el = document.querySelector(s); return [s, !!el && el.getClientRects().length > 0]; })), sels);
+  const SECS = ['#secHealth', '#secDaily', '#secFirst', '#secPro', '#secInbox', '#secMine', '#fMode', '#fMin'];
+  const game = await vis(SECS);
+  await p.click('.views button[data-view="onboard"]');
+  const onb = Object.assign(await vis(SECS), { hash: await p.evaluate(() => location.hash) });
+  await p.click('.views button[data-view="inbox"]');
+  const inb = await vis(SECS);
+  ck('theToggleShowsOneViewAtATime',
+    game['#secHealth'] && game['#secDaily'] && game['#fMode'] && !game['#secFirst'] && !game['#secInbox'] &&
+    onb['#secFirst'] && onb['#secPro'] && !onb['#secHealth'] && !onb['#secInbox'] && !onb['#fMode'] && !onb['#fMin'] && onb.hash === '#onboarding' &&
+    inb['#secInbox'] && inb['#secMine'] && !inb['#secHealth'] && !inb['#secFirst'],
+    JSON.stringify({ game, onb, inb }));
+  await p.reload();
+  await p.waitForFunction(() => !document.getElementById('app').hidden, null, { timeout: 15000 }).catch(() => {});
+  ck('andABookmarkOpensWhereItWasLeft', await p.evaluate(() => document.body.dataset.view === 'inbox' && location.hash === '#inbox'), await p.evaluate(() => document.body.dataset.view + ' ' + location.hash));
+  await ready(p);
+  await p.click('.views button[data-view="game"]');
+  await p.waitForTimeout(200);
+  const ax = await p.evaluate(() => {
+    const t = [...document.querySelectorAll('#chart g.axis text')].map(x => x.textContent);
+    const ys = t.filter(x => /^\d[\d,]*$/.test(x)).map(x => +x.replace(/,/g, ''));
+    return { ys, xs: t.filter(x => !/^\d[\d,]*$/.test(x)), days: document.querySelectorAll('#chart g.whole, #chart g.partial').length };
+  });
+  ck('theDailyChartWearsAYAxisAndItsDays', ax.ys.length >= 3 && ax.ys[0] === 0 && ax.ys.every((v, i) => !i || v > ax.ys[i - 1]) && ax.xs.length >= 2 && ax.days >= 30,
+    `y axis ${JSON.stringify(ax.ys)}, ${ax.xs.length} day labels (${ax.xs.slice(0, 3).join(', ')}…), ${ax.days} days`);
+  const box = await p.$eval('#chart', el => { el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+  await p.mouse.move(box.x + box.w * 0.6, box.y + box.h * 0.5);
+  await p.waitForTimeout(150);
+  const tip = await p.evaluate(() => ({ shown: !document.getElementById('chartTip').hidden, text: document.getElementById('chartTip').textContent }));
+  ck('andADayAnswersAHover', tip.shown && /Games/.test(tip.text) && /Players/.test(tip.text) && /Won/.test(tip.text), JSON.stringify(tip).slice(0, 160));
+  const folded = await p.evaluate(() => [...document.querySelectorAll('#main table')].filter(t => !['tCmp', 'tErr'].includes(t.id))
+    .filter(t => { const d = t.closest('details.more'); return !d || d.open; }).map(t => t.id));
+  ck('everyTableWaitsUnderAClosedMoreDetail', folded.length === 0, folded.length ? 'shown open: ' + folded.join(', ') : 'all folded');
+  const takes = await p.evaluate(() => Object.fromEntries(['takeHealth', 'takeDaily', 'takeStop', 'takeBalance', 'takeErr'].map(id => [id, document.getElementById(id).textContent])));
+  ck('eachSectionSaysItsKeyNumbersInOneLine', new RegExp(H.players + ' players? started ' + H.games + ' games?').test(takes.takeHealth) &&
+    Object.values(takes).every(t => t.trim().length > 10), JSON.stringify(takes).slice(0, 300));
+  const dl = async () => { const [d] = await Promise.all([p.waitForEvent('download'), p.click('#export')]); return { name: d.suggestedFilename(), text: readFileSync(await d.path(), 'utf8') }; };
+  const g = await dl();
+  ck('exportSavesTheViewInHand', /^clanfire-analytics-full-game-\d{4}-\d\d-\d\d\.csv$/.test(g.name) && g.text.charCodeAt(0) === 0xfeff &&
+    new RegExp('\\r\\nGames,' + H.games + ',').test(g.text) && g.text.includes('\r\nWin rate,' + H.win_pct.toFixed(1) + '%,') &&
+    /Day,Games,Won,Lost,Other,Players/.test(g.text) && /Difficulty,Games,Finished,Win rate/.test(g.text) && !/FIRST MINUTE/.test(g.text),
+    g.name + ': ' + g.text.slice(0, 200).replace(/\r\n/g, ' | '));
+  await p.click('.views button[data-view="onboard"]');
+  const o = await dl();
+  ck('andTheOnboardingViewItsOwn', /onboarding/.test(o.name) && /FIRST MINUTE/.test(o.text) && /THE JOURNEY \(PROLOGUE\)/.test(o.text) && !/HOW IT'S GOING/.test(o.text) && !/Difficulty:/.test(o.text),
+    o.name + ': ' + o.text.slice(0, 160).replace(/\r\n/g, ' | '));
+  await p.click('.views button[data-view="inbox"]');
+  await p.evaluate(() => { INBOX.push({ id: 601, kind: 'idea', status: 'new', at: '2026-10-28T10:00:00Z', message: '=HYPERLINK("http://x.example","y")', email: 'formula@example.com', name: 'Zed', errors: [] }); renderInbox(); });
+  const i = await dl();
+  ck('andTheInboxNeverItsPlayersEmailOrName', /The wall would not build/.test(i.text) && !/example\.com/.test(i.text.replace('http://x.example', '')) && !/Bryn|Zed/.test(i.text) &&
+    i.text.includes(`"'=HYPERLINK(""http://x.example"",""y"")"`) && !/(^|,)=HYPERLINK/m.test(i.text),
+    i.text.split('\r\n').filter(l => /HYPERLINK|wall/.test(l)).join(' | ').slice(0, 240));
+  await p.evaluate(() => { INBOX = INBOX.filter(x => x.id !== 601); renderInbox(); });
+  await ctx.close();
+}
+{
   /* THE VERDICTS KEEP THEIR 95% WHEN PLAYERS PLAY SEVERAL GAMES (met01).
      Two windows drawn from the SAME world — nothing changed — where ~60
      players a side play 1–3 games, one in seven of them 4–12, and some
@@ -1493,7 +1571,9 @@ const kpi = p => p.evaluate(() => { const t = {}; for (const el of document.quer
   const before = await p.evaluate(() => document.body.innerHTML.includes('player.b@example.com'));
   await p.click('#out');
   const locked = await p.evaluate(() => ({ email: document.body.innerHTML.includes('player.b@example.com'), tiles: document.querySelectorAll('#kpis .tile').length,
-    reps: document.querySelectorAll('#inbox .rep').length, stored: (() => { try { return sessionStorage.getItem('clanfire-analytics-token'); } catch (e) { return 'x'; } })() }));
+    reps: document.querySelectorAll('#inbox .rep').length, stored: (() => { try { return sessionStorage.getItem('clanfire-analytics-token'); } catch (e) { return 'x'; } })(),
+    // every part a door filled — a summary line, a bar, a chart — is empty again
+    left: [...document.querySelectorAll('[data-fill]')].filter(e => e.id !== 'stamp' && e.innerHTML.trim()).map(e => e.id) }));
   ctl.delay = (name, body) => (body.p_token !== TOKEN ? 1500 : 0);
   await p.fill('#pass', 'a wrong guess');
   await p.click('#go');
@@ -1502,7 +1582,7 @@ const kpi = p => p.evaluate(() => { const t = {}; for (const el of document.quer
     tiles: document.querySelectorAll('#kpis .tile').length }));
   await p.waitForFunction(() => /not accepted/.test(document.getElementById('gateErr').textContent), null, { timeout: 8000 }).catch(() => {});
   const after = await p.evaluate(() => ({ gate: !document.getElementById('gate').hidden, err: document.getElementById('gateErr').textContent }));
-  ck('aWrongPassphraseAfterLockShowsNothingOfTheLastSession', before && !locked.email && locked.tiles === 0 && locked.reps === 0 && !locked.stored &&
+  ck('aWrongPassphraseAfterLockShowsNothingOfTheLastSession', before && !locked.email && locked.tiles === 0 && locked.reps === 0 && !locked.stored && locked.left.length === 0 &&
     !during.app && !during.email && during.tiles === 0 && after.gate && /not accepted/.test(after.err),
     JSON.stringify({ hadEmail: before, locked, during, after }));
   ctl.delay = null;

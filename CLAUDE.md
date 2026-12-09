@@ -404,7 +404,7 @@ node tests/train-spawn.mjs   # a trained unit stands on REALLY open ground, or w
 node tests/homestead.mjs     # a house broadside-on to a farm bonds the two: +10% food, +1 villager, gold sparks — and it all goes away with either half
 node tests/origin-cards.mjs  # the 26-card draft: ten strategy-openers plant real buildings; every boon reads through a named hook; 64-grid motifs
 node tests/telemetry.mjs     # the board reports the SITE alone (https, shipped hosts, never ?dev=) and only a world somebody PLAYED; a closed tab is one provisional abandon, the real ending wins; every row names its build, every ending its errors (0 for a clean game) — the RUN's tally, never reset by the title's demo world or a refused load; a Continue is the same run (no second run_start), and quitting to the title is a walk-away
-node tests/analytics.mjs     # the dashboard on a REAL PostgreSQL (all migrations in order, 0010 twice): one game one result, rates of what they say, your own play left out retroactively, the doors locked, the release comparison, the inbox; the page against the real functions, and Send to Claude never writes a bare @claude; the journey kept out of the headline (0022)
+node tests/analytics.mjs     # the dashboard on a REAL PostgreSQL (all migrations in order, 0010 twice): one game one result, rates of what they say, your own play left out retroactively, the doors locked, the release comparison, the inbox; the page against the real functions, and Send to Claude never writes a bare @claude; the journey kept out of the headline (0022); three views one at a time (Full game, Onboarding, Inbox), the daily chart's y axis and hover, every table folded under More detail, a one-line summary a section, Export the view as a CSV (never a player's email or name, a formula kept as text)
 node tests/desktop-layout.mjs # the world fills the window at every zoom (R.minZoom), a run opens at its own zoom, the desktop bars fill the width, the top bar is ONE row and a panel puts four actions on a row; the phone untouched
 node tests/moderate-dials.mjs # the retention pass's balance: Moderate's raid cadence / early army / harassment / first wave, a starving chief spends its gold, spare hands scale with the town, the Wonder's price, no massif at a seat's door
 node tests/island-maps.mjs   # the sea is never bulldozed: land-OR-sea reachability, dock-capable coasts on a shared ocean, the island viability floor, per-seat resources+gold
@@ -2038,6 +2038,42 @@ ledger and "▲ Board #N" on the reward screen's plate, and `card_granted`
 telemetry carries `place` and `lift`. The nationality picker the operator
 floated was NOT built: a profile field and a flag column for little, where
 the origin card is the run's own pride and costs nothing.
+
+**THE DASHBOARD IS THREE VIEWS, A PICTURE A SECTION** (`analytics.html`,
+`setView` / `exportView`, tests/analytics.mjs 7b — operator, build 260: "a
+toggle; toggle to onboard analytics, toggle to regular game analytics … a
+simple export button for visible data … the bar / line chart more detailed
+with a y axis … so much data visible, I don't know what to do with all of it
+… easy to view and understand then buttons to drill down … use some icons and
+game assets"). A tab bar picks ONE view: **Full game** (how it's going, every
+day, did the update help, where players stop, balance, gold), **Onboarding**
+(the first minute, the journey, where new players come from) and **Inbox**
+(reports, errors, your devices; its tab wears the count of new reports). Every
+door still loads at once; the switch only shows a view's sections
+(`body[data-view]`, each `.sec` its `data-view`), remembered on the device and
+in the address (`#onboarding`, `#inbox`), and the filters a view cannot use
+(difficulty, device, the minute rule) are put away there. **EACH SECTION IS
+ITS PICTURE AND ONE LINE**: a gold-ruled summary (`.take`) saying its key
+numbers — the step that loses the MOST games, players or page loads by count
+(a share of a few late games is a tail, not a leak), Mira's line where the
+most stopped, a rate greyed under 30 — then bars, a funnel, rings and
+sparklines in the game's own art (the HUD's villagers, the guide's campfire,
+banner and laurel, the trial icons, Mira, the purse, card paintings), and
+every table under a closed **More detail** (`details.more`); only the
+comparison's and the errors' tables stand open. **THE DAILY CHART HAS ITS
+AXES**: a y axis of round steps (at least two above zero) with its grid, the
+days under it with no two labels crowding, won / lost / other stacked, the
+players a gold line, a dashed seven-day average of games, and a day's numbers
+on hover or tap (`chartTip`); each day stays a `<g>` with its `<title>`, a
+part-day faint. **EXPORT** saves the view in hand as a CSV
+(`clanfire-analytics-{full-game|onboarding|inbox}-DATE.csv`, a BOM for Excel):
+the filters, each section's line, every tile, funnel step and table (folded
+ones included), the inbox's shown reports as when, kind, status, build, device
+and words — NEVER a player's email or name — and a cell a spreadsheet would
+run (`=`, `@`, a `+`/`-` that is not a number) written as text. Every part a
+door fills wears `data-fill`, so a Lock clears whatever a later section adds.
+A lookup keyed by a row's value asks `own()` (a row's "constructor" is no
+icon).
 
 **THE FIRST MINUTE, STEP BY STEP** (`Backend.step` / `flushSteps` /
 `bootSteps` / `stepTick`, migration `0016_first_minute.sql`'s
