@@ -20,6 +20,15 @@
      7. THE PICTURE is box-exact and a pure function of the world (Tiers.paint),
         the minimap knows both new grounds, and the V4 core takes the tier's
         tone only where there are tiers (a flat world's chunks are byte for byte).
+     8. V2 (the operator, on build 260: "not always clear… a crack in the ground…
+        only 30% of the time and with much clearer rules"): about a third of
+        worlds are terraced; the high ground hangs off what lies north of it, so
+        its drops face the camera and a north drop is rare; a seat stands on one
+        level; a cliff coast refuses a landing and every land mass keeps most of
+        its shore a beach; the seat's pass is rolled more often on Calm than on
+        Moderate, and least on Hard; a man under a brow shows his top half (the
+        rest a quiet silhouette) and nothing is built there; a wooded step felled
+        leaves its rock; a ramp is a footpath up a pass, never the road painter's.
 
    node tests/terraces.mjs        # exits non-zero on any regression */
 import { dirname, join } from 'node:path';
@@ -71,7 +80,18 @@ async function page(q) {
   ck('theLinkTurnsThemOnForThisDevice', sw.a && sw.st === '1' && sw.b, JSON.stringify(sw));
   ck('andOffAgainUntilAuto', sw.c === false && sw.d === false && sw.gone === null, JSON.stringify(sw));
 
-  /* ---- 2, 3, 4: generation over every landform ---- */
+  /* ---- 8. about a third of worlds, under the link (the roll) ---- */
+  const share = await p.evaluate(() => {
+    let n = 0, vis = 0;
+    for (const size of ['medium', 'large', 'xlarge']) { CFG.W = CFG.H = CFG.SIZES[size];
+      for (let s = 0; s < 30; s++) { const g = MapGen.generate('terr-share-' + size + s, ['calm', 'moderate', 'hard'][s % 3]); n++;
+        if (g.elev && g.terrain.some(v => v === T.CLIFF || v === T.RAMP)) vis++; } }
+    return { n, vis };
+  });
+  ck('aboutAThirdOfWorldsAreTerraced', share.vis >= share.n * 0.2 && share.vis <= share.n * 0.45, share.vis + ' of ' + share.n + ' worlds show a terrace');
+
+  /* ---- 2, 3, 4: generation over every landform (every world terraced: ?tiers=all) ---- */
+  await p.evaluate(() => history.replaceState(null, '', location.pathname + '?prologue=0&tiers=all'));
   const g = await p.evaluate(() => {
     const out = { worlds: [], bad: [] };
     const reachAll = (t, W, H, seats) => {
@@ -128,12 +148,25 @@ async function page(q) {
               for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) { const j = i + dy * W + dx, u = t[j]; if (u !== T.CLIFF && u !== T.RAMP && u !== T.WATER && u !== T.MOUNTAIN && u !== T.MOAT && e[j] !== e[i] && MapGen.onBoard(x + dx, y + dy)) levelLeak++; }
           }
           const seats = [a.player, a.ai].filter(Boolean);
-          for (const s of seats) for (let dy = -7; dy <= 8; dy++) for (let dx = -7; dx <= 8; dx++) {
-            const x = s.x + dx, y = s.y + dy; if (!MapGen.onBoard(x, y)) continue;
-            if (Math.hypot(x + 0.5 - (s.x + 1), y + 0.5 - (s.y + 1)) > Tiers.SEAT_R - 1.5) continue;
-            const v = t[y * W + x]; if (v === T.CLIFF || v === T.RAMP || e[y * W + x]) seatCliff++;
-          }
-          Object.assign(w, { wetHigh, pit, seatCliff, cliffNoLow, levelLeak, missing: reachAll(t, W, H, seats), cliffs: st.cliff, ramps: st.ramp });
+          for (const s of seats) { const se = e[(s.y + 1) * W + s.x + 1];
+            for (let dy = -7; dy <= 8; dy++) for (let dx = -7; dx <= 8; dx++) {
+              const x = s.x + dx, y = s.y + dy; if (!MapGen.onBoard(x, y)) continue;
+              if (Math.hypot(x + 0.5 - (s.x + 1), y + 0.5 - (s.y + 1)) > Tiers.SEAT_R - 1.5) continue;
+              const v = t[y * W + x]; if (v === T.CLIFF || v === T.RAMP || (v !== T.WATER && v !== T.MOUNTAIN && e[y * W + x] !== se)) seatCliff++;
+            } }
+          let raised = 0; for (let i = 0; i < W * H; i++) if (e[i] && t[i] !== T.MOUNTAIN && t[i] !== T.WATER && t[i] !== T.CLIFF && t[i] !== T.FOREST) raised++;
+          // the drops: a south face (high ground with low open ground south of it, toward the camera) against a north drop (a brow)
+          let south = 0, north = 0;
+          for (let y = 1; y < H - 2; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x, j = i + W;
+            const open = v => v !== T.WATER && v !== T.MOUNTAIN && v !== T.CLIFF && v !== T.MOAT && v !== T.RAMP;
+            if (t[i] === T.CLIFF && e[j] < e[i] && open(t[j])) south++;
+            if (open(t[i]) && t[j] === T.CLIFF && e[j] > e[i]) north++; }
+          // a cliff coast and its land mass's beaches
+          let cliffShore = 0, beach = 0;
+          for (let i = 0; i < W * H; i++) { const x = i % W, y = (i / W) | 0; if (!MapGen.onBoard(x, y) || t[i] === T.WATER || t[i] === T.MOUNTAIN) continue;
+            let wet = false; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (t[(y + dy) * W + x + dx] === T.WATER) wet = true;
+            if (!wet) continue; if (t[i] === T.CLIFF) cliffShore++; else beach++; }
+          Object.assign(w, { wetHigh, pit, seatCliff, cliffNoLow, levelLeak, missing: reachAll(t, W, H, seats), cliffs: st.cliff, ramps: st.ramp, south, north, cliffShore, beach, raised });
           if (wetHigh || pit || seatCliff || levelLeak || w.missing) out.bad.push(w);
         }
         out.worlds.push(w);
@@ -143,17 +176,21 @@ async function page(q) {
   });
   const T_ = g.worlds.filter(w => w.tiered);
   ck('aWorldIsDeterministicFromItsSeed', g.worlds.every(w => w.same), g.worlds.filter(w => !w.same).map(w => w.seed).join(',') || g.worlds.length + ' worlds generated twice, identical');
-  ck('mostWorldsAreTerraced', T_.length >= g.worlds.length * 0.8, T_.length + ' of ' + g.worlds.length + ' tiered');
+  ck('mostWorldsFindAPlaceWhenAskedForAll', T_.length >= g.worlds.length * 0.5, T_.length + ' of ' + g.worlds.length + ' tiered (the rest have no mountain, coast or wood a feature fits)');
+  { const S_ = T_.reduce((a, w) => a + w.south, 0), N_ = T_.reduce((a, w) => a + w.north, 0);
+    ck('theHighGroundFacesTheCamera', S_ > 40 && N_ <= S_ * 0.2, S_ + ' tiles of south face, ' + N_ + ' of north drop (brows)'); }
+  { const cs = T_.filter(w => w.cliffShore > 0), worst = cs.map(w => w.cliffShore / (w.cliffShore + w.beach));
+    ck('aCliffCoastLeavesMostOfTheShoreABeach', cs.length > 0 && worst.every(v => v <= 0.5), cs.length + ' worlds with a cliff coast, most cliff ' + (Math.max(0, ...worst) * 100).toFixed(0) + '% of the shore'); }
   const byLf = {};
   for (const w of T_) (byLf[w.lf] = byLf[w.lf] || []).push(w.flat);
   const flatLine = Object.entries(byLf).map(([k, a]) => k + ' ' + (a.reduce((s, v) => s + v, 0) / a.length * 100).toFixed(1) + '% (min ' + (Math.min(...a) * 100).toFixed(1) + ')').join(', ');
   ck('theFlatBuildableLandIsTheLargeMajority', T_.every(w => w.flat >= 0.82), flatLine);
   ck('waterAlwaysSitsLowest', T_.every(w => w.wetHigh === 0), g.bad.filter(w => w.wetHigh).map(w => w.seed).join(',') || 'every water tile on the base tier');
   ck('aMountainIsNeverInAPit', T_.every(w => w.pit === 0), g.bad.filter(w => w.pit).map(w => w.seed + ':' + w.pit).join(',') || 'every mountain at the highest tier beside it');
-  ck('everySeatIsKeptFlat', T_.every(w => w.seatCliff === 0), g.bad.filter(w => w.seatCliff).map(w => w.seed + ':' + w.seatCliff).join(',') || 'no cliff, ramp or raised tile within ' + (9 - 1.5) + ' of a hall');
+  ck('everySeatIsKeptFlat', T_.every(w => w.seatCliff === 0), g.bad.filter(w => w.seatCliff).map(w => w.seed + ':' + w.seatCliff).join(',') || 'no cliff or ramp, and one level, within ' + (9 - 1.5) + ' of a hall');
   ck('noTwoLevelsTouchWithoutACliffOrRamp', T_.every(w => w.levelLeak === 0), g.bad.filter(w => w.levelLeak).map(w => w.seed + ':' + w.levelLeak).join(',') || 'every step is a cliff or a ramp');
   ck('everyTierIsReachableThroughItsRamps', T_.every(w => w.missing === 0), g.bad.filter(w => w.missing).map(w => w.seed + ':' + w.missing).join(',') || 'every tier of each seat\'s land mass walked to from the seat');
-  ck('andEveryTierEdgeHasARamp', T_.every(w => w.ramps > 0 || w.cliffs === 0), T_.filter(w => !w.ramps).map(w => w.seed).join(',') || 'ramps on every terraced world');
+  ck('andEveryRaisedGroundHasARamp', T_.every(w => w.ramps > 0 || w.raised === 0), T_.filter(w => !w.ramps && w.raised).map(w => w.seed).join(',') || 'a ramp on every world with open high ground (a cliff coast alone raises none)');
   console.log('flat buildable by landform:', flatLine);
 
   /* ---- 4b. a unit really walks up a ramp, never a cliff; 5. placement, roads, paths; 6. the save ---- */
@@ -212,6 +249,59 @@ async function page(q) {
   ck('theSaveCarriesTheElevation', r.saveIsDigits && r.loaded.same && r.loaded.tiered && r.loaded.typed && r.loaded.again, JSON.stringify(r.loaded));
   ck('andAnOlderSaveLoadsFlat', r.old.flat && r.old.tiered === false, JSON.stringify(r.old));
 
+  /* ---- 8b. the seat's pass by mode, the brow, a felled step, the ramp's footpath ---- */
+  const v2 = await p.evaluate(() => {
+    const o = { roll: {}, choked: {} };
+    CFG.W = CFG.H = CFG.SIZES.large;
+    for (const m of ['calm', 'moderate', 'hard']) { let r = 0, c = 0;
+      for (let s = 0; s < 40; s++) { MapGen.generate('terr-ch-' + s, m); const L = Tiers.last; if (L && L.choke) r++; if (L && L.choked) c++; }
+      o.roll[m] = r; o.choked[m] = c; }
+    // a brow: a world with open low ground directly north of a higher cliff
+    let seed = null;
+    for (let s = 0; s < 80 && !seed; s++) { const g = MapGen.generate('terr-b' + s, 'calm'); if (!g.elev) continue;
+      const W = CFG.W, t = g.terrain, e = g.elev;
+      for (let i = W; i < t.length - W; i++) if (t[i] === T.GRASS && t[i + W] === T.CLIFF && e[i + W] > e[i]) { seed = 'terr-b' + s; break; } }
+    o.browSeed = seed;
+    if (seed) {
+      G.newGame(seed, 'calm', 'large'); Screens._demo = false; S.paused = true;
+      const W = CFG.W, pp = Tiers._prep(); let bi = -1, cx = -1;
+      for (let i = 0; i < W * CFG.H && bi < 0; i++) if (pp.brow[i]) { const b = Tiers.brinkOf(i); if (!b) continue;
+        for (let c = 8; c < 24; c++) if (b[c] > 2 && b[c] < 999) { bi = i; cx = c; break; } }
+      if (bi >= 0) {
+        const x = bi % W, y = (bi / W) | 0, u = Units.spawn('villager', 'P', x, y); u.x = x + (cx + 0.5) / 32; u.y = y + 0.5;
+        const B = R.unitBox(u), uy = u.y * 32 + 16 - CFG.SPRITE_LIFT - B, wx = Math.floor(u.x * 32);
+        let cut = null; const g = { save() {}, beginPath() {}, moveTo() {}, closePath() {}, clip() {}, restore() {},
+          lineTo(px, py) { if (px <= wx && wx < px + 2 && py < 1e5) cut = py; } };
+        Tiers.unitClip(g, u, u.x * 32 - B / 2 - 14, u.x * 32 + B / 2 + 14, uy - 48);
+        o.brow = { hid: cut == null ? null : +((uy + B - cut) / B).toFixed(2) };
+        const pl = Bld.canPlace('P', 'house', x, y, { noCost: true, noSeal: true, free: true });
+        o.brow.place = { ok: pl.ok, code: pl.code };
+        Units.despawn(u);
+      }
+    }
+    // a wooded step: a raised forest tile beside lower open ground keeps its rock when felled; one on level ground is stumps
+    { const stepAt = (t, e, W) => { for (let i = W + 1; i < t.length - W - 1; i++) { if (t[i] !== T.FOREST || !e[i]) continue;
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const j = i + dy * W + dx, v = t[j]; if (v !== T.MOUNTAIN && v !== T.WATER && e[j] < e[i]) return i; } } return -1; };
+      for (let s = 0; s < 80; s++) { CFG.W = CFG.H = CFG.SIZES.large; const g = MapGen.generate('terr-w' + s, 'calm'); if (g.elev && stepAt(g.terrain, g.elev, CFG.W) >= 0) { G.newGame('terr-w' + s, 'calm', 'large'); o.stepSeed = 'terr-w' + s; break; } } }
+    { const W = CFG.W, t = S.map.terrain, e = S.map.elev; let step = -1, flat = -1;
+      for (let i = W + 1; i < t.length - W - 1; i++) { if (t[i] !== T.FOREST) continue; const x = i % W, y = (i / W) | 0; if (!MapGen.onBoard(x, y)) continue;
+        let low = false, even = true;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const j = i + dy * W + dx, v = t[j]; if (v === T.MOUNTAIN || v === T.WATER) continue; if (e[j] < e[i]) low = true; if (e[j] !== e[i]) even = false; }
+        if (low && e[i] > 0 && step < 0) step = i; if (even && flat < 0) flat = i; }
+      o.spent = { step: step < 0 ? null : Tiers.spent(step, T.STUMPS) === T.CLIFF, flat: flat < 0 ? null : Tiers.spent(flat, T.STUMPS) === T.STUMPS }; }
+    // the ramp is a footpath up a pass: the road painter lays no track on it
+    o.rampRoad = TIER.RAMP_ROAD;
+    o.rampTrack = (() => { if (typeof Roads === 'undefined' || !Roads.gateRoads) return 'no Roads.gateRoads'; S.map.explored.fill(1);
+      const gr = Roads.gateRoads(), t = S.map.terrain; let n = 0; for (const [i] of gr) if (t[i] === T.RAMP) n++; return n; })();
+    return o;
+  });
+  ck('theSeatsPassIsRolledMostOnCalmLeastOnHard', v2.roll.calm > v2.roll.moderate && v2.roll.moderate > v2.roll.hard && v2.choked.calm >= v2.choked.hard,
+    'rolled ' + JSON.stringify(v2.roll) + ', laid ' + JSON.stringify(v2.choked) + ' of 40 terraced worlds');
+  ck('aManUnderTheBrowShowsHisTopHalf', !!v2.brow && v2.brow.hid != null && v2.brow.hid >= 0.25 && v2.brow.hid <= 0.75, v2.browSeed + ' ' + JSON.stringify(v2.brow));
+  ck('andNothingIsBuiltUnderIt', !!v2.brow && v2.brow.place.ok === false && v2.brow.place.code === 'tier', JSON.stringify(v2.brow && v2.brow.place));
+  ck('aWoodedStepFelledLeavesItsRock', v2.spent.step === true && v2.spent.flat === true, v2.stepSeed + ' ' + JSON.stringify(v2.spent));
+  ck('aRampIsAFootpathNotARoad', v2.rampRoad === 0 && v2.rampTrack === 0, 'RAMP_ROAD ' + v2.rampRoad + ', road tiles on ramps ' + v2.rampTrack);
+
   /* ---- 6b. the journey stays flat; 7. the picture ---- */
   const q = await p.evaluate(() => {
     const o = {};
@@ -264,11 +354,15 @@ async function page(q) {
       const sv = S.map.tiered; S.map.tiered = false; TerrainX.buildFields(); const none = !TerrainX.F.tz; S.map.tiered = sv;
       TIER.CORE_LIFT = k0; TIER.CORE_DRY = k1; TerrainX.F = keep; return off && has && none; })() : 'no TerrainX';
     // the wash: each tier's open ground a step lighter, never on a mountain
-    o.tint = (() => { const W = CFG.W, e = S.map.elev, t = S.map.terrain; let i0 = -1, iM = -1;
-      for (let i = 0; i < t.length; i++) { const x = i % W, y = (i / W) | 0; if (!MapGen.onBoard(x, y) || Tiers._prep().busy[i]) continue;
-        if (i0 < 0 && e[i] === 1 && t[i] === T.GRASS) i0 = i; if (iM < 0 && e[i] >= 1 && t[i] === T.MOUNTAIN) iM = i; }
+    o.tint = (() => {
+      const find = (t, e, W, H, k) => { const open = j => t[j] !== T.CLIFF && t[j] !== T.RAMP && t[j] !== T.WATER && t[j] !== T.MOUNTAIN;
+        for (let i = 0; i < t.length; i++) { const x = i % W, y = (i / W) | 0; if (x < 2 || y < 2 || x > W - 3 || y > H - 3 || t[i] !== T.GRASS || e[i] !== k) continue;
+          let even = true; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const j = i + dy * W + dx; if (e[j] !== k || !open(j)) even = false; }
+          if (even) return i; } return -1; };
+      for (let s = 0; s < 60; s++) { CFG.W = CFG.H = CFG.SIZES.large; const g = MapGen.generate('terr-t' + s, 'moderate'); if (g.elev && find(g.terrain, g.elev, CFG.W, CFG.H, 1) >= 0) { G.newGame('terr-t' + s, 'moderate', 'large'); break; } }
+      const W = CFG.W, e = S.map.elev, t = S.map.terrain, i0 = find(t, e, W, CFG.H, 1), iM = find(t, e, W, CFG.H, 0);
       const a = i => { if (i < 0) return -1; const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'); g.translate(-(i % W) * 32, -((i / W) | 0) * 32); Tiers.paint(g, i % W, (i / W) | 0); return g.getImageData(16, 16, 1, 1).data[3]; };
-      return { tier1: a(i0), mtn: a(iM) }; })();
+      return { tier1: a(i0), base: a(iM) }; })();
     return o;
   });
   ck('theJourneysWorldsStayFlat', q.journey.tiered === false && q.journey.flat && q.journey.cr === 0, JSON.stringify(q.journey));
@@ -280,7 +374,7 @@ async function page(q) {
   { let cur = true; try { execFileSync('node', [join(root, 'tools/cliff-art.mjs'), '--check'], { stdio: 'pipe' }); } catch (e) { cur = false; }
     ck('andTheRockIsTheMastersInstall', cur, 'node tools/cliff-art.mjs --check'); }
   ck('theCoreTakesTheTiersToneOnlyWhereThereAreTiers', q.tz === true, String(q.tz));
-  ck('eachTierIsAStepLighterButNeverAMountain', q.tint.tier1 > 0 && q.tint.mtn <= 0, JSON.stringify(q.tint));
+  ck('eachTierIsAStepLighterThanTheBase', q.tint.tier1 > 0 && q.tint.base === 0, JSON.stringify(q.tint));
   await ctx.close();
 }
 

@@ -18448,6 +18448,10 @@ const R = {
       // sandbar, so boats are skipped too. It is laid UNDER his ring: the gold
       // lies over the shade on the ground, never dimmed by it.
       const gShade = !(u.dieT != null && u.dieT > 0) && !(u.burnT > 0) && this.sheetUnit(u) && !Units.isNaval(u) && !u.spectral;
+      /* THE BROW (js/tiers.js): a man standing below the high ground's edge is drawn only
+         above its brink — his ring, his shadow and his legs are down behind it */
+      const bClip = S.map.tiered && typeof Tiers !== 'undefined' && Tiers.unitClip
+        ? Tiers.unitClip(g, u, Math.min(ux, gImg ? gDx : ux) - 14, Math.max(ux + B, gImg ? gDx + gD : ux + B) + 14, uy - 48) : false;
       if (gShade) this.drawUnitShadow(g, u, wx, wy);
       const gUr = gRing ? this.gringUnder(g, this.gringOfUnit(u, wx, wy), u.owner, u.id, selIds && selIds.has(u.id) ? this._gSel.get(u.id) : null, gGuide && gGuide.units.get(u.id), gNow,
         gImg && !u.spectral ? { img: gImg, x: gDx, y: gDy, w: gD, h: gD } : null, gUPop, 'u') : null;
@@ -18546,6 +18550,16 @@ const R = {
       // the bar keeps the cast's own width, centred over the kind's box
       if (u.hp < u.maxhp) this.bar(g, ux + (B - TL) / 2 + 6, uy - 2, TL - 12, 2.5, u.hp / u.maxhp,
         u.owner === 'P' ? '#7dbb5e' : '#e06550', u);
+      if (bClip) {
+        g.restore();
+        /* below the brow he is behind the high ground, never lost: the part the brow
+           hides comes back as the mountain's quiet silhouette (his own pixels again over
+           what still shows of him, so nothing moves there), his ring with it */
+        if (gImg && !u.spectral) {
+          if (selIds && selIds.has(u.id)) this.drawGRing(g, this.gringOfUnit(u, wx, wy), u.owner === 'P' ? 'sel' : 'foe', { a: 0.85, t: gNow, seed: u.id });
+          g.globalAlpha = 0.3; g.drawImage(gImg, gDx, gDy, gD, gD); g.globalAlpha = 1;
+        }
+      }
       this.occludeByResource(g, u);
       this.occludeByForts(g, u);
       if (window.Relics && Relics.occlude) Relics.occlude(g, u);

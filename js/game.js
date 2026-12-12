@@ -1471,7 +1471,8 @@ const G = {
            walkable, no station's worked ground — marked on S.map.burnt with
            the day it burnt (R.burntGround draws it from that) and put on its
            OWN clock back to grass, never the wood's regrowth. */
-        S.map.terrain[i] = T.RUIN; S.map.resAmount[i] = 0;
+        S.map.terrain[i] = typeof Tiers !== 'undefined' && Tiers.spent ? Tiers.spent(i, T.RUIN) : T.RUIN; S.map.resAmount[i] = 0;
+        if (S.map.terrain[i] !== T.RUIN) { if (R.drawTileAt) R.drawTileAt(x, y); continue; }   // burnt at a hidden step: the rock it stood on
         (S.map.burnt || (S.map.burnt = {}))[i] = S.day;
         if (S.map.workedBy) delete S.map.workedBy[i];
         if (!S.map.decay) S.map.decay = {};
