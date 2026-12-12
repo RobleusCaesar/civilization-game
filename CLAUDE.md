@@ -10421,7 +10421,26 @@ and the cache are the same fact. Measured on a 632-mountain xlarge: 964ms →
 135ms. The FIRST bake still pays the arithmetic (~1.09s on that map) — cutting
 that means changing how mountains are drawn, which is a separate job.
 (That memo is now HISTORY: `drawMountain`, `_paintMountain` and `_mtnTile` are
-gone with the per-tile approach — see **MOUNTAINS ARE OBJECTS, NOT TILES**
+gone with the per-tile approach — see **V6: THE EDGE IS A BANK, AND A MAN CLIMBS IT** (build 266 — operator, with a phone shot: "these are plateau rocks
+… they don't look good at all. They just look like random rock formations. There also needs to be an animation change
+when characters are going up a plateau"). THIS SUPERSEDES V5's slope light and side faces. **A SLOPE IS A BANK READ
+OFF THE SMOOTHED SURFACE** (`Tiers._slopePx` / `_bankPx`, `h1` in `_prep`, a surface smoothed once; `_n2` wanders it
+by `BANK_WANDER`): the bank lies where the surface is between `BANK_IN` and 1 − `BANK_IN` of the way down a step, so
+its outline is a smooth curving contour round a plateau, never a tile's staircase — a lit lip `BANK_LIP` px along its
+brow, its body in its own light (facing the north-west sun lit, away from it shaded, `BANK_BODY` always), hachures
+down it every `HACH_SP` px along the contour (only where the bank is narrower than 56 px), a shade `BANK_TOE` px at
+its foot, all translucent over the ground's own grass; painted on a slope's tile and on open ground or a mountain's
+bare foot two tiles round it (never on a cliff's own tile, which keeps its face). An east or west CLIFF drop is the
+same bank, `rocky` (grey streaks, a few stones), never a standing slab. **NO RANDOM ROCKS**: the shoulder boulders and
+the slope's stones are gone, `RIM_STONES` 0.05, the endless-slope rock break is off (`SLOPE_MAX` 1e9 — a short rock
+between two slopes tapered to a few boulders), a lone corner step not closing a row of three is slope
+(`_edges`), and a cliff wears an outcrop only where it meets no lower ground of its own (a sea cliff's top was a row
+of boulders). The tile cache keys on the 5×5 round a tile the bank reads. **A MAN CLIMBS** (`R.climbPose`, `R.CLIMB`,
+`Tiers.slopeAt`): walking over a bank, going up he takes shorter steps (the walk phase's stride), stoops, leans the
+way he goes and pushes up off each step; going down, longer steps, a lean back and a drop on each. A picture only:
+his speed, path and taps are untouched, never a hull, nothing saved (the walk's WeakMap carries his heading).
+
+**MOUNTAINS ARE OBJECTS, NOT TILES**
 above.)
 
 **LIFE IN THE ROCKY SHALLOWS** (`R.drawDecal`'s `kelp`/`coral`/`sunkrock`,
@@ -11856,6 +11875,7 @@ many-step gradient. Diagnosis note for the next "weird water" report: put
 the screenshot through a pale-pixel mask first — vision footprints hug the
 coast around the player's own works and stop at tile-stepped lines, which
 is the fog's geometry, not the shore layer's.
+**THE LIT GROUND IS CUT IN SOFT DISCS** (build 266 — operator, at night: "the fade of the light and dark shadow regions looks squared and pixelated; it should be a smooth fade"): the blurred base is carried up to `R.FOG_SC` (8) px a tile, and the ground in sight is cut out there — a tile with sight all round cleared whole, one on the edge of sight by a soft disc (`R.FOG_CUT`, clear to 0.6 tile, gone at 2.1, `R._fogDisc`) — so the lit area's outline is round and smooth, never the vision's tile staircase. What follows is the build-100 rule it refines.
 **AND THE FEATHER RUNS OUTWARD ONLY** (`andWhereSomeoneStandsTheGroundIsClear`,
 same test — operator report, day 100: "the area where troops or villagers
 are is not as bright… still a bit foggy"). The blur (radius 3, three rounds,
