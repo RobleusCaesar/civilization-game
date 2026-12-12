@@ -799,8 +799,11 @@ function TCCore() {
               }
               // grit and gravel: the same stones everywhere, more of them shown where it is drier
               if (grav > 0) {
-                // the texture repeats every four tiles: each block reads it from its own offset
-                const bk = ((ty >> 8) << 12) | (tx >> 8); if (bk !== gBk) { gBk = bk; gBo = (this.hash(tx >> 8, ty >> 8, 1561) * 65536) | 0; }
+                // the texture repeats every four tiles: each block reads it from its own offset — and the blocks'
+                // edges wander (a slow noise pushes them a tile and more either way), so no seam runs ruled across
+                // a stony plateau
+                const jq = (((ty >> 2) & 255) << 8) | ((tx >> 2) & 255), bx_ = (tx + (NZS[jq] - 0.5) * 150) >> 8, by_ = (ty + (NZS[(jq + 32896) & 65535] - 0.5) * 150) >> 8;
+                const bk = ((by_ & 4095) << 12) | (bx_ & 4095); if (bk !== gBk) { gBk = bk; gBo = (this.hash(bx_, by_, 1561) * 65536) | 0; }
                 const gq = (((ty + (gBo >> 8)) & 255) << 8) | ((tx + gBo) & 255), gs = this.GRV[gq];
                 if (gs && this.GRK[gq] < grav) {
                   if (gs === 1) { br *= 0.76; bg *= 0.76; bb *= 0.8; }

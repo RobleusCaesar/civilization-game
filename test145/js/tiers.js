@@ -75,15 +75,23 @@
 
 const TIER = {
   // --- the face (a south-facing drop: the camera sees it) -------------------
-  FACE_H: 25,          // px the face drops, lip to foot (a tile is 32)…
+  FACE_H: 27,          // px the face drops, lip to foot (a tile is 32)…
   FACE_VAR: 5,         // …give or take this, wandering along the face (never a ruled ribbon)
-  WANDER: 4.2,         // how far the tier line wanders either way (world-space noise, a fine and a broad octave)
+  WANDER: 6,         // how far the tier line wanders either way (world-space noise, a fine and a broad octave)
   LIP: 2,              // px of lit lip along the top of a face
   OVERHANG: 0.62,      // share of columns where grass and roots hang over the lip
   STRATA: 5,           // px between bedding seams on a face (blocks between them)
   BLOCK: 11,           // px a face's blocks run, give or take half
   CRACKS: 0.12,        // share of blocks split by a dark crack
   ROCK_TEX: 1,         // 1: the face wears the drawn rock (js/tiers-rock.js); 0: the procedural blocks above
+  /* v5 (operator, scoring v4: "layered cliff faces with natural rock strata, shading, and subtle erosion… selective
+     boulders, shrubs, wildflowers… greater geological variety between maps. Less is more") */
+  GEO: -1,             // the world's rock: -1 by the seed; 0 granite, 1 sandstone, 2 limestone, 3 slate
+  STRATA_W: 6,         // px a face's bedded layers run, give or take a third (each its own shade)
+  GULLY: 1,            // erosion: how often a dark rain gully runs down a face (scaled by the rock)
+  LEDGE: 0.08,         // grass on the face's ledges (a band's top) — a few tufts, never a hedge
+  SHRUBS: 0.16,        // shrubs along a drop's lip and at its foot (of the lattice's places)
+  FLOWERS: 0.05,       // wildflowers in the grass at the lip and the foot (pale, never a resource's colour)
   // --- the brow (a north drop: the camera cannot see the face, so the high ground hides what is under it) ---
   BROW_H: 19,          // px the high ground stands over the low tile north of it — a man at the tile's middle shows his top half
   BROW_VAR: 3,         // …give or take this
@@ -97,29 +105,31 @@ const TIER = {
   RIM_W: 2,            // px of dark lip where the high ground drops north into water
   CREST_W: 3,          // px of broken crest stone just inside that lip
   // --- the tier below --------------------------------------------------------
-  SHADOW_X: 9,         // the cast shadow's reach south-east of the plateau (px)
-  SHADOW_Y: 15,
-  SHADOW_A: 0.34,      // its darkness at the foot (two dithered steps)
-  SCREE: 0.55,         // talus density at the foot of a face
+  SHADOW_X: 11,        // the cast shadow's reach south-east of the plateau (px)
+  SHADOW_Y: 20,
+  SHADOW_A: 0.36,      // its darkness at the foot (three dithered steps, softest at its far edge)
+  SCREE: 0.42,         // talus density at the foot of a face
   SCREE_W: 9,          // px of talus below the foot
   SHELF_W: 5,          // px of wave-cut rock shelf under a sea cliff
   SEA_TAPER: 13,       // px over which a sea cliff sinks into the beach at the end of its run
-  RIM_STONES: 0.3,     // stones weathered off the high ground's lip, strewn on it…
+  RIM_STONES: 0.16,     // stones weathered off the high ground's lip, strewn on it…
   RIM_SPAN: 22,        // …over this many px inland from the edge, thinning
   // --- slopes: a pass through a face, or a plateau's whole flank — walked, never built on -------
   RAMP_TAPER: 22,      // px over which the rock beside a slope bends down to nothing (the plateau's edge falling to it)
   RAMP_ROAD: 0,        // 1: the road painter's worn track down a slope (js/roads.js)
-  RAMP_SHADE: 0.22,    // the slope's own light: shade falling south or east, light falling north or west
+  RAMP_SHADE: 0.34,    // the slope's own light: shade falling south or east, light falling north or west
+  CREST: 0.55,         // the slope's brow lit and its toe shaded, by how sharply the surface bends there
+  SLOPE_SPAN: 12,      // the slope's light is read across this many world px of the smoothed surface each way
   SLOPE_STONES: 0.07,  // stones crumbled down a slope from its lip (thickest at the top and at its shoulders)
   // --- tone (both renderers: a wash in the cache, so it steps at the painter's own tier line) ---
   TINT: 0.09,          // per tier: the ground a little lighter and drier (a warm wash laid in the cache, its
                        // edge the painter's own tier line — so the tone steps exactly where the cliff is)
   // --- the high ground's own ground, in the V4/V5 core (F.tb): rocky and bare, most at its edge ---
   BARREN: 1,           // 1: a plateau's ground is barren (the core dries it, opens bare soil and stone in it)
-  BARREN_BASE: 0.35,   // how barren a tier is everywhere…
+  BARREN_BASE: 0.12,   // how barren a tier is everywhere…
   BARREN_FADE: 5,      // …and over how many tiles from its edge it eases to that (the edge is the barest)
-  BARREN_DRY: 0.6,     // the core: how much drier the grass grows at the barest
-  BARREN_GEO: 0.7,     // …and how much more bare soil and stone breaks through
+  BARREN_DRY: 0.28,    // the core: how much drier the grass grows at the barest
+  BARREN_GEO: 0.08,    // …and how much more bare soil and stone breaks through
   // --- tone in the V4/V5 core (F.tz): off — the core blends per tile, a soft square at each step
   CORE_LIFT: 0,        // per tier: the grass a little lighter…
   CORE_DRY: 0,         // …and drier (toward the dry grass ramp)
@@ -137,10 +147,10 @@ const Tiers = {
      rises over its threshold, lower (more slope) on a side and always facing north (a drop the camera cannot
      see reads as a crack), higher on the face the camera sees; at the water, against the rock and over a
      double drop it is always cliff (but for a drop facing north, which is a slope even against the rock) */
-  EDGE: { s: 0.56, side: 0.4, n: -1, vary: 0.34 },
+  EDGE: { s: 0.56, side: 0.4, n: -1, vary: 0.34, keep: 0.22 },
   CLIFF_MAX: 6,        // tiles a stretch of cliff over open ground runs before a slope breaks it…
   SLOPE_MAX: 9,        // …and a stretch of slope the camera sees before a little rock breaks it
-  THIN: 0.6,           // the share of woods and bushes a plateau's barest ground loses (js/map.js, Tiers.thin)
+  THIN: 0.12,           // the share of woods and bushes a plateau's barest ground loses (js/map.js, Tiers.thin)
   /* WHO GETS THEM. ?tiers=1 / ?tiers=0 choose for this device (remembered until
      ?tiers=auto), ?tiers=all terraces EVERY world that can take them (a tester's
      link); otherwise a test page does and the live game does not (CFG.TIERS.ON /
@@ -163,38 +173,45 @@ const Tiers = {
   },
   on() { return this.state() !== 'off'; },
 
-  /* THE CHOKE: how often a terraced world puts the player's seat behind a pass —
-     its clearing on a mesa of its own, its rim rock with a pass or two (rule 5) */
-  CHOKE: { calm: 0.85, moderate: 0.35, hard: 0.08 },
+  /* THE SEAT ON HIGH GROUND (operator, scoring v4: "1 in 4 calm maps the TC should be on the
+     plateau to help with defensibility"): how often a world TRIES to put the player's seat on a
+     mesa of its own, its rim rock with a pass or two (rule 5). A mesa needs dry ground round the
+     clearing, so not every try finds a place; these are set so about a quarter of Calm worlds
+     stand on one (tests/terraces.mjs measures it). */
+  CHOKE: { calm: 0.7, moderate: 0.3, hard: 0.08 },
+  // …and how often, when it does not, a knoll is laid close to the seat (a height to hold or build up on)
+  NEAR: { calm: 0.85, moderate: 0.35, hard: 0.2 },
+  MESA_DRY: 5.5,         // tiles of dry ground a seat needs round it to stand on a mesa (its flat top reaches this, less a beach and a slope)
   // the sizes a plateau comes in: its reach from the rock it hugs (or a knoll's radius) in tiles
-  SIZES: { s: [2.2, 3.2], m: [3.6, 5], l: [5.5, 7.5] },
+  SIZES: { s: [2.8, 3.8], m: [4, 5.4], l: [5.8, 7.8] },
   /* ---- the features, per landform (each variant inherits and leans) ----------
-       chance   how often a world of this landform is terraced at all
+       EVERY world rises somewhere (operator, scoring v4: "let's push so that they appear
+       on every map. Could be multiple, could be one")
        max      the highest tier (a large plateau carries a second step against its rock)
        plat     the share of mountains that stand on a plateau of their own
        sizeW    how often a plateau or knoll is small, medium or large
        knolls   knolls on open ground, per 2500 tiles of board
-       coast    how often the exposed shores turn to cliff; coastThr how much of them
+       sea      sea bluffs — a headland raised over the water, its seaward side cliff — per 2500
        bluff    how often a big wood rises into a bluff */
   PROFILE: {
-    valley:    { chance: 0.85, max: 2, plat: 0.9,  sizeW: [0.35, 0.4, 0.25], knolls: 1.3, coast: 0.35, coastThr: 0.56, bluff: 0.65 },
-    lakeland:  { chance: 0.75, max: 1, plat: 0.8,  sizeW: [0.45, 0.4, 0.15], knolls: 0.9, coast: 0.85, coastThr: 0.5,  bluff: 0.4 },
-    highlands: { chance: 0.95, max: 2, plat: 1,    sizeW: [0.25, 0.4, 0.35], knolls: 1.5, coast: 0.5,  coastThr: 0.52, bluff: 0.35 },
-    islands:   { chance: 0.85, max: 1, plat: 0.9,  sizeW: [0.4, 0.45, 0.15], knolls: 0.8, coast: 0.95, coastThr: 0.44, bluff: 0.25 },
+    valley:    { max: 2, plat: 0.9,  sizeW: [0.35, 0.4, 0.25], knolls: 1.3, sea: 0.4, bluff: 0.65 },
+    lakeland:  { max: 1, plat: 0.8,  sizeW: [0.45, 0.4, 0.15], knolls: 0.9, sea: 1.1, bluff: 0.4 },
+    highlands: { max: 2, plat: 1,    sizeW: [0.25, 0.4, 0.35], knolls: 1.5, sea: 0.6, bluff: 0.35 },
+    islands:   { max: 1, plat: 0.9,  sizeW: [0.4, 0.45, 0.15], knolls: 0.8, sea: 1.6, bluff: 0.25 },
   },
   VARIANT: {
     steppe:      { knolls: 2.2, bluff: 0.2 },                      // mesas across open country
     greatforest: { bluff: 0.95, knolls: 0.6 },                     // the wood rises in bluffs
     oldcountry:  { knolls: 1.8 },
-    delta:       { chance: 0.3, coast: 0.25, knolls: 0.4 },        // nearly flat
-    greatlake:   { coast: 0.95, coastThr: 0.46 },                  // cliffs along the great lake
-    pondlands:   { coast: 0.5 },
+    delta:       { knolls: 0.7, sea: 0.5, sizeW: [0.6, 0.35, 0.05] }, // low and small
+    greatlake:   { sea: 1.6 },                                      // bluffs along the great lake
+    pondlands:   { sea: 0.7 },
     karst:       { knolls: 2, sizeW: [0.5, 0.35, 0.15] },          // many small hills
     highpasses:  { sizeW: [0.15, 0.35, 0.5] },                     // big plateaus under big rock
     foothills:   { knolls: 2.2, sizeW: [0.4, 0.4, 0.2] },
-    fjord:       { coast: 1, coastThr: 0.38 },                     // steep-sided inlets
-    archipelago: { coast: 0.85 },
-    greatisle:   { coast: 0.95, knolls: 1.2 },
+    fjord:       { sea: 2.2 },                                      // steep-sided inlets
+    archipelago: { sea: 1.8 },
+    greatisle:   { sea: 1.6, knolls: 1.2 },
   },
   profile(landform, variant) {
     return Object.assign({}, this.PROFILE[landform] || this.PROFILE.valley, this.VARIANT[variant] || {});
@@ -227,10 +244,8 @@ const Tiers = {
      null (a flat world). Draws nothing from the run's roll. */
   make(t, W, H, o) {
     const P = this.profile(o.landform, o.variant);
-    const all = this.state() === 'all';
     this.last = null;
-    if (!all && mulberry32(hashSeed(String(o.seed) + '::tierroll'))() >= P.chance) return null;
-    for (let attempt = 0; attempt < 4; attempt++) {
+    for (let attempt = 0; attempt < 6; attempt++) {
       const tt = t.slice();
       const r = this._make(tt, W, H, o, P, attempt);
       if (r) { for (let i = 0; i < W * H; i++) t[i] = tt[i]; return r; }
@@ -251,47 +266,63 @@ const Tiers = {
       return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy; };
     const fbm = (x, y, s) => vn(x, y, s) * 0.62 + vn(x * 2.07, y * 2.07, s + 5) * 0.27 + vn(x * 4.3, y * 4.3, s + 9) * 0.11;
     const ctx = { W, H, N, t, water, mtn, seats, rnd, vn, fbm, landform: o.landform };
-    const tier = new Uint8Array(N), fixed = new Uint8Array(N);
+    const tier = new Uint8Array(N);
     const base = typeof CFG !== 'undefined' && CFG.baseMode ? CFG.baseMode(o.mode) : o.mode;
-    const choke = seats.length > 1 && rnd() < (this.CHOKE[base] != null ? this.CHOKE[base] : 0.3);
+    // the later attempts lay less (a world whose passes would not join tries something simpler)
+    const lean = attempt >= 3;
+    const choke = !lean && seats.length > 1 && rnd() < (this.CHOKE[base] != null ? this.CHOKE[base] : 0.25);
     let choked = false, feats = 0;
-    const dbg = this.last = { massifs: 0, plateau: 0, knoll: 0, coast: 0, choke, bluff: 0, sizes: { s: 0, m: 0, l: 0 } };   // what this world laid (the contract and the bench read it)
+    const dbg = this.last = { massifs: 0, plateau: 0, knoll: 0, sea: 0, near: 0, choke, bluff: 0, sizes: { s: 0, m: 0, l: 0 } };   // what this world laid (the contract and the bench read it)
     const size = () => { const w = P.sizeW || [0.35, 0.4, 0.25], r = rnd() * (w[0] + w[1] + w[2]); return r < w[0] ? 's' : r < w[0] + w[1] ? 'm' : 'l'; };
     // 0. THE SEAT'S MESA when the choke asks: its clearing on high ground of its own, a pass or two up
-    if (choke && this._mesa(tier, ctx, seats[0])) { feats++; choked = true; }
+    if (choke) { dbg.mesaTry = 1; if (this._mesa(tier, ctx, seats[0])) { feats++; choked = true; dbg.mesa = 1; dbg.seatFlat = seats[0].flat; } }
+    // …or a knoll close by it (operator, scoring v4: "increase the probability that one is close to the starting TC")
+    if (!choked && seats.length && rnd() < (this.NEAR[base] != null ? this.NEAR[base] : 0.3)) {
+      const sz = rnd() < 0.5 ? 'm' : size();
+      if (this._knoll(tier, ctx, P, sz, seats[0])) { feats++; dbg.near++; dbg.knoll++; dbg.sizes[sz]++; }
+    }
     // 1. A PLATEAU ROUND EACH MOUNTAIN (operator, scoring v3: "putting a plateau … under the mountain … would give
     //    scale, defensibility"): bounded by its rock, never a line across the board; small, medium or large
     for (const cells of this._massifs(mtn, W, H)) {
       dbg.massifs++;
-      if (rnd() >= (P.plat || 0)) continue;
+      if (rnd() >= (P.plat || 0) * (lean ? 0.5 : 1)) continue;
       const sz = cells.length < 16 ? (rnd() < 0.7 ? 's' : 'm') : size();
       if (this._plateau(tier, cells, ctx, P, sz)) { feats++; dbg.plateau++; dbg.sizes[sz]++; }
     }
     // 2. KNOLLS on the open ground: a few mesas of their own, mostly slopes round them
-    const nk = Math.floor((P.knolls || 0) * N / 2500 + rnd());
+    const nk = Math.floor((P.knolls || 0) * (lean ? 0.5 : 1) * N / 2500 + rnd());
     for (let k = 0; k < nk; k++) { const sz = size(); if (this._knoll(tier, ctx, P, sz)) { feats++; dbg.knoll++; dbg.sizes[sz]++; } }
-    // 3. CLIFF COASTS on the exposed shores
-    let coastTried = false;
-    if (rnd() < (P.coast || 0)) { coastTried = true; if ((dbg.coast = this._coast(fixed, ctx, P))) feats++; }
-    // a world rolled for terraces gets one: what the dice passed over, tried in turn
-    if (!feats) {
-      for (const cells of this._massifs(mtn, W, H)) if (this._plateau(tier, cells, ctx, P, 'm')) { feats++; dbg.plateau++; dbg.sizes.m++; break; }
-      for (let k = 0; k < 3 && !feats; k++) if (this._knoll(tier, ctx, P, 'm')) { feats++; dbg.knoll++; dbg.sizes.m++; }
-      if (!feats && !coastTried && (dbg.coast = this._coast(fixed, ctx, P))) feats++;
+    // 3. SEA BLUFFS: a headland raised over the open water, cliff to the sea, slopes inland
+    const ns = Math.floor((P.sea || 0) * (lean ? 0.5 : 1) * N / 2500 + rnd());
+    if (ns) { const n = this._seaBluffs(tier, ctx, P, ns); if (n) { feats++; dbg.sea = n; } }
+    // EVERY WORLD RISES SOMEWHERE: what the dice passed over, tried in turn (and on the last tries, when what was
+    // laid would not stand, more of it)
+    if (!feats || attempt >= 4) {
+      let got = 0;
+      for (const cells of this._massifs(mtn, W, H)) if (this._plateau(tier, cells, ctx, P, 'm')) { got++; dbg.plateau++; dbg.sizes.m++; break; }
+      for (let k = 0; k < 6 && !got; k++) if (this._knoll(tier, ctx, P, k < 3 ? 'm' : 's')) { got++; dbg.knoll++; dbg.sizes[k < 3 ? 'm' : 's']++; }
+      if (!got && (dbg.sea = this._seaBluffs(tier, ctx, P, 2))) got++;
+      // a tight world (a fjord's fingers of land): a knoll that may stand by the water, a bluff nearer a seat
+      for (let k = 0; k < 8 && (!got || (attempt >= 4 && k < 2)); k++) if (this._knoll(tier, ctx, P, k < 3 ? 'm' : k < 6 ? 's' : 'l', null, true)) { got++; dbg.knoll++; }
+      if (!got && (dbg.sea = this._seaBluffs(tier, ctx, P, 3, true))) got++;
+      feats += got;
     }
-    if (!feats) return { elev: new Uint8Array(N), plan: { bluff: P.bluff, choke: false } };
-    // each tier cleaned: no spur or neck under three tiles, no plateau or pit too small to live in
+    if (!feats) return attempt < 5 ? null : { elev: new Uint8Array(N), plan: { bluff: P.bluff, choke: false } };
+    // each tier cleaned: no spur or neck under three tiles (a strip any thinner is all edge — a line of rock, never a
+    // plateau), no plateau or pit too small to live in
     const masks = [];
     let prev = null;
     for (let k = 1; k <= P.max; k++) {
       let m = new Uint8Array(N);
       for (let i = 0; i < N; i++) if (tier[i] >= k && !water[i]) m[i] = 1;
-      m = this.clean(m, W, H, mtn, water, 1, k === 1 ? 14 : 10, 18);
+      m = this.clean(m, W, H, mtn, water, 1.5, k === 1 ? 16 : 12, 18);
       if (prev) for (let i = 0; i < N; i++) m[i] &= prev[i];
       let any = false; for (let i = 0; i < N; i++) if (m[i] && !mtn[i]) { any = true; break; }
       if (!any) break;
       masks.push(m); prev = m;
     }
+    if (!masks.length) { dbg.fail = 'clean'; return attempt < 5 ? null : { elev: new Uint8Array(N), plan: { bluff: P.bluff, choke: false } }; }
+    if (false) return attempt < 5 ? null : { elev: new Uint8Array(N), plan: { bluff: P.bluff, choke: false } };
     for (let i = 0; i < N; i++) { let v = 0; for (const m of masks) if (m[i] && !mtn[i]) v++; tier[i] = water[i] ? 0 : v; }
     this._seatsFlat(tier, ctx);
     this._notch(tier, ctx);
@@ -299,8 +330,7 @@ const Tiers = {
     this._rim(tier, W, H);
     // mountains take the highest tier beside them: they stand on the top, never in a pit
     this._mtnTier(tier, mtn, W, H);
-    // cliffs (the coast's rock kept), the pockets a cliff left too narrow to live in, then the passes
-    this._fx = fixed;
+    // cliffs, the pockets a cliff left too narrow to live in, then the passes
     try {
       for (let pass = 0; pass < 8; pass++) {
         this._cliffs(t, tier, W, H, water, mtn);
@@ -310,10 +340,18 @@ const Tiers = {
       this._notchRock(t, tier, ctx);
       this._edges(t, tier, ctx, choked ? this._seatRim(t, tier, ctx) : null);
       this._re = choked ? this.RAMP_EVERY * 3 : this.RAMP_EVERY;
-      if (!this._ramps(t, tier, W, H, water, mtn, rnd, seats)) return null;
-    } finally { this._fx = null; this._re = 0; }
+      if (!this._ramps(t, tier, W, H, water, mtn, rnd, seats)) { dbg.fail = 'ramps'; return null; }
+    } finally { this._re = 0; this._wd = null; }
+    let raised = false; for (let i = 0; i < N; i++) if (tier[i] && !mtn[i]) { raised = true; break; }
+    if (!raised) { dbg.fail = 'gone'; if (attempt < 5) return null; }
     dbg.choked = choked;
     return { elev: tier, plan: { bluff: P.bluff, choke: choked } };
+  },
+  // how much of a feature has a core (ground more than a tile and a half from its edge): a feature
+  // without one is all edge — a line of rock the cleaning takes away — so it is grown or let go
+  _core(cells, ctx) {
+    const { W, H, N, mtn } = ctx, m = new Uint8Array(N); for (const i of cells) m[i] = 1;
+    const e = this.erode(m, W, H, 1.5, mtn); let n = 0; for (const i of cells) if (e[i]) n++; return n;
   },
   // the mountains, each its own massif (4-connected), the biggest first
   _massifs(mtn, W, H) {
@@ -329,8 +367,8 @@ const Tiers = {
     return out.sort((a, b) => b.length - a.length);
   },
   /* A PLATEAU ROUND THE ROCK: every tile within its reach of the massif, the reach
-     full to the south (the face the camera sees), a little less beside it and a
-     thin rim north (hidden under the rock's own art), wandering on a slow field and
+     full to the south (the face the camera sees), a little less beside it and none
+     north (a rim there was all edge: a line of rock behind the range), wandering on a slow field and
      bent a tile or so either way. Never on the water (its shore is then a cliff
      over it), never in a seat's clearing, never over ground another feature took;
      only what joins the rock is kept. A large one carries a second step against
@@ -342,13 +380,23 @@ const Tiers = {
     for (const i of cells) { own[i] = 1; const x = i % W, y = (i / W) | 0;
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
       if (top[x] < 0 || y < top[x]) top[x] = y; if (y > bot[x]) bot[x] = y; }
-    const d = this.dist(own, W, H), [r0, r1] = this.SIZES[sz], r = r0 + (r1 - r0) * rnd(), s = 11 + ((rnd() * 60) | 0);
+    const d = this.dist(own, W, H), [r0, r1] = this.SIZES[sz], s = 11 + ((rnd() * 60) | 0);
+    let r = r0 + (r1 - r0) * rnd();
+    for (let grow = 0; grow < 3; grow++, r *= 1.3) {
+      const got = this._plateauAt(tier, own, d, x0, x1, y0, y1, top, bot, r, s, ctx, P, sz);
+      if (got) return true;
+    }
+    return false;
+  },
+  _plateauAt(tier, own, d, x0, x1, y0, y1, top, bot, r, s, ctx, P, sz) {
+    const { W, H, N, water, mtn, seats, fbm } = ctx, R = this.SEAT_R;
     const M = Math.ceil(r * 1.5) + 2, reachAt = new Float32Array(N), laid = [];
     for (let y = Math.max(1, y0 - M); y <= Math.min(H - 2, y1 + M); y++) for (let x = Math.max(1, x0 - M); x <= Math.min(W - 2, x1 + M); x++) {
       const i = y * W + x; if (water[i] || mtn[i] || tier[i] || d[i] > r * 1.5 + 1) continue;
+      if (water[i - 1] || water[i + 1] || water[i - W] || water[i + W] || water[i - W - 1] || water[i - W + 1] || water[i + W - 1] || water[i + W + 1]) continue;   // a beach under it: its edge there is a slope or a short cliff, never a wall along the shore
       if (seats.some(q => Math.hypot(x + 0.5 - q.x, y + 0.5 - q.y) < R + 2)) continue;
       const cx = Math.max(x0, Math.min(x1, x)), tp = top[cx] >= 0 ? top[cx] : y0, bt = bot[cx] >= 0 ? bot[cx] : y1;
-      const k = y > bt ? 1 : y < tp ? 0.4 : 0.8;
+      const k = y > bt ? 1 : y < tp ? 0 : 0.8;   // nothing north of the rock: a strip there was all edge, a line
       const reach = r * k * (0.72 + 0.56 * fbm(x / 3.6, y / 3.6, s)) + (fbm(x / 2.2, y / 2.2, s + 5) - 0.5) * this.BEND;
       if (d[i] <= reach) { tier[i] = 1; laid.push(i); reachAt[i] = reach; }
     }
@@ -358,10 +406,13 @@ const Tiers = {
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (own[(y + dy) * W + x + dx]) { keep[i] = 1; q.push(i); break; } }
     for (let h = 0; h < q.length; h++) { const c = q[h], x = c % W, y = (c / W) | 0;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const j = (y + dy) * W + x + dx; if (tier[j] === 1 && reachAt[j] && !keep[j]) { keep[j] = 1; q.push(j); } } }
-    let n = 0; for (const i of laid) if (keep[i]) n++; else tier[i] = 0;
-    if (n < 10) { for (const i of laid) if (keep[i]) tier[i] = 0; return false; }
+    let n = 0; const kept = []; for (const i of laid) if (keep[i]) { n++; kept.push(i); } else tier[i] = 0;
+    if (n < 16 || this._core(kept, ctx) < 10) { for (const i of kept) tier[i] = 0; return false; }
     if (sz === 'l' && P.max >= 2) for (const i of laid) {
       if (!keep[i] || d[i] > reachAt[i] * 0.42) continue; const x = i % W, y = (i / W) | 0;
+      // a step of its own inside the first, never straight down to the low ground (a double drop is a wall)
+      let ring = true; for (let dy = -2; dy <= 2 && ring; dy++) for (let dx = -2; dx <= 2; dx++) { const j = i + dy * W + dx; if (!mtn[j] && !keep[j]) { ring = false; break; } }
+      if (!ring) continue;
       if (seats.some(q2 => Math.hypot(x + 0.5 - q2.x, y + 0.5 - q2.y) < R + 3)) continue;
       tier[i] = 2;
     }
@@ -370,11 +421,15 @@ const Tiers = {
   /* A KNOLL: a mesa on open ground — an oval, turned any way, its outline wandering
      — clear of the rock, of other high ground, of a seat's clearing, and touching
      the water at no more than a few tiles. A large one may carry a second step. */
-  _knoll(tier, ctx, P, sz) {
+  _knoll(tier, ctx, P, sz, near, relax) {
     const { W, H, N, water, mtn, seats, fbm, rnd } = ctx, R = this.SEAT_R;
     const [r0, r1] = this.SIZES[sz], rk = r0 + (r1 - r0) * rnd() + 0.8, s = 61 + ((rnd() * 60) | 0);
-    for (let tr = 0; tr < 30; tr++) {
-      const M = rk * 1.4 + 3, cx = M + rnd() * (W - 2 * M), cy = M + rnd() * (H - 2 * M);
+    for (let tr = 0; tr < (near ? 60 : 30); tr++) {
+      const M = rk * 1.4 + 3;
+      let cx = M + rnd() * (W - 2 * M), cy = M + rnd() * (H - 2 * M);
+      // close to a seat: just past its clearing, at any bearing (a height to hold or build up on)
+      if (near) { const an = rnd() * Math.PI * 2, dd = R + 3 + rk * 1.15 + 0.5 + rnd() * 6; cx = near.x + Math.cos(an) * dd; cy = near.y + Math.sin(an) * dd;
+        if (cx < M || cy < M || cx > W - M || cy > H - M) continue; }
       if (cx < M || cy < M) return false;
       const a = rk * (0.85 + 0.45 * rnd()), b = rk * (0.6 + 0.35 * rnd()), th = rnd() * Math.PI, co = Math.cos(th), si = Math.sin(th);
       const cells = []; let ok = true, wet = 0;
@@ -383,12 +438,13 @@ const Tiers = {
         const qd = Math.sqrt(u * u + v * v), lim = 1 + (fbm(x / 3, y / 3, s) - 0.5) * 0.55 + (fbm(x / 1.8, y / 1.8, s + 3) - 0.5) * this.BEND / rk;
         if (qd > lim + 2.6 / rk) continue;
         const i = y * W + x;
-        if (mtn[i] || tier[i] || seats.some(q => Math.hypot(x + 0.5 - q.x, y + 0.5 - q.y) < R + 3)) { ok = false; break; }
+        if (mtn[i] || tier[i] || seats.some(q => Math.hypot(x + 0.5 - q.x, y + 0.5 - q.y) < R + (relax ? 1.5 : 3))) { ok = false; break; }
         if (qd > lim) continue;
         if (water[i]) { wet++; continue; }
+        if (water[i - 1] || water[i + 1] || water[i - W] || water[i + W]) continue;   // a beach under it
         cells.push({ i, qd: qd / lim });
       }
-      if (!ok || wet > 6 || cells.length < 14) continue;
+      if (!ok || wet > (relax ? 40 : 6) || cells.length < 18 || this._core(cells.map(c => c.i), ctx) < 10) continue;
       for (const c of cells) tier[c.i] = 1;
       if (sz === 'l' && P.max >= 2 && rnd() < 0.55) for (const c of cells) if (c.qd < 0.45) tier[c.i] = 2;
       return true;
@@ -400,19 +456,27 @@ const Tiers = {
      two (Tiers._seatRim keeps the slopes off it). Never on a seat with water near
      its clearing (its docks are its way onto the water), never into the other seat's. */
   _mesa(tier, ctx, seat) {
-    const { W, H, water, mtn, seats, fbm, rnd } = ctx, R = this.SEAT_R;
+    const { W, H, N, water, mtn, seats, fbm, rnd } = ctx, R = this.SEAT_R;
     if (!seat) return false;
+    // a seat keeps its water close (its docks, its fish): the mesa stands back from it, a beach and a slope
+    // under it, and the town's own clearing is the flat top short of that edge
+    let dW = 99;
+    for (let i = 0; i < N; i++) if (water[i]) { const d = Math.hypot(i % W + 0.5 - seat.x, ((i / W) | 0) + 0.5 - seat.y); if (d < dW) dW = d; }
+    if (dW < this.MESA_DRY) return false;
+    const wsrc = new Uint8Array(N); for (let i = 0; i < N; i++) wsrc[i] = water[i];
+    const wd = this.dist(wsrc, W, H);
     const other = seats.filter(q => q !== seat), r = R + 2.5 + rnd() * 2.5, s = 141 + ((rnd() * 40) | 0);
     const M = Math.ceil(r + 3), laid = [];
     for (let y = Math.max(1, Math.floor(seat.y - M)); y <= Math.min(H - 2, seat.y + M); y++) for (let x = Math.max(1, Math.floor(seat.x - M)); x <= Math.min(W - 2, seat.x + M); x++) {
       const i = y * W + x, dd = Math.hypot(x + 0.5 - seat.x, y + 0.5 - seat.y);
       const reach = r + (fbm(x / 4.5, y / 4.5, s) - 0.5) * 3.2 + (fbm(x / 2.2, y / 2.2, s + 2) - 0.5) * this.BEND;
-      if (dd > reach) continue;
-      if (water[i]) { if (dd < R + 2.5) { for (const j of laid) tier[j] = 0; return false; } continue; }
+      if (dd > reach || water[i] || wd[i] < 2) continue;                        // a beach under it (its docks' way onto the water)
       if (other.some(q => Math.hypot(x + 0.5 - q.x, y + 0.5 - q.y) < R + 3)) { for (const j of laid) tier[j] = 0; return false; }
       if (!mtn[i] && !tier[i]) { tier[i] = 1; laid.push(i); }
     }
     if (laid.length < 60) { for (const j of laid) tier[j] = 0; return false; }
+    seat.flat = Math.min(R, dW - 3.2);
+    this._wd = wd;
     return true;
   },
   // the seat's mesa as it came out (land of the high ground joined to the player's seat): its edge keeps its rock
@@ -423,16 +487,18 @@ const Tiers = {
     for (let h = 0; h < q.length; h++) { const c = q[h], x = c % W, y = (c / W) | 0;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx < 1 || yy < 1 || xx >= W - 1 || yy >= H - 1) continue;
         const j = yy * W + xx; if (m[j] || water[j] || mtn[j] || tier[j] < 1) continue; m[j] = 1; q.push(j); } }
+    // the side facing its own water is the town's way down to the shore: no extra rock there
+    const wd = this._wd; if (wd) for (let i = 0; i < N; i++) if (m[i] && wd[i] < 4.5) m[i] = 0;
     return m;
   },
-  /* THE CLIFF COAST: an exposed shore facing south across open water — the sea's
-     own work — is rock on the land's tier, in stretches with beaches between: no
-     hull lands on it and no line is cast from it. Never near a seat (its coast is
-     its docks), round a corner only beside a stretch already rock, never a lone
-     stone, never more than half a land mass's shore, and never cutting a neck of
-     land in two. */
-  _coast(fixed, ctx, P) {
-    const { W, H, N, water, mtn, seats, vn } = ctx, R = this.SEAT_R;
+  /* SEA BLUFFS (operator, scoring v4: "Could be small like a water cliff side"): a stretch of
+     exposed shore — the open water's own work — raised a tier as a headland of its own, a few
+     tiles along the shore and a few inland, its outline wandering. Its seaward side is a cliff
+     (no hull lands on it, no line is cast from it), its landward side mostly slopes. Each is
+     small; they keep apart, never near a seat (its coast is its docks), and a land mass keeps
+     most of its shore a beach. Returns how many rose. */
+  _seaBluffs(tier, ctx, P, want, relax) {
+    const { W, H, N, water, mtn, seats, fbm, rnd } = ctx, R = this.SEAT_R;
     const land = i => !water[i] && !mtn[i];
     const body = new Int32Array(N).fill(-1), bsz = [];
     for (let i0 = 0; i0 < N; i0++) {
@@ -447,77 +513,40 @@ const Tiers = {
       for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { if (dx * dx + dy * dy > 17) continue;
         const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue; n++; if (water[yy * W + xx]) w++; }
       return w / n; };
-    const far = (x, y) => seats.every(q => Math.hypot(x + 0.5 - q.x, y + 0.5 - q.y) >= R + 8);
-    const open = j => water[j] && bsz[body[j]] >= 20;
-    const mark = new Uint8Array(N), nz = new Float32Array(N);
-    for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
-      const i = y * W + x;
-      if (!land(i) || !open(i + W) || !far(x, y) || expo(x, y) < 0.34) continue;
-      nz[i] = vn(x / 9, y / 9, 23);
-      if (nz[i] >= P.coastThr) mark[i] = 1;
+    // the shore a bluff may stand on: land beside open water, exposed (a headland, a bay's mouth), far from a seat
+    const cands = [];
+    for (let y = 3; y < H - 3; y++) for (let x = 3; x < W - 3; x++) {
+      const i = y * W + x; if (!land(i) || tier[i]) continue;
+      let wx = 0, wy = 0, open = false;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const j = i + dy * W + dx; if (water[j]) { wx += dx; wy += dy; if (bsz[body[j]] >= 24) open = true; } }
+      if (!open || (!wx && !wy)) continue;
+      if (seats.some(q => Math.hypot(x + 0.5 - q.x, y + 0.5 - q.y) < R + (relax ? 3 : 7))) continue;
+      const ex = expo(x, y); if (ex < (relax ? 0.2 : 0.3)) continue;
+      cands.push({ i, x, y, wx, wy, sc: ex + rnd() * 0.25 });
     }
-    // round the corners: a shore facing east or west beside a stretch of rock turns to rock with it
-    const add = [];
-    for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
-      const i = y * W + x;
-      if (mark[i] || !land(i) || !far(x, y) || !(open(i - 1) || open(i + 1)) || water[i - W]) continue;
-      let by = false; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (mark[i + dy * W + dx]) by = true;
-      if (by && expo(x, y) >= 0.3) add.push(i);
-    }
-    for (const i of add) { mark[i] = 1; nz[i] = Math.max(nz[i], P.coastThr); }
-    // no scrap of rock: a stretch of cliff is three tiles of shore at the least (8-connected)
-    { const seen = new Uint8Array(N);
-      for (let i0 = 0; i0 < N; i0++) {
-        if (!mark[i0] || seen[i0]) continue;
-        const q = [i0]; seen[i0] = 1;
-        for (let h = 0; h < q.length; h++) { const c = q[h], x = c % W, y = (c / W) | 0;
-          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const j = (y + dy) * W + x + dx; if (j >= 0 && j < N && mark[j] && !seen[j]) { seen[j] = 1; q.push(j); } } }
-        if (q.length < 3) for (const c of q) mark[c] = 0;
-      } }
-    // land masses: each keeps at least half its shore a beach
-    const mass = new Int32Array(N).fill(-1), shore = [], rock = [];
-    for (let i0 = 0; i0 < N; i0++) {
-      if (water[i0] || mass[i0] >= 0) continue;
-      const id = shore.length, q = [i0]; mass[i0] = id; let sh = 0; const rk = [];
-      for (let h = 0; h < q.length; h++) { const c = q[h], x = c % W, y = (c / W) | 0;
-        let wet = false;
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy;
-          if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue; const j = yy * W + xx;
-          if (water[j]) { wet = true; continue; }
-          if (mass[j] < 0) { mass[j] = id; q.push(j); } }
-        if (wet && !mtn[c]) { sh++; if (mark[c]) rk.push(c); }
+    cands.sort((a, b) => b.sc - a.sc);
+    const placed = []; let n = 0;
+    for (const c of cands) {
+      if (n >= want) break;
+      if (placed.some(p => Math.hypot(p.x - c.x, p.y - c.y) < 11)) continue;
+      // its axis along the shore; it reaches inland from the waterline
+      const L = Math.hypot(c.wx, c.wy), nx = -c.wx / L, ny = -c.wy / L;     // inland
+      const ax = 2.6 + rnd() * 1.6, ay = 3.2 + rnd() * 1.6, s = 211 + ((rnd() * 80) | 0);
+      const ox = c.x + 0.5 + nx * (ay * 0.35), oy = c.y + 0.5 + ny * (ay * 0.35);
+      const cells = []; let bad = false;
+      for (let y = Math.max(2, Math.floor(oy - 7)); y <= Math.min(H - 3, oy + 7) && !bad; y++) for (let x = Math.max(2, Math.floor(ox - 7)); x <= Math.min(W - 3, ox + 7); x++) {
+        const dx = x + 0.5 - ox, dy = y + 0.5 - oy, u = dx * -ny + dy * nx, v = dx * nx + dy * ny;     // along the shore, inland
+        const lim = 1 + (fbm(x / 2.6, y / 2.6, s) - 0.5) * 0.7;
+        if ((u / ax) * (u / ax) + (Math.max(v, -0.5) / ay) * (Math.max(v, -0.5) / ay) > lim * lim) continue;
+        const i = y * W + x; if (water[i]) continue;
+        if (mtn[i] || tier[i]) { bad = true; break; }
+        cells.push(i);
       }
-      shore.push(sh); rock.push(rk);
+      if (bad || cells.length < 16 || this._core(cells, ctx) < 10) continue;
+      for (const i of cells) tier[i] = 1;
+      placed.push(c); n++;
     }
-    for (let id = 0; id < shore.length; id++) {
-      const rk = rock[id]; if (rk.length <= shore[id] * 0.5) continue;
-      rk.sort((a, b) => nz[a] - nz[b]);
-      for (let k = 0; k < rk.length - Math.floor(shore[id] * 0.5); k++) mark[rk[k]] = 0;
-    }
-    // nothing walkable cut off by the rock: a tile left apart from its land mass's main ground frees the rock round it
-    for (let round = 0; round < 6; round++) {
-      const lab = new Int32Array(N).fill(-1), size = [];
-      for (let i0 = 0; i0 < N; i0++) {
-        if (lab[i0] >= 0 || !land(i0) || mark[i0]) continue;
-        const id = size.length, q = [i0]; lab[i0] = id;
-        for (let h = 0; h < q.length; h++) { const c = q[h], x = c % W, y = (c / W) | 0;
-          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy;
-            if (xx < 1 || yy < 1 || xx >= W - 1 || yy >= H - 1) continue; const j = yy * W + xx; if (lab[j] < 0 && land(j) && !mark[j]) { lab[j] = id; q.push(j); } } }
-        size.push(q.length);
-      }
-      const big = new Map();
-      for (let i = 0; i < N; i++) { const c = lab[i]; if (c < 0) continue; const m = mass[i], b = big.get(m); if (b == null || size[c] > size[b]) big.set(m, c); }
-      let freed = 0;
-      for (let i = 0; i < N; i++) {
-        const c = lab[i]; if (c < 0 || c === big.get(mass[i])) continue;
-        const x = i % W, y = (i / W) | 0;
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const j = (y + dy) * W + x + dx; if (j >= 0 && j < N && mark[j]) { mark[j] = 0; freed++; } }
-      }
-      if (!freed) break;
-    }
-    let n = 0;
-    for (let i = 0; i < N; i++) if (mark[i]) { fixed[i] = 1; n++; }
-    return n >= 3 ? n : 0;
+    return n;
   },
   // each seat's clearing stands on one level: the level of its own hall
   // a low tile caught between the rock above it and a raised tier below (a shelf's corner the cleaning took
@@ -557,9 +586,9 @@ const Tiers = {
   _seatsFlat(tier, ctx) {
     const { W, H, water, mtn, seats } = ctx, R = this.SEAT_R;
     for (const q of seats) {
-      const k = tier[Math.floor(q.y) * W + Math.floor(q.x)];
-      for (let y = Math.floor(q.y - R - 1); y <= q.y + R + 1; y++) for (let x = Math.floor(q.x - R - 1); x <= q.x + R + 1; x++) {
-        if (x < 0 || y < 0 || x >= W || y >= H || Math.hypot(x + 0.5 - q.x, y + 0.5 - q.y) > R) continue;
+      const k = tier[Math.floor(q.y) * W + Math.floor(q.x)], Rq = q.flat || R;
+      for (let y = Math.floor(q.y - Rq - 1); y <= q.y + Rq + 1; y++) for (let x = Math.floor(q.x - Rq - 1); x <= q.x + Rq + 1; x++) {
+        if (x < 0 || y < 0 || x >= W || y >= H || Math.hypot(x + 0.5 - q.x, y + 0.5 - q.y) > Rq) continue;
         const i = y * W + x; if (!water[i] && !mtn[i]) tier[i] = k;
       }
     }
@@ -854,7 +883,7 @@ const Tiers = {
     const land = j => !water[j] && !mtn[j] && t[j] !== T.MOAT;
     const cand = new Uint8Array(N), ori = new Uint8Array(N);
     for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
-      const i = y * W + x; if (t[i] !== T.CLIFF || (keep && keep[i]) || (fx && fx[i])) continue;
+      const i = y * W + x; if (t[i] !== T.CLIFF || (fx && fx[i])) continue;
       const k = tier[i]; let forced = false, rock = false;
       for (let dy = -1; dy <= 1 && !forced; dy++) for (let dx = -1; dx <= 1; dx++) {
         const j = i + dy * W + dx; if (j === i) continue;
@@ -875,7 +904,7 @@ const Tiers = {
       cand[i] = 1; ori[i] = o;
     }
     for (let i = 0; i < N; i++) if (cand[i] && ori[i] < 4) {
-      const x = i % W, y = (i / W) | 0, th = ori[i] === 1 ? E.s : ori[i] === 2 ? E.side : E.n;
+      const x = i % W, y = (i / W) | 0, th = (ori[i] === 1 ? E.s : ori[i] === 2 ? E.side : E.n) + (keep && keep[i] ? E.keep : 0);
       if (field(x, y) > th) t[i] = T.RAMP;
     }
     const orth = i => [i - W, i + W, i - 1, i + 1];
@@ -885,6 +914,27 @@ const Tiers = {
       // a corner joins two slopes (one, where it drops north); a lone stone between two slopes goes too
       const k = tier[i], nlow = land(i - W) && tier[i - W] < k;
       if ((r >= 2 && (ori[i] === 4 || c === 0)) || (r >= 1 && ori[i] === 4 && nlow)) t[i] = T.RAMP;
+    }
+    // no flake of rock: a stretch of one or two cliff tiles over open ground with slope at both ends is slope too
+    { const seen = new Uint8Array(N);
+      for (let i0 = 0; i0 < N; i0++) {
+        if (!cand[i0] || t[i0] !== T.CLIFF || seen[i0]) continue;
+        const run = [i0]; seen[i0] = 1; let forcedNb = false;
+        for (let h = 0; h < run.length; h++) { const c = run[h], x = c % W, y = (c / W) | 0;
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const j = (y + dy) * W + x + dx;
+            if (t[j] === T.CLIFF && !seen[j]) { if (cand[j]) { seen[j] = 1; run.push(j); } else forcedNb = true; } } }
+        if (run.length <= 2 && !forcedNb && !(keep && run.some(j => keep[j]))) for (const j of run) if (ori[j] < 4) t[j] = T.RAMP;
+      } }
+    // a face is a FACE: rock over open ground stands only in a straight stretch of three or more along its own line
+    // (a row facing south, a column facing a side); a staircase of single stones along a bending edge reads as
+    // stray lines, so what is shorter turns to slope (the water's, the rock's and the kept rim's are left alone)
+    for (let pass = 0; pass < 2; pass++) for (let i = 0; i < N; i++) {
+      if (!cand[i] || t[i] !== T.CLIFF || ori[i] >= 3) continue;
+      const st = ori[i] === 1 ? 1 : W, ok = j => t[j] === T.CLIFF && (!cand[j] || ori[j] === ori[i] || ori[j] === 4);
+      let n = 1, a = i - st, b = i + st;
+      while (ok(a) && n < 3) { n++; a -= st; }
+      while (ok(b) && n < 3) { n++; b += st; }
+      if (n < 3) t[i] = T.RAMP;
     }
     // and no endless slope where the camera sees it: a stretch of slope facing south or a side past SLOPE_MAX
     // keeps a short stretch of rock (two or three tiles) somewhere along it — slopes come small, medium and large
@@ -901,8 +951,10 @@ const Tiers = {
           for (let h = 0; h < q.length; h++) { const c = q[h], x = c % W, y = (c / W) | 0; last = c;
             for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const j = (y + dy) * W + x + dx; if (lab[j] === i0 && !dd.has(j)) { dd.set(j, dd.get(c) + 1); q.push(j); } } }
           return { last, dd }; };
-        const A = far(far(run[0]).last).last, { dd } = far(A), at = 3 + ((rnd() * (this.SLOPE_MAX - 4)) | 0), w = 2 + ((rnd() * 2) | 0);
-        for (const j of run) { const dj = dd.get(j); if (dj >= at && dj < at + w) t[j] = T.CLIFF; }
+        // the rock goes where the slope runs straight along a row facing south: three tiles of one face, or none
+        let put = false;
+        for (const j of run) { if (put || ori[j] !== 1) continue;
+          if (ori[j + 1] === 1 && ori[j + 2] === 1 && lab[j + 1] === i0 && lab[j + 2] === i0 && t[j + 1] === T.RAMP && t[j + 2] === T.RAMP && rnd() < 0.5) { t[j] = t[j + 1] = t[j + 2] = T.CLIFF; put = true; } }
         for (const j of run) lab[j] = -2;
         cut = true;
       }
@@ -917,7 +969,7 @@ const Tiers = {
         for (let h = 0; h < run.length; h++) { const c = run[h], x = c % W, y = (c / W) | 0;
           for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const j = (y + dy) * W + x + dx;
             if (cand[j] && t[j] === T.CLIFF && lab[j] < 0) { lab[j] = i0; run.push(j); } } }
-        if (run.length <= this.CLIFF_MAX) continue;
+        if (run.length <= (keep && run.some(j => keep[j]) ? this.CLIFF_MAX + 4 : this.CLIFF_MAX)) continue;
         // from one end of the run: the tiles a little way along it become a slope of one to three
         const far = src => { const dd = new Map([[src, 0]]), q = [src]; let last = src;
           for (let h = 0; h < q.length; h++) { const c = q[h], x = c % W, y = (c / W) | 0; last = c;
@@ -1324,6 +1376,10 @@ const Tiers = {
     const rampNear = new Uint8Array(N);
     for (let i = 0; i < N; i++) { if (!rdir[i]) continue; const x = i % W, y = (i / W) | 0;
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H) rampNear[yy * W + xx] = 1; } }
+    // the slope's light reaches two tiles round a slope (its surface is smoothed over two), so those are painted too
+    const lightNear = new Uint8Array(N);
+    for (let i = 0; i < N; i++) { if (!rdir[i]) continue; const x = i % W, y = (i / W) | 0;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H) { lightNear[yy * W + xx] = 1; busy[yy * W + xx] = 1; } } }
     /* THE BROW: a tile of open ground with a cliff of higher ground directly south of it —
        the high ground hangs over its southern half (BROW_H), and a man standing there is
        down below it (Tiers.unitClip) */
@@ -1346,7 +1402,19 @@ const Tiers = {
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue; const v = mt[yy * W + xx]; if (v >= 0) { s += v; n++; } }
       if (n) mt[i] = s / n;
     }
-    return (this._pp = { need, pe, rdir, rA, rB, busy, rampNear, brow, mt });
+    // the slope's surface: a height per tile (a slope half way between its levels, the rock its spread tone), read
+    // smoothly between tile centres — one surface over a slope and the ground round it, never a tile's box
+    const hs = new Float32Array(N);
+    for (let i = 0; i < N; i++) { const v = t[i]; hs[i] = v === T.MOUNTAIN ? mt[i] : v === T.RAMP ? e[i] - 0.5 : v === T.WATER || v === T.MOAT ? Math.max(0, pe[i] - 1) : e[i]; }
+    // the same surface smoothed twice (a 1-2-1 tent each way): its slope is read off this, so the light runs on
+    // across a tile's middle (a smoothstep read of the raw field is flat at every tile's middle: stripes)
+    const hb = new Float32Array(N), tmp = new Float32Array(N);
+    for (let pass = 0; pass < 2; pass++) {
+      const src = pass ? hb : hs;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, l = x ? i - 1 : i, r = x < W - 1 ? i + 1 : i; tmp[i] = (src[l] + 2 * src[i] + src[r]) * 0.25; }
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, u = y ? i - W : i, d = y < H - 1 ? i + W : i; hb[i] = (tmp[u] + 2 * tmp[i] + tmp[d]) * 0.25; }
+    }
+    return (this._pp = { need, pe, rdir, rA, rB, busy, rampNear, lightNear, brow, mt, hs, hb });
   },
   /* "level >= k" at a world pixel, as a bit: each 32x32 block of the world is worked out
      once (the first time a tile near it is painted) and kept for the world, so the many
@@ -1427,14 +1495,83 @@ const Tiers = {
     if (bay > 0.9) ix -= 1;
     return ix < 0 ? 0 : ix > 11 ? 11 : ix;
   },
-  // a pebble of the scatter (scree, a brow's broken ground) at a world pixel: an index into ROCK, or -1
+  // a pebble of the scatter (scree, a brow's broken ground) at a world pixel: an index into ROCK, or -1. Each sits at
+  // its own place in a 5x4 cell (never a grid of dots), a few of them bigger
   _pebble(wx, wy, dens, salt) {
-    const gx = Math.floor((wx + 64) / 4), gy = Math.floor((wy + 64) / 3), hh = this._h(gx * 7 + 3 + salt, gy * 5 + 1);
+    const X = wx + 64, Y = wy + 64, gx = Math.floor(X / 5), gy = Math.floor(Y / 4), hh = this._h(gx * 7 + 3 + salt, gy * 5 + 1);
     if (hh >= dens) return -1;
-    const sx = (wx + 64) - gx * 4, sy = (wy + 64) - gy * 3, big = hh < dens * 0.45;
-    const inS = sy === 0 ? (sx >= 1 && sx <= 2) : sy === 1 ? (big ? sx <= 3 : sx >= 1 && sx <= 2) : (sx >= 1 && sx <= (big ? 3 : 2));
+    const big = hh < dens * 0.35, ox = (this._h(gx + 31, gy * 3 + salt) * (big ? 1 : 2.5)) | 0, oy = (this._h(gx * 5 + salt, gy + 17) * 1.5) | 0;
+    const sx = X - gx * 5 - ox, sy = Y - gy * 4 - oy;
+    if (sx < 0 || sy < 0) return -1;
+    const inS = sy === 0 ? (sx >= 1 && sx <= (big ? 2 : 1)) : sy === 1 ? (big ? sx <= 3 : sx <= 2) : sy === 2 && big ? (sx >= 1 && sx <= 3) : false;
     if (!inS) return -1;
-    return sy === 0 ? 9 + ((hh * 13 | 0) % 2) : sy === 1 ? (sx === 3 ? 5 : 7) : 3;
+    return sy === 0 ? 9 + ((hh * 13 | 0) % 2) : sy === 1 ? (sx >= 2 ? 5 : 7) : 3;
+  },
+  /* THE WORLD'S ROCK: each world's cliffs are of one stone, chosen by its seed — grey granite, warm banded sandstone,
+     pale jointed limestone, dark cool slate — kept close to the mountains' own colours, so the land is one land */
+  GEOS: [
+    { name: 'granite',   mul: [1, 1, 1],          add: [0, 0, 0],     strata: 0.09, gully: 0.06 },
+    { name: 'sandstone', mul: [1.05, 0.99, 0.91],  add: [4, 2, -2],    strata: 0.18, gully: 0.045 },
+    { name: 'limestone', mul: [1.03, 1.03, 1.0],  add: [12, 11, 9],   strata: 0.11, gully: 0.09 },
+    { name: 'slate',     mul: [0.9, 0.93, 0.99],  add: [-4, -2, 3],   strata: 0.13, gully: 0.06 },
+  ],
+  geo() {
+    const g = TIER.GEO | 0;
+    if (g >= 0 && g < this.GEOS.length) return this.GEOS[g];
+    const sd = (S && S.seed != null) ? String(S.seed) : '0';
+    if (this._geoFor !== sd) { let h = 2166136261; for (let i = 0; i < sd.length; i++) h = Math.imul(h ^ sd.charCodeAt(i), 16777619); this._geoFor = sd; this._geoI = (h >>> 0) % this.GEOS.length; }
+    return this.GEOS[this._geoI];
+  },
+  /* a face pixel already laid in D (the drawn rock, or the procedural stone) made the world's rock: bedded in layers
+     of their own shade (a lit lip at each band's top, a shadowed undercut at its foot), cut here and there by a rain
+     gully running down from part way up, a tuft of grass on a ledge — and tinted the world's stone. dt: px below the
+     lip, fh: the face's height, along: the world coordinate the bedding runs along */
+  _faceFx(D, q, along, dt, fh, P) {
+    const o = q * 4, G = this.geo();
+    let r = D[o], g = D[o + 1], b = D[o + 2];
+    const SW = Math.max(3, TIER.STRATA_W | 0), wave = (this._nz[(71 << 8) | ((along >> 2) & 255)] - 0.5) * 6;
+    const yy = dt + wave + 64, band = Math.floor(yy / SW), w = SW + (((this._h(band, 813) - 0.5) * SW * 0.66) | 0);
+    const rb = Math.floor(yy - band * SW);
+    const bf = 1 + (this._h(band, (along >> 5) + 3) - 0.5) * 2 * G.strata;
+    let f = bf;
+    if (rb === 0) f *= 1.09; else if (rb >= w - 1) f *= 0.86;
+    // a rain gully: a dark runnel down the face from part way up, a lit lip beside it
+    const gc = along >> 1, gh = this._h(gc, 641);
+    if (gh < G.gully * TIER.GULLY && dt > fh * (0.2 + this._h(gc, 643) * 0.35)) f *= 0.74;
+    else if (this._h(gc - 1, 641) < G.gully * TIER.GULLY && dt > fh * (0.2 + this._h(gc - 1, 643) * 0.35)) f *= 1.08;
+    // a tuft on a ledge: grass on a band's top, a few px wide
+    if (rb === 0 && dt > 5 && dt < fh - 6 && this._h(along >> 2, band * 7 + 1) < TIER.LEDGE) { const c = P.grass[2 + ((this._h(along, band) * 2) | 0)]; D[o] = c[0]; D[o + 1] = c[1]; D[o + 2] = c[2]; return; }
+    if (rb === 1 && dt > 5 && dt < fh - 6 && this._h(along >> 2, band * 7 + 1) < TIER.LEDGE) { const c = P.grass[1]; D[o] = c[0]; D[o + 1] = c[1]; D[o + 2] = c[2]; return; }
+    r = r * f * G.mul[0] + G.add[0]; g = g * f * G.mul[1] + G.add[1]; b = b * f * G.mul[2] + G.add[2];
+    D[o] = r < 0 ? 0 : r > 255 ? 255 : r; D[o + 1] = g < 0 ? 0 : g > 255 ? 255 : g; D[o + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
+  },
+  // the world's rock on a single ROCK colour (scree, the lip, a boulder): the same tint the faces wear
+  _geoCol(c) {
+    const G = this.geo(); if (G.name === 'granite') return c;
+    return [Math.max(0, Math.min(255, c[0] * G.mul[0] + G.add[0])), Math.max(0, Math.min(255, c[1] * G.mul[1] + G.add[1])), Math.max(0, Math.min(255, c[2] * G.mul[2] + G.add[2]))];
+  },
+  /* a shrub of the edge (a low bush, never a tree or a berry bush: it bears nothing and blocks nothing) at a world
+     pixel, its place in a 13x11 cell: a colour, or null. Dark at its rim and foot, lit to the north-west */
+  _shrub(wx, wy, dens, salt) {
+    const X = wx + 128, Y = wy + 128, gx = Math.floor(X / 13), gy = Math.floor(Y / 11), hh = this._h(gx * 11 + salt, gy * 13 + 5);
+    if (hh >= dens) return null;
+    const cx = gx * 13 + 3 + this._h(gx + 9, gy + salt) * 7, cy = gy * 11 + 3 + this._h(gx + salt, gy + 21) * 5;
+    const rx = 2.6 + this._h(gx, gy + 77) * 1.6, ry = rx * 0.72, dx = (X + 0.5 - cx) / rx, dy = (Y + 0.5 - cy) / ry, e = dx * dx + dy * dy;
+    const G = this._px.grass;
+    if (e > 1) { if (dy > 0.6 && dy < 1.7 && Math.abs(dx) < 0.85) return 'sh'; return null; }   // its shadow on the ground
+    const lit = dx + dy;
+    if (e > 0.62 && lit > -0.2) return G[0];
+    if (lit < -0.75) return G[4];
+    if (lit < -0.15) return G[3];
+    return ((X ^ Y) & 1) && lit < 0.4 ? G[2] : G[1];
+  },
+  // a wildflower (a single pale petal over the grass: cream or lilac, never a berry's or the gold's colour)
+  _flower(wx, wy, dens, salt) {
+    const gx = Math.floor((wx + 64) / 3), gy = Math.floor((wy + 64) / 3), hh = this._h(gx * 17 + salt, gy * 3 + 11);
+    if (hh >= dens) return null;
+    const ox = (this._h(gx, gy + salt) * 3) | 0, oy = (this._h(gx + salt, gy) * 3) | 0;
+    if (wx + 64 - gx * 3 !== ox || wy + 64 - gy * 3 !== oy) return null;
+    return hh < dens * 0.5 ? [226, 218, 186] : [184, 168, 206];
   },
   // a ramp's tone at each corner of its tile: the mean level of the ground (and the rock's spread tone) round
   // that corner, the passes themselves left out; a corner with nothing but pass round it sits half way down
@@ -1567,7 +1704,8 @@ const Tiers = {
     };
     const here = terr[ti], mcv = isMtn(here) ? this._mtnCorners(tx, ty, terr, land) : null;
     // open ground beside a slope takes its tone from the same corner levels the slope does: one surface, no seam
-    const rcf = !mcv && pp.rampNear[ti] && !pp.rdir[ti] && here !== T.CLIFF && land(here) ? this._rampCorners(tx, ty, terr) : null;
+    const rcf = !mcv && pp.lightNear[ti] && !pp.rdir[ti] && land(here) ? this._rampCorners(tx, ty, terr) : null;
+    let faceN = 0;
     for (let cy = 0; cy < TL; cy++) for (let cx = 0; cx < TL; cx++) {
       const wx = x0 + cx, wy = y0 + cy, q = cy * TL + cx, r = cy + UP, col = cx * L;
       const bay = BY[((wy & 3) << 2) | (wx & 3)] / 16;
@@ -1577,7 +1715,7 @@ const Tiers = {
       let kp = lo;
       for (let k = hi; k > lo; k--) if (ins[k][col + r]) { kp = k; break; }
       // a mountain's own tile too: what its rock leaves bare is the ground it meets (its corners' blend, never the massif's tier)
-      if (rcf) { if (TIER.TINT > 0) { const u = (cx + 0.5) / TL, v = (cy + 0.5) / TL, k = (rcf[0] * (1 - u) + rcf[1] * u) * (1 - v) + (rcf[2] * (1 - u) + rcf[3] * u) * v; if (k > 0) { const o = q * 4; D[o] = 255; D[o + 1] = 248; D[o + 2] = 214; D[o + 3] = Math.min(255, Math.round(TIER.TINT * 255 * k)); TM[q] = 1; } } }
+      if (rcf) { if (this._slopeLight(D, q * 4, wx, wy, bay)) TM[q] = 1; }
       else if (here >= 0 && !isWet(here)) { if (mcv) { if (TIER.TINT > 0) { const u = (cx + 0.5) / TL, v = (cy + 0.5) / TL, k = (mcv[0] * (1 - u) + mcv[1] * u) * (1 - v) + (mcv[2] * (1 - u) + mcv[3] * u) * v; if (k > 0) { const o = q * 4; D[o] = 255; D[o + 1] = 248; D[o + 2] = 214; D[o + 3] = Math.min(255, Math.round(TIER.TINT * 255 * k)); TM[q] = 1; } } } else tint(q, kp); }
       let drawn = false;
       if (kp > lo) {
@@ -1596,15 +1734,16 @@ const Tiers = {
               const hang = this._h(wx, 3) < TIER.OVERHANG ? 1 + ((this._h(wx, 4) * this._h(wx, 8) * 6) | 0) : 0;
               if (dt < hang) put(q, P.grass[Math.max(0, 3 - dt - ((this._h(wx, 5) * 2) | 0))]);
               else if (dt < hang + 4 && this._h(wx, 6) < 0.12) put(q, P.earth[dt - hang < 2 ? 1 : 0]);
-              else if (dt < TIER.LIP) put(q, P.rock[dt === 0 ? (bay < 0.6 ? 11 : 10) : 9]);
+              else if (dt < TIER.LIP) put(q, this._geoCol(P.rock[dt === 0 ? (bay < 0.6 ? 11 : 10) : 9]));
               else if (this._tex && TIER.ROCK_TEX) {
                 const X = this._tex, row = Math.min(X.h - 1, Math.floor((dt - TIER.LIP) * X.h / Math.max(1, fh - TIER.LIP)));
                 const xc = ((wx % X.w) + X.w) % X.w, o = (row * X.w + xc) * 3, o4 = q * 4;
                 D[o4] = X.t[o]; D[o4 + 1] = X.t[o + 1]; D[o4 + 2] = X.t[o + 2]; D[o4 + 3] = 255;
+                this._faceFx(D, q, wx, dt, fh, P);
                 if (dF <= 2) dark(q, dF === 1 ? 0.45 : 0.25);                  // its wet or shadowed foot
               }
-              else put(q, P.rock[this._stone(wx, dt, dF, fh, bay)]);
-              drawn = true;
+              else { put(q, P.rock[this._stone(wx, dt, dF, fh, bay)]); this._faceFx(D, q, wx, dt, fh, P); }
+              drawn = true; if (dt >= TIER.LIP) faceN++;
             }
           }
         }
@@ -1616,8 +1755,8 @@ const Tiers = {
           if (dR) {
             const iu = this._side(wx, wy, kp, true, 0, -1), il = this._side(wx, wy - dR, kp, false, 0, -1);
             if (dropOK(iu, il) && rampTile(wx, wy - dR) < 0) {
-              if (isWet(tOf(il))) { if (dR <= RW + 1) { put(q, P.rock[dR === 1 ? 1 : dR <= RW ? 3 : (bay < 0.75 ? 8 : 6)]); drawn = true; } }
-              else { const pb = this._pebble(wx, wy, TIER.BROW_ROCK * (1 - dR / (TIER.BROW_IN + 1)) * 1.6, 17); if (pb >= 0) { put(q, P.rock[pb]); drawn = true; } }
+              if (isWet(tOf(il))) { if (dR <= RW + 1) { put(q, this._geoCol(P.rock[dR === 1 ? 1 : dR <= RW ? 3 : (bay < 0.75 ? 8 : 6)])); drawn = true; } }
+              else { const pb = this._pebble(wx, wy, TIER.BROW_ROCK * (1 - dR / (TIER.BROW_IN + 1)) * 1.6, 17); if (pb >= 0) { put(q, this._geoCol(P.rock[pb])); drawn = true; } }
             }
           }
         }
@@ -1641,13 +1780,14 @@ const Tiers = {
           if (side) {
             const dt = sw - dS, hang = this._h(wy, 13) < TIER.OVERHANG ? 1 + ((this._h(wy, 14) * this._h(wy, 18) * 4) | 0) : 0;
             if (dt < hang) put(q, P.grass[Math.max(0, 3 - dt - ((this._h(wy, 15) * 2) | 0))]);
-            else if (dt < hang + TIER.LIP) put(q, P.rock[side < 0 ? (bay < 0.6 ? 11 : 10) : (bay < 0.6 ? 9 : 8)]);
+            else if (dt < hang + TIER.LIP) put(q, this._geoCol(P.rock[side < 0 ? (bay < 0.6 ? 11 : 10) : (bay < 0.6 ? 9 : 8)]));
             else if (this._tex && TIER.ROCK_TEX) {
               const X = this._tex, span = Math.max(1, sw - hang - TIER.LIP);
               const row = Math.min(X.h - 1, Math.floor((dt - hang - TIER.LIP) * X.h / span));
               const xc = (((wy + ((this._h(wx >> 5, 61) * 97) | 0)) % X.w) + X.w) % X.w, o = (row * X.w + xc) * 3, o4 = q * 4;
               const f = side < 0 ? 1 + TIER.SIDE_LIT : 1 - TIER.SIDE_SHADE;
               D[o4] = Math.min(255, X.t[o] * f) | 0; D[o4 + 1] = Math.min(255, X.t[o + 1] * f) | 0; D[o4 + 2] = Math.min(255, X.t[o + 2] * f) | 0; D[o4 + 3] = 255;
+              this._faceFx(D, q, wy, dt, sw, P);
               if (dS <= 2) dark(q, dS === 1 ? 0.4 : 0.2);                      // its foot, in the low ground's shade
             } else {
               const t2 = dS / sw;
@@ -1656,14 +1796,22 @@ const Tiers = {
               if (dS === 1) ix = side > 0 ? 1 : 3;
               put(q, P.rock[ix < 0 ? 0 : ix > 11 ? 11 : ix]);
             }
-            drawn = true;
+            drawn = true; faceN++;
           }
         }
         /* THE LIP'S STONES: the high ground near its edge is strewn with what weathers off it,
            thinning inland — under whatever stands there (a bush on the lip keeps its picture) */
         if (!drawn && rimD <= RM && dr >= tp) {
-          const pb = this._pebble(wx + 1, wy + 2, TIER.RIM_STONES * (1 - rimD / (RM + 1)), 41);
-          if (pb >= 0) { put(q, P.rock[pb]); TM[q] = 1; drawn = true; }
+          // a shrub or two on the lip (where the grass holds on), a wildflower, then the stones weathered off it
+          const sb = rimD >= 2 && rimD <= RM * 0.75 ? this._shrub(wx, wy, TIER.SHRUBS * (1 - rimD / (RM + 1)), 53) : null;
+          if (sb === 'sh') { dark(q, 0.28); TM[q] = 1; drawn = true; }
+          else if (sb) { put(q, sb); TM[q] = 1; drawn = true; }
+          else {
+            const fl = this._flower(wx, wy, TIER.FLOWERS * (1 - rimD / (RM + 1)), 57);
+            if (fl) { put(q, fl); TM[q] = 1; drawn = true; }
+            else { const pb = this._pebble(wx + 1, wy + 2, TIER.RIM_STONES * (1 - rimD / (RM + 1)), 41);
+              if (pb >= 0) { put(q, this._geoCol(P.rock[pb])); TM[q] = 1; drawn = true; } }
+          }
         }
       }
       // the level above, from below: a brow over the ground north of it, or the shadow, the scree and the shelf at a face's foot
@@ -1704,9 +1852,16 @@ const Tiers = {
               if (dU >= TIER.SHELF_W - 1 + ((this._h(wx, 12) * 2) | 0)) { if (this._h(wx >> 1, wy) < 0.6) put(q, P.foam, 200); }
               else put(q, P.rock[dU <= 1 ? 1 : 2 + ((this._h(wx >> 1, wy >> 1) * 3) | 0)]);
               drawn = true;
-            } else if (!isWet(here) && dU <= TIER.SCREE_W) {
-              const pb = this._pebble(wx, wy, TIER.SCREE * (1 - dU / (TIER.SCREE_W + 1)) * 1.4, 0);
-              if (pb >= 0) { put(q, P.rock[pb]); drawn = true; }
+            } else if (!isWet(here) && dU <= DU) {
+              // the talus at the foot (a boulder or two among it), a shrub rooted in it, a flower where it thins
+              const sb = dU >= 3 ? this._shrub(wx, wy, TIER.SHRUBS * 0.8, 59) : null;
+              if (sb === 'sh') { dark(q, 0.3); drawn = true; }
+              else if (sb) { put(q, sb); drawn = true; }
+              else if (dU <= TIER.SCREE_W) {
+                const pb = this._pebble(wx, wy, TIER.SCREE * (1 - dU / (TIER.SCREE_W + 1)) * 1.4, 0);
+                if (pb >= 0) { put(q, this._geoCol(P.rock[pb])); drawn = true; }
+              }
+              if (!drawn && dU > 4) { const fl = this._flower(wx, wy, TIER.FLOWERS, 61); if (fl) { put(q, fl); drawn = true; } }
             }
           }
           if (!drawn && !isWet(here) || (!drawn && isWet(here) && ok)) {
@@ -1714,8 +1869,8 @@ const Tiers = {
             const sx = TIER.SHADOW_X, sy = TIER.SHADOW_Y;
             const si = this._side(wx - sx, wy - sy, k, true, 0, 1);
             if (IN(wx - sx, wy - sy, k) && dropOK(si, ti) && rampTile(wx - sx, wy - sy) < 0 && !fromRamp) {
-              const near = IN(wx - (sx >> 1), wy - (sy >> 1), k);
-              dark(q, near ? TIER.SHADOW_A : TIER.SHADOW_A * (bay < 0.5 ? 0.6 : 0.35));
+              const near = IN(wx - (sx >> 2), wy - (sy >> 2), k), mid = near || IN(wx - (sx >> 1), wy - (sy >> 1), k);
+              dark(q, near ? TIER.SHADOW_A : mid ? TIER.SHADOW_A * (bay < 0.5 ? 0.72 : 0.58) : TIER.SHADOW_A * (bay < 0.5 ? 0.42 : 0.24));
             } else if (ok && dU < 4 && !fromRamp) dark(q, TIER.SHADOW_A * 1.1);   // the contact line at the foot
             else {
               // the foot of an east or west drop: a thin contact shade along it
@@ -1730,6 +1885,9 @@ const Tiers = {
         }
       }
     }
+    // A CLIFF THAT SHOWS NO FACE (a slope's shoulder, a corner the rock bends round) still stops every foot: it
+    // wears an outcrop of the world's rock — a few boulders on its tile — so no rock is ever drawn as open ground
+    if (here === T.CLIFF && faceN < 40) this._outcrop(D, TM, tx, ty, P);
     for (let o = 3; o < D.length; o += 4) if (D[o]) { any = true; break; }
     // over the V4/V5 ground the tone alone goes under what stands on the tile; the rock, the stones and the shade over it
     let U = null;
@@ -1842,28 +2000,65 @@ const Tiers = {
         const bx = gx * 7 - 51 + 1.5 + this._h(gx, gy + 91) * 3.5, by = gy * 6 - 37 + 1.5 + this._h(gx + 47, gy) * 2.5;
         const rx = 1.6 + this._h(gx + 5, gy + 9) * 1.4, ry = 1.2 + this._h(gx + 9, gy + 5) * 0.9, ex = (wx - bx) / rx, ey = (wy - by) / ry;
         const e2 = ex * ex + ey * ey;
-        if (e2 <= 1) { put(P.rock[ey < -0.35 ? (bay < 0.6 ? 10 : 9) : ey < 0.3 ? (ex < 0 ? 7 : 6) : 3]); return; }
+        if (e2 <= 1) { put(this._geoCol(P.rock[ey < -0.35 ? (bay < 0.6 ? 10 : 9) : ey < 0.3 ? (ex < 0 ? 7 : 6) : 3])); return; }
         if (ey > 1 && ey < 2.1 && Math.abs(ex) < 0.8) { D[o] = 8; D[o + 1] = 12; D[o + 2] = 6; D[o + 3] = 96; return; }   // its shadow
       }
     }
     // stones crumbled down from the lip: most at the top and on the shoulders
     const pb = this._pebble(wx, wy, TIER.SLOPE_STONES * (0.45 + (1 - a) * 0.8 + shoulder * 1.4), 29);
-    if (pb >= 0) { put(P.rock[pb]); return; }
-    /* the slope's light from the levels at its four corners (shared with every tile round it, so a slope that
-       bends, turns a corner or runs as a staircase is one surface with no tile's box in it): the way it falls
-       from the gradient of their blend, the sun in the north-west — facing away it stands in its own shade,
-       facing the sun it is lit — strongest half way down and nothing where it meets the flat ground. The
-       tier's tone over the whole of it graded the same way, from the top's to the foot's. */
-    const gx = (rc[1] - rc[0]) * (1 - w) + (rc[3] - rc[2]) * w, gy = (rc[2] - rc[0]) * (1 - u) + (rc[3] - rc[1]) * u;
-    const wt = Math.min(1, 5.2 * f * (1 - f));
-    const lt = -(gx + gy) * 0.7071, dk = lt > 0;
-    const sh = TIER.RAMP_SHADE * (bay < 0.5 ? 1 : 0.75) * wt * Math.min(1, Math.abs(lt) * 1.3);
-    const aT = Math.max(0, Math.min(1, TIER.TINT * hv));
-    const aS = Math.min(1, dk ? sh : sh * 0.45), cs = dk ? [8, 12, 6] : [255, 244, 200];
+    if (pb >= 0) { put(this._geoCol(P.rock[pb])); return; }
+    this._slopeLight(D, o, wx, wy, bay);
+  },
+  _hS(wx, wy, lin) {
+    const W = CFG.W, H = CFG.H, hs = lin ? this._pp.hb : this._pp.hs, u = wx / 32 - 0.5, v = wy / 32 - 0.5, x0 = Math.floor(u), y0 = Math.floor(v);
+    let fx = u - x0, fy = v - y0; if (!lin) { fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); }
+    const xa = x0 < 0 ? 0 : x0 >= W ? W - 1 : x0, xb = x0 + 1 >= W ? W - 1 : x0 + 1 < 0 ? 0 : x0 + 1, ya = y0 < 0 ? 0 : y0 >= H ? H - 1 : y0, yb = y0 + 1 >= H ? H - 1 : y0 + 1 < 0 ? 0 : y0 + 1;
+    const a = hs[ya * W + xa], b = hs[ya * W + xb], c = hs[yb * W + xa], d = hs[yb * W + xb];
+    return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+  },
+  /* THE SLOPE'S LIGHT, from the one surface (Tiers._hS): its gradient against the sun in the north-west — facing away
+     it stands in its own shade, facing the sun it is lit, the more the steeper — and the tier's tone over it graded
+     from the top's to the foot's. Laid on a slope and on the ground round it alike, so no tile's edge shows. */
+  _slopeLight(D, o, wx, wy, bay) {
+    const h0 = this._hS(wx, wy), G = TIER.SLOPE_SPAN, gx = (this._hS(wx + G, wy, 1) - this._hS(wx - G, wy, 1)) * 16 / G, gy = (this._hS(wx, wy + G, 1) - this._hS(wx, wy - G, 1)) * 16 / G;
+    // the bend of the surface: a brow is convex (lit, the grass at its lip dried), a toe concave (damp, in shade)
+    const hc = this._hS(wx, wy, 1), lap = (this._hS(wx + G, wy, 1) + this._hS(wx - G, wy, 1) + this._hS(wx, wy + G, 1) + this._hS(wx, wy - G, 1) - 4 * hc) * 4;
+    const lt = -(gx + gy) * 0.7071 + lap * TIER.CREST, dk = lt > 0;
+    const sh = TIER.RAMP_SHADE * (bay < 0.5 ? 1 : 0.8) * Math.min(1, Math.abs(lt) * 2.2);
+    const aT = Math.max(0, Math.min(1, TIER.TINT * h0));
+    const aS = Math.min(1, dk ? sh : sh * 0.5), cs = dk ? [8, 12, 6] : [255, 244, 200];
     const oa = aS + aT * (1 - aS);
-    if (oa <= 0) return;
+    if (oa <= 0.004) return false;
     D[o] = Math.round((cs[0] * aS + 255 * aT * (1 - aS)) / oa); D[o + 1] = Math.round((cs[1] * aS + 248 * aT * (1 - aS)) / oa);
     D[o + 2] = Math.round((cs[2] * aS + 214 * aT * (1 - aS)) / oa); D[o + 3] = Math.round(oa * 255);
+    return true;
+  },
+  /* an outcrop on a tile: three to five boulders of the world's rock on a jittered ring about its middle, each lit
+     from the north-west with a dark rim and a soft shadow to the south-east, a tuft at the foot of one */
+  _outcrop(D, TM, tx, ty, P) {
+    const n = 3 + ((this._h(tx * 5 + 1, ty * 7 + 3) * 3) | 0), B = [];
+    for (let k = 0; k < n; k++) {
+      const a = k / n * Math.PI * 2 + this._h(tx + k, ty * 3) * 1.4, rr = k === 0 ? 0 : 5 + this._h(tx * 3, ty + k) * 6;
+      const rx = (k === 0 ? 6.5 : 4) + this._h(tx + 11 * k, ty + 3) * 2.5, ry = rx * (0.62 + this._h(tx, ty + 17 * k) * 0.22);
+      B.push({ x: 16 + Math.cos(a) * rr, y: 17 + Math.sin(a) * rr * 0.8, rx, ry });
+    }
+    B.sort((a, b) => (a.y + a.ry) - (b.y + b.ry));
+    for (let cy = 0; cy < 32; cy++) for (let cx = 0; cx < 32; cx++) {
+      const q = cy * 32 + cx, o = q * 4; let col = null, sh = 0;
+      for (const b of B) {
+        const dx = (cx + 0.5 - b.x) / b.rx, dy = (cy + 0.5 - b.y) / b.ry, e = dx * dx + dy * dy;
+        if (e <= 1) { const lit = dx + dy; col = this._geoCol(P.rock[e > 0.7 && lit > 0 ? 2 : lit < -0.8 ? 10 : lit < -0.2 ? 8 : lit < 0.5 ? 6 : 4]); sh = 0; }
+        else { const sx = (cx + 0.5 - b.x - 2) / b.rx, sy = (cy + 0.5 - b.y - 2.5) / (b.ry * 0.8); if (sx * sx + sy * sy <= 1 && !col) sh = Math.max(sh, 0.3); }
+      }
+      if (col) { D[o] = col[0]; D[o + 1] = col[1]; D[o + 2] = col[2]; D[o + 3] = 255; TM[q] = 0; }
+      else if (sh) { if (D[o + 3] === 255) { D[o] *= 1 - sh; D[o + 1] *= 1 - sh; D[o + 2] *= 1 - sh; } else { D[o] = 8; D[o + 1] = 12; D[o + 2] = 6; D[o + 3] = Math.max(D[o + 3], (sh * 255) | 0); TM[q] = 0; } }
+    }
+  },
+  // a slope's lit brow (the light laid over the tier's tone)
+  _rampLit(D, o, a, t) {
+    const aT = Math.max(0, Math.min(1, t)), oa = a + aT * (1 - a); if (oa <= 0) return;
+    D[o] = Math.round((255 * a + 255 * aT * (1 - a)) / oa); D[o + 1] = Math.round((244 * a + 248 * aT * (1 - a)) / oa);
+    D[o + 2] = Math.round((200 * a + 214 * aT * (1 - a)) / oa); D[o + 3] = Math.round(oa * 255);
   },
   // the minimap's tint for a tier: lighter the higher
   miniShade(c, k) {
