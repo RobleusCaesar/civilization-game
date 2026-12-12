@@ -10709,7 +10709,7 @@ edge's staircase of slopes showed as boxes. **THE BARREN GROUND FADES DOWN A SLO
 tiles of a slope the field is box-blurred twice, so the plateau's barren top runs down it into the low ground's
 green (a slope has no rock over its edge to hide where the barren ground stops).
 
-**V5: ON EVERY WORLD, AND A FORMATION, NEVER A LINE** (build 264 — operator, after four test games without one:
+**V5: ON EVERY WORLD, AND A FORMATION, NEVER A LINE** (build 265 — operator, after four test games without one:
 "push so that they appear on every map. Could be multiple, could be one … like 1 in 4 calm maps the TC should be on
 the plateau … a notification … if you try to build on a slope … no plateaus have long stray ish lines … organic …
 layered cliff faces with natural rock strata … Less is more"). THIS SUPERSEDES V4's roll: **EVERY WORLD** (no
@@ -10721,8 +10721,9 @@ water and the seats; the contract holds 0.95 of worlds raised, a world whose onl
 calm 0.7; measured a third of Calm seats on high ground): the mesa may stand back from the water (`MESA_DRY`, the
 flat round the hall cut to the water's distance less 3.2, `seat.flat`), and otherwise a knoll is laid near the seat
 (`NEAR`). **A FACE IS A FACE** (`_edges`): rock over open ground stands only in a straight run of three along its own
-line (a row facing south, a column facing a side), the seat's rim included; anything shorter is slope, so a bending
-edge is never a staircase of single stones. A long slope takes rock only where three tiles of it face south in one
+line, the seat's rim included; anything shorter is slope, so a bending edge is never a staircase of single stones;
+and a SIDE over open ground is always slope (seen edge-on, a side face is a thin line down the land) — only the
+seat's mesa keeps rock on its sides (its rim ignores the field but for a north drop; `SIDE_W` 22 gives it mass). A long slope takes rock only where three tiles of it face south in one
 row. **THE PICTURE**: strata, rain gullies and ledge grass on every face (`_faceFx`, `STRATA_W`, `GULLY`, `LEDGE`),
 a geology a world (`GEOS`: granite, sandstone, limestone, slate, hashed off the seed, `GEO` -1), shrubs and
 wildflowers along the lip and the foot (`SHRUBS`, `FLOWERS`), a three-step cast shadow, an outcrop of boulders on a
