@@ -112,7 +112,7 @@ const TIER = {
   SCREE_W: 9,          // px of talus below the foot
   SHELF_W: 5,          // px of wave-cut rock shelf under a sea cliff
   SEA_TAPER: 13,       // px over which a sea cliff sinks into the beach at the end of its run
-  RIM_STONES: 0.16,     // stones weathered off the high ground's lip, strewn on it…
+  RIM_STONES: 0.05,     // stones weathered off the high ground's lip, strewn on it…
   RIM_SPAN: 22,        // …over this many px inland from the edge, thinning
   // --- slopes: a pass through a face, or a plateau's whole flank — walked, never built on -------
   RAMP_TAPER: 22,      // px over which the rock beside a slope bends down to nothing (the plateau's edge falling to it)
@@ -120,7 +120,17 @@ const TIER = {
   RAMP_SHADE: 0.34,    // the slope's own light: shade falling south or east, light falling north or west
   CREST: 0.55,         // the slope's brow lit and its toe shaded, by how sharply the surface bends there
   SLOPE_SPAN: 12,      // the slope's light is read across this many world px of the smoothed surface each way
-  SLOPE_STONES: 0.07,  // stones crumbled down a slope from its lip (thickest at the top and at its shoulders)
+  // A BANK (Tiers._bankPx): the high ground's edge where it is not a rock face — a slope, and an east or west drop
+  BANK_IN: 0.22,       // the bank lies where the surface is between this and 1 - this of the way down a step
+  BANK_WANDER: 0.26,   // how far the bank's outline wanders (in levels of the surface: about ±8 px on a slope)
+  BANK_LIP: 2.5,       // px of lit lip along the bank's brow
+  BANK_LIT: 0.36,      // the lip's light (and a sunward bank's)
+  BANK_SHADE: 0.24,
+  BANK_BODY: 0.1,      // every bank's own shade (the ground turned away from the flat), more toward its foot     // a bank facing away from the sun, and its foot
+  BANK_TOE: 3,         // px of shade along the bank's foot
+  HACH: 0.8,           // share of the contour's places that carry a hachure down the bank
+  HACH_SP: 4,          // px between hachures along the contour
+  HACH_A: 0.32,        // a hachure's darkness  // stones crumbled down a slope from its lip (thickest at the top and at its shoulders)
   // --- tone (both renderers: a wash in the cache, so it steps at the painter's own tier line) ---
   TINT: 0.09,          // per tier: the ground a little lighter and drier (a warm wash laid in the cache, its
                        // edge the painter's own tier line — so the tone steps exactly where the cliff is)
@@ -149,7 +159,8 @@ const Tiers = {
      double drop it is always cliff (but for a drop facing north, which is a slope even against the rock) */
   EDGE: { s: 0.56, side: 0.4, n: -1, vary: 0.34, keep: 0.22 },
   CLIFF_MAX: 6,        // tiles a stretch of cliff over open ground runs before a slope breaks it…
-  SLOPE_MAX: 9,        // …and a stretch of slope the camera sees before a little rock breaks it
+  SLOPE_MAX: 1e9,      // …and a stretch of slope the camera sees before a little rock breaks it (off since v6: a
+                       // short rock between two slopes tapered to a few boulders — the "random rock formations")
   THIN: 0.12,           // the share of woods and bushes a plateau's barest ground loses (js/map.js, Tiers.thin)
   /* WHO GETS THEM. ?tiers=1 / ?tiers=0 choose for this device (remembered until
      ?tiers=auto), ?tiers=all terraces EVERY world that can take them (a tester's
@@ -939,6 +950,15 @@ const Tiers = {
       while (ok(b) && n < 3) { n++; b += st; }
       if (n < 3) t[i] = T.RAMP;
     }
+    // …and a corner step on its own (a staircase down a diagonal edge) is no face either: unless it closes a row of
+    // rock (a run of three with it), it is slope too — a diagonal of lone stones read as rocks strewn on the grass
+    for (let i = 0; i < N; i++) {
+      if (!cand[i] || t[i] !== T.CLIFF || ori[i] !== 4 || (keep && keep[i])) continue;
+      let n = 1, a = i - 1, b = i + 1;
+      while (t[a] === T.CLIFF && n < 3) { n++; a--; }
+      while (t[b] === T.CLIFF && n < 3) { n++; b++; }
+      if (n < 3) t[i] = T.RAMP;
+    }
     // and no endless slope where the camera sees it: a stretch of slope facing south or a side past SLOPE_MAX
     // keeps a short stretch of rock (two or three tiles) somewhere along it — slopes come small, medium and large
     for (let it = 0; it < 200; it++) {
@@ -1417,7 +1437,11 @@ const Tiers = {
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, l = x ? i - 1 : i, r = x < W - 1 ? i + 1 : i; tmp[i] = (src[l] + 2 * src[i] + src[r]) * 0.25; }
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, u = y ? i - W : i, d = y < H - 1 ? i + W : i; hb[i] = (tmp[u] + 2 * tmp[i] + tmp[d]) * 0.25; }
     }
-    return (this._pp = { need, pe, rdir, rA, rB, busy, rampNear, lightNear, brow, mt, hs, hb });
+    // …and once (h1): the bank's own outline is read off this, a narrower band than the light's
+    const h1 = new Float32Array(N);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, l = x ? i - 1 : i, r = x < W - 1 ? i + 1 : i; tmp[i] = (hs[l] + 2 * hs[i] + hs[r]) * 0.25; }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, u = y ? i - W : i, d = y < H - 1 ? i + W : i; h1[i] = (tmp[u] + 2 * tmp[i] + tmp[d]) * 0.25; }
+    return (this._pp = { need, pe, rdir, rA, rB, busy, rampNear, lightNear, brow, mt, hs, hb, h1 });
   },
   /* "level >= k" at a world pixel, as a bit: each 32x32 block of the world is worked out
      once (the first time a tile near it is painted) and kept for the world, so the many
@@ -1662,7 +1686,9 @@ const Tiers = {
        tile), so it is kept and blitted again until one of those moves */
     let sig = (this._roadTrack() ? 1 : 0) + (layer ? 2 : 0), dk = 0;
     for (const kk in TIER) { const v = TIER[kk]; if (typeof v === 'number') dk = (Math.imul(dk, 31) + Math.round(v * 1000)) | 0; }
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    // (a bank is read off a surface smoothed over the tiles round it: a slope's tile and the ground beside one look two out)
+    const SR = pp.lightNear[ti] ? 2 : 1;
+    for (let dy = -SR; dy <= SR; dy++) for (let dx = -SR; dx <= SR; dx++) {
       const xx = tx + dx, yy = ty + dy, v = MapGen.inB(xx, yy) ? terr[yy * W + xx] : -1;
       sig = Math.imul(sig, 7) + (v === T.MOUNTAIN ? 1 : isWet(v) ? 2 : v === T.CLIFF ? 3 : v === T.RAMP ? 4 : this._woody(v) ? 5 : 0) | 0;
     }
@@ -1707,18 +1733,18 @@ const Tiers = {
     };
     const here = terr[ti], mcv = isMtn(here) ? this._mtnCorners(tx, ty, terr, land) : null;
     // open ground beside a slope takes its tone from the same corner levels the slope does: one surface, no seam
-    const rcf = !mcv && pp.lightNear[ti] && !pp.rdir[ti] && land(here) ? this._rampCorners(tx, ty, terr) : null;
+    const rcf = pp.lightNear[ti] && !pp.rdir[ti] && here !== T.CLIFF && (land(here) || isMtn(here)) ? true : null;
     let faceN = 0;
     for (let cy = 0; cy < TL; cy++) for (let cx = 0; cx < TL; cx++) {
       const wx = x0 + cx, wy = y0 + cy, q = cy * TL + cx, r = cy + UP, col = cx * L;
       const bay = BY[((wy & 3) << 2) | (wx & 3)] / 16;
       // a ramp owns its tile: nothing else of the tiers is drawn on it
-      if (pp.rdir[ti]) { if (!q) this._rcv = this._rampCorners(tx, ty, terr); this._rampPx(D, q, ti, cx, wx, wy, bay, P); continue; }
+      if (pp.rdir[ti]) { const r2 = this._slopePx(D, q * 4, wx, wy, bay, P); TM[q] = r2 === 'tone' ? 1 : 0; continue; }
       // the pixel's own surface: the highest level it is inside
       let kp = lo;
       for (let k = hi; k > lo; k--) if (ins[k][col + r]) { kp = k; break; }
       // a mountain's own tile too: what its rock leaves bare is the ground it meets (its corners' blend, never the massif's tier)
-      if (rcf) { if (this._slopeLight(D, q * 4, wx, wy, bay)) TM[q] = 1; }
+      if (rcf) { const r2 = this._slopePx(D, q * 4, wx, wy, bay, P); TM[q] = r2 === 'tone' ? 1 : 0; if (r2 === true) continue; }
       else if (here >= 0 && !isWet(here)) { if (mcv) { if (TIER.TINT > 0) { const u = (cx + 0.5) / TL, v = (cy + 0.5) / TL, k = (mcv[0] * (1 - u) + mcv[1] * u) * (1 - v) + (mcv[2] * (1 - u) + mcv[3] * u) * v; if (k > 0) { const o = q * 4; D[o] = 255; D[o + 1] = 248; D[o + 2] = 214; D[o + 3] = Math.min(255, Math.round(TIER.TINT * 255 * k)); TM[q] = 1; } } } else tint(q, kp); }
       let drawn = false;
       if (kp > lo) {
@@ -1781,24 +1807,11 @@ const Tiers = {
           }
           if (side && dS > sw) { rimD = Math.min(rimD, (dS - sw) * 2); side = 0; }
           if (side) {
-            const dt = sw - dS, hang = this._h(wy, 13) < TIER.OVERHANG ? 1 + ((this._h(wy, 14) * this._h(wy, 18) * 4) | 0) : 0;
-            if (dt < hang) put(q, P.grass[Math.max(0, 3 - dt - ((this._h(wy, 15) * 2) | 0))]);
-            else if (dt < hang + TIER.LIP) put(q, this._geoCol(P.rock[side < 0 ? (bay < 0.6 ? 11 : 10) : (bay < 0.6 ? 9 : 8)]));
-            else if (this._tex && TIER.ROCK_TEX) {
-              const X = this._tex, span = Math.max(1, sw - hang - TIER.LIP);
-              const row = Math.min(X.h - 1, Math.floor((dt - hang - TIER.LIP) * X.h / span));
-              const xc = (((wy + ((this._h(wx >> 5, 61) * 97) | 0)) % X.w) + X.w) % X.w, o = (row * X.w + xc) * 3, o4 = q * 4;
-              const f = side < 0 ? 1 + TIER.SIDE_LIT : 1 - TIER.SIDE_SHADE;
-              D[o4] = Math.min(255, X.t[o] * f) | 0; D[o4 + 1] = Math.min(255, X.t[o + 1] * f) | 0; D[o4 + 2] = Math.min(255, X.t[o + 2] * f) | 0; D[o4 + 3] = 255;
-              this._faceFx(D, q, wy, dt, sw, P);
-              if (dS <= 2) dark(q, dS === 1 ? 0.4 : 0.2);                      // its foot, in the low ground's shade
-            } else {
-              const t2 = dS / sw;
-              let ix = side > 0 ? 3 + Math.round(t2 * 2) : 6 + Math.round(t2 * 2);
-              if (((wy + ((this._h(wx >> 2, 9) * 5) | 0)) % (TIER.STRATA | 0 || 5)) === 0) ix -= 2;
-              if (dS === 1) ix = side > 0 ? 1 : 3;
-              put(q, P.rock[ix < 0 ? 0 : ix > 11 ? 11 : ix]);
-            }
+            // an east or west drop is a rocky bank, the plateau's own edge seen side-on (never a standing slab)
+            this._bankLv = kp - Math.min(1, (sw - dS + 1) / sw);
+            this._bankW = sw; this._bankTop = sw - dS; this._bankFoot = dS - 1;
+            this._bankPx(D, q * 4, Math.max(0, Math.min(1, 1 - (dS - 1) / sw)), side > 0 ? -1 : 1, 0, wx, wy, bay, P, 1);
+            TM[q] = 0;
             drawn = true; faceN++;
           }
         }
@@ -1890,7 +1903,14 @@ const Tiers = {
     }
     // A CLIFF THAT SHOWS NO FACE (a slope's shoulder, a corner the rock bends round) still stops every foot: it
     // wears an outcrop of the world's rock — a few boulders on its tile — so no rock is ever drawn as open ground
-    if (here === T.CLIFF && faceN < 40) this._outcrop(D, TM, tx, ty, P);
+    // …but only where the tile meets no lower ground of its own: a cliff over a drop (its face may hang below its
+    // tile's middle, or a sea cliff's be cut short by the shore) is the top of that drop, never a row of boulders
+    if (here === T.CLIFF && faceN < 40) {
+      let drop = false;
+      for (const j of [ti + W, ti - 1, ti + 1, ti - W]) { const v = terr[j];
+        if (v >= 0 && v !== T.RAMP && v !== T.MOUNTAIN && v !== T.CLIFF && pe[j] < pe[ti]) { drop = true; break; } }
+      if (!drop) this._outcrop(D, TM, tx, ty, P);
+    }
     for (let o = 3; o < D.length; o += 4) if (D[o]) { any = true; break; }
     // over the V4/V5 ground the tone alone goes under what stands on the tile; the rock, the stones and the shade over it
     let U = null;
@@ -1983,37 +2003,74 @@ const Tiers = {
   // forget everything worked out from the dials (the bench calls it before a re-bake)
   reset() { this._prepFor = null; this._bits = [null, null, null, null, null, null]; this._done = [null, null, null, null, null, null]; this._tile = new Map(); this._brinks = new Map(); this._ver = (this._ver || 0) + 1; },
   _bay(wx, wy) { return [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5][((wy & 3) << 2) | (wx & 3)] / 16; },
-  _rampPx(D, q, i, cx, wx, wy, bay, P) {
-    const cy = q >> 5;
-    const o = q * 4, put = c => { D[o] = c[0]; D[o + 1] = c[1]; D[o + 2] = c[2]; D[o + 3] = 255; };
-    // where on the slope: the levels at its four corners blended (shared with every tile round it), 0 at its top
-    const rc = this._rcv, u = (cx + 0.5) / 32, w = (cy + 0.5) / 32;
-    const hv = (rc[0] * (1 - u) + rc[1] * u) * (1 - w) + (rc[2] * (1 - u) + rc[3] * u) * w;
-    const lo = Math.min(rc[0], rc[1], rc[2], rc[3]), hi = Math.max(rc[0], rc[1], rc[2], rc[3]);
-    const f = hi - lo > 0.05 ? (hv - lo) / (hi - lo) : 0.5, a = 1 - f;
-    // its shoulders: how near the rock it was cut out of (a cliff beside it)
-    let edge = 99; const W = CFG.W, tr = S.map.seenTerrain || S.map.terrain;
-    if (tr[i - 1] === T.CLIFF) edge = Math.min(edge, cx); if (tr[i + 1] === T.CLIFF) edge = Math.min(edge, 31 - cx);
-    if (tr[i - W] === T.CLIFF) edge = Math.min(edge, cy); if (tr[i + W] === T.CLIFF) edge = Math.min(edge, 31 - cy);
-    const shoulder = Math.max(0, 1 - edge / 14);
-    // a boulder or two on its shoulders, where the rock either side was cut back (on a jittered lattice, never a row)
-    if (edge < 11) {
-      const gx = Math.floor((wx + 51) / 7), gy = Math.floor((wy + 37) / 6), hb = this._h(gx * 13 + 7, gy * 11 + 3);
-      if (hb < 0.55 * shoulder + 0.05) {
-        const bx = gx * 7 - 51 + 1.5 + this._h(gx, gy + 91) * 3.5, by = gy * 6 - 37 + 1.5 + this._h(gx + 47, gy) * 2.5;
-        const rx = 1.6 + this._h(gx + 5, gy + 9) * 1.4, ry = 1.2 + this._h(gx + 9, gy + 5) * 0.9, ex = (wx - bx) / rx, ey = (wy - by) / ry;
-        const e2 = ex * ex + ey * ey;
-        if (e2 <= 1) { put(this._geoCol(P.rock[ey < -0.35 ? (bay < 0.6 ? 10 : 9) : ey < 0.3 ? (ex < 0 ? 7 : 6) : 3])); return; }
-        if (ey > 1 && ey < 2.1 && Math.abs(ex) < 0.8) { D[o] = 8; D[o + 1] = 12; D[o + 2] = 6; D[o + 3] = 96; return; }   // its shadow
-      }
+  _rampPx(D, q, i, cx, wx, wy, bay, P) { return this._slopePx(D, q * 4, wx, wy, bay, P); },
+  /* A SLOPE IS READ OFF THE ONE SMOOTHED SURFACE (hb), never its tile: the level at the pixel, its fraction between
+     two tiers the place on the bank (the bank lies where the surface is between BANK_IN and 1 - BANK_IN of the way
+     down), the surface's gradient its facing. The same on a slope's tile and on the ground two tiles round it, so the
+     bank's outline is a smooth contour that curves round the slope's ends, never a tile's staircase. */
+  _slopePx(D, o, wx, wy, bay, P) {
+    const h = this._hS(wx, wy, 2) + (this._n2(wx, wy) - 0.5) * TIER.BANK_WANDER, G = 4;
+    const gx = (this._hS(wx + G, wy, 2) - this._hS(wx - G, wy, 2)), gy = (this._hS(wx, wy + G, 2) - this._hS(wx, wy - G, 2));
+    const top = Math.ceil(h - 1e-4), fr = top - h, BI = TIER.BANK_IN;
+    this._bankLv = h;
+    if (top > 0 && fr > BI && fr < 1 - BI && Math.hypot(gx, gy) > 0.02)
+      { const gp = Math.hypot(gx, gy) / (2 * G); this._bankTop = (fr - BI) / gp; this._bankFoot = (1 - BI - fr) / gp; this._bankW = (1 - 2 * BI) / gp;
+        return this._bankPx(D, o, (fr - BI) / (1 - 2 * BI), gx, gy, wx, wy, bay, P, 0); }
+    if (TIER.TINT <= 0 || h <= 0) return false;
+    D[o] = 255; D[o + 1] = 248; D[o + 2] = 214; D[o + 3] = Math.min(255, Math.round(TIER.TINT * 255 * h));
+    return 'tone';
+  },
+  /* A BANK: the edge of the high ground where it is not a rock face the camera looks at — a walkable slope, and
+     an east or west drop (build 266 — operator: the plateau's edges "just look like random rock formations").
+     One continuous embankment round the plateau, laid OVER the ground in translucent strokes so the ground's own
+     grass shows through: a lit lip along its brow, the bank in its own light (facing the sun in the north-west lit,
+     facing away in shade), short hachures running down it on a lattice along the contour (an old map's way of
+     drawing a slope, never a row of stones), a shade at its foot. `rocky` (an east or west CLIFF) carries grey
+     scree streaks in the hachures and a little more shade: the same bank, too steep to climb. */
+  _bankPx(D, o, s, gx, gy, wx, wy, bay, P, rocky) {
+    const gl = Math.hypot(gx, gy) || 1, nx = gx / gl, ny = gy / gl;     // uphill
+    const lt = (nx + ny) * 0.7071;                                       // >0 faces the sun (rises to the south-east)
+    const along = wx * -ny + wy * nx;                                    // the contour's own coordinate
+    const sp = TIER.HACH_SP, k = Math.floor(along / sp), fr = along - k * sp;
+    const s0 = 0.1 + this._h(k, 77) * 0.22, s1 = 0.5 + this._h(k, 79) * 0.38;
+    let c = null, a = 0;
+    const dTop = this._bankTop != null ? this._bankTop : s * 24, dFoot = this._bankFoot != null ? this._bankFoot : (1 - s) * 24;
+    this._bankTop = this._bankFoot = null;
+    if (dTop < TIER.BANK_LIP) { c = [226, 234, 158]; a = TIER.BANK_LIT * (dTop < TIER.BANK_LIP * 0.5 ? 1 : 0.55); }
+    else if (fr < 1 && s > s0 && s < s1 && this._h(k, 83) < TIER.HACH && this._bankW < 56) { c = rocky ? [70, 64, 58] : [12, 26, 8]; a = TIER.HACH_A * (rocky ? 1.25 : 1) * (lt < 0 ? 1 : 0.65); }
+    else if (dFoot < TIER.BANK_TOE) { c = [8, 14, 6]; a = TIER.BANK_SHADE * (dFoot < TIER.BANK_TOE * 0.5 ? 1 : (bay < 0.5 ? 0.7 : 0.45)); }
+    else {
+      const sh = TIER.BANK_BODY * (0.6 + 0.4 * s) + (lt < 0 ? TIER.BANK_SHADE * Math.min(1, -lt * 1.4) * (0.55 + 0.45 * s) : 0);
+      const li = lt > 0 ? TIER.BANK_LIT * 0.55 * Math.min(1, lt * 1.4) * (1 - s) : 0;
+      if (sh > li) { c = [8, 14, 6]; a = sh; } else if (li > 0) { c = [250, 244, 196]; a = li; }
+      if (rocky && this._h(Math.floor(wx / 2), Math.floor(wy / 2) + 311) < 0.06) { const pc = this._geoCol(P.rock[5 + ((this._h(wx, wy + 5) * 4) | 0)]); c = pc; a = 0.85; }
     }
-    // stones crumbled down from the lip: most at the top and on the shoulders
-    const pb = this._pebble(wx, wy, TIER.SLOPE_STONES * (0.45 + (1 - a) * 0.8 + shoulder * 1.4), 29);
-    if (pb >= 0) { put(this._geoCol(P.rock[pb])); return; }
-    this._slopeLight(D, o, wx, wy, bay);
+    // the tier's tone under it, graded from the top's to the foot's
+    const aT = Math.max(0, Math.min(1, TIER.TINT * this._bankLv));
+    if (!c) c = [255, 248, 214], a = 0;
+    const oa = a + aT * (1 - a);
+    if (oa <= 0.004) return false;
+    D[o] = Math.round((c[0] * a + 255 * aT * (1 - a)) / oa); D[o + 1] = Math.round((c[1] * a + 248 * aT * (1 - a)) / oa);
+    D[o + 2] = Math.round((c[2] * a + 214 * aT * (1 - a)) / oa); D[o + 3] = Math.round(oa * 255);
+    return true;
+  },
+  /* THE SLOPE UNDER A MAN'S FEET (R.climbPose): the once-smoothed surface's gradient at a tile point, in levels a
+     tile (east, south) — 0 on a tier's flat, about 0.5-1 on a bank. Asked only of a world already painted. */
+  slopeAt(x, y) {
+    if (!S || !S.map || !S.map.tiered || !this._pp || this._prepFor !== S.map || !this._pp.h1) return null;
+    const wx = x * 32, wy = y * 32, G = 8;
+    return { gx: (this._hS(wx + G, wy, 2) - this._hS(wx - G, wy, 2)) * 32 / (2 * G), gy: (this._hS(wx, wy + G, 2) - this._hS(wx, wy - G, 2)) * 32 / (2 * G) };
+  },
+  // a smooth 2D value noise (two octaves, 0..1) in world px: the bank's outline wanders on it
+  _n2(wx, wy) {
+    const o = (S, k) => { const u = wx / S, v = wy / S, x0 = Math.floor(u), y0 = Math.floor(v); let fx = u - x0, fy = v - y0;
+      fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+      const a = this._h(x0 + k, y0), b = this._h(x0 + 1 + k, y0), c = this._h(x0 + k, y0 + 1), d = this._h(x0 + 1 + k, y0 + 1);
+      return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy; };
+    return o(26, 401) * 0.7 + o(9, 733) * 0.3;
   },
   _hS(wx, wy, lin) {
-    const W = CFG.W, H = CFG.H, hs = lin ? this._pp.hb : this._pp.hs, u = wx / 32 - 0.5, v = wy / 32 - 0.5, x0 = Math.floor(u), y0 = Math.floor(v);
+    const W = CFG.W, H = CFG.H, hs = lin === 2 ? this._pp.h1 : lin ? this._pp.hb : this._pp.hs, u = wx / 32 - 0.5, v = wy / 32 - 0.5, x0 = Math.floor(u), y0 = Math.floor(v);
     let fx = u - x0, fy = v - y0; if (!lin) { fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); }
     const xa = x0 < 0 ? 0 : x0 >= W ? W - 1 : x0, xb = x0 + 1 >= W ? W - 1 : x0 + 1 < 0 ? 0 : x0 + 1, ya = y0 < 0 ? 0 : y0 >= H ? H - 1 : y0, yb = y0 + 1 >= H ? H - 1 : y0 + 1 < 0 ? 0 : y0 + 1;
     const a = hs[ya * W + xa], b = hs[ya * W + xb], c = hs[yb * W + xa], d = hs[yb * W + xb];

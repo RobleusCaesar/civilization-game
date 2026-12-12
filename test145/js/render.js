@@ -7667,19 +7667,72 @@ const R = {
        soft edge survives, lying entirely in the fog beyond it (the blur
        already lightened those tiles by averaging in the clear ones), and the
        two bilinear upscales still ramp the last step across a tile. */
-    {
-      const W = CFG.W, n = W * CFG.H, im = g.getImageData(0, 0, W, CFG.H), d = im.data;
-      for (let i = 0; i < n; i++) if (S.map.explored[i] && G.vis && G.vis[i]) d[i * 4 + 3] = 0;
-      g.putImageData(im, 0, 0);
-    }
-    const scale = 4, bw = CFG.W * scale, bh = CFG.H * scale;
+    /* …THROUGH ROUND, SOFT CUTS, NEVER A TILE'S SQUARE (build 266 — operator,
+       with a phone shot at night: "a white rectangle… the fade of the light
+       and dark shadow regions looks squared and pixelated; it should be a
+       smooth fade"). Clearing the visible tiles in the 1px/tile buffer put a
+       hard step on every tile edge, and the bilinear upscale turned the
+       vision's staircase into a blocky lit rectangle. The base fog (blurred
+       above) is carried up to FOG_SC px a tile first, and the ground in sight
+       is cut out of it there: a tile with nothing but sight round it is
+       cleared whole (its edges meet other clear ground), and a tile on the
+       edge of sight by a SOFT DISC (FOG_CUT: clear to `core` tiles from its
+       centre, fading to nothing at `r`), so the lit area's outline is the
+       union of round discs — a smooth contour — and every visible tile's
+       centre is still clear. One small disc sprite, drawImage'd: a few
+       hundred blits at the edge of sight. */
+    const scale = this.FOG_SC, bw = CFG.W * scale, bh = CFG.H * scale;
     if (!this.fogBlurCv) this.fogBlurCv = document.createElement('canvas');
-    if (this.fogBlurCv.width !== bw) { this.fogBlurCv.width = bw; this.fogBlurCv.height = bh; }
+    if (this.fogBlurCv.width !== bw || this.fogBlurCv.height !== bh) { this.fogBlurCv.width = bw; this.fogBlurCv.height = bh; }
     const bg = this.fogBlurCv.getContext('2d');
+    bg.globalCompositeOperation = 'source-over';
     bg.clearRect(0, 0, bw, bh);
     bg.imageSmoothingEnabled = true;
     bg.drawImage(this.fogCv, 0, 0, CFG.W, CFG.H, 0, 0, bw, bh);
+    if (G.vis) {
+      const W = CFG.W, H = CFG.H, ex = S.map.explored, v = G.vis;
+      const seen = i => ex[i] && v[i];
+      const disc = this._fogDisc();
+      const half = disc.width / 2;
+      bg.globalCompositeOperation = 'destination-out';
+      bg.fillStyle = '#000';
+      for (let y = 0; y < H; y++) {
+        let run = -1;
+        for (let x = 0; x <= W; x++) {
+          const i = y * W + x;
+          let inner = false;
+          if (x < W && seen(i)) {
+            inner = x > 0 && y > 0 && x < W - 1 && y < H - 1 &&
+              seen(i - 1) && seen(i + 1) && seen(i - W) && seen(i + W) &&
+              seen(i - W - 1) && seen(i - W + 1) && seen(i + W - 1) && seen(i + W + 1);
+            if (!inner) bg.drawImage(disc, (x + 0.5) * scale - half, (y + 0.5) * scale - half);
+          }
+          if (inner) { if (run < 0) run = x; }
+          else if (run >= 0) { bg.fillRect(run * scale, y * scale, (x - run) * scale, scale); run = -1; }
+        }
+      }
+      bg.globalCompositeOperation = 'source-over';
+    }
     this.fogDirty = false;
+  },
+
+  FOG_SC: 8,                               // fog buffer px a tile (the cut-outs' resolution)
+  FOG_CUT: { core: 0.6, r: 2.1 },        // the edge-of-sight disc: clear to core, gone at r (tiles)
+  _fogDisc() {
+    const sc = this.FOG_SC, C = this.FOG_CUT, key = sc + ':' + C.core + ':' + C.r;
+    if (this._fogDiscC && this._fogDiscK === key) return this._fogDiscC;
+    const rad = Math.ceil(C.r * sc), cv = document.createElement('canvas');
+    cv.width = cv.height = rad * 2;
+    const g = cv.getContext('2d'), gr = g.createRadialGradient(rad, rad, 0, rad, rad, C.r * sc);
+    const c0 = C.core / C.r;
+    gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(c0, 'rgba(0,0,0,1)');
+    for (let k = 1; k <= 6; k++) {                // a smoothstep, in stops
+      const t = k / 6, a = 1 - t * t * (3 - 2 * t);
+      gr.addColorStop(c0 + (1 - c0) * t, 'rgba(0,0,0,' + a.toFixed(3) + ')');
+    }
+    g.fillStyle = gr; g.fillRect(0, 0, rad * 2, rad * 2);
+    this._fogDiscC = cv; this._fogDiscK = key;
+    return cv;
   },
 
   // separable box blur on premultiplied alpha — the engine-proof feather
@@ -16982,11 +17035,35 @@ const R = {
   // the walk phase in [0, 1), advanced by the ground covered since last asked
   walkPhase(u) {
     let m = this._walkPh.get(u);
-    if (!m) { m = { x: u.x, y: u.y, ph: ((u.id || 0) * 0.618) % 1 }; this._walkPh.set(u, m); return m.ph; }
-    const d = Math.hypot(u.x - m.x, u.y - m.y);
+    if (!m) { m = { x: u.x, y: u.y, ph: ((u.id || 0) * 0.618) % 1, vx: 0, vy: 0 }; this._walkPh.set(u, m); return m.ph; }
+    const dx = u.x - m.x, dy = u.y - m.y, d = Math.hypot(dx, dy);
     m.x = u.x; m.y = u.y;
-    if (d > 0 && d <= 1) m.ph = (m.ph + d / this.walkStride(u)) % 1;
+    if (d > 0 && d <= 1) {
+      m.vx = m.vx * 0.6 + (dx / d) * 0.4; m.vy = m.vy * 0.6 + (dy / d) * 0.4;   // the way he is going, eased
+      // on a slope the steps shorten going up and lengthen coming down (R.climbPose)
+      const c = this.climbPose(u, m);
+      m.ph = (m.ph + d / (this.walkStride(u) * (c ? c.stride : 1))) % 1;
+    }
     return m.ph;
+  },
+  /* A MAN CLIMBS A SLOPE (build 266 — operator: "there also needs to be an animation change when characters are
+     going up a plateau, otherwise it breaks the illusion of elevation"). Walking over a bank of the high ground
+     (Tiers.slopeAt: the smoothed surface's gradient under his feet), a unit going UP takes shorter steps, leans
+     into the climb (stooped, his top carried forward the way he goes) and pushes up off each step; going DOWN he
+     takes longer steps, leans back and drops a little on each. A picture only: his speed, his path and every tap
+     (R.unitHit) are untouched; the same for every walker, never a hull. Render state (the walk's WeakMap). */
+  CLIMB: { min: 0.12, full: 0.36, upStride: 0.62, downStride: 1.18, lean: 0.18, stoop: 0.1, push: 2.6 },
+  climbPose(u, m) {
+    if (!S.map || !S.map.tiered || typeof Tiers === 'undefined' || !Tiers.slopeAt) return null;
+    if (typeof Units !== 'undefined' && Units.isNaval && Units.isNaval(u)) return null;
+    m = m || this._walkPh.get(u); if (!m) return null;
+    const vl = Math.hypot(m.vx, m.vy); if (vl < 0.3) return null;
+    const sl = Tiers.slopeAt(u.x, u.y); if (!sl) return null;
+    const mag = Math.hypot(sl.gx, sl.gy), C = this.CLIMB; if (mag < C.min) return null;
+    const up = (m.vx * sl.gx + m.vy * sl.gy) / (vl * mag);       // 1 straight up the slope, -1 straight down
+    const k = Math.min(1, (mag - C.min) / (C.full - C.min)) * Math.min(1, Math.abs(up) * 1.6);
+    if (k < 0.05) return null;
+    return { up: up > 0, k, vx: m.vx / vl, stride: up > 0 ? 1 + (C.upStride - 1) * k : 1 + (C.downStride - 1) * k };
   },
   unitSprite(u) {
     /* CHARACTER-CLASS PNG SHEETS (Assets.unitArt — animals first, the
@@ -18523,6 +18600,15 @@ const R = {
         // taken in hand he gives, and a pop springs him up out of the ground — about his soles (js/goldfx.js)
         const gz = gUr && gFx ? gFx.zoom(gUr, gNow) : null;
         if (gz) { const px = wx * TL, py = dy0 + D; g.save(); g.translate(px, py); g.scale(gz.sx, gz.sy); g.translate(-px, -py); }
+        // climbing a slope he leans into it and pushes off each step; coming down he leans back (R.climbPose)
+        const cl = this.unitPose(u) === 'walk' ? this.climbPose(u) : null;
+        if (cl) {
+          const C = this.CLIMB, st = Math.abs(Math.sin(this.walkPhase(u) * Math.PI * 2)), px = wx * TL, py = dy0 + D;
+          const kx = (cl.up ? 1 : -0.6) * C.lean * cl.k * cl.vx, sy = 1 - (cl.up ? C.stoop : C.stoop * 0.4) * cl.k;
+          const lift = (cl.up ? -st * C.push : st * C.push * 0.45) * cl.k;
+          g.save(); g.translate(px, py + lift); g.transform(1 + (1 - sy) * 0.4, 0, -kx, sy, 0, 0); g.translate(-px, -py);
+          this._climbG = true;
+        } else this._climbG = false;
         /* A CARD'S OWN PEOPLE wear their own look (js/deckfx-army.js): the
            spectral host translucent and shimmering, a war-wolf's collar in the
            tribe's dye, a veteran's rank. Draw time only — the frame tapped
@@ -18539,6 +18625,7 @@ const R = {
         // a blow just taken: one white beat over the sprite (js/battlefx.js)
         if (bfx && !u.spectral) bfx.drawFlash(g, u, img, dx0, dy0, D, D);
         if (gUr && gFx && gFx.flash) gFx.flash(g, gUr);
+        if (this._climbG) { g.restore(); this._climbG = false; }
         if (gz) g.restore();
       }
       if (gUr) this.gringOver(g, gUr);
