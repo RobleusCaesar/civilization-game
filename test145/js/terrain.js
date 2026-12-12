@@ -83,6 +83,17 @@
         for (let i = 0; i < W * H; i++) tz[i] = terr[i] === T.RAMP ? Math.max(0, e[i] - 0.5) : e[i];
         F.tz = tz; F.tzK = Float32Array.of(TIER.CORE_LIFT, TIER.CORE_DRY);
       }
+      /* THE HIGH GROUND IS BARREN (operator, scoring v2: "the plateau looks the same as below,
+         maybe it should tend more rocky ground and barren, less vegetation"): F.tb, per tile, how
+         barren it is — BARREN_BASE over a whole tier, rising to 1 at its edge over BARREN_FADE
+         tiles, a little more a tier higher; a hidden clearing in a wood is spared (the trees keep
+         it green). A smooth field (the step itself is the painter's rock), so the core's ground
+         eases from the rocky lip into the tier; the low ground has none. */
+      if (S.map && S.map.tiered && S.map.elev && typeof Tiers !== 'undefined' && TIER.BARREN && Tiers.barrenField) {
+        const tb = Tiers.barrenField(S.map.elev, terr, W, H);
+        for (let i = 0; i < W * H; i++) if (tb[i]) tb[i] *= Math.max(0.3, Math.min(1, (F.dForest[i] - 0.5) / 2.5));
+        F.tb = tb; F.tbK = Float32Array.of(TIER.BARREN_DRY, TIER.BARREN_GEO);
+      }
       F.dMoat = mk(t => t === T.MOAT);
       F.dSea = mk(t => t === T.WATER);
       F.dWet = mk(t => t === T.WATER || t === T.MOAT);
