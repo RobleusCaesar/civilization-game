@@ -900,6 +900,8 @@ const MapGen = {
        ground on your own island, PLANT what the island does not hold —
        never annex the isle across the strait. */
     var seaStarts = false;
+    // the high ground is barren: fewer woods and bushes on it, most at its lip (js/tiers.js, Tiers.thin)
+    if (elev && Tiers.thin) Tiers.thin(t, elev, W, H, { seed: seedStr, player, ai, scarce: scarce.terrain }, null);
     // a ramp's way up and way down are kept clear of what was painted since (js/tiers.js)
     if (elev) Tiers.clearApproaches(t, elev, W, H);
     {

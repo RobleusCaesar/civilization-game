@@ -144,8 +144,9 @@ async function page(q) {
             }
             if (v === T.CLIFF) { let low = false; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const j = i + dy * W + dx; if (e[j] < e[i] && t[j] !== T.MOUNTAIN) low = true; } if (!low) cliffNoLow++; }
             // two flat walkable tiles side by side on different tiers: a step with no cliff
+            // (a step between two woods stays wood, drawn as none: Tiers.settle's rule, never a leak)
             if (v !== T.CLIFF && v !== T.RAMP && v !== T.WATER && v !== T.MOUNTAIN && v !== T.MOAT)
-              for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) { const j = i + dy * W + dx, u = t[j]; if (u !== T.CLIFF && u !== T.RAMP && u !== T.WATER && u !== T.MOUNTAIN && u !== T.MOAT && e[j] !== e[i] && MapGen.onBoard(x + dx, y + dy)) levelLeak++; }
+              for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) { const j = i + dy * W + dx, u = t[j]; if (u !== T.CLIFF && u !== T.RAMP && u !== T.WATER && u !== T.MOUNTAIN && u !== T.MOAT && !(v === T.FOREST && u === T.FOREST) && e[j] !== e[i] && MapGen.onBoard(x + dx, y + dy)) levelLeak++; }
           }
           const seats = [a.player, a.ai].filter(Boolean);
           for (const s of seats) { const se = e[(s.y + 1) * W + s.x + 1];
@@ -300,7 +301,79 @@ async function page(q) {
   ck('aManUnderTheBrowShowsHisTopHalf', !!v2.brow && v2.brow.hid != null && v2.brow.hid >= 0.25 && v2.brow.hid <= 0.75, v2.browSeed + ' ' + JSON.stringify(v2.brow));
   ck('andNothingIsBuiltUnderIt', !!v2.brow && v2.brow.place.ok === false && v2.brow.place.code === 'tier', JSON.stringify(v2.brow && v2.brow.place));
   ck('aWoodedStepFelledLeavesItsRock', v2.spent.step === true && v2.spent.flat === true, v2.stepSeed + ' ' + JSON.stringify(v2.spent));
-  ck('aRampIsAFootpathNotARoad', v2.rampRoad === 0 && v2.rampTrack === 0, 'RAMP_ROAD ' + v2.rampRoad + ', road tiles on ramps ' + v2.rampTrack);
+  ck('aRampIsASlopeNotARoad', v2.rampRoad === 0 && v2.rampTrack === 0, 'RAMP_ROAD ' + v2.rampRoad + ', road tiles on ramps ' + v2.rampTrack);
+
+  /* ---- 5c. v3 (operator, scoring v2: "I like this example's wider slope and it reads as a slope. I don't think
+     we need the skinny path … make all or some of the edges of the plateau slope like that … not able to build on
+     any slopes … more rocky ground and barren, less vegetation") ---- */
+  const v3 = await p.evaluate(() => {
+    const o = {};
+    o.noPath = typeof Tiers._pathAt === 'undefined' && TIER.RAMP_PATH === undefined && TIER.RAMP_ZIG === undefined;
+    // the passes: two to four wide; on a world with no seat's pass, some of a plateau's long sides are walkable slopes
+    const comps = []; let flanks = 0, flankWorlds = 0, nonChoked = 0, pb = null;
+    for (const size of ['medium', 'large', 'xlarge']) { CFG.W = CFG.H = CFG.SIZES[size]; const W = CFG.W, H = CFG.H;
+      for (let s = 0; s < 9; s++) { const g = MapGen.generate('terr-' + size + '-' + s, 'moderate'); if (!g.elev) continue; const t = g.terrain;
+        if (Tiers.last && !Tiers.last.choked) nonChoked++;
+        const seen = new Uint8Array(W * H); let fl = 0;
+        for (let i = 0; i < W * H; i++) { if (t[i] !== T.RAMP || seen[i]) continue; const q = [i]; seen[i] = 1; let x0 = 99, x1 = -1, y0 = 99, y1 = -1;
+          for (let h = 0; h < q.length; h++) { const c = q[h], x = c % W, y = (c / W) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+            for (const d of [1, -1, W, -W]) { const j = c + d; if (t[j] === T.RAMP && !seen[j]) { seen[j] = 1; q.push(j); } } }
+          comps.push(q.length); if (y1 - y0 > x1 - x0) fl++;
+          // nothing is ever built on a slope
+          if (pb === null) { G.newGame('terr-' + size + '-' + s, 'moderate', size); S.map.explored.fill(1); const x = q[0] % W, y = (q[0] / W) | 0; pb = Bld.canPlace('P', 'house', x, y, { noCost: true, noSeal: true, free: true }); CFG.W = CFG.H = CFG.SIZES[size]; }
+        }
+        flanks += fl; if (fl) flankWorlds++; } }
+    o.pass = { n: comps.length, wide: comps.filter(v => v >= 2).length, sizes: comps.sort((a, b) => a - b).join(','), flanks, flankWorlds, nonChoked, place: pb && { ok: pb.ok, code: pb.code } };
+    // the high ground is barren: the barren field rides the ground's fields where there are tiers, nothing on the low ground,
+    // most at the lip; and the woods and bushes up there are thinned (never the seats' floors)
+    { let seed = null; for (let s = 0; s < 60 && !seed; s++) { CFG.W = CFG.H = CFG.SIZES.large; const g = MapGen.generate('terr-t' + s, 'moderate'); if (g.elev && g.elev.filter(v => v > 0).length > 60) seed = 'terr-t' + s; }
+      G.newGame(seed, 'moderate', 'large'); const W = CFG.W, H = CFG.H, e = S.map.elev, t = S.map.terrain;
+      const tb = Tiers.barrenField(e, t, W, H); let low = 0, lip = [], deep = [];
+      for (let i = 0; i < W * H; i++) { if (!e[i]) { if (tb[i]) low++; continue; } if (t[i] === T.MOUNTAIN || t[i] === T.WATER) continue;
+        const x = i % W, y = (i / W) | 0; let d = 99; for (let yy = -6; yy <= 6; yy++) for (let xx = -6; xx <= 6; xx++) { const j = (y + yy) * W + x + xx; if (j < 0 || j >= W * H || t[j] === T.MOUNTAIN || t[j] === T.WATER) continue; if (e[j] < e[i]) d = Math.min(d, Math.max(Math.abs(xx), Math.abs(yy))); }
+        if (d === 1) lip.push(tb[i]); else if (d >= 3 && d < 99) deep.push(tb[i]); }
+      const m = a => a.length ? a.reduce((p, v) => p + v, 0) / a.length : -1;
+      let inFields = null; if (typeof TerrainX !== 'undefined' && TerrainX.buildFields) { const keep = TerrainX.F; TerrainX.buildFields(); inFields = !!TerrainX.F.tb; const sv = S.map.tiered; S.map.tiered = false; TerrainX.buildFields(); const none = !TerrainX.F.tb; S.map.tiered = sv; TerrainX.F = keep; inFields = inFields && none; }
+      o.barren = { seed, low, lip: +m(lip).toFixed(2), deep: +m(deep).toFixed(2), nDeep: deep.length, inFields }; }
+    { let up0 = 0, up1 = 0, seatSame = true, worlds = 0; const keep = Tiers.THIN;
+      for (let s = 0; s < 40 && worlds < 8; s++) { CFG.W = CFG.H = CFG.SIZES.large; const W = CFG.W;
+        Tiers.THIN = 0; const a = MapGen.generate('terr-v' + s, 'moderate'); Tiers.THIN = keep; const b2 = MapGen.generate('terr-v' + s, 'moderate');
+        if (!a.elev || !b2.elev) continue; worlds++;
+        const veg = v => v === T.FOREST || v === T.FERTILE;
+        for (let i = 0; i < W * W; i++) { if (a.elev[i] > 0 && veg(a.terrain[i])) up0++; if (b2.elev[i] > 0 && veg(b2.terrain[i])) up1++; }
+        for (const q of [a.player, a.ai].filter(Boolean)) for (let yy = -Tiers.SEAT_R; yy <= Tiers.SEAT_R; yy++) for (let xx = -Tiers.SEAT_R; xx <= Tiers.SEAT_R; xx++) { const j = (q.y + 1 + yy) * W + q.x + 1 + xx; if (j >= 0 && j < W * W && a.terrain[j] !== b2.terrain[j]) seatSame = false; } }
+      Tiers.THIN = keep; o.thin = { worlds, unthinned: up0, thinned: up1, seatSame }; }
+    // the wash lies under what stands on the ground (a bush keeps its colours) over the V4 ground, over it on the classic
+    { const find = (t, e, W, H) => { for (let i = 0; i < t.length; i++) { const x = i % W, y = (i / W) | 0; if (x < 2 || y < 2 || x > W - 3 || y > H - 3 || t[i] !== T.GRASS || e[i] !== 1) continue; let ok = true; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const j = i + dy * W + dx; if (e[j] !== 1 || t[j] !== T.GRASS) ok = false; } if (ok) return i; } return -1; };
+      for (let s = 0; s < 60; s++) { CFG.W = CFG.H = CFG.SIZES.large; const g = MapGen.generate('terr-t' + s, 'moderate'); if (g.elev && find(g.terrain, g.elev, CFG.W, CFG.H) >= 0) { G.newGame('terr-t' + s, 'moderate', 'large'); break; } }
+      const W = CFG.W, i = find(S.map.terrain, S.map.elev, W, CFG.H), keep = typeof TerrainX !== 'undefined' ? TerrainX._painted : undefined;
+      const run = layer => { if (typeof TerrainX !== 'undefined') TerrainX._painted = layer; Tiers._tile && Tiers._tile.clear();
+        const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'); g.fillStyle = '#ff0000'; g.fillRect(4, 4, 2, 2);
+        g.translate(-(i % W) * 32, -((i / W) | 0) * 32); Tiers.paint(g, i % W, (i / W) | 0); const d = g.getImageData(0, 0, 32, 32).data, k = (4 * 32 + 4) * 4;
+        return { red: [d[k], d[k + 1], d[k + 2]].join(','), wash: d[(20 * 32 + 20) * 4 + 3] }; };
+      o.under = i < 0 ? null : { layer: run(true), classic: run(false) }; if (typeof TerrainX !== 'undefined') TerrainX._painted = keep; Tiers._tile && Tiers._tile.clear(); }
+    // the rock's foot and the passes take the tone of the ground they meet: no wash steps at a mountain tile's or a
+    // pass's edge beside flat ground (the massif's top tier on a bare foot read as a pale square)
+    { let worst = 0, n = 0; const keep = typeof TerrainX !== 'undefined' ? TerrainX._painted : undefined; if (typeof TerrainX !== 'undefined') TerrainX._painted = true;
+      for (let s = 0; s < 40 && n < 300; s++) { CFG.W = CFG.H = CFG.SIZES.large; const g = MapGen.generate('terr-m' + s, 'moderate'); if (!g.elev) continue; G.newGame('terr-m' + s, 'moderate', 'large');
+        const W = CFG.W, H = CFG.H, t = S.map.terrain, e = S.map.elev, pp = Tiers._prep(); Tiers._tile && Tiers._tile.clear();
+        const at = (x, y, px, py) => { const c = document.createElement('canvas'); c.width = c.height = 32; const gg = c.getContext('2d'); gg.translate(-x * 32, -y * 32); Tiers.paint(gg, x, y); return gg.getImageData(px, py, 1, 1).data[3]; };
+        for (let y = 2; y < H - 2 && n < 300; y++) for (let x = 2; x < W - 2 && n < 300; x++) { const i = y * W + x; if (t[i] !== T.MOUNTAIN && t[i] !== T.RAMP) continue;
+          for (const [dx, dy, ax, ay, bx, by] of [[1, 0, 31, 16, 0, 16], [-1, 0, 0, 16, 31, 16], [0, 1, 16, 31, 16, 0]]) { const j = i + dy * W + dx;
+            if (t[j] !== T.GRASS || pp.busy[j]) continue;
+            const a = at(x, y, ax, ay), b2 = at(x + dx, y + dy, bx, by); if (a === 255) continue;   // rock drawn there: no wash to see
+            n++; worst = Math.max(worst, Math.abs(a - b2)); } } }
+      if (typeof TerrainX !== 'undefined') TerrainX._painted = keep; Tiers._tile && Tiers._tile.clear(); o.seam = { n, worst }; }
+    return o;
+  });
+  ck('noFootpathIsDrawnUpAPass', v3.noPath === true, 'the zigzag path and its dials are gone');
+  ck('aPassIsTwoToFourWide', v3.pass.n > 5 && v3.pass.wide >= v3.pass.n * 0.7, v3.pass.wide + ' of ' + v3.pass.n + ' passes two tiles or more: ' + v3.pass.sizes);
+  ck('andSomeOfAPlateausSidesAreWalkableSlopes', v3.pass.flanks > 0 && v3.pass.flankWorlds > 0, v3.pass.flanks + ' slopes down a side, on ' + v3.pass.flankWorlds + ' of ' + v3.pass.nonChoked + ' worlds with no seat pass');
+  ck('andNothingIsBuiltOnASlope', !!v3.pass.place && v3.pass.place.ok === false, JSON.stringify(v3.pass.place));
+  ck('theHighGroundIsBarrenMostAtItsLip', v3.barren.low === 0 && v3.barren.lip > v3.barren.deep && v3.barren.deep > 0 && v3.barren.inFields !== false, JSON.stringify(v3.barren));
+  ck('andItsWoodsAndBushesAreThinned', v3.thin.worlds >= 4 && v3.thin.thinned < v3.thin.unthinned * 0.85 && v3.thin.seatSame, JSON.stringify(v3.thin));
+  ck('theWashLiesUnderWhatStandsOnTheGround', !!v3.under && v3.under.layer.red === '255,0,0' && v3.under.layer.wash > 0 && v3.under.classic.red !== '255,0,0', JSON.stringify(v3.under));
+  ck('theRocksFootAndThePassesMeetTheGroundsTone', v3.seam.n > 20 && v3.seam.worst <= 10, v3.seam.n + ' edges, the widest step in the wash ' + v3.seam.worst + '/255');
 
   /* ---- 6b. the journey stays flat; 7. the picture ---- */
   const q = await p.evaluate(() => {
@@ -339,6 +412,9 @@ async function page(q) {
     o.mini = R.drawMini.toString().includes('#4a413f');
     // the face wears the drawn rock (js/tiers-rock.js), and its colours are the strip's own
     o.rock = (() => { if (typeof TIER_ROCK === 'undefined') return { has: false }; Tiers._init();
+      // a world with a run of faces to paint (the one in hand may hold only a corner of one)
+      const nf = (t, e, W) => { let n = 0; for (let i = 0; i < t.length - W; i++) if (t[i] === T.CLIFF && e[i + W] < e[i] && t[i + W] !== T.WATER && t[i + W] !== T.MOUNTAIN) n++; return n; };
+      if (nf(S.map.terrain, S.map.elev, CFG.W) < 8) for (let s = 0; s < 60; s++) { CFG.W = CFG.H = CFG.SIZES.large; const g = MapGen.generate('terr-r' + s, 'moderate'); if (g.elev && nf(g.terrain, g.elev, CFG.W) >= 8) { G.newGame('terr-r' + s, 'moderate', 'large'); break; } }
       const pal = new Set(TIER_ROCK.pal), W = CFG.W, t = S.map.terrain, e = S.map.elev; let hit = 0, faces = 0;
       for (let i = 0; i < t.length && faces < 30; i++) { const x = i % W, y = (i / W) | 0;
         if (t[i] !== T.CLIFF || !MapGen.onBoard(x, y) || e[i + W] >= e[i] || t[i + W] === T.WATER || t[i + W] === T.MOUNTAIN) continue; faces++;
