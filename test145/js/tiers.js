@@ -98,8 +98,8 @@ const TIER = {
   BROW_IN: 9,          // px of broken ground on the high side of the brow (stones, tufts: no one walks there)
   BROW_ROCK: 0.16,     // how thick the stones lie along the brow
   // --- the other ways a tier ends -------------------------------------------
-  SIDE_W: 15,          // px of rock on an east or west drop (seen side-on: its bedding runs along the edge)…
-  SIDE_VAR: 3,         // …give or take this, wandering down the drop (never a ruled strip)
+  SIDE_W: 22,          // px of rock on an east or west drop (seen side-on: its bedding runs along the edge)…
+  SIDE_VAR: 4,         // …give or take this, wandering down the drop (never a ruled strip)
   SIDE_LIT: 0.1,       // a drop facing west catches the sun (the light is from the upper left)…
   SIDE_SHADE: 0.3,     // …one facing east is in its own shade
   RIM_W: 2,            // px of dark lip where the high ground drops north into water
@@ -904,6 +904,7 @@ const Tiers = {
       cand[i] = 1; ori[i] = o;
     }
     for (let i = 0; i < N; i++) if (cand[i] && ori[i] < 4) {
+      if (keep && keep[i] && ori[i] !== 3) continue;   // the seat's mesa keeps its rock (the straight-face rule trims it)
       const x = i % W, y = (i / W) | 0, th = (ori[i] === 1 ? E.s : ori[i] === 2 ? E.side : E.n) + (keep && keep[i] ? E.keep : 0);
       if (field(x, y) > th) t[i] = T.RAMP;
     }
@@ -930,6 +931,8 @@ const Tiers = {
     // stray lines, so what is shorter turns to slope (the water's, the rock's and the kept rim's are left alone)
     for (let pass = 0; pass < 2; pass++) for (let i = 0; i < N; i++) {
       if (!cand[i] || t[i] !== T.CLIFF || ori[i] >= 3) continue;
+      // a side face is seen edge-on, a thin line down the land: over open ground a side is slope (the mesa keeps its)
+      if (ori[i] === 2 && !(keep && keep[i])) { t[i] = T.RAMP; continue; }
       const st = ori[i] === 1 ? 1 : W, ok = j => t[j] === T.CLIFF && (!cand[j] || ori[j] === ori[i] || ori[j] === 4);
       let n = 1, a = i - st, b = i + st;
       while (ok(a) && n < 3) { n++; a -= st; }
