@@ -830,11 +830,12 @@
       // the terraces (js/tiers.js): every look of a tier, a cliff and a ramp
       ['TIER', 'FACE_H', 8, 30, 1], ['TIER', 'FACE_VAR', 0, 8, 1], ['TIER', 'WANDER', 0, 8, 0.2], ['TIER', 'LIP', 0, 4, 1],
       ['TIER', 'OVERHANG', 0, 1, 0.02], ['TIER', 'ROCK_TEX', 0, 1, 1], ['TIER', 'STRATA', 3, 10, 1], ['TIER', 'BLOCK', 5, 20, 1],
-      ['TIER', 'CRACKS', 0, 0.5, 0.02], ['TIER', 'SIDE_W', 2, 12, 1], ['TIER', 'RIM_W', 1, 4, 1], ['TIER', 'CREST_W', 0, 6, 1],
+      ['TIER', 'CRACKS', 0, 0.5, 0.02], ['TIER', 'SIDE_W', 2, 24, 1], ['TIER', 'SIDE_VAR', 0, 6, 1], ['TIER', 'SIDE_LIT', 0, 0.5, 0.02], ['TIER', 'SIDE_SHADE', 0, 0.6, 0.02], ['TIER', 'RIM_W', 1, 4, 1], ['TIER', 'CREST_W', 0, 6, 1],
       ['TIER', 'SHADOW_X', 0, 16, 1], ['TIER', 'SHADOW_Y', 0, 24, 1], ['TIER', 'SHADOW_A', 0, 0.8, 0.02],
-      ['TIER', 'SCREE', 0, 1, 0.05], ['TIER', 'SCREE_W', 0, 16, 1], ['TIER', 'SHELF_W', 0, 10, 1],
-      ['TIER', 'RAMP_TAPER', 0, 20, 1], ['TIER', 'RAMP_ROAD', 0, 1, 1], ['TIER', 'RAMP_PATH', 2, 10, 1], ['TIER', 'RAMP_EXT', 0, 20, 1],
+      ['TIER', 'SCREE', 0, 1, 0.05], ['TIER', 'SCREE_W', 0, 16, 1], ['TIER', 'SHELF_W', 0, 10, 1], ['TIER', 'RIM_STONES', 0, 0.8, 0.02], ['TIER', 'RIM_SPAN', 0, 28, 1],
+      ['TIER', 'RAMP_TAPER', 0, 32, 1], ['TIER', 'RAMP_ROAD', 0, 1, 1], ['TIER', 'SLOPE_STONES', 0, 0.6, 0.02],
       ['TIER', 'RAMP_SHADE', 0, 0.6, 0.02], ['TIER', 'TINT', 0, 0.2, 0.005],
+      ['TIER', 'BARREN', 0, 1, 1], ['TIER', 'BARREN_BASE', 0, 1, 0.05], ['TIER', 'BARREN_FADE', 1, 12, 1], ['TIER', 'BARREN_DRY', 0, 1, 0.02], ['TIER', 'BARREN_GEO', 0, 1, 0.02],
       ['TIER', 'CORE_LIFT', 0, 0.5, 0.01], ['TIER', 'CORE_DRY', 0, 1, 0.02],
     ],
     BENCH_KEY: 'neo-dev-bench',           // localStorage: the seed + camera bookmark
