@@ -834,7 +834,7 @@
       ['TIER', 'SHADOW_X', 0, 16, 1], ['TIER', 'SHADOW_Y', 0, 24, 1], ['TIER', 'SHADOW_A', 0, 0.8, 0.02],
       ['TIER', 'SCREE', 0, 1, 0.05], ['TIER', 'SCREE_W', 0, 16, 1], ['TIER', 'SHELF_W', 0, 10, 1], ['TIER', 'RIM_STONES', 0, 0.8, 0.02], ['TIER', 'RIM_SPAN', 0, 28, 1],
       ['TIER', 'RAMP_TAPER', 0, 32, 1], ['TIER', 'RAMP_ROAD', 0, 1, 1], ['TIER', 'SLOPE_STONES', 0, 0.6, 0.02],
-      ['TIER', 'RAMP_SHADE', 0, 0.6, 0.02], ['TIER', 'TINT', 0, 0.2, 0.005],
+      ['TIER', 'RAMP_SHADE', 0, 0.6, 0.02], ['TIER', 'CREST', 0, 1.5, 0.05], ['TIER', 'SLOPE_SPAN', 4, 24, 1], ['TIER', 'TINT', 0, 0.2, 0.005],
       ['TIER', 'BARREN', 0, 1, 1], ['TIER', 'BARREN_BASE', 0, 1, 0.05], ['TIER', 'BARREN_FADE', 1, 12, 1], ['TIER', 'BARREN_DRY', 0, 1, 0.02], ['TIER', 'BARREN_GEO', 0, 1, 0.02],
       ['TIER', 'CORE_LIFT', 0, 0.5, 0.01], ['TIER', 'CORE_DRY', 0, 1, 0.02],
     ],

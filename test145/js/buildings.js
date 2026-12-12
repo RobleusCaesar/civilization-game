@@ -994,7 +994,7 @@ const Bld = {
       if (S.map.tiered && S.map.elev) {
         const e0 = S.map.elev[MapGen.idx(x, y)];
         for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++)
-          if (S.map.elev[MapGen.idx(x + dx, y + dy)] !== e0) return { ok: false, code: 'tier', why: 'A building stands on one level of the land' };
+          if (S.map.elev[MapGen.idx(x + dx, y + dy)] !== e0) return { ok: false, code: 'tier', why: 'A building must stand on one level, not across a slope' };
         /* …and never under a brow: the high ground hangs over that ground (Tiers.paint) and
            would stand in front of the roof */
         if (typeof Tiers !== 'undefined' && Tiers.browAt)
@@ -1133,7 +1133,7 @@ const Bld = {
       [T.WATER]: 'Open water', [T.FOREST]: 'Blocked by forest',
       [T.MOUNTAIN]: 'Blocked by rock', [T.FERTILE]: 'Blocked by orchards',
       [T.MOAT]: 'A moat is dug here',
-      [T.CLIFF]: 'A cliff', [T.RAMP]: 'A ramp between two levels',
+      [T.CLIFF]: 'Too steep to build on: a cliff', [T.RAMP]: 'Too steep to build on: a slope between two levels',
     };
     return N[t] || 'Blocked tile';
   },
