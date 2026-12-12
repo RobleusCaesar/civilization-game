@@ -1956,7 +1956,7 @@ const Units = {
             // later there is no forest there to cut. It goes over away from
             // the hand that felled it.
             if (terr === T.FOREST && window.R && R.startTreeFall) R.startTreeFall(t.x, t.y, u.x, u.y);
-            S.map.terrain[idx] = CFG.DEPLETED[terr];
+            S.map.terrain[idx] = typeof Tiers !== 'undefined' && Tiers.spent ? Tiers.spent(idx, CFG.DEPLETED[terr]) : CFG.DEPLETED[terr];
             // THE GROUND REMEMBERS WHOSE HANDS MADE IT (tests/worked-ground.mjs):
             // spent ground carries its maker's mark, and the rival AI may only
             // raise stations on ground its own tribe worked out (AI.groundIsAnothers)

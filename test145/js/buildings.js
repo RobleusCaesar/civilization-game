@@ -995,6 +995,11 @@ const Bld = {
         const e0 = S.map.elev[MapGen.idx(x, y)];
         for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++)
           if (S.map.elev[MapGen.idx(x + dx, y + dy)] !== e0) return { ok: false, code: 'tier', why: 'A building stands on one level of the land' };
+        /* …and never under a brow: the high ground hangs over that ground (Tiers.paint) and
+           would stand in front of the roof */
+        if (typeof Tiers !== 'undefined' && Tiers.browAt)
+          for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++)
+            if (Tiers.browAt(x + dx, y + dy)) return { ok: false, code: 'tier', why: 'The high ground overhangs this spot' };
       }
       /* A SEAM IS FOR THE MINE, AND THE MINE IS FOR A SEAM (tests/gold-mine.mjs).
          Both halves matter: a mine sited on ordinary grass would be gold from
