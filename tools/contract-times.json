@@ -104,6 +104,7 @@
   "tap-audit.mjs": 30,
   "tc-upgrade.mjs": 3,
   "telemetry.mjs": 42,
+  "terraces.mjs": 40,
   "terrain-v4.mjs": 107,
   "test-page.mjs": 9,
   "title.mjs": 76,

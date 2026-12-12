@@ -457,6 +457,7 @@ node tests/battle-fx.mjs     # the fight as a picture: off draws nothing; no S w
 node tests/ground-ring.mjs    # the gold ring on the ground: laid before the body (its far arc behind him, its near arc whole), at the device's pixels, gold not olive, the snap and the flurry on taking (fewer each in a crowd), a foe's rust, a building's round its foot, a still frame and no RNG, nothing in the black, still under reduced motion, a crowd calm and a blit a man; the journey's ring on the ground (#proRing unseen over it), breathing with motes, fading from target to target, behind the crowns; the gold that says "this one" (js/goldfx.js): the guide's halo hugging a work's own outline and over its roof (never a box), gold at every point of its breath, a sheen across its own picture now and then, gold leaf rising into the sky, a man wound round with light (in front of him and behind); taken in hand a work bursts gold at its foot and springs (never a wall or a gate, never a crowd); a work finished or raised and a man trained or ranked pop in gold — every hook asks, the player's alone, a pop nobody saw let go; a still frame and no RNG; one new silhouette a frame; still under reduced motion
 node tests/tower-garrison.mjs # the open towers: the PNGs keep their size, every pixel solid or clear; two bows to a platform, a second up or down the stairs out of sight and out of reach, twice the sight and the reach — the reach ending at the ground the platform lights, a foe in the dark never struck, one walking into the light struck, nothing the player cannot see marked, the placement ring that reach — only bows and engines answer them; the player's tower shoots ONLY through its bows (empty it looses nothing and its panel says so, the rival's still fire by themselves); up there every bow hits a quarter again his own ground blow and is a quarter tougher, the same at every storey (the stone tower's signal fire lifts the ground, never its own bows), two base archers out-shooting the old tower on the wattle and timber storeys, the number floated the number taken, an engine's stone covered as it lands; a bow sent up leaves the selection, offers no Defend or Stop up there, and no area selection (a double tap, Group nearby, a banner) takes him — a tap on him does; the rival's bows mark them first, an order off the platform takes the stairs first; the tower takes its lookout when it falls (a fall drawn), a demolition lets them down; an intact wall blocks sight both ways, a diagonal run too, a breach or an open gate lets it through, a bow on a tower sees over; drawn INSIDE the platform: whole, a man's size beside the villagers (eight tenths of one on a free tower, his height on a wall tower), his body between the outer posts in every facing and frame (a loosed arrow or a bow may cross the edge, a drawn bow arm reach a sixth of him over the rail, never his body), the tower's own front (rail, posts, merlons, the ladder's top) over him pixel for pixel, most of him over the rail, the measurements the art's own, his feet on his place whichever way he faces, two hurt men's bars side by side; tapped where drawn, told what to shoot by a tap (a soldier, a house) and shooting it from up there, carried by a save
 node tests/feel.mjs          # the small things: Space pauses under a PAUSED plate (a held pause none), the gear's one menu pauses and its Resume gives the world back, a Resume keeps the zoom; the keyboard (arrows/WASD, +/−, Esc steps back, H home, 1–9 banners, B, M), never in a field, under a modifier or a modal; the minimap drags and its frame follows the camera; an alarm pings the map and its toast glides there; a mouse cursor says what a click does, fog-honest; a resting mouse reads the stock left ("Last seen" in the fog, nothing in the black) and goes when the ground moves; the build cards explain themselves; a refusal flashes the goods short; a villager's name, stable through a save, the player's own alone; a wake only under way, only on water in sight, never saved; and build 212's: an order's mark where it lands (a walk's ring and pin, the work in gold, a foe in rust, never in the fog), gone after its beat, a pure function of the clock; a work's hands and a hand's work ringed; a blow's bite pale on the bar, then drained; the rally flag flies and nothing of it lies in the black; a seam in sight glints, never in the fog or under a mine; fireflies on a deep night, never in the fog or the black; a thing refused for its goods says when they are in (never in a journey world); news off the view says where; ? shows every key, . takes the next idle villager, Escape steps back off a shell page; the loading plaque's tip (none in a journey world)
+node tests/terraces.mjs      # the terraces (TEST page only for now): off in the live game, ?tiers=1/0/auto/all; about six worlds in ten; a seed's tiers are its own; flat land the large majority, water lowest, no mountain in a pit, each seat on one level, every raised ground reachable by ramp; the high ground faces the camera; a cliff coast leaves most of the shore a beach; the seat's pass rolled most on Calm, least on Hard; a man under a brow shows his top half and nothing is built there; a wooded step felled leaves its rock; a ramp a slope (no footpath), never a road; some of a plateau's sides walkable slopes, nothing built on a slope; v4: plateaus small, medium and large, most mountains on one, no raised area across most of the board, the edge over open ground mostly slope, the face the camera sees both, its cliffs in short stretches, slopes small, medium and large; the high ground barren most at its lip, its woods and bushes thinned (never a seat's floor); the wash under what stands on the ground, and the rock's foot and the passes meeting the ground's tone; a cliff blocks, a ramp is walked and taken by a path, nothing built on either or across two levels; roads and worn paths go up a ramp; the save keeps the elevation, an older save loads flat, the journey stays flat; the painter box-exact and pure (and its tile cache a cold paint), the face the drawn rock, the wash a step lighter a tier; the core's tone off unless its dial is
 ```
 
 **THE RALLY IS AN ORDER IN WAITING** (`Units.rallyPlan` / `rallyTo` /
@@ -10566,6 +10567,147 @@ introduced (row-aligned slices were tried and moved it by one pixel).
 tests/land.mjs's own hammer scenario still holds cache == rebake byte for
 byte, and any full rebake or reload clears the drift — worth closing properly
 if the shore is ever touched again.
+
+**THE TERRACES — LEVELS, CLIFFS AND RAMPS** (`js/tiers.js`, `js/tiers-rock.js`
+from `tools/cliff-art.mjs`, `CFG.TIERS`, `T.CLIFF` / `T.RAMP`; tests/terraces.mjs —
+operator brief "TOPOGRAPHY: TERRACES, CLIFFS, RAMPS"; then v2, build 261, on a phone
+shot of build 260: "it seems like a crack in the ground you can't cross … minimize
+plateaus in the lower section of screen … only 30% of the time and with much clearer
+rules … Good with mountains, great for cliff side water (which would mean ships can't
+disembark there), good for some hidden Forrest alcoves … the ramps … more like a
+mountain pass … If we do put plateaus in the bottom of the map I think it should come
+up half way on the villager"). **WHO HAS THEM**: nobody in the live game
+(`CFG.TIERS.ON` false); the test page (`Backend.testSlot`, `TEST` true); any page with
+`?tiers=1` (remembered in `neo-tiers`, `?tiers=0` off, `?tiers=auto` forgets;
+`?tiers=all` skips the roll, for tests and the bench); never the journey's authored
+worlds, never `__CLASSIC_WORLDS`. **ABOUT A THIRD OF WORLDS**: a seeded roll
+(`::tierroll`) against the landform's `PROFILE.chance` (a variant's `VARIANT.chance`)
+times the board's `SIZE_K` (a big board finds a place for its features far more often),
+measured 30 / 32 / 40% on medium / large / xlarge; a world whose roll falls short, or
+where no feature fits, is flat. **THE MODEL**: `S.map.elev`, one `Uint8Array` (0 the
+base, up to 2), saved as a digit string (`Tiers.wrap` / `decode`; `S.map.tiered` says the
+world has them, an older save loads flat). A tier meets the one below as a CLIFF
+(`T.CLIFF`, in `BLOCK_TERR`: the upper tier's edge tile, impassable, unbuildable) or a
+RAMP (`T.RAMP`: walked like grass, unbuildable, 1–3 wide); a building stands on one
+level (`Bld.canPlace` code `'tier'`). **THE RULE: HIGH GROUND HANGS OFF WHAT LIES NORTH
+OF IT** — a mountain, the board's north rim or the inside of a wood — so its drops face
+the camera (south) and a north drop is rare (the contract holds brows to a fifth of the
+south face). **THE FEATURES** (`Tiers.make` from `MapGen.generate`, after the water and
+the mountains, before the resources, on side streams `::tiers` / `::bluff`, four tries):
+a SHELF at a massif's foot (`_shelf`: seven columns at least three deep with an open
+foot, a column that runs into more of the massif skipped); a CLIFF COAST (`_coast`:
+exposed shore at the land's own tier turned to `T.CLIFF` dropping into the water — the
+painter's sea cliff — with scraps under three tiles removed, so a hull lands only on the
+beaches, and every land mass keeps most of its shore a beach); a WOODED BLUFF (the bluff
+hook, `map.js`: an ellipse of a big wood raised behind a pass on its south edge, its rim
+`T.CLIFF` only where it meets open ground, a glade of 4–7 tiles inside and a berry bush in
+a big one — the hidden forest alcove); a long RISE (`_rise`) where the landform has one.
+**A WOODED STEP STAYS WOOD** (`Tiers.settle`, `_woody`): a tier step between two forest
+tiles is no cliff and is drawn as none; felled, burnt or cleared, the upper tile becomes
+`T.CLIFF` (`Tiers.spent(i, to)`, asked by the gather exhaustion, `Terraform.clear`, the
+dry summer and Timberwright), so a hidden step never opens into a walkway past its
+ramp. **THE SEAT'S PASS, BY MODE** (`CHOKE` calm 0.85, moderate 0.35, hard 0.08 —
+the roll; most rolls find no place): the player's seat on a shelf (`_seatUnder`), a scarp
+between the seats (`_rise` between), or a tongue of high ground from the north rim down
+past the seat (`_tongue`, ending in a cliff at a lake), with fewer ramps
+(`RAMP_EVERY * 3`). Every seat's clearing (`SEAT_R`) is one level, no cliff or ramp in
+it. **THE PICTURE** (`Tiers.paint`, the last pass of `R.drawTile`, box exact and a pure
+function of the world, every number a `TIER` dial on the `?dev=1` Land bench, each busy
+tile's picture kept until its 3x3 changes, `Tiers._tile`): painting levels `pe` (land
+elev + 1; water 0 beside a cliff, else 1, so an ordinary shore shows no drop and a cliff
+coast drops into the water); a south drop is a FACE in the DRAWN ROCK
+(`assets/masters/terrain/cliff-face.png` → `js/tiers-rock.js`, `ROCK_TEX` 0 the
+procedural blocks) under a lit lip with grass and roots over it, scree at its foot, a
+wave-cut shelf and foam under a sea cliff (tapering into the beach at its ends,
+`SEA_TAPER`), a cast shadow south-east; east and west a sliver of rock and a contact
+shade; no drop is drawn against a mountain or a ramp, into water only from a cliff, never
+wood to wood (`dropOK`). **THE BROW** (`pp.brow`, `BROW_H` 19 ± `BROW_VAR`): open low
+ground directly north of a higher cliff wears the high ground's overhang — its tint,
+broken ground, a lit lip and a dark brink line — and **A MAN UNDER IT SHOWS HIS TOP
+HALF** (`Tiers.unitClip` / `brinkOf`, from the unit pass): a unit standing there is
+clipped above the brink (the same line the painter draws, found from the south so a
+mountain's or a wood's high ground never counts, `999` where no brink is drawn), and the
+part it hides comes back as the mountain's quiet silhouette (alpha 0.3, his ring with
+it); nothing is built on a brow (code `'tier'`). **A RAMP IS A MOUNTAIN PASS**
+(`_rampPx`): a footpath zigzagging up the slope (`RAMP_ZIG` legs, `RAMP_SWING`) with a
+step of stone every `RAMP_STEP`, a dark trodden edge, boulders and scree thicker at its
+ends, the slope graded by which way it falls, running `RAMP_EXT` onto both tiers — never
+the road painter's track (`RAMP_ROAD` 0; 1 brings it back) and never wagon ruts. **THE
+TONE** is a warm wash in the cache (`TINT` 0.11 a tier, both renderers, mountain tiles
+included so a range's foot never shows a square), stepping at the painter's tier line;
+the V4 core's `F.tz` (`CORE_LIFT` / `CORE_DRY`) is off. Roads and worn paths may be laid
+up a ramp (`Rd.flat`, `G.wearable`). **THE MINIMAP** shades each tier lighter
+(`Tiers.miniShade`). `Tiers.last` says what the last world laid (the contract and the
+bench read it). Gameplay is nothing more: no sight, combat or speed from height (the
+high-ground ideas went to the operator as a proposal).
+**V3: THE EDGE BENDS AND THE TOP IS BARE** (build 262 — operator, scoring v2: "I like this example's wider
+slope and it reads as a slope. I don't think we need the skinny path. I think the bending nature of the plateau
+conveys that. Is it possible to make all or some of the edges of the plateau slope like that? It's important
+that you're not able to build on any slopes … the plateau looks the same as below, maybe it should tend more
+rocky ground and barren, less vegetation"). THIS SUPERSEDES the footpath above: **A PASS IS A SLOPE**
+(`_rampPx`): no zigzag path, steps or posts; boulders on its shoulders only, stones crumbled from the lip, the
+slope's light, and the wash blended from the levels of the ground at its tile's four corners
+(`_rampCorners`), so a pass that turns a corner or runs deep has no seam. Passes are `RAMP_W` 2–4 wide, every
+`RAMP_EVERY` 11 tiles. **THE EDGE BENDS** (`BEND` 1.3): a shelf's face, a tongue's foot and a rise step a tile
+or so either way on a slow noise. **THE SIDES ARE SLOPES**: an east or west drop is a wide band of the drawn
+rock (`SIDE_W` 15 ± `SIDE_VAR`, its bedding along the edge, lit facing west and shaded facing east, a grass lip
+over it), and on a world with no seat's pass (`_flank`) `FLANK` (0.9) of a plateau's straight east/west runs of
+`FLANK_MIN` (2)+ tiles are walkable ramps (a run of 6+ keeps its end tiles rock). Cliffs and ramps are both
+unbuildable. **THE LIP'S STONES** (`RIM_STONES`, `RIM_SPAN`): pebbles of the rock strewn on the high ground just
+behind a face's lip and a side band. **NO STEP FACES AWAY**: a low tile caught between the rock above and a
+raised tier below (a shelf corner the cleaning took off) joins the shelf (`_notch`), or, let down again by the
+pockets pass, becomes rock up to the mountain (`_notchRock`); a bluff's rim tile that would meet open ground with
+low ground north of it is left to the wood, and so on down (`HIDE_BACK`), so its back and sides hide in the
+trees. A step between two woods is wood (the leak check skips FOREST–FOREST, `Tiers.settle`'s rule).
+**THE HIGH GROUND IS BARREN** (`Tiers.barrenField`, `F.tb`/`tbK` in TerrainX.buildFields, `BR5`/`BRK` in the
+core — never `TB`, the core's tuft buffer): a field 0 on the base tier, `BARREN_BASE` (0.35) deep in a tier
+and 1 at its lip (fading over `BARREN_FADE` tiles, the mountains not counted lower), thinned beside a wood; the
+core dries the moisture (`BARREN_DRY` 0.6) and raises the geology (`BARREN_GEO` 0.7) by it, so a plateau wears
+stony, dry ground. And `Tiers.thin` (map.js, before clearApproaches, stream `::thin`) takes woods and bushes off
+the high ground at `THIN` × the field, never the scarce resource, never within `SEAT_R` + 3 of a seat, at most
+40% of either. **THE WASH LIES UNDER WHAT STANDS** (`layer`, `_blit`'s under/over split): over the V4/V5 ground
+the tint goes in with destination-over, so a bush on a plateau keeps its colours (the classic cache is still
+washed over). **A MOUNTAIN TILE TAKES THE GROUND'S TONE** (`pp.mt`, `_mtnCorners`, `_mtnTone`): the massif
+wears the top tier any land touching it has, so a bare foot read as a pale square; the ground's levels are
+spread into the range (24 passes of a 4-neighbour mean) and each mountain tile is washed from its corners.
+
+**V4: A PLATEAU ROUND THE ROCK, SLOPES TOWARD THE GREEN** (build 263 — operator, scoring v3: "It's much, much
+better. Increase the frequency that these plateaus show up, but vary a lot more the cliff edges and the slopes.
+Slopes make a lot more sense on the sides that face the greenery and cliffs make more sense in smaller sections,
+along the water, around mountains, etc. try to avoid really long ridge lines … putting a plateau in the red area
+under the mountain … would give scale, defensibility … Think of them similarly as small, medium and large"). THIS
+SUPERSEDES the shelf, the scarp, the tongue and the flanks above: `_shelf`, `_rise`, `_tongue`, `_seatUnder`,
+`FLANK`, `SIZE_K` and every profile's `shelf` / `shelfD` / `rise` are gone. **SIX WORLDS IN TEN** (`PROFILE[].chance`
+0.75–0.95, no size cut; the contract reads 54 of 90 under the roll). **THE FEATURES** (`Tiers._make`): the seat's
+MESA when the choke asks (`_mesa`: the player's clearing on high ground of its own, R + 2.5..5 round it, never on a
+seat with water within R + 2.5 or into the other's clearing; its rim kept rock, `_seatRim`, with sparse passes);
+a PLATEAU ROUND EACH MOUNTAIN (`_plateau`, every massif of 6+ tiles with chance `plat`): every land tile within its
+reach of the massif (a chamfer distance), the reach full south of the rock, 0.8 beside it, 0.4 north (a thin rim the
+rock's own art hides), wandering on a slow field and bent, only what joins the rock kept, a large one a second step
+within 0.42 of its reach; KNOLLS on open ground (`_knoll`, `knolls` per 2500 tiles): a turned, wandering oval clear
+of the rock, other high ground and the seats, touching water at six tiles at most; then the cliff coasts and the
+bluffs as before. **SMALL, MEDIUM, LARGE** (`SIZES`: reach 2.2–3.2, 3.6–5, 5.5–7.5 tiles; a knoll 0.8 more; drawn by
+the profile's `sizeW`, a massif under 16 tiles small or medium; `Tiers.last.sizes` says what a world laid). **THE
+EDGE** (`_edges`, after the last `_cliffs`, before `_ramps`): every cliff tile over open ground is a slope or a cliff
+by a field in world space (two octaves and a slow third, `EDGE.vary`, leaning a whole plateau cliffier or gentler);
+which way it falls is the lower ground round it (the y of its lower neighbours): facing NORTH it is always a slope,
+even against the rock (a north drop reads as a crack), a side `EDGE.side` (0.4), the south face the camera sees
+`EDGE.s` (0.56); a corner only between slopes (one, where it drops north); no lone stone between two slopes. Always
+rock: at the water, against the rock (but facing north), over a drop of two tiers, the coast's rock and the seat's
+mesa. **NO LONG WALL, NO ENDLESS SLOPE**: a stretch of cliff over open ground past `CLIFF_MAX` (6) has a slope of one
+to three tiles cut in it, and a stretch of slope facing south or a side past `SLOPE_MAX` (9) keeps two or three tiles
+of rock. `_ramps` cuts passes only between regions no slope joins (a pair whose up and low region are one is passed
+over). Measured on 27 worlds: north drops 34 against 206 of south face (21 of them the choke's mesa), the edge over
+open ground 577 slope to 394 cliff, the south face half and half, the longest stretch of cliff over open ground 8
+tiles (8-connected), slopes 36 small, 36 medium, 39 large, the widest raised area 0.53 of the board, 41 of 58 big
+massifs on a plateau, flat buildable 92.5% at the least. **A SLOPE IS ONE SURFACE** (`_rampPx`): its light and its
+tone come from the levels at its four corners (`_rampCorners`, shared with every tile round it) — the shade from
+the gradient of their blend against the north-west sun, strongest half way down (`5.2·f·(1−f)`), nothing where it
+meets flat ground; its stones from the same blend; its shoulders' boulders only beside a cliff tile. Open ground
+beside a slope takes its tone from the same corners (`rcf` in `paint`). Read per tile (`rdir`, `rA`/`rB`) a bent
+edge's staircase of slopes showed as boxes. **THE BARREN GROUND FADES DOWN A SLOPE** (`barrenField`): within two
+tiles of a slope the field is box-blurred twice, so the plateau's barren top runs down it into the low ground's
+green (a slope has no rock over its edge to hide where the barren ground stops).
 
 **MOUNTAINS ARE OBJECTS, NOT TILES** (`tests/mountain.mjs`; `MTN.*` and the
 `R.mtnRegions` block in render.js): every previous attempt at mountains failed

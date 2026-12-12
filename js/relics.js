@@ -282,7 +282,7 @@ const Relics = {
   },
   // walkable ground for the raise's seal check: the terrain alone (a building
   // on it is a building on walkable ground, and sites are kept away anyway)
-  _walkT(v) { return v === T.GRASS || v === T.STUMPS || v === T.BARREN || v === T.PEBBLES || v === T.RUIN || v === T.CAMP || v === T.GOLDORE; },
+  _walkT(v) { return v === T.GRASS || v === T.RAMP || v === T.STUMPS || v === T.BARREN || v === T.PEBBLES || v === T.RUIN || v === T.CAMP || v === T.GOLDORE; },
   /* A SOLID BLOCK CAN NEVER CUT THE MAP if the walkable tiles of the ring
      round it are ONE run: whatever path crossed the footprint can go round it
      along the run. Most of the ring open, and one run of it. */

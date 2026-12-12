@@ -186,7 +186,7 @@ const Cards = {
         let camp = null;
         if (stand) {
           const ti = MapGen.idx(stand.x, stand.y);
-          S.map.terrain[ti] = T.STUMPS;
+          S.map.terrain[ti] = typeof Tiers !== 'undefined' && Tiers.spent ? Tiers.spent(ti, T.STUMPS) : T.STUMPS;
           if (S.map.resAmount) S.map.resAmount[ti] = 0;
           if (window.R && R.updateTile) R.updateTile(stand.x, stand.y);
           camp = Bld.place(side, 'lumber', stand.x, stand.y, { free: true, instant: true, noAutoAssign: true });

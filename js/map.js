@@ -423,6 +423,17 @@ const MapGen = {
       }
     }
 
+    /* THE TERRACES (js/tiers.js, tests/terraces.mjs): the land steps in flat tiers
+       joined by cliffs and ramps, laid HERE — after the water and the rock it
+       follows, before any resource: every painter below only takes GRASS, so no
+       wood or stone ever stands on a cliff or inside a ramp. Its own side stream
+       (the seed's `::tiers`), never this rnd; the fixture worlds never have it. */
+    let elev = null, tplan = null;
+    if (!LEGACY && typeof Tiers !== 'undefined' && Tiers.on()) {
+      const tr = Tiers.make(t, W, H, { seed: seedStr, landform, variant, player, ai, mode });
+      if (tr) { elev = tr.elev; tplan = tr.plan || null; }
+    }
+
     // resource fields: normal kinds scale with map area, the scarce one stays
     // a single small pocket no matter the size
     // Painted tiles must actually land — mountains, lakes and bad rolls can eat
@@ -889,8 +900,18 @@ const MapGen = {
        ground on your own island, PLANT what the island does not hold —
        never annex the isle across the strait. */
     var seaStarts = false;
+    // the high ground is barren: fewer woods and bushes on it, most at its lip (js/tiers.js, Tiers.thin)
+    if (elev && Tiers.thin) Tiers.thin(t, elev, W, H, { seed: seedStr, player, ai, scarce: scarce.terrain }, null);
+    // a ramp's way up and way down are kept clear of what was painted since (js/tiers.js)
+    if (elev) Tiers.clearApproaches(t, elev, W, H);
     {
-      const BLOCKS = v => v === T.WATER || v === T.MOUNTAIN || v === T.FOREST || v === T.HILLS || v === T.FERTILE;
+      const BLOCKS = v => v === T.WATER || v === T.MOUNTAIN || v === T.FOREST || v === T.HILLS || v === T.FERTILE || v === T.CLIFF;
+      // a lane carved through a cliff cuts a RAMP there, never a gap of grass (js/tiers.js)
+      const OPENED = v => v === T.CLIFF ? T.RAMP : T.GRASS;
+      // a lane cut through a mountain's foot must not keep the mountain's tier (the rock stands on the
+      // top tier, the lane does not): those tiles are remembered and settled to their neighbours' level
+      var carvedM = elev ? new Uint8Array(W * H) : null;
+      const cut = (j, v) => { if (carvedM && v === T.MOUNTAIN) carvedM[j] = 1; t[j] = OPENED(v); };
       const open4 = i => !BLOCKS(t[i]);
       /* NOTHING IS WALKED IN THE BLACK: the outer ring is off-map void that no
          unit may stand on (MapGen.onBoard), so neither the reach flood nor the
@@ -952,7 +973,7 @@ const MapGen = {
             const nx = cx + ox, ny = cy + oy;
             if (!MapGen.inB(nx, ny)) continue;
             const v = t[id(nx, ny)];
-            if (v !== T.WATER && BLOCKS(v) && v !== preserve) t[id(nx, ny)] = T.GRASS;
+            if (v !== T.WATER && BLOCKS(v) && v !== preserve) cut(id(nx, ny), v);
           }
         }
         return true;
@@ -969,7 +990,7 @@ const MapGen = {
           if (!MapGen.inB(cx, cy)) return;
           const v = t[id(cx, cy)];
           if (!clearWater && v === T.WATER) return;
-          if (BLOCKS(v) && v !== preserve) t[id(cx, cy)] = T.GRASS;
+          if (BLOCKS(v) && v !== preserve) cut(id(cx, cy), v);
         };
         while (guard2++ < W * H) {
           clear(x, y); clear(x + 1, y); clear(x, y + 1);
@@ -1003,7 +1024,7 @@ const MapGen = {
         const a1 = lat(x0, y0 + 1) * (1 - fx) + lat(x0 + 1, y0 + 1) * fx;
         return a0 * (1 - fy) + a1 * fy;
       };
-      const LANE_COST = v => v === T.MOUNTAIN ? 45 : v === T.FOREST ? 6 : (v === T.HILLS || v === T.FERTILE) ? 8 : 1;
+      const LANE_COST = v => v === T.MOUNTAIN ? 45 : v === T.CLIFF ? 30 : v === T.FOREST ? 6 : (v === T.HILLS || v === T.FERTILE) ? 8 : 1;
       const route = (a, b, preserve, stopAdj, costOf) => {
         const cost = costOf || LANE_COST;
         const dist = new Float64Array(W * H).fill(Infinity), prev = new Int32Array(W * H).fill(-1);
@@ -1057,7 +1078,7 @@ const MapGen = {
         const clear = (cx, cy) => {
           if (!MapGen.onBoard(cx, cy)) return;
           const v = t[id(cx, cy)];
-          if (v !== T.WATER && BLOCKS(v) && v !== preserve) t[id(cx, cy)] = T.GRASS;
+          if (v !== T.WATER && BLOCKS(v) && v !== preserve) cut(id(cx, cy), v);
         };
         for (let k = 0; k < path.length; k++) {
           const i2 = path[k], cx = i2 % W, cy = (i2 / W) | 0;
@@ -1518,6 +1539,13 @@ const MapGen = {
       }
     }
 
+    /* THE WOODED BLUFF (js/tiers.js, Tiers.bluffs): on a terraced world a big
+       wood's south edge may rise a tier — a face, a pass, a clearing behind it.
+       After the glades (the woods are final) and before the gold (which may find
+       the clearing); its own side stream. */
+    if (elev && tplan && tplan.bluff && scarce.terrain !== T.FOREST)
+      Tiers.bluffs(t, elev, W, H, { seed: seedStr, landform, variant, player, ai }, resAmount);
+
     /* GOLD SEAMS (tests/gold-mine.mjs). Gold is the one resource with no
        ordinary tile to gather from — it trickles out of the hall and the
        Trading Post and nowhere else. Seams fix that, but never for free: they
@@ -1601,7 +1629,14 @@ const MapGen = {
        stone deposits crack open in thirds as they are mined, the way a
        felled wood drops its stand. Written once, never edited. */
     const resMax = resAmount.slice();
-    return { terrain: t, resAmount, resMax, scarce: scarce.name, landform, variant,
+    // anything left at a tier's edge that is neither cliff nor ramp becomes one (js/tiers.js)
+    if (elev) {
+      Tiers.settle(t, elev, W, H, carvedM);
+      // a terraced world that built nothing (no feature found its ground) is a flat one
+      let any = false; for (let i = 0; i < W * H; i++) if (t[i] === T.CLIFF || t[i] === T.RAMP) { any = true; break; }
+      if (!any) elev = null;
+    }
+    return { terrain: t, resAmount, resMax, scarce: scarce.name, landform, variant, elev,
       worldName: MapGen.worldName(landform, variant),
       spawns: { player, ai, camps, gold: goldSeams, seaStarts } };
   },
@@ -1664,7 +1699,7 @@ const MapGen = {
    variants (stumps/pebbles/spent soil) and grass are open. This lookup is read
    in the pathfinding hot loop, so it's a flat array indexed by terrain id. */
 const BLOCK_TERR = (() => {
-  const a = new Uint8Array(16);
+  const a = new Uint8Array(32);
   // sapper-dug TRENCH/MOAT block land units too. A MOAT is open water to a
   // HULL though (tests/boats-moat-scuttle.mjs) — boats sail flooded channels,
   // friend and foe alike; that's the tradeoff of digging one. Ranged fire is
@@ -1681,6 +1716,9 @@ const BLOCK_TERR = (() => {
      pretending they meet it. If deposits ever stop blocking, re-run the
      steppe before believing it. */
   for (const t of [T.WATER, T.MOUNTAIN, T.FOREST, T.HILLS, T.FERTILE, T.TRENCH, T.MOAT]) a[t] = 1;
+  /* …and a CLIFF (js/tiers.js): the face between two tiers stops every foot. The
+     RAMP that cuts through it is open ground. */
+  a[T.CLIFF] = 1;
   return a;
 })();
 
@@ -2132,7 +2170,7 @@ const Terraform = {
     // a sapper cutting a lane fells real trees too (tests/tree-fall.mjs) —
     // fired BEFORE the flip, while there is still a stand to cut the fall from
     if (S.map.terrain[i] === T.FOREST && window.R && R.startTreeFall) R.startTreeFall(x, y);
-    S.map.terrain[i] = T.GRASS;
+    S.map.terrain[i] = typeof Tiers !== 'undefined' && Tiers.spent ? Tiers.spent(i, T.GRASS) : T.GRASS;
     if (S.map.resAmount) S.map.resAmount[i] = 0;
     // seenTerrain left to updateTile/updateVisibility (see dig) — a rival sapper
     // clearing this in the player's fog must not silently rewrite their memory,

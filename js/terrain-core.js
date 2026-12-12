@@ -513,9 +513,11 @@ function TCCore() {
       // the coarse lattice: every quarter tile
       const P5 = this.P5;
       let gBk = -1, gBo = 0;                                           // V5: the gravel texture's offset, per 4-tile block
-      const cn = N / CQ + 1, CN = cn * cn, NF = P5 ? 23 : 18, C = [];
+      const TZ = F.tz, TZK = F.tzK, BR5 = F.tb, BRK = F.tbK, cn = N / CQ + 1, CN = cn * cn, NF0 = P5 ? 23 : 18, iTZ = TZ ? NF0 : -1, iTB = BR5 ? NF0 + (TZ ? 1 : 0) : -1, NF = NF0 + (TZ ? 1 : 0) + (BR5 ? 1 : 0), C = [];
       for (let f = 0; f < NF; f++) C.push(new Float32Array(CN));
       const [cL0, cDRY, cLUSH, cWM, cSHELF, cDMAX, cTOPO, cPERT, cSAND, cROCK, cMUD, cSANDW, cRK, cWN, cEXPO, cKIND, cREFL, cHUE, cSH5, cM5, cG5, cK5, cAP5] = C, MT = [0, 0, 0];
+      const cTZ = TZ ? C[iTZ] : null;                        // the terraces: the tier, sharpened about each tier line
+      const cTB = BR5 ? C[iTB] : null;                        // …and how barren the high ground is (js/terrain.js, F.tb)
       for (let j = 0; j < cn; j++) for (let i = 0; i < cn; i++) {
         const u = (ox + i * CQ) / TS, v = (oy + j * CQ) / TS, k = j * cn + i;
         const fF = this.tf(F.dForest, u, v), fM = this.tf(F.dMtn, u, v), fR = this.tf(F.dRock, u, v), fW = this.tf(F.dWet, u, v);
@@ -574,6 +576,8 @@ function TCCore() {
           if (e < 1) worn = Math.max(worn, 1 - e);
         }
         cWN[k] = worn;
+        if (TZ) { const z = this.tf(TZ, u, v), z0 = Math.floor(z), fz = Math.max(0, Math.min(1, (z - z0 - 0.3) / 0.4)); cTZ[k] = z0 + fz * fz * (3 - 2 * fz); }
+        if (BR5) cTB[k] = this.tf(BR5, u, v);
         if (P5) {
           /* V5 — THE LIE OF THE LAND: the elevation (a smooth tile field read as a C2
              spline, plus a finer swell) lit from the upper left. Continuous to the last
@@ -602,6 +606,8 @@ function TCCore() {
         }
       }
       const [fL0, fDRY, fLUSH, fWM, fSHELF, fDMAX, fTOPO, , fSAND, fROCK, fMUD, fSANDW, fRK, fWN, fEXPO, fKIND, fREFL, fHUE, fSH5, fM5, fG5, fK5, fAP5] = FN;
+      const fTZ = TZ ? FN[iTZ] : null, tzL = TZ ? TZK[0] : 0, tzD = TZ ? TZK[1] : 0;
+      const fTB = BR5 ? FN[iTB] : null, tbD = BR5 ? BRK[0] : 0, tbG = BR5 ? BRK[1] : 0;
       const items = this.decorItems(cx, cy, ox, oy, nearB);
       // relief buffer for the tufts, stamped before the pixel pass
       const TB = new Float32Array(N * N);
@@ -715,8 +721,9 @@ function TCCore() {
             }
             // grass: macro x meso x micro, in the ramp the place calls for
             const t3 = NZ3[t256];
-            let L = (fL0[k00] * w0 + fL0[k10] * w1 + fL0[k01] * w2 + fL0[k11] * w3) + GM[t512] + TB[q] - (fWN[k00] * w0 + fWN[k10] * w1 + fWN[k01] * w2 + fWN[k11] * w3) * 0.14 - (s < 14 ? (14 - s) * 0.004 : 0);
-            const rk = fRK[k00] + fRK[k10] + fRK[k01] + fRK[k11] > 0 ? (fRK[k00] * w0 + fRK[k10] * w1 + fRK[k01] * w2 + fRK[k11] * w3) : 0;
+            const tzv = TZ ? (fTZ[k00] * w0 + fTZ[k10] * w1 + fTZ[k01] * w2 + fTZ[k11] * w3) : 0, tbv = BR5 ? (fTB[k00] * w0 + fTB[k10] * w1 + fTB[k01] * w2 + fTB[k11] * w3) : 0;
+            let L = (fL0[k00] * w0 + fL0[k10] * w1 + fL0[k01] * w2 + fL0[k11] * w3) + GM[t512] + TB[q] - (fWN[k00] * w0 + fWN[k10] * w1 + fWN[k01] * w2 + fWN[k11] * w3) * 0.14 - (s < 14 ? (14 - s) * 0.004 : 0) + tzv * tzL;
+            const rk = Math.max(fRK[k00] + fRK[k10] + fRK[k01] + fRK[k11] > 0 ? (fRK[k00] * w0 + fRK[k10] * w1 + fRK[k01] * w2 + fRK[k11] * w3) : 0, P5 ? 0 : tbv * tbG * 1.4);
             // at a mountain's foot: patches of scree in the grass, thinning outward, never a band;
             // between them the grass sits a shade darker in the rock's lee
             if (rk > 0) {
@@ -740,7 +747,7 @@ function TCCore() {
                  turns to its own talus — bare, in the mountain's rock colours, strewn with its
                  fallen stones — so a range rises out of the land instead of sitting on it. */
               const dm = (fAP5[k00] * w0 + fAP5[k10] * w1 + fAP5[k01] * w2 + fAP5[k11] * w3), apL = dm >= 2.6 ? 0 : dm <= 0.4 ? 1 : (2.6 - dm) / 2.2, ap = apL * apL * (3 - 2 * apL);
-              const mj = (fM5[k00] * w0 + fM5[k10] * w1 + fM5[k01] * w2 + fM5[k11] * w3) + (t3 - 0.5) * 0.08 + HM[t512] * 0.1, gv = (fG5[k00] * w0 + fG5[k10] * w1 + fG5[k01] * w2 + fG5[k11] * w3) + (CL[t512] > 0.04 ? P5.geoCob : 0) + ap * 0.4;
+              const mj = (fM5[k00] * w0 + fM5[k10] * w1 + fM5[k01] * w2 + fM5[k11] * w3) + (t3 - 0.5) * 0.08 + HM[t512] * 0.1 - tzv * tzD * 0.5 - tbv * tbD, gv = (fG5[k00] * w0 + fG5[k10] * w1 + fG5[k01] * w2 + fG5[k11] * w3) + (CL[t512] > 0.04 ? P5.geoCob : 0) + ap * 0.4 + tbv * tbG;
               const bD = 0.16, xD = (P5.dryT + bD - mj) / (2 * bD), xL = (mj - P5.lushT + bD) / (2 * bD);
               const tD = xD <= 0 ? 0 : xD >= 1 ? 1 : xD * xD * (3 - 2 * xD), tL = xL <= 0 ? 0 : xL >= 1 ? 1 : xL * xL * (3 - 2 * xL);
               const clp = this.CLP[t512], want = Math.max((gv - 0.36) / 0.34, tD * P5.soilGap * 0.55);
@@ -754,7 +761,7 @@ function TCCore() {
                 const bareG = (gv - 0.36) / 0.34 > 0.45 || pf, useB = (fK5[k00] * w0 + fK5[k10] * w1 + fK5[k01] * w2 + fK5[k11] * w3) + (this.CLP[(t512 + 131101) & 262143] - 0.5) * 0.3 > 0.5;
                 const stoneK = bareG && (useB ? P5.stoneB : P5.stoneA) && !pf, sEdge = want + (this.CLP[(t512 + 3001) & 262143] - 0.5) * 0.3 - 0.66, stone = stoneK && sEdge > 0;
                 const R5_ = !bareG ? P5.soil : stone ? (useB ? P5.geoB : P5.geoA) : (useB ? P5.stoneB : P5.stoneA) ? P5.soil : useB ? P5.geoB : P5.geoA;
-                const Ls = (fL0[k00] * w0 + fL0[k10] * w1 + fL0[k01] * w2 + fL0[k11] * w3) + (this.CLP[(t512 + 77777) & 262143] - 0.5) * 0.3;
+                const Ls = (fL0[k00] * w0 + fL0[k10] * w1 + fL0[k01] * w2 + fL0[k11] * w3) + (this.CLP[(t512 + 77777) & 262143] - 0.5) * 0.3 + tzv * tzL;
                 let gl;
                 if (stone) {
                   // weathered stone: a broad soft mottle, a few long wandering cracks and their shade
@@ -808,7 +815,7 @@ function TCCore() {
               continue;
             }
             // a dry or lush patch is a DENSITY of such blades, thinning to its edge, never a flat blob
-            const dry = (fDRY[k00] * w0 + fDRY[k10] * w1 + fDRY[k01] * w2 + fDRY[k11] * w3) * 1.05 + (t3 - 0.5) * 0.95 + HM[t512] * 0.3, lush = (fLUSH[k00] * w0 + fLUSH[k10] * w1 + fLUSH[k01] * w2 + fLUSH[k11] * w3) + (t3 - 0.5) * 0.8 + HM[t512] * 0.3;
+            const dry = (fDRY[k00] * w0 + fDRY[k10] * w1 + fDRY[k01] * w2 + fDRY[k11] * w3) * 1.05 + (t3 - 0.5) * 0.95 + HM[t512] * 0.3 + tzv * tzD + tbv * tbD * 1.6, lush = (fLUSH[k00] * w0 + fLUSH[k10] * w1 + fLUSH[k01] * w2 + fLUSH[k11] * w3) + (t3 - 0.5) * 0.8 + HM[t512] * 0.3 - tzv * tzD - tbv * tbD * 1.6;
             const R_ = dry > 0.78 ? PC.dry : lush > 0.62 ? PC.lush : PC.cool;
             const kk = Math.floor(L * 8.6);
             out[q] = R_[kk < 0 ? 0 : kk > 8 ? 8 : kk];
