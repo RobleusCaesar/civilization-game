@@ -28,7 +28,12 @@
         its shore a beach; the seat's pass is rolled more often on Calm than on
         Moderate, and least on Hard; a man under a brow shows his top half (the
         rest a quiet silhouette) and nothing is built there; a wooded step felled
-        leaves its rock; a ramp is a footpath up a pass, never the road painter's.
+        leaves its rock; a ramp is a slope, never the road painter's.
+     9. V4 (the operator, on build 262: "increase the frequency … avoid really long
+        ridge lines … a plateau under the mountain … small, medium and large"): six
+        worlds in ten; plateaus round the mountains and knolls on open ground, small,
+        medium and large, none across most of the board; the edge over open ground
+        mostly slope, the face the camera sees both, its cliffs in short stretches.
 
    node tests/terraces.mjs        # exits non-zero on any regression */
 import { dirname, join } from 'node:path';
@@ -80,7 +85,7 @@ async function page(q) {
   ck('theLinkTurnsThemOnForThisDevice', sw.a && sw.st === '1' && sw.b, JSON.stringify(sw));
   ck('andOffAgainUntilAuto', sw.c === false && sw.d === false && sw.gone === null, JSON.stringify(sw));
 
-  /* ---- 8. about a third of worlds, under the link (the roll) ---- */
+  /* ---- 8. most worlds (v4: "increase the frequency"), under the link (the roll) ---- */
   const share = await p.evaluate(() => {
     let n = 0, vis = 0;
     for (const size of ['medium', 'large', 'xlarge']) { CFG.W = CFG.H = CFG.SIZES[size];
@@ -88,7 +93,7 @@ async function page(q) {
         if (g.elev && g.terrain.some(v => v === T.CLIFF || v === T.RAMP)) vis++; } }
     return { n, vis };
   });
-  ck('aboutAThirdOfWorldsAreTerraced', share.vis >= share.n * 0.2 && share.vis <= share.n * 0.45, share.vis + ' of ' + share.n + ' worlds show a terrace');
+  ck('mostWorldsAreTerraced', share.vis >= share.n * 0.5 && share.vis <= share.n * 0.9, share.vis + ' of ' + share.n + ' worlds show a terrace');
 
   /* ---- 2, 3, 4: generation over every landform (every world terraced: ?tiers=all) ---- */
   await p.evaluate(() => history.replaceState(null, '', location.pathname + '?prologue=0&tiers=all'));
@@ -329,9 +334,12 @@ async function page(q) {
     { let seed = null; for (let s = 0; s < 60 && !seed; s++) { CFG.W = CFG.H = CFG.SIZES.large; const g = MapGen.generate('terr-t' + s, 'moderate'); if (g.elev && g.elev.filter(v => v > 0).length > 60) seed = 'terr-t' + s; }
       G.newGame(seed, 'moderate', 'large'); const W = CFG.W, H = CFG.H, e = S.map.elev, t = S.map.terrain;
       const tb = Tiers.barrenField(e, t, W, H); let low = 0, lip = [], deep = [];
-      for (let i = 0; i < W * H; i++) { if (!e[i]) { if (tb[i]) low++; continue; } if (t[i] === T.MOUNTAIN || t[i] === T.WATER) continue;
+      // (down a slope the barren ground fades into the low ground's over two tiles: the lip is measured where it
+      // drops as rock, and the low ground away from the slopes)
+      const rampNear = i => { const x = i % W, y = (i / W) | 0; for (let yy = -3; yy <= 3; yy++) for (let xx = -3; xx <= 3; xx++) { const j = (y + yy) * W + x + xx; if (j >= 0 && j < W * H && t[j] === T.RAMP) return true; } return false; };
+      for (let i = 0; i < W * H; i++) { if (!e[i]) { if (tb[i] && !rampNear(i)) low++; continue; } if (t[i] === T.MOUNTAIN || t[i] === T.WATER) continue;
         const x = i % W, y = (i / W) | 0; let d = 99; for (let yy = -6; yy <= 6; yy++) for (let xx = -6; xx <= 6; xx++) { const j = (y + yy) * W + x + xx; if (j < 0 || j >= W * H || t[j] === T.MOUNTAIN || t[j] === T.WATER) continue; if (e[j] < e[i]) d = Math.min(d, Math.max(Math.abs(xx), Math.abs(yy))); }
-        if (d === 1) lip.push(tb[i]); else if (d >= 3 && d < 99) deep.push(tb[i]); }
+        if (d === 1) { if (!rampNear(i)) lip.push(tb[i]); } else if (d >= 3 && d < 99) deep.push(tb[i]); }
       const m = a => a.length ? a.reduce((p, v) => p + v, 0) / a.length : -1;
       let inFields = null; if (typeof TerrainX !== 'undefined' && TerrainX.buildFields) { const keep = TerrainX.F; TerrainX.buildFields(); inFields = !!TerrainX.F.tb; const sv = S.map.tiered; S.map.tiered = false; TerrainX.buildFields(); const none = !TerrainX.F.tb; S.map.tiered = sv; TerrainX.F = keep; inFields = inFields && none; }
       o.barren = { seed, low, lip: +m(lip).toFixed(2), deep: +m(deep).toFixed(2), nDeep: deep.length, inFields }; }
@@ -367,13 +375,58 @@ async function page(q) {
     return o;
   });
   ck('noFootpathIsDrawnUpAPass', v3.noPath === true, 'the zigzag path and its dials are gone');
-  ck('aPassIsTwoToFourWide', v3.pass.n > 5 && v3.pass.wide >= v3.pass.n * 0.7, v3.pass.wide + ' of ' + v3.pass.n + ' passes two tiles or more: ' + v3.pass.sizes);
   ck('andSomeOfAPlateausSidesAreWalkableSlopes', v3.pass.flanks > 0 && v3.pass.flankWorlds > 0, v3.pass.flanks + ' slopes down a side, on ' + v3.pass.flankWorlds + ' of ' + v3.pass.nonChoked + ' worlds with no seat pass');
   ck('andNothingIsBuiltOnASlope', !!v3.pass.place && v3.pass.place.ok === false, JSON.stringify(v3.pass.place));
   ck('theHighGroundIsBarrenMostAtItsLip', v3.barren.low === 0 && v3.barren.lip > v3.barren.deep && v3.barren.deep > 0 && v3.barren.inFields !== false, JSON.stringify(v3.barren));
   ck('andItsWoodsAndBushesAreThinned', v3.thin.worlds >= 4 && v3.thin.thinned < v3.thin.unthinned * 0.85 && v3.thin.seatSame, JSON.stringify(v3.thin));
   ck('theWashLiesUnderWhatStandsOnTheGround', !!v3.under && v3.under.layer.red === '255,0,0' && v3.under.layer.wash > 0 && v3.under.classic.red !== '255,0,0', JSON.stringify(v3.under));
   ck('theRocksFootAndThePassesMeetTheGroundsTone', v3.seam.n > 20 && v3.seam.worst <= 10, v3.seam.n + ' edges, the widest step in the wash ' + v3.seam.worst + '/255');
+
+  /* ---- 5d. v4 (operator, scoring v3: "Increase the frequency that these plateaus show up, but vary a lot more the
+     cliff edges and the slopes. Slopes make a lot more sense on the sides that face the greenery and cliffs make more
+     sense in smaller sections, along the water, around mountains … avoid really long ridge lines … a plateau in the
+     red area under the mountain … small, medium and large") ---- */
+  const v4 = await p.evaluate(() => {
+    const o = { sizes: { s: 0, m: 0, l: 0 }, plat: 0, knoll: 0, massifs: 0, onPlat: 0, wide: [], open: { slope: 0, cliff: 0 }, south: { slope: 0, cliff: 0 }, longCliff: 0, runs: [], worlds: 0 };
+    for (const size of ['medium', 'large', 'xlarge']) { CFG.W = CFG.H = CFG.SIZES[size]; const W = CFG.W, H = CFG.H, N = W * H;
+      for (let s = 0; s < 9; s++) { const g = MapGen.generate('terr-' + size + '-' + s, 'moderate'); if (!g.elev) continue; o.worlds++;
+        const L = Tiers.last, t = g.terrain, e = g.elev, wet = v => v === T.WATER || v === T.MOAT, rock = v => v === T.MOUNTAIN;
+        for (const k of ['s', 'm', 'l']) o.sizes[k] += L.sizes[k]; o.plat += L.plateau; o.knoll += L.knoll;
+        // every raised area is bounded: none runs across most of the board (the scarp is gone)
+        const seen = new Uint8Array(N);
+        for (let i0 = 0; i0 < N; i0++) { if (seen[i0] || !e[i0] || wet(t[i0]) || rock(t[i0])) continue; const q = [i0]; seen[i0] = 1; let x0 = W, x1 = 0, y0 = H, y1 = 0;
+          for (let h = 0; h < q.length; h++) { const c = q[h], x = c % W, y = (c / W) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+            for (const d of [1, -1, W, -W]) { const j = c + d; if (j >= 0 && j < N && !seen[j] && e[j] && !wet(t[j]) && !rock(t[j])) { seen[j] = 1; q.push(j); } } }
+          if (!L.choked) o.wide.push(+(Math.max(x1 - x0 + 1, y1 - y0 + 1) / W).toFixed(2)); }
+        // the mountains that stand on a plateau of their own
+        const ms = new Uint8Array(N);
+        for (let i0 = 0; i0 < N; i0++) { if (ms[i0] || !rock(t[i0])) continue; const q = [i0]; ms[i0] = 1; let up = false;
+          for (let h = 0; h < q.length; h++) { const c = q[h], x = c % W, y = (c / W) | 0;
+            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue; const j = yy * W + xx;
+              if (rock(t[j])) { if (!ms[j]) { ms[j] = 1; q.push(j); } } else if (!wet(t[j]) && e[j] > 0) up = true; } }
+          if (q.length >= 16) { o.massifs++; if (up) o.onPlat++; } }
+        // the edge over open ground (no water, rock or wood beside it): its slopes and its cliffs
+        const open = new Uint8Array(N);
+        for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; if (t[i] !== T.CLIFF && t[i] !== T.RAMP) continue; let ok = true;
+          for (let dy = -1; dy <= 1 && ok; dy++) for (let dx = -1; dx <= 1; dx++) { const v = t[i + dy * W + dx]; if (wet(v) || rock(v) || v === T.FOREST || Math.abs(e[i + dy * W + dx] - e[i]) > 1) { ok = false; break; } }
+          if (!ok) continue; open[i] = 1; const sl = t[i] === T.RAMP;
+          o.open[sl ? 'slope' : 'cliff']++;
+          if (e[i + W] < e[i] && t[i + W] !== T.CLIFF && t[i + W] !== T.RAMP) o.south[sl ? 'slope' : 'cliff']++; }
+        for (const kind of [T.CLIFF, T.RAMP]) { const sn = new Uint8Array(N);
+          for (let i0 = 0; i0 < N; i0++) { if (!open[i0] || t[i0] !== kind || sn[i0]) continue; const q = [i0]; sn[i0] = 1;
+            for (let h = 0; h < q.length; h++) { const c = q[h], x = c % W, y = (c / W) | 0;
+              for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const j = (y + dy) * W + x + dx; if (open[j] && t[j] === kind && !sn[j]) { sn[j] = 1; q.push(j); } } }
+            if (kind === T.RAMP) o.runs.push(q.length); else if (!L.choked) o.longCliff = Math.max(o.longCliff, q.length); } } } }
+    return o;
+  });
+  { const b = { small: 0, medium: 0, large: 0 }; for (const n of v4.runs) b[n <= 2 ? 'small' : n <= 5 ? 'medium' : 'large']++;
+    ck('plateausComeSmallMediumAndLarge', v4.sizes.s > 0 && v4.sizes.m > 0 && v4.sizes.l > 0, JSON.stringify(v4.sizes) + ': ' + v4.plat + ' round a mountain, ' + v4.knoll + ' knolls on open ground, ' + v4.worlds + ' worlds');
+    ck('mostMountainsStandOnAPlateau', v4.massifs > 0 && v4.onPlat >= v4.massifs * 0.6, v4.onPlat + ' of ' + v4.massifs + ' massifs of 16 tiles or more');
+    ck('noRidgeRunsAcrossTheLand', v4.wide.every(v => v <= 0.6), 'the widest raised area spans ' + Math.max(0, ...v4.wide) + ' of the board');
+    ck('theEdgeOverOpenGroundIsMostlySlope', v4.open.slope > v4.open.cliff && v4.open.cliff > 0, JSON.stringify(v4.open));
+    ck('andTheFaceTheCameraSeesMixesBoth', v4.south.cliff >= (v4.south.slope + v4.south.cliff) * 0.25 && v4.south.slope >= (v4.south.slope + v4.south.cliff) * 0.25, JSON.stringify(v4.south));
+    ck('itsCliffsComeInShortStretches', v4.longCliff > 0 && v4.longCliff <= 8, 'the longest stretch of cliff over open ground: ' + v4.longCliff + ' tiles');
+    ck('slopesComeSmallMediumAndLarge', ['small', 'medium', 'large'].every(k => b[k] >= v4.runs.length * 0.1), JSON.stringify(b)); }
 
   /* ---- 6b. the journey stays flat; 7. the picture ---- */
   const q = await p.evaluate(() => {
