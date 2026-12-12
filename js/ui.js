@@ -967,6 +967,21 @@ const UI = {
     // the valid↔invalid crossing cue (subtle; never on the first look)
     if (this._placeCueOk !== null && this._placeCueOk !== r.ok) this.cue(r.ok ? 'ok' : 'bad');
     this._placeCueOk = r.ok;
+    /* A SLOPE SAYS WHY (terraces): a ghost set down on a slope, a cliff or across two levels is told so in words
+       at once, not only on the chip or at the ✓ — the ground there looks open. Once a spot, a few seconds apart. */
+    if (g.set && !r.ok && (r.code === 'tier' || (r.code === 'blocked' && this._steepUnder(this.placing, g.x, g.y)))) {
+      const k = g.x + ',' + g.y + ':' + r.why, now = performance.now();
+      if (k !== this._steepK || now - (this._steepT || 0) > 4000) { this._steepK = k; this._steepT = now; this.toast(r.why, true); }
+    }
+  },
+  _steepUnder(key, x, y) {
+    if (typeof T === 'undefined' || T.CLIFF === undefined) return false;
+    const sz = Bld.size(key);
+    for (let dy = 0; dy < sz; dy++) for (let dx = 0; dx < sz; dx++) {
+      if (!MapGen.inB(x + dx, y + dy)) continue;
+      const v = S.map.terrain[MapGen.idx(x + dx, y + dy)]; if (v === T.CLIFF || v === T.RAMP) return true;
+    }
+    return false;
   },
 
   /* snap the ghost to the pointer with hysteresis, footprint centered on the
