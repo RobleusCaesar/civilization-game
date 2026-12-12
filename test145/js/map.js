@@ -428,10 +428,10 @@ const MapGen = {
        follows, before any resource: every painter below only takes GRASS, so no
        wood or stone ever stands on a cliff or inside a ramp. Its own side stream
        (the seed's `::tiers`), never this rnd; the fixture worlds never have it. */
-    let elev = null;
+    let elev = null, tplan = null;
     if (!LEGACY && typeof Tiers !== 'undefined' && Tiers.on()) {
-      const tr = Tiers.make(t, W, H, { seed: seedStr, landform, variant, player, ai });
-      if (tr) elev = tr.elev;
+      const tr = Tiers.make(t, W, H, { seed: seedStr, landform, variant, player, ai, mode });
+      if (tr) { elev = tr.elev; tplan = tr.plan || null; }
     }
 
     // resource fields: normal kinds scale with map area, the scarce one stays
@@ -1537,6 +1537,13 @@ const MapGen = {
       }
     }
 
+    /* THE WOODED BLUFF (js/tiers.js, Tiers.bluffs): on a terraced world a big
+       wood's south edge may rise a tier — a face, a pass, a clearing behind it.
+       After the glades (the woods are final) and before the gold (which may find
+       the clearing); its own side stream. */
+    if (elev && tplan && tplan.bluff && scarce.terrain !== T.FOREST)
+      Tiers.bluffs(t, elev, W, H, { seed: seedStr, landform, variant, player, ai }, resAmount);
+
     /* GOLD SEAMS (tests/gold-mine.mjs). Gold is the one resource with no
        ordinary tile to gather from — it trickles out of the hall and the
        Trading Post and nowhere else. Seams fix that, but never for free: they
@@ -1621,7 +1628,12 @@ const MapGen = {
        felled wood drops its stand. Written once, never edited. */
     const resMax = resAmount.slice();
     // anything left at a tier's edge that is neither cliff nor ramp becomes one (js/tiers.js)
-    if (elev) Tiers.settle(t, elev, W, H, carvedM);
+    if (elev) {
+      Tiers.settle(t, elev, W, H, carvedM);
+      // a terraced world that built nothing (no feature found its ground) is a flat one
+      let any = false; for (let i = 0; i < W * H; i++) if (t[i] === T.CLIFF || t[i] === T.RAMP) { any = true; break; }
+      if (!any) elev = null;
+    }
     return { terrain: t, resAmount, resMax, scarce: scarce.name, landform, variant, elev,
       worldName: MapGen.worldName(landform, variant),
       spawns: { player, ai, camps, gold: goldSeams, seaStarts } };
@@ -2156,7 +2168,7 @@ const Terraform = {
     // a sapper cutting a lane fells real trees too (tests/tree-fall.mjs) —
     // fired BEFORE the flip, while there is still a stand to cut the fall from
     if (S.map.terrain[i] === T.FOREST && window.R && R.startTreeFall) R.startTreeFall(x, y);
-    S.map.terrain[i] = T.GRASS;
+    S.map.terrain[i] = typeof Tiers !== 'undefined' && Tiers.spent ? Tiers.spent(i, T.GRASS) : T.GRASS;
     if (S.map.resAmount) S.map.resAmount[i] = 0;
     // seenTerrain left to updateTile/updateVisibility (see dig) — a rival sapper
     // clearing this in the player's fog must not silently rewrite their memory,
