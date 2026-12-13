@@ -3275,7 +3275,8 @@ const R = {
       const k = landAt(p, nx, ny);
       if (k < 0) return 0;
       const t = terr[k];
-      return (t === T.HILLS || t === T.MOUNTAIN || t === T.PEBBLES) ? 1 : 0;
+      // (a sea cliff's foot is wet rock, never a beach under the face: js/tiers.js)
+      return (t === T.HILLS || t === T.MOUNTAIN || t === T.PEBBLES || t === T.CLIFF) ? 1 : 0;
     };
     // the WATER tile this point looks back into — the inverse of landAt
     const wetAt = (p, nx, ny) => {
@@ -7604,7 +7605,26 @@ const R = {
     if (window.BattleFX && BattleFX.reset) BattleFX.reset();   // …and its bodies, blood, arrows and craters
     Combat.shots.length = 0; Combat.projectiles.length = 0;
     const tc = Bld.tcOf('P');
-    if (tc) this.centerOn(tc.x + 0.5, tc.y + 0.5);
+    if (tc) {
+      // a world with terraces opens with its high ground in view (Tiers.openingShift; nothing else moves)
+      let sh = null;
+      try {
+        if (window.Tiers && Tiers.openingShift && S && S.map && S.map.tiered && !S.scenario) {
+          const tb = document.getElementById('topbar'), bb = document.getElementById('bottombar');
+          const top = this.topReserve || (tb && tb.offsetHeight > 20 ? tb.offsetHeight : 108);
+          const bot = this.bottomReserve || (bb && bb.offsetHeight > 20 ? bb.offsetHeight : 170);
+          // (what the minimap covers in the view's top right is not seen)
+          const mw = document.getElementById('miniWrap'), mr = mw && mw.offsetParent !== null ? mw.getBoundingClientRect() : null;
+          const cv = document.getElementById('c'), cr = cv ? cv.getBoundingClientRect() : { left: 0, top: 0 };
+          // (a world founded behind another screen has no laid-out map yet: its box as the stylesheet puts it)
+          const vw0 = this.viewW(), ms = vw0 >= 900 ? 152 : 100;
+          const hide = mr && mr.width > 20 ? { x0: mr.left - cr.left, y0: mr.top - cr.top, x1: mr.right - cr.left, y1: mr.bottom - cr.top }
+            : { x0: vw0 - 9 - ms - 6, y0: top - 4, x1: vw0, y1: top + 2 + ms + 6 };
+          sh = Tiers.openingShift(tc, this.cam.z, this.viewW(), this.viewH(), top, bot, hide);
+        }
+      } catch (e) { sh = null; }
+      this.centerOn(tc.x + 0.5 + (sh ? sh.dx : 0), tc.y + 0.5 + (sh ? sh.dy : 0));
+    }
   },
 
   redrawFog() {

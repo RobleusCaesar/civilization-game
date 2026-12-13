@@ -1668,6 +1668,16 @@ const Units = {
       // …and a BUILT ROAD is quicker for every land unit of the player's (js/roads.js)
       else if (window.Roads && Roads.on() && u.owner === 'P' && Roads.at(u.x | 0, u.y | 0)) sp *= CFG.ROADS.speed;
       else if (G._wearRoads && u.owner === 'P' && this.isVillager(u) && G.wearLevel(u.x | 0, u.y | 0) >= CFG.WEAR.fastLv) sp *= CFG.WEAR.speed;
+      /* …and A SLOPE is slow going up and a little careful coming down (js/tiers.js, build 267 — operator:
+         "speed adjusted for climbing and descending"): on a slope's tile, by the way he walks against its
+         way up. A read of the map alone (Tiers.rampUp), for every owner and every walker */
+      if (S.map.tiered && typeof Tiers !== 'undefined' && Tiers.rampUp && typeof TIER !== 'undefined') {
+        const ud = Tiers.rampUp(u.x | 0, u.y | 0);
+        if (ud && d > 0) {
+          const dot = ((ud === 4 ? 1 : ud === 3 ? -1 : 0) * dx + (ud === 2 ? 1 : ud === 1 ? -1 : 0) * dy) / d;
+          if (dot > 0.3) sp *= TIER.UPHILL; else if (dot < -0.3) sp *= TIER.DOWNHILL;
+        }
+      }
     }
     const step = sp * dt;
     if (d <= step) {

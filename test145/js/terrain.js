@@ -92,7 +92,11 @@
       if (S.map && S.map.tiered && S.map.elev && typeof Tiers !== 'undefined' && TIER.BARREN && Tiers.barrenField) {
         const tb = Tiers.barrenField(S.map.elev, terr, W, H);
         for (let i = 0; i < W * H; i++) if (tb[i]) tb[i] *= Math.max(0.3, Math.min(1, (F.dForest[i] - 0.5) / 2.5));
-        F.tb = tb; F.tbK = Float32Array.of(TIER.BARREN_DRY, TIER.BARREN_GEO);
+        // (v7d) at four samples a tile, each on the tier the painter's own drop puts it on: the core's ground
+        // steps along the drawn cliff, never down a tile's edge (Tiers.barrenFine; tbK[2] says how fine)
+        const fine = Tiers.barrenFine ? 4 : 1;
+        F.tb = fine > 1 ? Tiers.barrenFine(tb, S.map.elev, terr, W, H, fine) : tb;
+        F.tbK = Float32Array.of(TIER.BARREN_DRY, TIER.BARREN_GEO, fine);
       }
       F.dMoat = mk(t => t === T.MOAT);
       F.dSea = mk(t => t === T.WATER);
@@ -555,7 +559,10 @@
       }
       this.buildFields(); patch.F = this.F; patch.blds = this.blds; patch.terr = Uint8Array.from(terr);
       { let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1; const grow = (x, y) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
-        for (const k of Object.keys(this.F)) { const a = this._Fsnap && this._Fsnap[k], b = this.F[k]; if (!a || a.length !== b.length) { grow(0, 0); grow(W - 1, H - 1); continue; } for (let i = 0; i < b.length; i++) if (Math.abs(a[i] - b[i]) > 1e-4) grow(i % W, (i / W) | 0); }
+        for (const k of Object.keys(this.F)) { const a = this._Fsnap && this._Fsnap[k], b = this.F[k]; if (!a || a.length !== b.length) { grow(0, 0); grow(W - 1, H - 1); continue; }
+          // (a field may be finer than the tiles — F.tb at tbK[2] samples a tile: its index read back to its tile)
+          const sc = Math.round(Math.sqrt(b.length / (W * H))) || 1, fw = W * sc;
+          for (let i = 0; i < b.length; i++) if (Math.abs(a[i] - b[i]) > 1e-4) grow(((i % fw) / sc) | 0, ((i / fw) / sc) | 0); }
         if (waterMoved) for (const [x, y, o, n_] of changed) grow(x, y);
         if (x1 >= 0) near(x0, y0, x1 + 1, y1 + 1, 12); }
       // a tree is taller than its tile (the tall wood): a stand laid out again two
