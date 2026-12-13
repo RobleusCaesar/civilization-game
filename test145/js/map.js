@@ -1024,7 +1024,16 @@ const MapGen = {
         const a1 = lat(x0, y0 + 1) * (1 - fx) + lat(x0 + 1, y0 + 1) * fx;
         return a0 * (1 - fy) + a1 * fy;
       };
-      const LANE_COST = v => v === T.MOUNTAIN ? 45 : v === T.CLIFF ? 30 : v === T.FOREST ? 6 : (v === T.HILLS || v === T.FERTILE) ? 8 : 1;
+      /* (terraces v7b) a lane may cut a plateau's edge where nothing else joins two seats or a seat and its wood —
+         but never the face the camera sees while a side or the back will do: that wall is what shows the high
+         ground (a cliff with lower open ground under it, or the back row of one raised two tiles tall) */
+      const southFace = i => {
+        if (!elev) return false;
+        for (let d = 1; d <= 2; d++) { const j = i + d * W; if (j >= W * H) return false; const w = t[j];
+          if (w === T.CLIFF) continue; return w !== T.WATER && w !== T.MOAT && w !== T.MOUNTAIN && elev[j] < elev[i]; }
+        return false;
+      };
+      const LANE_COST = (v, i) => v === T.MOUNTAIN ? 45 : v === T.CLIFF ? (i != null && southFace(i) ? 120 : 30) : v === T.FOREST ? 6 : (v === T.HILLS || v === T.FERTILE) ? 8 : 1;
       const route = (a, b, preserve, stopAdj, costOf) => {
         const cost = costOf || LANE_COST;
         const dist = new Float64Array(W * H).fill(Infinity), prev = new Int32Array(W * H).fill(-1);
@@ -1064,7 +1073,7 @@ const MapGen = {
             if (!MapGen.onBoard(nx, ny)) continue;
             const ni = id(nx, ny), v = t[ni];
             if (v === T.WATER || (preserve != null && v === preserve)) continue;
-            const nd = d + cost(v) * (0.6 + laneNoise(nx, ny));
+            const nd = d + cost(v, ni) * (0.6 + laneNoise(nx, ny));
             if (nd < dist[ni]) { dist[ni] = nd; prev[ni] = cur; push(nd, ni); }
           }
         }
@@ -1075,9 +1084,11 @@ const MapGen = {
       const carveRoute = (a, b, preserve, stopAdj, costOf) => {
         const path = route(a, b, preserve, stopAdj, costOf);
         if (!path) return false;
-        const clear = (cx, cy) => {
+        const clear = (cx, cy, side) => {
           if (!MapGen.onBoard(cx, cy)) return;
           const v = t[id(cx, cy)];
+          // (terraces) the brush's ragged side never bites a plateau's wall: only the lane itself cuts a pass
+          if (side && v === T.CLIFF) return;
           if (v !== T.WATER && BLOCKS(v) && v !== preserve) cut(id(cx, cy), v);
         };
         for (let k = 0; k < path.length; k++) {
@@ -1086,8 +1097,8 @@ const MapGen = {
           const j = path[Math.min(path.length - 1, k + 1)], pj = path[Math.max(0, k - 1)];
           const horiz = Math.abs((j % W) - (pj % W)) >= Math.abs(((j / W) | 0) - ((pj / W) | 0));
           if (lat(cx * 7 + 3, cy * 5 + 1) < 0.5) {
-            if (horiz) clear(cx, cy + (lat(cx, cy * 3) < 0.5 ? 1 : -1));
-            else clear(cx + (lat(cx * 3, cy) < 0.5 ? 1 : -1), cy);
+            if (horiz) clear(cx, cy + (lat(cx, cy * 3) < 0.5 ? 1 : -1), true);
+            else clear(cx + (lat(cx * 3, cy) < 0.5 ? 1 : -1), cy, true);
           }
         }
         return true;
@@ -1190,7 +1201,7 @@ const MapGen = {
           const at = (k / Math.max(1, V.highPass - 1) - 0.5) * 0.7 * a0;
           const px = cx + ca * at, py = cy + sa * at;
           const e1 = snap(px - sa * span, py + ca * span), e2 = snap(px + sa * span, py - ca * span);
-          if (e1 && e2) carveRoute(e1, e2, null, false, v => v === T.MOUNTAIN ? 1.5 : LANE_COST(v));
+          if (e1 && e2) carveRoute(e1, e2, null, false, (v, i) => v === T.MOUNTAIN ? 1.5 : LANE_COST(v, i));
         }
       }
       let reach = flood(player.x, player.y);
