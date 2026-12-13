@@ -10440,6 +10440,74 @@ of boulders). The tile cache keys on the 5×5 round a tile the bank reads. **A M
 way he goes and pushes up off each step; going down, longer steps, a lean back and a drop on each. A picture only:
 his speed, path and taps are untouched, never a hull, nothing saved (the walk's WeakMap carries his heading).
 
+**V7: A PLATEAU STANDS UP — A TALL WALL TO THE CAMERA, THIN EDGES ELSEWHERE, A SLOPE IN STEPS** (build 267 —
+operator, with a phone shot and a painted plateau, a grassy top over tall jointed rock with a path down its side: "I've
+tried several games and can't find any plateaus … Did we get rid of all rocky edges? That was working okay, in parts …
+the grassy slopes just look like water logged grass. The shadows aren't clear enough that they're raised plateaus …
+one more major push"; tests/terraces.mjs §5f). THIS SUPERSEDES V6's bank and its "speed untouched". **THE GROUND IS
+DRAWN WHERE IT STANDS**: each level is traced twice (the outer line `k` where the ground drops, the inner line `k + 16`
+round the top a man can stand on), smoothed and wandered; the rock lies between the two, so what cannot be walked is
+what looks like rock, and each pixel of the ring is a FACE (lower ground below it), a SIDE (east or west) or a CREST (a
+north drop). **THE FACE THE CAMERA SEES STANDS TWO TILES TALL** (`Tiers._deepen`, `DEEP`): the tile behind a south
+face's rock is rock too, drawn in the world's own rock with strata, joints, gullies and ledge grass (`_faceFx`), a lit
+lip, scree and contact at its foot, and a cast shadow as long as the wall is high (`SHADOW_X/Y` a tier, `SHADOW_X2/Y2`
+a tall wall — `tallC` only where the face and the rock behind it run on beside it: a side's last tile marked tall threw
+the long shadow in steps); on the water the shadow is lighter and bluer (a black pool under a sea cliff). **AN EDGE THE
+CAMERA CANNOT LOOK INTO IS THE TOP RUNNING TO THE DROP** (`Tiers._edgePx`, `EDGE_THIN`): an east or west drop is a strip
+of face `SIDE_FACE` px wide, lit facing west and shaded facing east, a north drop a dark crease under a lit rim and a few
+broken stones — never the ring's rock seen from above, which read as a stone wall laid on the grass. **A SLOPE IS ONE
+SURFACE, IN STEPS** (`Tiers._field` / `_hfAt` / `_slopeLight`): a height field of 8 px cells, each pass relaxed between
+the ground it joins (a face's rock and the water left out), eased at its brow and toe; its light (the north-west sun on
+its gradient, `SLOPE_Z`) and bend (brow light, foot shade) read bilinearly, so no tile edge is in it, and laid in hard
+steps `SLOPE_STEP` apart with an ordered dither at each seam (a smooth gradient on pixel ground is the wet stain); the
+pass wears TERRACETTES (`TERRACE_N` a level: the ledges a grassy hillside wears along its contours, broken and wandering,
+strongest down its steep middle, none at its brow or toe), and the ground beside it takes a fading share of its light
+three cells out, so its shading never stops on a tile's edge. `_rampFade` thins a wall's shadow beside a pass. **THE WALL
+IS KEPT WHOLE**: a slope is cut in a south face only where it runs `FACE_CUT` (8) or more, three tiles of wall left at
+each shoulder (`_edges`); a pass goes in a side or the back wherever one will do (`_ramps`, its lonely-region phase too),
+and in a south face it stands flush with an end or leaves three tiles either side (`_faceSpan`: a tile of it needs only
+its way up, one tile both approaches); `_noStubs` turns a face of one or two tiles beside a pass (the pillar) and the
+rock behind it into slope, again until nothing turns (three passes: the tile taken behind a stub can leave the end of
+its own row standing), never a wall that runs on into the rock (`_rockFoot`: a mountain, or a cliff standing on one);
+the clamp's lane prices a south face 120 where a side costs 30, and its ragged brush never bites a wall (js/map.js —
+asked only where a cliff exists, so a flat world generates byte for byte as before); nothing is raised in the board's
+last `SOUTH_ROOM` (4) rows (a wall laid off the board never shows); a sea bluff prefers the water south of it (its cliff
+faces the camera); the seat's mesa stands `MESA_DRY` (8) back from the water; the high ground's woods thin at `THIN`
+0.15; V5 ploughs no field on raised ground. **THE OPENING VIEW SHOWS IT** (`Tiers.openingShift` from `R.onNewGame`): a
+terraced world opens with its high ground in view, shifted a few tiles at most, the hall whole and clear of the minimap
+(its box measured, or the stylesheet's when the world is founded behind another screen; nothing under it counts). **A
+SLOPE IS SLOW GOING UP** (`Units.followPath` through `Tiers.rampUp`): on a slope's tile a unit walking up its way walks
+`UPHILL` (0.72) as fast, down it `DOWNHILL` (0.9), every owner; V6's climbing walk stays. §5f holds: every plateau shows
+its wall (one whose south is the range, or a wooded bluff — `Tiers.last.bluffAt` — excepted; 5% may lack one), nothing
+raised in the last rows, no stub beside a pass, a side's and a north rim's tile mostly the top, and a slope one smooth
+surface (measured against the run-based shading it replaced, which showed every tile edge); and a man is slower up a
+slope and a little slower down it than across it, walks round a wall to the top over a pass, and a plateau's top takes
+a house like any ground (`aManIsSlowGoingUpASlopeAndCarefulComingDown`, `andWalksRoundAWallToTheTop`,
+`aPlateausTopBuildsLikeAnyGround` — the town's reach set aside, so only the ground answers).
+**NOTHING STEPS ON A TILE'S EDGE** (v7d/v7e, the same push — the opening views had kept a few square things): the
+**barren top** is read four times a tile (`Tiers.barrenFine`, `F.tbK[2]`, the core's `tfS`), each sample on the tier the
+painter's own traced drop puts it on and eased over its 3x3, so the core's dry ground steps where the drawn cliff does
+(a per-tile field read bilinearly put a straight edge on the low ground beside every wall); `noteEdit` maps a finer
+field's indices back to tiles. **A FACE IS AS TALL AS ITS WALL** (`FH` = 34 + 32 × `_tallAt`) and at a corner keeps that
+height to within a third of it of the side's drop (a steep bevel), its foot found up to three tiles down
+(`_side`'s `tries`); **ITS SHADOW EASES WITH IT** (`tallS`: the tall marking a row either side, `_tallAt` smoothstepped
+between tile centres both ways), one continuous offset between the short and the long, and the busy tiles reach two
+tiles south-east of a cliff so the shadow is never cut where painting stopped. **A WALL RUNS INTO A MOUNTAIN**: a
+mountain on raised ground with lower ground south or east of it and a cliff within two tiles (`pp.mtnUp`, tall in
+`pp.tallSh`) carries the wall's shadow on under its foot, fading out within a tile and a half of the wall
+(`_wallFade`) — it stopped dead in a vertical cut, and a range's own straight tile edge throws none (its drawn rock is
+ragged); and where a mountain stands under a wall's rock the face is carried down to the mountain's top edge
+(`_mtnFoot`, only where the top runs on above it: a plateau's north rim with a range south of it keeps its crest),
+never a flat slab of rock seen from above beside it. **NO DROP IN SIGHT, THE TILE DECIDES** (v7f): a ring pixel with no
+drop within its tile's window (the smoothed outline filled the back of a one-tile pocket of low ground between a wall
+and a mountain, or a diagonal edge put the drop past the window) was rock seen from above, and stood as a pale column
+at a wall's end, a slab over the pocket and a loose shard on a top, each cut off on a tile's edge where the next tile's
+window saw the drop. Now a pixel on a low tile is not that level's (the pocket is low ground, in the wall's shadow), one
+on the top's own ground is the top, a wall tile's shows its face down to the first lower ground below it (`_tileFoot`,
+two tiles of rock at most, inside the 5x5 a busy tile is keyed on), and a mountain tile keeps its rock (the range's art
+leaves its foot bare in places); and a side band needs a real low side (the old "or no low tile found" allowance drew a
+side's grass top across the pocket's mouth).
+
 **MOUNTAINS ARE OBJECTS, NOT TILES**
 above.)
 

@@ -77,6 +77,14 @@ function TCCore() {
       const fx = Math.max(0, Math.min(1, x - x0)), fy = Math.max(0, Math.min(1, y - y0)), i = y0 * W + x0;
       return (F[i] * (1 - fx) + F[i + 1] * fx) * (1 - fy) + (F[i + W] * (1 - fx) + F[i + W + 1] * fx) * fy;
     },
+    // a field at S samples a tile (S 1: a tile field), bilinear between its sample centres
+    tfS(F, u, v, S) {
+      if (!(S > 1)) return this.tf(F, u, v);
+      const W = this.W * S, H = this.H * S, x = u * S - 0.5, y = v * S - 0.5;
+      const x0 = Math.max(0, Math.min(W - 2, Math.floor(x))), y0 = Math.max(0, Math.min(H - 2, Math.floor(y)));
+      const fx = Math.max(0, Math.min(1, x - x0)), fy = Math.max(0, Math.min(1, y - y0)), i = y0 * W + x0;
+      return (F[i] * (1 - fx) + F[i + 1] * fx) * (1 - fy) + (F[i + W] * (1 - fx) + F[i + W + 1] * fx) * fy;
+    },
     // the body's depth field is a distance transform on the tile grid: it folds in straight
     // ridges from every corner, and a ridge in the depth reads as a line across the water
     // what stretch of shore stands at (u, v), in tiles: [sand, rock, mud]
@@ -576,7 +584,7 @@ function TCCore() {
         }
         cWN[k] = worn;
         if (TZ) { const z = this.tf(TZ, u, v), z0 = Math.floor(z), fz = Math.max(0, Math.min(1, (z - z0 - 0.3) / 0.4)); cTZ[k] = z0 + fz * fz * (3 - 2 * fz); }
-        if (BR5) cTB[k] = this.tf(BR5, u, v);
+        if (BR5) cTB[k] = this.tfS(BR5, u, v, BRK[2]);
         if (P5) {
           /* V5 — THE LIE OF THE LAND: the elevation (a smooth tile field read as a C2
              spline, plus a finer swell) lit from the upper left. Continuous to the last

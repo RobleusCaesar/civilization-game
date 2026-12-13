@@ -242,7 +242,8 @@
         const fz = sm((2.6 - dFert[i]) / 2.0), fw = sm((1.3 - F.dForest[i]) / 1.0) * 0.6;
         m += (Math.max(m, P.lushT + 0.12) - m) * fz;
         m += (Math.max(m, (P.dryT + P.lushT) / 2 + 0.04) - m) * fw;
-        const plough = PL[i];
+        // no field is ploughed up on a terrace's high ground (its top is the barren upland), nor across its edge
+        const plough = PL[i] && !(S.map && S.map.tiered && S.map.elev && (S.map.elev[i] || S.map.terrain[i] === T.CLIFF || S.map.terrain[i] === T.RAMP)) ? PL[i] : 0;
         let g = P.geoBase + P.geoSlope * slope + P.geoCrest * crest + (P.geoHollow || 0) * Math.max(0, hollow) * flat + P.geoDry * (0.5 - m) + c.nG[i];
         if (plough) g = Math.max(g, 0.95);
         // a doline's floor is red earth (where the Karst is farmed): bare ground, terra rossa
