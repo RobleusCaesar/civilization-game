@@ -94,7 +94,12 @@ function TCCore() {
       const expo = Math.max(0, Math.min(1, (bD - 1.0) / 2.5)) * (1 - wm);
       const beach = Math.max(0, Math.min(1, (this.fbm(u / 4.2 + 11, v / 4.2 + 3, 38) - 0.52) / 0.12));
       out[0] = expo * beach;
-      out[1] = Math.max(0, Math.min(1, (1.7 - fR) / 1.1)) + Math.max(0, Math.min(1, (this.fbm(u / 2.6 + 50, v / 2.6 + 8, 37) - 0.66) / 0.1)) * 0.75;
+      // (v8) rocky by the SHARE of rock in the land round it (F.rockS: a lone stone barely moves it, a cliff along the
+      // shore makes it rock, a stretch's ends fade out) — the old distance to the nearest rock tile drew a round patch
+      // of darker water about every stone at the water's edge; and the noise's rocky stretches begin and end softly
+      const rS = F.rockS ? this.tf(F.rockS, u, v) : -1;
+      out[1] = (rS >= 0 ? Math.max(0, Math.min(1, (rS - 0.16) / 0.36)) : Math.max(0, Math.min(1, (1.7 - fR) / 1.1)))
+        + Math.max(0, Math.min(1, (this.fbm(u / 2.6 + 50, v / 2.6 + 8, 37) - 0.64) / 0.16)) * 0.75;
       out[2] = wm + (1 - expo) * 0.62 * Math.max(0, Math.min(1, (this.fbm(u / 3 + 5, v / 3 + 9, 39) - 0.42) / 0.2)) + Math.max(0, Math.min(1, (1.4 - fF) / 1.0)) * 0.25;
       // a pond is its own place: reedy, rocky, clear or deep, by its hash; mostly grass runs
       // down to it, with a stretch or two of earth, sand or half-buried stone
@@ -520,11 +525,13 @@ function TCCore() {
       // the coarse lattice: every quarter tile
       const P5 = this.P5;
       let gBk = -1, gBo = 0;                                           // V5: the gravel texture's offset, per 4-tile block
-      const TZ = F.tz, TZK = F.tzK, BR5 = F.tb, BRK = F.tbK, cn = N / CQ + 1, CN = cn * cn, NF0 = P5 ? 23 : 18, iTZ = TZ ? NF0 : -1, iTB = BR5 ? NF0 + (TZ ? 1 : 0) : -1, NF = NF0 + (TZ ? 1 : 0) + (BR5 ? 1 : 0), C = [];
+      const TZ = F.tz, TZK = F.tzK, BR5 = F.tb, BRK = F.tbK, CW = F.cliffW, cn = N / CQ + 1, CN = cn * cn, NF0 = P5 ? 23 : 18, iTZ = TZ ? NF0 : -1, iTB = BR5 ? NF0 + (TZ ? 1 : 0) : -1;
+      const iCW = CW ? NF0 + (TZ ? 1 : 0) + (BR5 ? 1 : 0) : -1, NF = NF0 + (TZ ? 1 : 0) + (BR5 ? 1 : 0) + (CW ? 1 : 0), C = [];
       for (let f = 0; f < NF; f++) C.push(new Float32Array(CN));
       const [cL0, cDRY, cLUSH, cWM, cSHELF, cDMAX, cTOPO, cPERT, cSAND, cROCK, cMUD, cSANDW, cRK, cWN, cEXPO, cKIND, cREFL, cHUE, cSH5, cM5, cG5, cK5, cAP5] = C, MT = [0, 0, 0];
       const cTZ = TZ ? C[iTZ] : null;                        // the terraces: the tier, sharpened about each tier line
       const cTB = BR5 ? C[iTB] : null;                        // …and how barren the high ground is (js/terrain.js, F.tb)
+      const cCW = CW ? C[iCW] : null;                         // (v8) …and how tall a cliff stands over the water (F.cliffW)
       for (let j = 0; j < cn; j++) for (let i = 0; i < cn; i++) {
         const u = (ox + i * CQ) / TS, v = (oy + j * CQ) / TS, k = j * cn + i;
         const fF = this.tf(F.dForest, u, v), fM = this.tf(F.dMtn, u, v), fR = this.tf(F.dRock, u, v), fW = this.tf(F.dWet, u, v);
@@ -572,9 +579,12 @@ function TCCore() {
         cSAND[k] = MT[0]; cROCK[k] = MT[1]; cMUD[k] = MT[2];
         cSANDW[k] = (3 + 8 * this.fbm(u * 0.9, v * 0.9, 51)) * (1 - 0.65 * pf0);
         // the coast's own line: long arcs everywhere, sharper bites where it is rock
-        const rkS = Math.min(1, cROCK[k]);
-        cPERT[k] = (this.fbm(u / 2.2 + 21, v / 2.2 + 5, 35) - 0.5) * 12 + (this.vn(u * 1.3, v * 1.3, 36) - 0.5) * 4 + rkS * (Math.abs(this.vn(u * 3.4, v * 3.4, 41) - 0.5) * 2 - 0.5) * 6
-          + pf0 * (this.fbm(u * 1.4 + 9, v * 1.4 + 2, 46) - 0.5) * 16;           // a pond's bank wanders more: no box
+        const rkS = Math.min(1, cROCK[k]), cwk = CW ? this.tf(CW, u, v) : 0;
+        if (cCW) cCW[k] = cwk;
+        // (v8) under a cliff the waterline keeps to the cliff's own line (the painter's foot of the wall): it wanders
+        // there only a little, never leaving a strip of beach between the rock and the water
+        cPERT[k] = ((this.fbm(u / 2.2 + 21, v / 2.2 + 5, 35) - 0.5) * 12 + (this.vn(u * 1.3, v * 1.3, 36) - 0.5) * 4 + rkS * (Math.abs(this.vn(u * 3.4, v * 3.4, 41) - 0.5) * 2 - 0.5) * 6
+          + pf0 * (this.fbm(u * 1.4 + 9, v * 1.4 + 2, 46) - 0.5) * 16) * (1 - 0.85 * Math.min(1, cwk * 1.6));           // a pond's bank wanders more: no box
         cRK[k] = Math.max(0, Math.min(1, (0.95 - fM) / 0.7));
         let worn = 0;
         for (const b of nearB) {
@@ -595,7 +605,7 @@ function TCCore() {
           const nl = Math.hypot(gx, gy, 1), lam = (-gx * P5.L[0] - gy * P5.L[1] + P5.L[2]) / nl / P5.L[2] - 1;
           const lap = (eE(u + 0.5, v) + eE(u - 0.5, v) + eE(u, v + 0.5) + eE(u, v - 0.5) - 4 * e0) * 4;
           cSH5[k] = lam - Math.max(-0.5, Math.min(0.5, lap * P5.ao));
-          cM5[k] = this.tfc(F.m5, u, v); cG5[k] = this.tfc(F.g5, u, v); cK5[k] = this.tfc(F.k5, u, v); cAP5[k] = this.tfc(F.dMtn, u, v);
+          cM5[k] = this.tfc(F.m5, u, v); cG5[k] = this.tfc(F.g5, u, v); cK5[k] = this.tfc(F.k5, u, v); cAP5[k] = this.tfc(F.dAp || F.dMtn, u, v);
         }
       }
       // the fine lattice (every 4 texels = 2 world px): the drawn coast and the coarse fields spread bilinearly
@@ -615,6 +625,7 @@ function TCCore() {
       const [fL0, fDRY, fLUSH, fWM, fSHELF, fDMAX, fTOPO, , fSAND, fROCK, fMUD, fSANDW, fRK, fWN, fEXPO, fKIND, fREFL, fHUE, fSH5, fM5, fG5, fK5, fAP5] = FN;
       const fTZ = TZ ? FN[iTZ] : null, tzL = TZ ? TZK[0] : 0, tzD = TZ ? TZK[1] : 0;
       const fTB = BR5 ? FN[iTB] : null, tbD = BR5 ? BRK[0] : 0, tbG = BR5 ? BRK[1] : 0;
+      const fCW = CW ? FN[iCW] : null;
       const items = this.decorItems(cx, cy, ox, oy, nearB);
       // relief buffer for the tufts, stamped before the pixel pass
       const TB = new Float32Array(N * N);
@@ -651,7 +662,11 @@ function TCCore() {
               let wS = sa > mx ? sa - mx : 0, wR = ro > mx ? ro - mx : 0, wM = mu > mx ? mu - mx : 0, wGr = 0.5 > mx ? 0.5 - mx : 0;
               const wt = wS + wR + wM + wGr; wS /= wt; wR /= wt; wM /= wt; wGr /= wt;
               // a beach shelves gently; a grass bank drops away
-              const near = dd < 12 ? 1 : dd > 48 ? 0 : 1 - (dd - 12) / 36, shelf = ip(fSHELF) * (1 + ((wS * 1.8 + wR * 0.8 + wM * 1.0 + wGr * 0.42) - 1) * (0.35 + 0.65 * near)), dmax = ip(fDMAX), topo = ip(fTOPO);
+              /* (v8) under a cliff the water is deep at once: the shelf short and the bottom far down, by how tall the
+                 wall stands over it (F.cliffW, eased along the shore) — one depth field, the dark water at a cliff's
+                 foot the lake's own, never a patch laid on it */
+              const cw = fCW ? ip(fCW) : 0, dm0 = ip(fDMAX);
+              const near = dd < 12 ? 1 : dd > 48 ? 0 : 1 - (dd - 12) / 36, shelf = ip(fSHELF) * (1 + ((wS * 1.8 + wR * 0.8 + wM * 1.0 + wGr * 0.42) - 1) * (0.35 + 0.65 * near)) * (1 - 0.92 * cw) + 1.2 * cw, dmax = dm0 < 2.8 ? dm0 + (2.8 - dm0) * Math.min(1, cw * 1.3) : dm0, topo = ip(fTOPO);
               const xe = dd / shelf * 64; let D = dmax * (xe >= 1023 ? 1 : OMEXP[xe | 0]);
               D += topo * 0.55 * Math.min(1, D) + (n8 - 0.5) * 0.06;
               if (D < 0.01) D = 0.01;
@@ -676,6 +691,7 @@ function TCCore() {
               const weed = (wM + wGr) * (1 - ip(fEXPO) * 0.5) * (sa_ > 0.6 && sb_ > 0.45 ? 1 : 0) * (D > 0.12 && D < 1.8 ? 1 : 0);
               if (weed > 0) { const w_ = Math.min(0.85, weed), lt = n3 > 0.55 ? 1.25 : 1; br += (46 * lt - br) * w_; bg += (76 * lt - bg) * w_; bb += (40 * lt - bb) * w_; }
               br += (70 - br) * deep; bg += (92 - bg) * deep; bb += (92 - bb) * deep;
+              if (cw > 0) { const sh = 1 - 0.34 * Math.min(1, cw * 1.15); br *= sh; bg *= sh; bb *= sh; }   // (v8) the wall's own shade over its foot
               const bankS = (wS < 0.3 ? 1 : wS > 0.7 ? 0 : (0.7 - wS) / 0.4) * (d0 < 1.6 ? 0.2 * (1 - d0 / 1.6) : 0), mot = (1 + (n3 - 0.5) * 0.14) * (1 - bankS);
               BR[q] = Math.max(0, Math.min(255, br * mot)); BG[q] = Math.max(0, Math.min(255, bg * mot)); BB[q] = Math.max(0, Math.min(255, bb * mot));
               DB[q] = D; WMq[q] = wm * 255; { const kd = ip(fKIND) * 50; WI[q] = kd > 255 ? 255 : kd; } RF[q] = ip(fREFL) * 255; HU[q] = (ip(fHUE) + 0.5) * 255; SW[q] = wS > 0.55 && dd < 0.5 + n3 * 1.5 ? 255 : 0;

@@ -10508,6 +10508,46 @@ two tiles of rock at most, inside the 5x5 a busy tile is keyed on), and a mounta
 leaves its foot bare in places); and a side band needs a real low side (the old "or no low tile found" allowance drew a
 side's grass top across the pocket's mouth).
 
+**V8: ONE LANDSCAPE — BEDROCK, ONE WATER, TOPS THAT ARE THE MEADOW'S** (build 268 — operator brief "PLATEAU &
+SHORELINE TERRAIN REFINEMENT", with three screenshots: "elevated terrain feels like a natural part of the landscape
+rather than a flat platform surrounded by constructed stone walls … Darker water is desirable where appropriate. The
+problem is its shape and consistency, not its existence … Improve the underlying terrain generation and rendering
+logic"; tests/terraces.mjs). **THE WATER IS ONE LEVEL AND ONE DEPTH**: every water tile paints at level 0 (`pe`), so
+a lake never steps under a plateau; land and water meet at the drawn waterline (`Tiers._wetTile`, rasterised from
+`R.waterBodyPath`), never a tile's edge; the shadow on water is soft, cast only by a cliff or high ground and only
+once (`SHADOW_W` 0.14). The core's depth is one field: `F.rockS` (the SHARE of rock in the land round a shore — a
+lone stone no longer draws a round patch of dark water), `F.cliffW` (how tall a cliff stands over the water, blurred
+four times along the shore) pins the waterline to the wall's foot (`cPERT`), shortens the shelf and drops the bed
+(`dmax` toward 2.8) with the wall's shade over it, so the dark water at a cliff's foot is the lake's own and runs on
+along the wall; `F.dAp` is the mountain's talus apron, shrunk on raised ground (`APRON_UP`). **A FACE IS BEDROCK**
+(`BEDROCK` 1; 0 is v7's courses): `_bedrock` / `_rockIx` — facets between meandering joints fixed in the world
+(`JOINT_W/H/WANDER`), buttresses and recesses (`RELIEF_*`), open and fine cracks (`CRACK`), the strata of a
+sedimentary geology (`STRATA_K`, `BED_H`), the lip worn back in saddles (`LIP_BITE`) with the scree it lost heaped
+below (`TALUS`), streaks and lichen (`STREAK`, `LICHEN`). A side's strip is the same bedrock, its width swelling and
+bulging along the edge (`SIDE_VARY`), lit facing west and facing east in the shade a south face stands in
+(`SIDE_SHADE_K` — a near-black strip read as a crack in the ground); a north brink is a soft crease under a lit rim,
+never a dark rule round the plateau. **THE TOP IS THE MEADOW'S OWN GRASS**: the tier's tint is faint (`TINT` 0.075)
+and swells and thins in broad patches a few tiles across (`_tintPatch`: 88 px and a 6 px grain — at a 6 px grain
+alone a top was one even sheet of a lighter green), the barren look faint (`BARREN_*`), the woods up there thinned a
+little everywhere (`THIN_FLOOR` 0.5). **THE OUTLINE IS ERODED**: bays gnawed into a medium or large feature's edge
+(`_gnaw`, `GNAW` / `GNAW_D` / `GNAW_W`), a knoll's outline pushed about by a slow field (`KNOLL_WARP`), the mesa's
+water clip wandering, more slopes on the sides and backs (`EDGE` s 0.35 / n 0.8 / side 0.6). **NO FOLD, NO CRACK,
+NO SPRAWL**: `_unpinch` raises a low tile with the same plateau on two opposite sides (N/S, E/W or a diagonal pair),
+only within one region and never joining two (a plateau folding back on itself at a lone corner drew a flat slab
+there); `_nearHigh` keeps a new plateau or sea bluff two tiles from other high ground; a plateau round a mountain
+wider than `SPAN_MAX` (0.55) of the board is laid again smaller; `_mtnTier` runs again after the pockets (a pocket
+raised beside a mountain lifts the rock with it — never a mountain in a pit); the wooded bluff's pass keeps out of the
+last `SOUTH_ROOM` rows. **THE PAINTER'S LAST SLABS**: a mountain's own ground has no rim (its drop is its own art); a
+wall tile with no face to show (a wall turning on the diagonal is cliff two tiles deep, and the upper tile's drop
+lies past the face drawn below it) is the top running out to that face's crest; a face is carried down to a range
+only when the range stands on LOWER ground (`_mtnFoot`'s `<` — on the wall's own level it stood as a block cut
+square between the top and the mountain). **A SLOPE'S SHADING STAYS ON THE SLOPE**: past the pass its light and
+bend fade out within `SLOPE_FADE` (3) cells (it lay a tile on as a dark smudge on the low ground and a pale streak on
+the top), the east-facing shade softer (`RAMP_SHADE` 0.28), finer steps (`SLOPE_STEP` 0.035) and no terracettes
+(`TERRACE_N` 0 — they read as contour lines). **TWO TEST FIXES**: `noRidgeRunsAcrossTheLand` floods only the board
+(the off-map rim copies the tier inside it, and a flood through the black joined two plateaus the land keeps apart),
+and the wooded-step check picks its step on the board (it counts none in the rim).
+
 **MOUNTAINS ARE OBJECTS, NOT TILES**
 above.)
 

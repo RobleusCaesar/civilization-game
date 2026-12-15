@@ -343,7 +343,8 @@ async function page(q) {
       Units.despawn(u);
     }
     // a wooded step: a raised forest tile beside lower open ground keeps its rock when felled; one on level ground is stumps
-    { const stepAt = (t, e, W) => { for (let i = W + 1; i < t.length - W - 1; i++) { if (t[i] !== T.FOREST || !e[i]) continue;
+    // (v8: a step on the board — the check below counts none in the off-map rim, so neither may the pick)
+    { const stepAt = (t, e, W) => { for (let i = W + 1; i < t.length - W - 1; i++) { if (t[i] !== T.FOREST || !e[i] || !MapGen.onBoard(i % W, (i / W) | 0)) continue;
           for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const j = i + dy * W + dx, v = t[j]; if (v !== T.MOUNTAIN && v !== T.WATER && e[j] < e[i]) return i; } } return -1; };
       for (let s = 0; s < 80; s++) { CFG.W = CFG.H = CFG.SIZES.large; const g = MapGen.generate('terr-w' + s, 'calm'); if (g.elev && stepAt(g.terrain, g.elev, CFG.W) >= 0) { G.newGame('terr-w' + s, 'calm', 'large'); o.stepSeed = 'terr-w' + s; break; } } }
     { const W = CFG.W, t = S.map.terrain, e = S.map.elev; let step = -1, flat = -1;
@@ -458,11 +459,13 @@ async function page(q) {
       for (let s = 0; s < 9; s++) { const g = MapGen.generate('terr-' + size + '-' + s, 'moderate'); if (!g.elev) continue; o.worlds++;
         const L = Tiers.last, t = g.terrain, e = g.elev, wet = v => v === T.WATER || v === T.MOAT, rock = v => v === T.MOUNTAIN;
         for (const k of ['s', 'm', 'l']) o.sizes[k] += L.sizes[k]; o.plat += L.plateau; o.knoll += L.knoll;
-        // every raised area is bounded: none runs across most of the board (the scarp is gone)
-        const seen = new Uint8Array(N);
-        for (let i0 = 0; i0 < N; i0++) { if (seen[i0] || !e[i0] || wet(t[i0]) || rock(t[i0])) continue; const q = [i0]; seen[i0] = 1; let x0 = W, x1 = 0, y0 = H, y1 = 0;
+        // every raised area is bounded: none runs across most of the board (the scarp is gone). (v8: measured on the
+        // board — the off-map rim copies the tier inside it, a mountain's too, and a flood through the black joined two
+        // plateaus the land itself keeps apart)
+        const seen = new Uint8Array(N), on = j => MapGen.onBoard(j % W, (j / W) | 0);
+        for (let i0 = 0; i0 < N; i0++) { if (seen[i0] || !e[i0] || wet(t[i0]) || rock(t[i0]) || !on(i0)) continue; const q = [i0]; seen[i0] = 1; let x0 = W, x1 = 0, y0 = H, y1 = 0;
           for (let h = 0; h < q.length; h++) { const c = q[h], x = c % W, y = (c / W) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
-            for (const d of [1, -1, W, -W]) { const j = c + d; if ((d === 1 && x === W - 1) || (d === -1 && x === 0)) continue; if (j >= 0 && j < N && !seen[j] && e[j] && !wet(t[j]) && !rock(t[j])) { seen[j] = 1; q.push(j); } } }
+            for (const d of [1, -1, W, -W]) { const j = c + d; if ((d === 1 && x === W - 1) || (d === -1 && x === 0)) continue; if (j >= 0 && j < N && !seen[j] && e[j] && !wet(t[j]) && !rock(t[j]) && on(j)) { seen[j] = 1; q.push(j); } } }
           if (!L.choked) o.wide.push(+(Math.max(x1 - x0 + 1, y1 - y0 + 1) / W).toFixed(2)); }
         // the mountains that stand on a plateau of their own
         const ms = new Uint8Array(N);
