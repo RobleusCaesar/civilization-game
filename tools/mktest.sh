@@ -49,7 +49,7 @@ python3 - "$DST/$T/js/assets.js" "$T" <<'PY2'
 import sys
 p, t = sys.argv[1:3]; s = open(p).read()
 TREES = 'dome|conifer|wide|tall|lobed|lean|birch|fir'
-WOOD = TREES + '|bush|fern|fernd|sapling|bloom|fallen|shroom|dead|rock'
+WOOD = TREES + '|bush|fern|fernd|sapling|bloom|fallen|shroom|dead|rock|snag|krumm|wither|juniper|thorn|dryg'
 reps = [
   ("treeUrl(style, size, letter) { return this.TREES_DIR +", "treeUrl(style, size, letter) { return (/^(" + WOOD + ")$/.test(style) ? '" + t + "/' : '') + this.TREES_DIR +"),
   ("fxUrl(name) { return this.FX_DIR +", "fxUrl(name) { return (/^(burn|char)-(" + TREES + ")-/.test(name) ? '" + t + "/' : '') + this.FX_DIR +"),
@@ -59,8 +59,19 @@ for a, b in reps:
   s = s.replace(a, b)
 open(p, 'w').write(s); print('assets.js: the tall wood from', t + '/')
 PY2
+# ROUTE (terraces v9): the plateaus' crags are new pictures under a new folder; they ride in the test folder too,
+# so nothing of an unscored build lands at the live root (Crags.DIR in the test copy points there)
+python3 - "$DST/$T/js/crags.js" "$T" <<'PY3'
+import sys, os
+p, t = sys.argv[1:3]
+if os.path.exists(p):
+  s = open(p).read(); a = "DIR: 'assets/terrain/crags/',"
+  assert s.count(a) == 1, 'crags.js changed — re-point ROUTE'
+  open(p, 'w').write(s.replace(a, "DIR: '" + t + "/assets/terrain/crags/',")); print('crags.js: the crags from', t + '/')
+PY3
+if [ -d "$SRC/assets/terrain/crags" ]; then mkdir -p "$DST/$T/assets/terrain/crags"; cp "$SRC"/assets/terrain/crags/*.png "$DST/$T/assets/terrain/crags/"; fi
 mkdir -p "$DST/$T/assets/terrain/trees" "$DST/$T/assets/fx"
-for st in dome conifer wide tall lobed lean birch fir bush fern fernd sapling bloom fallen shroom dead rock; do
+for st in dome conifer wide tall lobed lean birch fir bush fern fernd sapling bloom fallen shroom dead rock snag krumm wither juniper thorn dryg; do
   for f in "$SRC"/assets/terrain/trees/$st-*.png; do [ -e "$f" ] && cp "$f" "$DST/$T/assets/terrain/trees/"; done
 done
 for st in dome conifer wide tall lobed lean birch fir; do
