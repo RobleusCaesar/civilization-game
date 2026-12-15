@@ -1399,7 +1399,8 @@ const UI = {
       if (working) this.dispatchedWorker();
       else { this.terraMode = null; this.renderPanel(); }   // nothing actually underway — stays selected
     } else if ((this.terraGhost || []).length) {
-      this.toast(job === 'dig' ? 'No open ground to dig there'
+      if (Terraform.onHigh && this.terraGhost.some(t => Terraform.onHigh(t.x, t.y))) this.toast(Terraform.HIGH_WHY, true);
+      else this.toast(job === 'dig' ? 'No open ground to dig there'
         : job === 'mound' ? 'Nothing to mound there — open ground or near-shore water' : 'Nothing to clear there', true);
     }
   },
@@ -2972,6 +2973,7 @@ const UI = {
           // a terraform tool is armed (from the panel): force that job, with a
           // clear reason when the tile is the wrong type
           const mode = this.terraMode, tier = Units.sapperTier(sel.owner);
+          if (mode !== 'bridge' && Terraform.onHigh && Terraform.onHigh(tile.x, tile.y)) { this.toast(Terraform.HIGH_WHY, true); return; }
           if (mode === 'dig' && !Terraform.isDiggable(tile.x, tile.y)) { this.toast('Dig needs open ground — grass or cleared earth', true); return; }
           if (mode === 'dig' && Terraform.digWouldSeal(tile.x, tile.y)) { this.toast('Can’t dig there — it would seal the town in', true); return; }
           if (mode === 'bridge' && (tier < 2 || !Terraform.bridgeable(tile.x, tile.y) || Bld.bridgeAt(tile.x, tile.y))) { this.toast('Bridges span water or a moat', true); return; }

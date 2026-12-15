@@ -71,10 +71,14 @@
     },
     buildFields() {
       const W = CFG.W, H = CFG.H, terr = this.terr(), F = {};
-      const mk = pred => { const f = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) f[i] = pred(terr[i]) ? 1 : 0; const d = this.edt(f, W, H), o = new Float32Array(W * H); for (let i = 0; i < W * H; i++) o[i] = Math.sqrt(d[i]); return o; };
+      const mk = pred => { const f = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) f[i] = pred(terr[i], i) ? 1 : 0; const d = this.edt(f, W, H), o = new Float32Array(W * H); for (let i = 0; i < W * H; i++) o[i] = Math.sqrt(d[i]); return o; };
+      /* (v9) a CRAG on the high ground (js/crags.js) is a mountain to every rule but stands on the plateau's own
+         ground: its picture is the rock, so no talus apron or rocky ground is spread round it */
+      const crag = typeof Crags !== 'undefined' && Crags.mask ? Crags.mask(W, H) : null;
+      const mtnT = (t, i) => t === T.MOUNTAIN && !(crag && crag[i]);
       F.dForest = mk(t => t === T.FOREST || t === T.FERTILE);
-      F.dMtn = mk(t => t === T.MOUNTAIN);
-      F.dRock = mk(t => t === T.HILLS || t === T.MOUNTAIN || t === T.PEBBLES || t === T.CLIFF);
+      F.dMtn = mk(mtnT);
+      F.dRock = mk((t, i) => t === T.HILLS || mtnT(t, i) || t === T.PEBBLES || t === T.CLIFF);
       // THE TERRACES: each tier's grass a little lighter and drier than the one below it
       // (a ramp halfway between its two tiers). Absent on a flat world, so its chunks are
       // byte for byte what they were.
@@ -94,9 +98,11 @@
         for (let i = 0; i < W * H; i++) if (tb[i]) tb[i] *= Math.max(0.3, Math.min(1, (F.dForest[i] - 0.5) / 2.5));
         // (v7d) at four samples a tile, each on the tier the painter's own drop puts it on: the core's ground
         // steps along the drawn cliff, never down a tile's edge (Tiers.barrenFine; tbK[2] says how fine)
-        const fine = Tiers.barrenFine ? 4 : 1;
-        F.tb = fine > 1 ? Tiers.barrenFine(tb, S.map.elev, terr, W, H, fine) : tb;
-        F.tbK = Float32Array.of(TIER.BARREN_DRY, TIER.BARREN_GEO, fine);
+        let fine = Tiers.barrenFine ? 4 : 1, tbF = tb;
+        // a fault in the painter's lines costs the field its fine steps, never the V4 ground (Tiers.fault)
+        if (fine > 1) { try { tbF = Tiers.barrenFine(tb, S.map.elev, terr, W, H, fine); } catch (e) { fine = 1; tbF = tb; if (Tiers.fault) Tiers.fault(e, -1, -1); } }
+        F.tb = tbF;
+        F.tbK = Float32Array.of(TIER.BARREN_DRY, TIER.BARREN_GEO, fine, TIER.BARREN_CAP);
       }
       /* (v8) THE SHORE'S ROCK AS A SHARE, NOT A DISC: the core called a stretch of shore rocky by its distance to the
          nearest rock tile, so one stone at the water's edge made a round patch of steeper, darker water about it (a dark
@@ -105,7 +111,7 @@
          along the shore makes it rocky, and a stretch's ends fade out over a couple of tiles */
       {
         const rk = new Float32Array(W * H), ld = new Float32Array(W * H);
-        for (let i = 0; i < W * H; i++) { const v = terr[i]; if (v === T.WATER || v === T.MOAT) continue; ld[i] = 1; if (v === T.HILLS || v === T.MOUNTAIN || v === T.PEBBLES || v === T.CLIFF) rk[i] = 1; }
+        for (let i = 0; i < W * H; i++) { const v = terr[i]; if (v === T.WATER || v === T.MOAT) continue; ld[i] = 1; if (v === T.HILLS || mtnT(v, i) || v === T.PEBBLES || v === T.CLIFF) rk[i] = 1; }
         const a = this.blurT(rk, W, H, 3), b = this.blurT(ld, W, H, 3), o = new Float32Array(W * H);
         for (let i = 0; i < W * H; i++) o[i] = b[i] > 0.02 ? a[i] / b[i] : 0;
         F.rockS = o;
@@ -132,7 +138,7 @@
          the plateau's edge; the low ground keeps the whole apron */
       if (S.map && S.map.tiered && S.map.elev && typeof TIER !== 'undefined' && TIER.APRON_UP > 1) {
         const e = S.map.elev, a = new Float32Array(W * H);
-        for (let i = 0; i < W * H; i++) a[i] = e[i] > 0 && terr[i] !== T.MOUNTAIN ? Math.min(8, F.dMtn[i] * TIER.APRON_UP) : F.dMtn[i];
+        for (let i = 0; i < W * H; i++) a[i] = e[i] > 0 && !mtnT(terr[i], i) ? Math.min(8, F.dMtn[i] * TIER.APRON_UP) : F.dMtn[i];
         F.dAp = this.blurT(a, W, H, 1);
       }
       F.dMoat = mk(t => t === T.MOAT);
