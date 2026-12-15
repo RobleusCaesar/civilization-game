@@ -194,6 +194,7 @@ const G = {
         // this world was founded with them — a flat world carries zeros and false
         elev: typeof Tiers !== 'undefined' ? Tiers.wrap(gen.elev || new Uint8Array(CFG.W * CFG.H)) : (gen.elev || new Uint8Array(CFG.W * CFG.H)),
         tiered: !!gen.elev,
+        crags: gen.crags || [],             // the small mountains on the high ground: {k, v, x, y, w, h, rim} (js/crags.js)
 
         scarce: gen.scarce,
         landform: gen.landform,
@@ -3509,6 +3510,9 @@ const G = {
     data.map.elev = typeof Tiers !== 'undefined' ? Tiers.wrap(Tiers.decode(data.map.elev, data.map.terrain.length))
       : new Uint8Array(data.map.terrain.length);
     data.map.tiered = !!data.map.tiered;
+    // …and its crags (js/crags.js): a save from before them has none; each one's footprint is already mountain
+    if (!Array.isArray(data.map.crags)) data.map.crags = [];
+    data.map.crags = data.map.crags.filter(c => c && c.w > 0 && c.h > 0 && Number.isFinite(c.x) && Number.isFinite(c.y));
     if (!data.map.decay) data.map.decay = {};
     // pre-RUIN_FADE saves scheduled rubble on the 60-day regrowth clock; bring
     // any tile that is still rubble onto its own shorter one

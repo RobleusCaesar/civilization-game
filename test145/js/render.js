@@ -477,7 +477,9 @@ const LAND = {
     'birch-l': [35, 50], 'fir-l': [43, 52],
     // …and the undergrowth's
     'bush-s': [15, 13], 'fern-s': [17, 15], 'fernd-s': [19, 12], 'sapling-s': [18, 23], 'bloom-s': [24, 17],
-    'fallen-s': [25, 12], 'shroom-s': [24, 18], 'dead-s': [21, 27], 'rock-s': [16, 12] },
+    'fallen-s': [25, 12], 'shroom-s': [24, 18], 'dead-s': [21, 27], 'rock-s': [16, 12],
+    // (v9) the dry plateau's wood (Assets.ARID_STYLES)
+    'snag-l': [34, 46], 'krumm-l': [41, 50], 'wither-l': [40, 46], 'juniper-s': [32, 33], 'thorn-s': [20, 21], 'dryg-s': [19, 23] },
   TREE_COL: 21,         // the wood stands on a WORLD lattice: a tree every TREE_COL px along a row…
   TREE_ROW: 15,         // …rows TREE_ROW px apart, each other row offset half a column (no tile grid to see)
   TREE_JIT: 4,          // px each lattice point wanders
@@ -2158,6 +2160,17 @@ const R = {
       under: { fernd: 3.5, fallen: 2, shroom: 1.6, rock: 1.4, sapling: 1, dead: 1 },
       floor: true,
     },
+    /* (v9) THE DRY PLATEAU'S WOOD (Tiers.aridAt): withered broadleaf, the odd dead or broken tree, wind-bent pines and
+       junipers; thorn scrub, dry grass and stones under them — struggling, never a dense stand of lush crowns */
+    arid: {
+      needle: 0.4,
+      broad: { wither: 3, snag: 1.3 },
+      needles: { krumm: 3, juniper: 1 },
+      small: { juniper: 1 },
+      smallNeedle: { juniper: 1 },
+      under: { thorn: 3, dryg: 2.4, rock: 1.6, dead: 1, fallen: 0.6 },
+      floor: false,
+    },
   },
   /* THE WOOD GROWS IN STANDS (build 250): which kind a tile's trees mostly
      are — the broadleaf ('round': beech, oak, lime) or the spruce
@@ -2174,7 +2187,16 @@ const R = {
     const n = (a + (b - a) * su) + ((c + (d - c) * su) - (a + (b - a) * su)) * sv;
     return n < LAND.TREE_CONIFER ? 'conifer' : 'round';
   },
-  forestBiomeAt(tx, ty) { return this.standKindAt(tx, ty) === 'conifer' ? 'evergreen' : 'temperate'; },
+  forestBiomeAt(tx, ty) {
+    // (v9) a dry plateau grows the dry wood: wholly past the upper mark, tile by tile between the two
+    if (typeof Tiers !== 'undefined' && Tiers.aridAt && S && S.map && S.map.tiered) {
+      // the ground as the V5 painter colours it (Tiers.noteGround), else the plateau's own dryness
+      const i = ty * CFG.W + tx, g = Tiers.dryLookAt ? Tiers.dryLookAt(i) : null;
+      const a = g != null ? g : Tiers.aridAt(i), lo = g != null ? TIER.DRY_WOOD[0] : 0.42, hi = g != null ? TIER.DRY_WOOD[1] : 0.6;
+      if (a > hi || (a > lo && this._lh(tx, ty, 977) < (a - lo) / (hi - lo))) return 'arid';
+    }
+    return this.standKindAt(tx, ty) === 'conifer' ? 'evergreen' : 'temperate';
+  },
   /* a style's own slow field (0..1, smooth over LAND.TREE_CLUMP tiles): the
      weight a stand gives it rises and falls across the wood, so a species
      grows in clumps. Pure in (landSeed, the style, the place). */
@@ -2397,7 +2419,8 @@ const R = {
     if (!out.some(t => t.tier === 'l' || t.tier === 'xl')) {
       for (const t of out) {
         if (t.under) continue;
-        const st = t.fam === 'needle' ? 'conifer' : 'dome';
+        // (v9) a dry plateau's grown tree is its own dry kind, never a lush dome
+        const st = biome === 'arid' ? Object.keys(t.fam === 'needle' ? fl.needles : fl.broad)[0] : t.fam === 'needle' ? 'conifer' : 'dome';
         if (fits(t.wx - x0, t.wy - y0, st, 'l', 'large')) {
           Object.assign(t, { kind: st, tier: 'l', rr: RR.l, pickRr: TIER.l });
           break;
@@ -2411,7 +2434,7 @@ const R = {
     if (!out.some(t => !t.under)) {
       const lx = wW && !wE ? 20 : wE && !wW ? 12 : 16;
       const ly = wS ? TL - backOf('small') : TL - 3;
-      const st = fl.needle > 0.5 ? 'conifer' : 'dome';
+      const st = biome === 'arid' ? Object.keys(fl.broad)[0] : fl.needle > 0.5 ? 'conifer' : 'dome';
       const tier = ['l', 's', 'xs'].find(t2 => fits(lx, ly, st, t2, t2 === 'l' ? 'large' : 'small')) || 'xs';
       const r = ART.rng(seed);
       out.push({ wx: x0 + lx, wy: y0 + ly, rr: RR[tier], pickRr: TIER[tier], kind: st, tier, pv: (seed >>> 3) & 0xffff,
@@ -4808,9 +4831,12 @@ const R = {
   mtnTerr() {
     const terr = (S.map.seenTerrain || S.map.terrain);
     const hole = (typeof Relics !== 'undefined' && Relics.mtnHole) ? Relics.mtnHole() : null;
-    if (!hole) return terr;
+    // …and the crags on the high ground (js/crags.js): their own pictures are the rock there
+    const hole2 = (typeof Crags !== 'undefined' && Crags.mtnHole) ? Crags.mtnHole() : null;
+    if (!hole && !hole2) return terr;
     const c = terr.slice();
-    for (const k of hole) if (c[k] === T.MOUNTAIN) c[k] = T.GRASS;
+    if (hole) for (const k of hole) if (c[k] === T.MOUNTAIN) c[k] = T.GRASS;
+    if (hole2) for (const k of hole2) if (c[k] === T.MOUNTAIN) c[k] = T.GRASS;
     return c;
   },
   mtnKey() {
@@ -6892,7 +6918,10 @@ const R = {
     /* THE TERRACES (js/tiers.js): a face, a rim, a ramp, a shadow or scree on this
        tile's own box, from the elevation and the world's pixels — a pure function,
        so a repaint is the rebake */
-    if (typeof Tiers !== 'undefined' && Tiers.paint) Tiers.paint(g, x, y);
+    if (typeof Tiers !== 'undefined' && Tiers.paint) {
+      // a fault in the terraces' painter costs this tile its terrace, never the rest of the bake (Tiers.fault)
+      try { Tiers.paint(g, x, y); } catch (e) { if (Tiers.fault) Tiers.fault(e, x, y); }
+    }
   },
 
   // live terrain changed (depletion, ruins, terraforming) — only players watching see it
@@ -7545,6 +7574,10 @@ const R = {
   },
   onNewGame() {
     this._brLift = new Map();                                    // a drawbridge's swing is this world's
+    // (v9) a terraced world's dry plateaus wear the dry wood (asked for only now, where terraces were not on at boot)
+    if (S && S.map && S.map.tiered && typeof Assets !== 'undefined' && Assets.wantArid) Assets.wantArid();
+    // …and its crags' pictures, the ones this world holds (js/crags.js)
+    if (window.Crags && Crags.reset) { Crags.reset(); if (Crags.want && !(window.Screens && Screens._demo)) Crags.want(); }
     if (window.Lookout) Lookout.onWorldChange();                 // a fall in flight belongs to the last world
     this._resTops = null;                                        // the art a gatherer stands behind (resTopAt) is this world's
     this._floors = null;                                         // …and so are the floors he stands on (floorAt)
@@ -7798,6 +7831,8 @@ const R = {
       d[j + 2] = Math.min(255, Math.round(pm[j + 2] / ua));
     }
     ctx2.putImageData(img, 0, 0);
+    // a nominal draw renews the copy WebKit keeps of a canvas for drawing it (a put alone does not: js/tiers.js _fresh)
+    ctx2.fillStyle = 'rgba(0,0,0,0)'; ctx2.fillRect(0, 0, 0, 1);
   },
 
   viewW() { return this.cv.width / this.dpr; },
@@ -9251,9 +9286,33 @@ const R = {
     const sx = Math.max(0, Math.floor(bx0)), sy = Math.max(0, Math.floor(by0));
     const sw = Math.min(this.terrainCache.width, Math.ceil(bx1)) - sx, sh = Math.min(this.terrainCache.height, Math.ceil(by1)) - sy;
     // the 9-argument form: the V4 hook lays its ground only under a whole-cache draw
-    if (sw > 0 && sh > 0) g.drawImage(this.terrainCache, sx, sy, sw, sh, sx, sy, sw, sh);
+    if (sw > 0 && sh > 0) this.relayCache(g, sx, sy, sw, sh);
     g.restore();
     return n;
+  },
+  /* (v9) LAYING THE TERRAIN BACK OVER A RING OR A MAN: on a terraced world the cache also holds the terraces' own
+     paint — the top's faint tint, a wall's shadow, a rim's light — as translucent pixels, and laid a second time they
+     doubled: a pale rectangle round every order's mark on a plateau (the operator: "the selection artifact when
+     clicking on plateaus … too white, too rectangular"). What a ring runs behind, or a man's legs, is what STANDS — a
+     tree, a stone, a wall's rock — and all of it is opaque; so on a terraced world only the cache's opaque pixels go
+     back: the rect is copied to a scratch and its alpha raised to the eighth power by laying it on itself three times
+     with destination-in (a translucent pixel gone, 0.5 → 0.004; an opaque one untouched). A flat world lays the rect
+     as ever, byte for byte. The 9-argument draw: the V4 hook lays its ground only under a whole-cache draw. */
+  relayCache(g, sx, sy, sw, sh) {
+    const C = this.terrainCache;
+    if (!C || sw <= 0 || sh <= 0) return;
+    if (!(S && S.map && S.map.tiered)) { g.drawImage(C, sx, sy, sw, sh, sx, sy, sw, sh); return; }
+    let s = this._relayC;
+    if (!s) { s = this._relayC = document.createElement('canvas'); s.width = s.height = 1; this._relayG = s.getContext('2d'); }
+    if (s.width < sw || s.height < sh) { s.width = Math.max(s.width, sw); s.height = Math.max(s.height, sh); }
+    const q = this._relayG;
+    q.setTransform(1, 0, 0, 1, 0, 0); q.globalAlpha = 1; q.imageSmoothingEnabled = false;
+    q.globalCompositeOperation = 'source-over'; q.clearRect(0, 0, sw, sh);
+    q.drawImage(C, sx, sy, sw, sh, 0, 0, sw, sh);
+    q.globalCompositeOperation = 'destination-in';
+    for (let k = 0; k < 3; k++) q.drawImage(s, 0, 0, sw, sh, 0, 0, sw, sh);
+    q.globalCompositeOperation = 'source-over';
+    g.drawImage(s, 0, 0, sw, sh, sx, sy, sw, sh);
   },
   /* WHAT STANDS IN FRONT IS PAINTED IN FRONT (the wall sandbox). The
      building pass draws every building before the units and the mountain
@@ -14426,8 +14485,8 @@ const R = {
       if (x1 > x0 && y1 > y0) {
         g.save();
         this._gClip(g);
-        // the 9-argument form: the V4 hook lays its ground only under a whole-cache draw
-        g.drawImage(this.terrainCache, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+        // only what stands goes back over the ring (R.relayCache: never the terraces' translucent paint twice)
+        this.relayCache(g, x0, y0, x1 - x0, y1 - y0);
         g.restore();
       }
     }
@@ -17876,6 +17935,8 @@ const R = {
     // the WILDERNESS RELIC lies in the land the same way (js/relics.js):
     // above the ground, below everything that moves or stands
     if (window.Relics) Relics.draw(g);
+    // …and a crag on the high ground lays its shadow on the ground here (js/crags.js; the rock itself stands in the unit pass)
+    if (window.Crags && Crags.drawGround) Crags.drawGround(g);
     // …and a gold seam the clan can see winks now and then (build 212)
     this.drawSeamGlints(g);
     // …and the swards flattening before a new building lie in the grass they
@@ -18512,9 +18573,14 @@ const R = {
     /* …and what a RELIC raises above its footprint stands between the
        people north of it and those on it (Relics.drawUpper, js/relics.js) */
     const relUp = window.Relics && Relics.drawUpper ? (y) => Relics.drawUpper(g, y) : null;
+    /* …and a CRAG on the high ground stands among them by its footprint's top row (js/crags.js): the men north of
+       it are behind it, those south of it in front */
+    if (window.Crags && Crags.begin) Crags.begin();
+    const crUp = window.Crags && Crags.flush ? (y) => Crags.flush(g, y) : null;
     for (const u of units) {
       msFlush(u.y);
       if (relUp) relUp(u.y);
+      if (crUp) crUp(u.y);
       if (bfx) bfx.flush(g, u.y);                          // the dead and the arrows north of his feet
       if (!G.visibleAt(u.x | 0, u.y | 0)) continue;
       if (unborn && unborn.has(u.id)) continue;
@@ -18692,6 +18758,7 @@ const R = {
     }
     msFlush(1e9);
     if (relUp) relUp(1e9);
+    if (crUp) crUp(1e9);
     if (bfx) bfx.flush(g, 1e9);
     /* A UNIT BEHIND A MOUNTAIN IS HIDDEN, NOT LOST. Anyone standing on
        ground the lifted art covers (`_mtnOcc` — walkable tiles only, stamped
@@ -18699,8 +18766,10 @@ const R = {
        working — but they must stay selectable and legible, so they come back
        as a quiet silhouette: the sprite at low alpha, the selection ring,
        and the health bar when it matters. */
-    if (this._mtnOcc && this._mtnOcc.size) for (const u of units) {
-      if (!this._mtnOcc.has(((u.y | 0) * CFG.W) + (u.x | 0))) continue;
+    const crOcc = window.Crags && Crags.occ ? Crags.occ() : null;     // …and behind a crag on the high ground
+    if ((this._mtnOcc && this._mtnOcc.size) || (crOcc && crOcc.size)) for (const u of units) {
+      const oi = ((u.y | 0) * CFG.W) + (u.x | 0);
+      if (!(this._mtnOcc && this._mtnOcc.has(oi)) && !(crOcc && crOcc.has(oi))) continue;
       if (!G.visibleAt(u.x | 0, u.y | 0)) continue;
       if (u.perch || u.climb) continue;
       if ((u.spectral || this.summons.length) && this.unitHidden(u)) continue;   // not out of its light / the ground yet
@@ -18722,14 +18791,18 @@ const R = {
        buildings, where the town reads over it; here it is drawn again,
        clipped to exactly the tiles the mountain art covers — those pixels'
        first coat is buried under opaque rock, so nothing doubles up. */
-    if (window.UI && UI.placing && UI.placing !== 'wall' && this._mtnCover) {
+    if (window.UI && UI.placing && UI.placing !== 'wall' && (this._mtnCover || (crOcc && crOcc.size))) {
       const c0x = Math.max(0, (msL / TL) | 0), c1x = Math.min(CFG.W - 1, Math.ceil(msR / TL));
       const c0y = Math.max(0, (msT / TL) | 0), c1y = Math.min(CFG.H - 1, Math.ceil(msB / TL));
       let any = false;
       g.save();
       g.beginPath();
-      for (let ty = c0y; ty <= c1y; ty++) for (let tx = c0x; tx <= c1x; tx++)
-        if (this._mtnCover[ty * CFG.W + tx]) { g.rect(tx * TL, ty * TL, TL, TL); any = true; }
+      // (a crag's footprint and the ground its picture rises over: js/crags.js)
+      const crFoot = crOcc && crOcc.size && Crags.mask ? Crags.mask(CFG.W, CFG.H) : null;
+      for (let ty = c0y; ty <= c1y; ty++) for (let tx = c0x; tx <= c1x; tx++) {
+        const ci = ty * CFG.W + tx;
+        if ((this._mtnCover && this._mtnCover[ci]) || (crOcc && crOcc.has(ci)) || (crFoot && crFoot[ci])) { g.rect(tx * TL, ty * TL, TL, TL); any = true; }
+      }
       if (any) { g.clip(); this.drawPlaceGrid(g); }
       g.restore();
     }
@@ -19532,8 +19605,8 @@ const R = {
       if (x1 > x0 && y1 > y0) {
         g.save();
         this._gClip(g);
-        // the 9-argument form: the V4 hook lays its ground only under a whole-cache draw
-        g.drawImage(this.terrainCache, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+        // only what stands goes back over the ring (R.relayCache: never the terraces' translucent paint twice)
+        this.relayCache(g, x0, y0, x1 - x0, y1 - y0);
         g.restore();
       }
     }

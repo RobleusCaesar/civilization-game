@@ -901,7 +901,9 @@ const MapGen = {
        never annex the isle across the strait. */
     var seaStarts = false;
     // the high ground is barren: fewer woods and bushes on it, most at its lip (js/tiers.js, Tiers.thin)
-    if (elev && Tiers.thin) Tiers.thin(t, elev, W, H, { seed: seedStr, player, ai, scarce: scarce.terrain }, null);
+    if (elev && Tiers.thin) Tiers.thin(t, elev, W, H, { seed: seedStr, lf: landform + ':' + variant, player, ai, scarce: scarce.terrain }, null);
+    // …and about half the plateaus are given a find: a copse, berries or stone, by how dry the top is (Tiers.dress)
+    if (elev && Tiers.dress) Tiers.dress(t, elev, W, H, { seed: seedStr, lf: landform + ':' + variant, player, ai, scarce: scarce.terrain });
     // a ramp's way up and way down are kept clear of what was painted since (js/tiers.js)
     if (elev) Tiers.clearApproaches(t, elev, W, H);
     {
@@ -1647,7 +1649,12 @@ const MapGen = {
       let any = false; for (let i = 0; i < W * H; i++) if (t[i] === T.CLIFF || t[i] === T.RAMP) { any = true; break; }
       if (!any) elev = null;
     }
-    return { terrain: t, resAmount, resMax, scarce: scarce.name, landform, variant, elev,
+    /* THE CRAGS (js/crags.js): now the tiers are settled and the seams laid, small mountains stand on some of
+       the plateaus — their footprint laid as mountain (every rule already knows one), never cutting the ground in
+       two; its own side stream */
+    const crags = elev && typeof Crags !== 'undefined' && Crags.place
+      ? Crags.place(t, elev, W, H, { seed: seedStr, lf: landform + ':' + variant, player, ai, camps, gold: goldSeams, res: resAmount }) : [];
+    return { terrain: t, resAmount, resMax, scarce: scarce.name, landform, variant, elev, crags,
       worldName: MapGen.worldName(landform, variant),
       spawns: { player, ai, camps, gold: goldSeams, seaStarts } };
   },
@@ -2006,8 +2013,18 @@ const Terraform = {
      MapGen.onBoard, not inB: the outermost ring is the map's hard border, and a
      sapper could queue a trench or a mound out there — marks drawn on the void,
      work that could never be reached. */
-  isDiggable(x, y) { return MapGen.onBoard(x, y) && !Bld.at(x, y) && !!this.DIGGABLE[S.map.terrain[MapGen.idx(x, y)]]; },
-  isClearable(x, y) { return MapGen.onBoard(x, y) && !!this.CLEARABLE[S.map.terrain[MapGen.idx(x, y)]]; },
+  /* THE HIGH GROUND IS NOT THE SAPPERS' (the operator, on the terraces: "There would be a lot of rough edges with a
+     sapper camp on the plateau, so just make the entire plateau uneditable by sappers"): no trench, clearing or mound
+     on any tile of a raised tier — its top, its rock or its slopes — for either tribe. The low ground at its foot and
+     the water beside it stay theirs. */
+  onHigh(x, y) {
+    const m = S.map; if (!m || !m.tiered || !m.elev || !MapGen.inB(x, y)) return false;
+    const i = MapGen.idx(x, y), e = m.elev;
+    return (typeof e === 'string' ? e.charCodeAt(i) - 48 : e[i] | 0) > 0;
+  },
+  HIGH_WHY: 'Sappers cannot reshape the high ground',
+  isDiggable(x, y) { return MapGen.onBoard(x, y) && !Bld.at(x, y) && !!this.DIGGABLE[S.map.terrain[MapGen.idx(x, y)]] && !this.onHigh(x, y); },
+  isClearable(x, y) { return MapGen.onBoard(x, y) && !!this.CLEARABLE[S.map.terrain[MapGen.idx(x, y)]] && !this.onHigh(x, y); },
   bridgeable(x, y) { if (!MapGen.onBoard(x, y)) return false; const t = S.map.terrain[MapGen.idx(x, y)]; return t === T.WATER || t === T.MOAT; },
   // a bridge must SPAN water: land (or an existing bridge) on both OPPOSITE sides.
   // Returns the deck orientation ('h' = spans E–W, 'v' = spans N–S) perpendicular
@@ -2062,7 +2079,7 @@ const Terraform = {
     return 0;
   },
   isMoundable(x, y, owner) {
-    if (!MapGen.onBoard(x, y) || Bld.at(x, y)) return false;
+    if (!MapGen.onBoard(x, y) || Bld.at(x, y) || this.onHigh(x, y)) return false;
     const t = S.map.terrain[MapGen.idx(x, y)];
     if (this.MOUNDABLE_LAND[t]) return true;                            // berm on open ground
     if (t === T.WATER || t === T.MOAT) return this.reclaimDepth(x, y) > 0;  // fill near-shore water

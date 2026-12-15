@@ -424,7 +424,8 @@ const Relics = {
         if (dx >= c0 && dx < c1 ? (v !== T.GRASS && v !== T.MOUNTAIN) : v !== T.GRASS) return -1;
       }
       let back = 0, front = 0, own = 0;
-      const mtnT = (a, b) => MapGen.inB(a, b) && terr[idx(a, b)] === T.MOUNTAIN;
+      // (a crag on the high ground is a picture of its own, never a range to stand in front of: js/crags.js)
+      const mtnT = (a, b) => MapGen.inB(a, b) && terr[idx(a, b)] === T.MOUNTAIN && !(typeof Crags !== 'undefined' && Crags.at && Crags.at(a, b));
       for (let dx = c0; dx < c1; dx++) {
         if (mtnT(x + dx, y - 1)) back++;
         if (mtnT(x + dx, y)) back++;
