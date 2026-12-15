@@ -134,7 +134,7 @@ const TIER = {
   NORTH_VARY: 3,
   TAPER: 30,           // px from a slope over which a wall, a side's strip or the rim tapers into it…
   TAPER_MIN: 0.12,     // …a face keeping this share of its height at the slope's edge, the rest heaped talus
-  TALUS: 0.55,         // the talus heaped below a tapered face (the stones' density at the wall's new foot)
+  TAPER_TALUS: 0.55,   // the talus heaped below a tapered face (the stones' density at the wall's new foot)
   CREST_LIT: 0.1,      // the ring's rock seen from above (behind a face, a side or a crest): in the sun, lighter than a face
   LIP_A: 0.4,          // the top's lit edge: a px of light along the grass where the rock begins
   // --- the tier below --------------------------------------------------------
@@ -1653,10 +1653,11 @@ const Tiers = {
         if (elev[j] !== k || v === T.CLIFF || v === T.RAMP || v === T.WATER || v === T.MOAT || v === T.MOUNTAIN || v === T.GOLDORE) return false; }
       return !seats.some(q => Math.hypot(x + 0.5 - (q.x + 1), y + 0.5 - (q.y + 1)) < SR);
     };
+    // (on the board alone: the off-map rim is grass underneath, and a flood through it joins ground no foot can)
     const reach = (s0) => {
       const seen = new Uint8Array(N), q = [s0]; seen[s0] = 1;
       for (let h = 0; h < q.length; h++) { const c = q[h], x = c % W, y = (c / W) | 0;
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx < 1 || yy < 1 || xx >= W - 1 || yy >= H - 1) continue;
           const j = yy * W + xx; if (seen[j] || BLK(t[j])) continue; seen[j] = 1; q.push(j); } }
       return q.length;
     };
@@ -1667,7 +1668,7 @@ const Tiers = {
       while (st.length) { const j = st.pop(); tiles.push(j); const x = j % W, y = (j / W) | 0;
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
           const q = yy * W + xx; if (lab[q] >= 0 || elev[q] !== k || t[q] === T.WATER || t[q] === T.MOAT || t[q] === T.RAMP) continue; lab[q] = i0; st.push(q); } }
-      const open = tiles.filter(j => t[j] === T.GRASS).length;
+      const open = tiles.filter(j => t[j] === T.GRASS && MapGen.onBoard(j % W, (j / W) | 0)).length;   // the rim is no room
       if (open < 12 || rnd() >= this.DRESS) continue;
       const a = ar ? ar[i0] : 0.5, want = 1 + (open >= 90 && rnd() < 0.45 ? 1 : 0);
       for (let n = 0; n < want; n++) {
@@ -2647,7 +2648,7 @@ const Tiers = {
       }
       const f = 1 - dd / (h + 1);
       if (dd <= 3) { ov(q, 10, 8, 6, TIER.AO * (dd === 0 ? 1 : dd === 1 ? 0.6 : dd === 2 ? 0.32 : 0.16)); TM[q] = 0; }
-      const pb = this._pebble(wx, wy * 3 + 11, TIER.TALUS * (0.3 + 0.7 * f), 13);
+      const pb = this._pebble(wx, wy * 3 + 11, TIER.TAPER_TALUS * (0.3 + 0.7 * f), 13);
       if (pb >= 0) put(q, this._geoCol(P.rock[pb]));
     };
     this._ovf = ov;

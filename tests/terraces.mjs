@@ -725,6 +725,114 @@ async function page(q) {
   await ctx.close();
 }
 
+/* ---- 9. v9 (the operator's day-7 game): the high ground is not the sappers', the crags and the dressing are
+   "sometimes, not always", the woods follow the ground they stand on, and a ring never lays the terraces' wash twice ---- */
+{
+  const { p, ctx } = await page('tiers=all');
+  const gen = await p.evaluate(() => {
+    const o = { plat: 0, dressed: 0, bare: 0, withCrag: 0, crags: 0, badFoot: [], badSeat: [], cut: [], kinds: {} };
+    for (const size of ['medium', 'large', 'xlarge']) { CFG.W = CFG.H = CFG.SIZES[size];
+      for (let s = 0; s < 10; s++) {
+        const seed = 'terr-v9-' + size + s, g = MapGen.generate(seed, ['calm', 'moderate', 'hard'][s % 3]); if (!g.elev) continue;
+        const W = CFG.W, H = CFG.H, t = g.terrain, e = g.elev, cs = g.crags || [], cm = new Set();
+        o.crags += cs.length;
+        for (const c of cs) {
+          o.kinds[c.k] = (o.kinds[c.k] || 0) + 1;
+          for (let dy = 0; dy < c.h; dy++) for (let dx = 0; dx < c.w; dx++) {
+            const i = (c.y + dy) * W + c.x + dx; cm.add(i);
+            // its footprint is a mountain on the high ground (a crag at the back stands its upper row over the rim)
+            if ((!c.back || dy === c.h - 1) && (t[i] !== T.MOUNTAIN || !(e[i] > 0))) o.badFoot.push(seed + ':' + c.k + '@' + (c.x + dx) + ',' + (c.y + dy));
+            for (const st of [g.spawns.player, g.spawns.ai]) if (st && Math.hypot(c.x + dx + 0.5 - (st.x + 1), c.y + dy + 0.5 - (st.y + 1)) < Tiers.SEAT_R + 1) o.badSeat.push(seed + ':' + c.k);
+          }
+        }
+        // never cutting the ground in two: the walkable land joins up the same with the crags as without them
+        const comps = (block) => { const lab = new Int32Array(W * H).fill(-1); let n = 0;
+          const walk = i => { const v = t[i]; return !block.has(i) && v !== T.WATER && v !== T.MOAT && v !== T.MOUNTAIN && v !== T.CLIFF && v !== T.FOREST && v !== T.HILLS && v !== T.FERTILE; };
+          for (let i0 = 0; i0 < W * H; i0++) { if (lab[i0] >= 0 || !walk(i0) || !MapGen.onBoard(i0 % W, (i0 / W) | 0)) continue; n++; const st = [i0]; lab[i0] = n;
+            while (st.length) { const j = st.pop(), x = j % W, y = (j / W) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (!MapGen.onBoard(xx, yy)) continue; const k = yy * W + xx; if (lab[k] < 0 && walk(k)) { lab[k] = n; st.push(k); } } } }
+          return n; };
+        const keepT = new Map(); for (const i of cm) { keepT.set(i, t[i]); t[i] = T.GRASS; }
+        const without = comps(new Set()); for (const [i, v] of keepT) t[i] = v; const withC = comps(new Set());
+        if (withC !== without) o.cut.push(seed + ' ' + without + '→' + withC);
+        // the plateaus: what stands on them
+        const lab = new Int32Array(W * H).fill(-1);
+        for (let i0 = 0; i0 < W * H; i0++) { if (lab[i0] >= 0 || !(e[i0] > 0) || t[i0] === T.WATER || t[i0] === T.RAMP) continue;
+          const st = [i0], tiles = []; lab[i0] = i0;
+          while (st.length) { const j = st.pop(); tiles.push(j); const x = j % W, y = (j / W) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue; const k = yy * W + xx; if (lab[k] >= 0 || e[k] !== e[i0] || t[k] === T.WATER || t[k] === T.RAMP) continue; lab[k] = i0; st.push(k); } }
+          if (tiles.filter(j => t[j] === T.GRASS).length < 8) continue;
+          o.plat++; const d = tiles.some(j => t[j] === T.FOREST || t[j] === T.HILLS || t[j] === T.FERTILE), c = tiles.some(j => cm.has(j));
+          if (d) o.dressed++; if (c) o.withCrag++; if (!c && !d) o.bare++; }
+      } }
+    return o;
+  });
+  ck('aCragStandsOnTheHighGroundAsAMountain', gen.crags > 10 && gen.badFoot.length === 0, gen.crags + ' crags; ' + JSON.stringify(gen.badFoot.slice(0, 4)));
+  ck('andNeverInASeatsClearing', gen.badSeat.length === 0, JSON.stringify(gen.badSeat.slice(0, 4)));
+  ck('andNeverCutsTheGroundInTwo', gen.cut.length === 0, JSON.stringify(gen.cut.slice(0, 4)));
+  ck('cragsAndDressingSometimesNotAlways', gen.plat > 20 && gen.withCrag >= gen.plat * 0.15 && gen.withCrag <= gen.plat * 0.75 && gen.dressed >= gen.plat * 0.35 && gen.bare >= gen.plat * 0.05,
+    JSON.stringify({ plat: gen.plat, withCrag: gen.withCrag, dressed: gen.dressed, bare: gen.bare, kinds: gen.kinds }));
+  { const fs = await import('fs'); const miss = [];
+    const kinds = await p.evaluate(() => Object.entries(Crags.KINDS).map(([k, d]) => [k, d.n]));
+    for (const [k, n] of kinds) for (let v = 0; v < n; v++) { const f = join(root, 'assets/terrain/crags', k + '-' + 'abcdef'[v] + '.png'); if (!fs.existsSync(f)) miss.push(k + '-' + 'abcdef'[v]); }
+    ck('everyCragHasItsPictureOnDisk', miss.length === 0 && kinds.length >= 6, kinds.map(([k, n]) => k + '×' + n).join(' ') + (miss.length ? ' missing ' + miss.join(',') : '')); }
+
+  // a played world: the sappers, the save, the kit's hole, the woods and the ring
+  await p.evaluate(() => { CFG.W = CFG.H = CFG.SIZES.large; let seed = null;
+    for (let s = 0; s < 60 && !seed; s++) { const g = MapGen.generate('terr-v9p' + s, 'moderate'); if (g.elev && g.crags && g.crags.length && g.terrain.some((v, i) => v === T.FOREST && g.elev[i] > 0)) seed = 'terr-v9p' + s; }
+    window.__v9seed = seed; Screens._demo = false; G.newGame(seed, 'moderate', 'large'); S.paused = true; Screens.show('playing'); });
+  await p.waitForFunction(() => typeof TerrainX !== 'undefined' && TerrainX.ready && Tiers._gd && Tiers._gd.map === S.map, null, { timeout: 90000 }).catch(() => {});
+  await p.waitForFunction(() => Assets.allArtReady && Assets.allArtReady(), null, { timeout: 90000, polling: 500 }).catch(() => {});
+  const w = await p.evaluate(() => {
+    const W = CFG.W, H = CFG.H, e = S.map.elev, t = S.map.terrain, o = { seed: window.__v9seed };
+    // THE HIGH GROUND IS NOT THE SAPPERS': no trench, clearing or mound on any raised tile; the low ground still theirs
+    let hi = 0, hiOk = 0, lo = 0;
+    for (let i = 0; i < W * H; i++) { const x = i % W, y = (i / W) | 0; if (!MapGen.onBoard(x, y)) continue;
+      if (e[i] > 0) { hi++; if (Terraform.isDiggable(x, y) || Terraform.isClearable(x, y) || Terraform.isMoundable(x, y, 'P')) hiOk++; }
+      else if (Terraform.isDiggable(x, y) || Terraform.isMoundable(x, y, 'P')) lo++; }
+    o.sap = { hi, hiOk, lo, why: Terraform.HIGH_WHY };
+    // the crags ride the save
+    const before = JSON.stringify(S.map.crags), js = G.saveJSON(); G.loadJSON(js); o.save = { n: S.map.crags.length, same: JSON.stringify(S.map.crags) === before };
+    // the kit leaves a crag's tiles to its picture once it has landed, and dresses them while it has not
+    const hole = Crags.mtnHole(), c0 = S.map.crags[0], n0 = Crags.name(c0), keep = Crags.art[n0];
+    const tilesOf = c => { const out = []; for (let dy = 0; dy < c.h; dy++) for (let dx = 0; dx < c.w; dx++) { const i = (c.y + dy) * W + c.x + dx; if (t[i] === T.MOUNTAIN) out.push(i); } return out; };
+    delete Crags.art[n0]; const hole2 = Crags.mtnHole(); Crags.art[n0] = keep;
+    o.hole = { landed: !!keep, inWhenLanded: tilesOf(c0).every(i => hole && hole.has(i)), outWhenNot: tilesOf(c0).every(i => !(hole2 && hole2.has(i))) };
+    return o;
+  });
+  ck('sappersCannotReshapeTheHighGround', w.sap.hi > 20 && w.sap.hiOk === 0 && w.sap.lo > 20 && /high ground/.test(w.sap.why), JSON.stringify(w.sap));
+  ck('theCragsRideTheSave', w.save.n > 0 && w.save.same, JSON.stringify(w.save));
+  ck('theKitDressesACragUntilItsPictureLands', w.hole.landed && w.hole.inWhenLanded && w.hole.outWhenNot, JSON.stringify(w.hole));
+  // the reload made a new world object: wait for its ground once more
+  await p.waitForFunction(() => typeof TerrainX !== 'undefined' && TerrainX.ready && Tiers._gd && Tiers._gd.map === S.map, null, { timeout: 90000 }).catch(() => {});
+  await p.waitForTimeout(300);
+  const g2 = await p.evaluate(() => {
+    const W = CFG.W, H = CFG.H, e = S.map.elev, t = S.map.terrain, o = {};
+    // THE WOOD FOLLOWS THE GROUND IT STANDS ON: the dry wood exactly where the painted ground reads dry
+    const [lo, hi] = TIER.DRY_WOOD; let n = 0, wrong = [];
+    for (let i = 0; i < W * H; i++) { if (!(e[i] > 0) || t[i] !== T.FOREST) continue; n++; const d = Tiers.dryLookAt(i), b = R.forestBiomeAt(i % W, (i / W) | 0);
+      if (d == null || (d > hi && b !== 'arid') || (d <= lo && b === 'arid')) wrong.push(i + ':' + d + ':' + b); }
+    o.wood = { n, wrong: wrong.slice(0, 4), wn: wrong.length };
+    // …and the cache the first bake made, repainted where the woods changed kind, is a rebake's to the byte
+    const c = R.terrainCache, a = c.getContext('2d').getImageData(0, 0, c.width, c.height).data.slice();
+    R.rebuildTerrain(); const c2 = R.terrainCache, bb = c2.getContext('2d').getImageData(0, 0, c2.width, c2.height).data;
+    let diff = 0; for (let k = 0; k < a.length; k++) if (a[k] !== bb[k]) diff++;
+    o.rebake = diff;
+    // A RING NEVER LAYS THE TERRACES' WASH TWICE (R.relayCache): what stands goes back over it, the translucent paint does not
+    const C = R.terrainCache, q = document.createElement('canvas'); q.width = q.height = 256; const qg = q.getContext('2d');
+    let best = -1; for (let i = 0; i < W * H; i++) if (e[i] > 0 && t[i] === T.GRASS) { best = i; break; }
+    const sx = Math.max(0, (best % W) * CFG.TILE - 96), sy = Math.max(0, ((best / W) | 0) * CFG.TILE - 96);
+    qg.translate(-sx, -sy); R.relayCache(qg, sx, sy, 256, 256); qg.setTransform(1, 0, 0, 1, 0, 0);
+    const src = C.getContext('2d').getImageData(sx, sy, 256, 256).data, out = qg.getImageData(0, 0, 256, 256).data;
+    let solid = 0, solidKept = 0, faint = 0, faintGone = 0;
+    for (let k = 3; k < src.length; k += 4) { if (src[k] === 255) { solid++; if (out[k] === 255) solidKept++; } else if (src[k] > 0 && src[k] <= 80) { faint++; if (out[k] <= 2) faintGone++; } }
+    o.ring = { solid, solidKept, faint, faintGone };
+    return o;
+  });
+  ck('theWoodFollowsTheGroundItStandsOn', g2.wood.n > 0 && g2.wood.wn === 0, JSON.stringify(g2.wood));
+  ck('andTheWoodsRepaintAsTheyRebake', g2.rebake === 0, g2.rebake + ' bytes differ');
+  ck('aRingNeverLaysTheTerracesWashTwice', g2.ring.solid > 50 && g2.ring.solidKept === g2.ring.solid && g2.ring.faint > 50 && g2.ring.faintGone === g2.ring.faint, JSON.stringify(g2.ring));
+  await ctx.close();
+}
+
 console.log(JSON.stringify(res, null, 1));
 const bad = errs.filter(e => !/supabase|fetch|TUNNEL|net::|tainted/i.test(e));
 if (bad.length) { console.log('page errors:', bad.slice(0, 5)); fails.push('pageErrors'); }

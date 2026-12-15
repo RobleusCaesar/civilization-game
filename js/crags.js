@@ -6,11 +6,13 @@
    be crowded").
 
    A crag is a drawn rock formation standing on a plateau's top: a needle,
-   a balanced rock, a fin, twin pinnacles, a mossy butte, a
-   double peak, a cluster of towers — seven kinds, thirty pictures
+   a fin, twin pinnacles, a mossy butte, a double peak, a cluster of rock
+   towers — six kinds, twenty-five pictures
    (`assets/terrain/crags/{kind}-{a..f}.png`, PixelLab, at one art pixel a
    world pixel, made with the mountain kit's own piece as the style image;
-   the masters in assets/masters/crags/).
+   the masters in assets/masters/crags/). A balanced rock was drawn and left
+   out (on a 1x1 footprint it read as a mushroom), and so was a castle-like
+   tower whose battlements read as a ruin.
 
    THE RULES ARE A MOUNTAIN'S: its footprint is laid as T.MOUNTAIN when the
    world is made (Crags.place, from MapGen.generate, after the tiers settle),
@@ -34,7 +36,9 @@
    approach, a seat's clearing, beside a range, a camp or a seam; never where
    it would cut the ground in two (a flood before and after). The kinds lean
    with the plateau's dryness (Tiers.aridity): a lush top grows mossy buttes
-   and balanced rocks, a dry one needles, fins and towers. Its own side stream. */
+   and double peaks, a dry one needles, fins and towers. A two-row kind may
+   stand at the BACK, its upper row over the plateau's north rim (it rises
+   out of the rock there). Its own side stream. */
 const Crags = {
   ON: true,
   DIR: 'assets/terrain/crags/',
@@ -42,7 +46,7 @@ const Crags = {
   /* (a granite tor was drawn too, and left out: round boulders are the ORE's language on this map — "round and
      lighter is a resource, sharp and dark is a wall") */
   KINDS: {
-    spire:   { w: 1, h: 1, n: 4, lush: 0.9, arid: 1.4 },
+    spire:   { w: 1, h: 1, n: 4, lush: 0.5, arid: 0.9 },
     fin:     { w: 2, h: 1, n: 4, lush: 0.7, arid: 1.3 },
     twin:    { w: 2, h: 1, n: 4, lush: 0.9, arid: 1.2 },
     butte:   { w: 2, h: 1, n: 6, lush: 1.6, arid: 0.6 },
@@ -55,7 +59,9 @@ const Crags = {
   SPACING: 4,         // tiles between two crags' footprints (Chebyshev)
   MIN_OPEN: 8,        // the fewest open tiles a top needs before a crag may stand on it
   MID: 12,            // a top this open may take a two-tile crag
-  BIG: 30,            // and this open a three-by-two one
+  PEAK: 18,           // and this open a three-by-two one (a double peak, a cluster of towers)…
+  SHOW: 0.8,          // …tried first this often: a roomy top usually carries its small mountain
+  BIG: 30,            // a top this open may take a second crag
   FOOT_DROP: 2,       // px the picture's foot sits above the footprint's edge (its pebbles land inside it)
 
   /* THE CRAGS OF A NEW WORLD (from MapGen.generate, after Tiers.settle; t and elev are the world's own arrays).
@@ -83,14 +89,17 @@ const Crags = {
           lab[q] = regs.length; st.push(q);
         }
       }
-      let open = 0, mtn = 0, res = 0; for (const j of tiles) { const v = t[j]; if (v === T.GRASS) open++; else if (v === T.MOUNTAIN) mtn++; else if (v === T.FOREST || v === T.HILLS || v === T.FERTILE) res++; }
+      let open = 0, mtn = 0, res = 0; for (const j of tiles) { if (!inB(j % W, (j / W) | 0)) continue;   // the rim is no room
+        const v = t[j]; if (v === T.GRASS) open++; else if (v === T.MOUNTAIN) mtn++; else if (v === T.FOREST || v === T.HILLS || v === T.FERTILE) res++; }
       regs.push({ k, tiles, open, mtn, res, a: ar ? ar[i0] : 0.5 });
     }
-    // can a walker still reach everything it could? (a flood from one side, before and after)
+    // can a walker still reach everything it could? (a flood from one side, before and after, on the board alone:
+    // the off-map rim is grass underneath, and a flood through it joined ground no foot can join)
     const reach = (s) => {
       const seen = new Uint8Array(N), q = [s]; seen[s] = 1; let n = 0;
       for (let h = 0; h < q.length; h++) { const c = q[h]; n++; const x = c % W, y = (c / W) | 0;
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+          if (!inB(xx, yy)) continue;   // never through the black beyond the board (its rim is grass underneath)
           const j = yy * W + xx; if (seen[j] || BLK(t[j])) continue; seen[j] = 1; q.push(j); } }
       return n;
     };
@@ -140,7 +149,7 @@ const Crags = {
       for (const c of cands.slice(0, 24)) {
         const ring = []; for (let dy = -1; dy <= kd.h; dy++) for (let dx = -1; dx <= kd.w; dx++) {
           if (dy >= 0 && dy < kd.h && dx >= 0 && dx < kd.w) continue;
-          const j = (c.y + dy) * W + c.x + dx; if (!BLK(t[j])) ring.push(j); }
+          const j = (c.y + dy) * W + c.x + dx; if (inB(c.x + dx, c.y + dy) && !BLK(t[j])) ring.push(j); }
         if (!ring.length) continue;
         const before = reach(ring[0]), foot = takes(kd, c.x, c.y, mode === 'back');
         for (const j of foot) t[j] = T.MOUNTAIN;
@@ -167,13 +176,16 @@ const Crags = {
       for (let n = 0; n < want && room > 0; n++) {
         // the kinds this top can hold, in a weighted order: the first that finds a place stands (a big one tried first
         // falls back to a smaller)
-        const pool = kinds.filter(kn => { const kd = this.KINDS[kn]; return kd.w <= room && (kd.h < 2 || big) && (kd.w < 2 || mid); });
+        const peak = r.open >= this.PEAK;
+        const pool = kinds.filter(kn => { const kd = this.KINDS[kn]; return kd.w <= room && (kd.h < 2 || peak) && (kd.w < 2 || mid); });
         const order = [];
         while (pool.length) {
           let tot = 0; const ws = pool.map(kn => { const kd = this.KINDS[kn], v = kd.lush * (1 - r.a) + kd.arid * r.a; tot += v; return v; });
           let pick = rnd() * tot, i = 0; for (; i < pool.length - 1; i++) { pick -= ws[i]; if (pick <= 0) break; }
           order.push(pool.splice(i, 1)[0]);
         }
+        // the first crag on a roomy top is, more often than not, one of the small mountains (the rest keep their order)
+        if (n === 0 && peak && rnd() < this.SHOW) order.sort((a2, b2) => (this.KINDS[b2].h >= 2) - (this.KINDS[a2].h >= 2));
         let took = 0;
         for (const kn of order) {
           const kd = this.KINDS[kn];

@@ -77,6 +77,8 @@ const PATHS = [
   [/^assets\/(terrain\/trees\/(dome|conifer|wide|tall|lobed|lean|birch|fir|bush|fern|fernd|sapling|bloom|fallen|shroom|dead|rock)-|fx\/(burn|char)-(dome|conifer|wide|tall|lobed|lean|birch|fir)-|masters\/trees\/)/, ['tall-wood.mjs', 'tree-fall.mjs', 'specials.mjs', 'resource-front.mjs', 'land.mjs', 'art-pipeline.mjs']],
   // the terraces' drawn cliff rock and the script that installs it (js/tiers-rock.js)
   [/^(assets\/masters\/terrain\/cliff|tools\/cliff-art)/, ['terraces.mjs']],
+  // the plateaus' crags and the dry plateau's wood (terraces v9)
+  [/^assets\/(terrain\/crags\/|masters\/crags\/|terrain\/trees\/(snag|krumm|wither|juniper|thorn|dryg)-|masters\/trees\/arid\/)/, ['terraces.mjs', 'tall-wood.mjs', 'mountain.mjs', 'art-pipeline.mjs']],
   [/^assets\//, ['art-pipeline.mjs', 'animal-art.mjs', 'build-stages.mjs', 'fort-states.mjs', 'land.mjs', 'mountain.mjs']],
   [/^tools\/(terrain-core\.src\.js|build-terrain-core\.cjs)$/, ['terrain-v4.mjs']],
   [/^tools\/ai-harness/, ['rival-scorecard.mjs', 'ai-coverage.mjs']],
