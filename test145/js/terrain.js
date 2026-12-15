@@ -98,6 +98,43 @@
         F.tb = fine > 1 ? Tiers.barrenFine(tb, S.map.elev, terr, W, H, fine) : tb;
         F.tbK = Float32Array.of(TIER.BARREN_DRY, TIER.BARREN_GEO, fine);
       }
+      /* (v8) THE SHORE'S ROCK AS A SHARE, NOT A DISC: the core called a stretch of shore rocky by its distance to the
+         nearest rock tile, so one stone at the water's edge made a round patch of steeper, darker water about it (a dark
+         half-disc on the lake). Now: how much of the land round each point is rock (stone, a quarry's rubble, a mountain,
+         a cliff), the water left out of the count and the whole eased a few times — a lone stone barely moves it, a cliff
+         along the shore makes it rocky, and a stretch's ends fade out over a couple of tiles */
+      {
+        const rk = new Float32Array(W * H), ld = new Float32Array(W * H);
+        for (let i = 0; i < W * H; i++) { const v = terr[i]; if (v === T.WATER || v === T.MOAT) continue; ld[i] = 1; if (v === T.HILLS || v === T.MOUNTAIN || v === T.PEBBLES || v === T.CLIFF) rk[i] = 1; }
+        const a = this.blurT(rk, W, H, 3), b = this.blurT(ld, W, H, 3), o = new Float32Array(W * H);
+        for (let i = 0; i < W * H; i++) o[i] = b[i] > 0.02 ? a[i] / b[i] : 0;
+        F.rockS = o;
+      }
+      /* (v8) THE WATER UNDER A CLIFF RUNS DEEP: how tall a wall of rock stands over the water here (a cliff tile beside
+         the water, its tier and a second course where the wall stands two tiles tall), spread over the water and eased
+         along the shore — high at the wall's foot, gone two or three tiles out, fading out along the coast past the
+         wall's ends; a lone rock barely registers. The core steepens and deepens the water by it: the dark water at a
+         cliff's foot is the lake's own depth, continuous with the rest of it */
+      if (S.map && S.map.tiered && S.map.elev) {
+        const e = S.map.elev, sd = new Float32Array(W * H), wetT = v => v === T.WATER || v === T.MOAT; let any = false;
+        for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+          const i = y * W + x; if (terr[i] !== T.CLIFF) continue;
+          if (!wetT(terr[i - 1]) && !wetT(terr[i + 1]) && !wetT(terr[i - W]) && !wetT(terr[i + W])) continue;
+          const tall = terr[i - W] === T.CLIFF && e[i - W] === e[i] ? 1 : 0;
+          sd[i] = Math.min(3, e[i] + 1 + tall) / 3; any = true;
+        }
+        if (any) { const c = this.blurT(sd, W, H, 4); for (let i = 0; i < W * H; i++) c[i] = Math.min(1, c[i] * 4); F.cliffW = c; }
+      }
+      /* (v8) THE MOUNTAIN'S APRON STAYS AT ITS FOOT ON HIGH GROUND (operator, the v8 brief: "plateau grass should blend
+         naturally into the surrounding grassland … avoid uniform green rectangles"): the core turns the ground within two
+         and a half tiles of a mountain to its talus, and on a plateau round a range that was most of the top — a pale
+         platform. On raised ground its distance reads TIER.APRON_UP times as far (the apron about a tile wide), eased over
+         the plateau's edge; the low ground keeps the whole apron */
+      if (S.map && S.map.tiered && S.map.elev && typeof TIER !== 'undefined' && TIER.APRON_UP > 1) {
+        const e = S.map.elev, a = new Float32Array(W * H);
+        for (let i = 0; i < W * H; i++) a[i] = e[i] > 0 && terr[i] !== T.MOUNTAIN ? Math.min(8, F.dMtn[i] * TIER.APRON_UP) : F.dMtn[i];
+        F.dAp = this.blurT(a, W, H, 1);
+      }
       F.dMoat = mk(t => t === T.MOAT);
       F.dSea = mk(t => t === T.WATER);
       F.dWet = mk(t => t === T.WATER || t === T.MOAT);
@@ -120,6 +157,20 @@
       F.bodyD = bd;
       this.F = F;
       this.blds = (S.buildings || []).filter(b => b.key !== 'wall' && b.key !== 'gate' && b.key !== 'raidercamp' && b.key !== 'road').map(b => ({ x: b.x, y: b.y, s: Bld.size(b), tc: b.key === 'tc', key: b.key }));
+    },
+    // a tile field eased n times by the binomial 3x3 (its edges held): spreads a value over about a tile a pass
+    blurT(a, W, H, n) {
+      let cur = Float32Array.from(a), nx = new Float32Array(W * H);
+      for (let it = 0; it < n; it++) {
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          let acc = 0, ws = 0;
+          for (let dy = -1; dy <= 1; dy++) { const yy = y + dy < 0 ? 0 : y + dy >= H ? H - 1 : y + dy;
+            for (let dx = -1; dx <= 1; dx++) { const xx = x + dx < 0 ? 0 : x + dx >= W ? W - 1 : x + dx, w = (dx ? 1 : 2) * (dy ? 1 : 2); acc += cur[yy * W + xx] * w; ws += w; } }
+          nx[y * W + x] = acc / ws;
+        }
+        const t = cur; cur = nx; nx = t;
+      }
+      return cur;
     },
     // trees and stones, drawn with the game's own stamps into a 1-bit mask at world px
     buildShade(win) {
