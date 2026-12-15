@@ -771,9 +771,14 @@ function TCCore() {
                  turns to its own talus — bare, in the mountain's rock colours, strewn with its
                  fallen stones — so a range rises out of the land instead of sitting on it. */
               const dm = (fAP5[k00] * w0 + fAP5[k10] * w1 + fAP5[k01] * w2 + fAP5[k11] * w3), apL = dm >= 2.6 ? 0 : dm <= 0.4 ? 1 : (2.6 - dm) / 2.2, ap = apL * apL * (3 - 2 * apL);
-              const mj = (fM5[k00] * w0 + fM5[k10] * w1 + fM5[k01] * w2 + fM5[k11] * w3) + (t3 - 0.5) * 0.08 + HM[t512] * 0.1 - tzv * tzD * 0.5 - tbv * tbD, gv = (fG5[k00] * w0 + fG5[k10] * w1 + fG5[k01] * w2 + fG5[k11] * w3) + (CL[t512] > 0.04 ? P5.geoCob : 0) + ap * 0.4 + tbv * tbG;
+              const dB = tbv * tbD, mj = (fM5[k00] * w0 + fM5[k10] * w1 + fM5[k01] * w2 + fM5[k11] * w3) + (t3 - 0.5) * 0.08 + HM[t512] * 0.1 - tzv * tzD * 0.5 - dB, gv = (fG5[k00] * w0 + fG5[k10] * w1 + fG5[k01] * w2 + fG5[k11] * w3) + (CL[t512] > 0.04 ? P5.geoCob : 0) + ap * 0.4 + tbv * tbG;
               const bD = 0.16, xD = (P5.dryT + bD - mj) / (2 * bD), xL = (mj - P5.lushT + bD) / (2 * bD);
-              const tD = xD <= 0 ? 0 : xD >= 1 ? 1 : xD * xD * (3 - 2 * xD), tL = xL <= 0 ? 0 : xL >= 1 ? 1 : xL * xL * (3 - 2 * xL);
+              let tD = xD <= 0 ? 0 : xD >= 1 ? 1 : xD * xD * (3 - 2 * xD);
+              const tL = xL <= 0 ? 0 : xL >= 1 ? 1 : xL * xL * (3 - 2 * xL);
+              /* (v9) THE HIGH GROUND A STEP DRIER, NEVER A BIOME APART (the operator: "We don't want it to feel like
+                 separate biomes, but we also don't want them to feel like they're on the same plain"): a plateau's
+                 dryness rises at most BRK[3] over the land's own at that point, however near the dry line it stood */
+              if (dB > 0 && BRK[3] < 1) { const x0 = (P5.dryT + bD - mj - dB) / (2 * bD), t0 = x0 <= 0 ? 0 : x0 >= 1 ? 1 : x0 * x0 * (3 - 2 * x0); if (tD > t0 + BRK[3]) tD = t0 + BRK[3]; }
               const clp = this.CLP[t512], want = Math.max((gv - 0.36) / 0.34, tD * P5.soilGap * 0.55);
               const cov = want + (clp - 0.5) * 0.75 + (t3 - 0.5) * 0.12;
               const pf = F.p5 ? F.p5[Math.min(H - 1, (ty / TS) | 0) * W + Math.min(W - 1, (tx / TS) | 0)] : 0;

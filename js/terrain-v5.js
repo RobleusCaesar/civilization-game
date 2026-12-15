@@ -217,6 +217,11 @@
       const dFert = TX.edt(Uint8Array.from(terr, t => t === T.FERTILE ? 1 : 0), W, H).map(Math.sqrt);
       const tcM = new Uint8Array(N); for (const b of (TX.blds || [])) if (b.tc) for (let y = b.y; y < b.y + b.s; y++) for (let x = b.x; x < b.x + b.s; x++) if (x >= 0 && y >= 0 && x < W && y < H) tcM[y * W + x] = 1;
       const dTC = TX.edt(tcM, W, H).map(Math.sqrt);
+      /* (v9) a dry plateau's woods are the dry wood (R.forestBiomeAt, Tiers.aridity), and a withered tree keeps no
+         green round its foot: on raised ground the woods' lift on the grass fades with the plateau's dryness */
+      const ev = S.map && S.map.tiered && S.map.elev;
+      const ar = ev && typeof Tiers !== 'undefined' && Tiers.aridity ? Tiers.aridity(ev, S.map.terrain, W, H) : null;
+      const woodK = i => (ar && ev[i] > 0 ? 1 - ar[i] : 1);
       // pass 1: the raw moisture, broad (zones of several tiles, never a tile-sized checker)
       const M0 = new Float32Array(N), SL = new Float32Array(N), HO = new Float32Array(N), FE = new Float32Array(N), PL = new Uint8Array(N);
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -224,7 +229,7 @@
         const gx = (Eb[y * W + xp] - Eb[y * W + xm]) / (xp - xm || 1), gy = (Eb[yp * W + x] - Eb[ym * W + x]) / (yp - ym || 1);
         SL[i] = Math.hypot(gx, gy); HO[i] = Ebig[i] - Eb[i];
         const wet = Math.exp(-F.dWet[i] / (P.wetR || 3)), wood = Math.exp(-F.dForest[i] / 2), food = Math.exp(-dFert[i] / 1.6);
-        let m = P.moist + wet * 0.5 + wood * 0.15 + food * 0.22 + HO[i] * (P.hollowK || 0.6) + c.nM[i];
+        let m = P.moist + wet * 0.5 + wood * 0.15 * woodK(i) + food * 0.22 + HO[i] * (P.hollowK || 0.6) + c.nM[i];
         if (P.mosaic) {
           const val = c.mv[i];
           if (val < (P.plough || 0) && !this_near[i] && dFert[i] > 3 && F.dMtn[i] > 3 && F.dWet[i] > 1.5) PL[i] = 1 + ((hash(c.mid[i], 0, 729) * 4) | 0);   // which way its furrows run
@@ -233,15 +238,34 @@
         M0[i] = m;
       }
       // one soft pass: a zone's edge is a few tiles of change, never a step from tile to tile
-      const MB = blur(M0, W, H, 1);
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        const i = y * W + x, slope = SL[i], hollow = HO[i], crest = -hollow, flat = 1 - cl(slope * 2.5);
+      const MB = blur(M0, W, H, 1), MF = new Float32Array(N);
+      for (let i = 0; i < N; i++) {
         let m = cl(MB[i]);
         if (P.mContrast) m = sm((m - 0.5) * P.mContrast + 0.5);
         // round the food the grass is lush, whatever the zone; round the woods at least ordinary
-        const fz = sm((2.6 - dFert[i]) / 2.0), fw = sm((1.3 - F.dForest[i]) / 1.0) * 0.6;
+        const fz = sm((2.6 - dFert[i]) / 2.0), fw = sm((1.3 - F.dForest[i]) / 1.0) * 0.6 * woodK(i);
         m += (Math.max(m, P.lushT + 0.12) - m) * fz;
         m += (Math.max(m, (P.dryT + P.lushT) / 2 + 0.04) - m) * fw;
+        MF[i] = m;
+      }
+      /* (v9) THE HIGH GROUND A STEP DRIER THAN THE LAND BELOW IT, NEVER A BIOME APART (the operator: "we don't want it
+         to feel like separate biomes, but we also don't want them to feel like they're on the same plain"): a plateau's
+         top has lost the woods, the berries and the water that keep its foot green, so left to itself it fell into
+         another zone. Each raised tile is held to the moisture of the low ground round it (an average over the low
+         ground alone, reaching a few tiles in) less a step that leans with the plateau's own dryness (Tiers.aridity) */
+      if (ev && typeof Tiers !== 'undefined' && typeof TIER !== 'undefined' && TIER.TOP_STEP != null) {
+        const lw = new Float32Array(N), lm = new Float32Array(N);
+        for (let i = 0; i < N; i++) { const t = terr[i]; if (!(ev[i] > 0) && t !== T.WATER && t !== T.MOAT && t !== T.MOUNTAIN) { lw[i] = 1; lm[i] = MF[i]; } }
+        const bw = blur(lw, W, H, 10), bm = blur(lm, W, H, 10);
+        for (let i = 0; i < N; i++) {
+          if (!(ev[i] > 0) || bw[i] < 0.004) continue;
+          const floor = bm[i] / bw[i] - TIER.TOP_STEP - TIER.TOP_ARID * (ar ? ar[i] : 0.5);
+          if (MF[i] < floor) MF[i] = floor;
+        }
+      }
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const i = y * W + x, slope = SL[i], hollow = HO[i], crest = -hollow, flat = 1 - cl(slope * 2.5);
+        let m = MF[i];
         // no field is ploughed up on a terrace's high ground (its top is the barren upland), nor across its edge
         const plough = PL[i] && !(S.map && S.map.tiered && S.map.elev && (S.map.elev[i] || S.map.terrain[i] === T.CLIFF || S.map.terrain[i] === T.RAMP)) ? PL[i] : 0;
         let g = P.geoBase + P.geoSlope * slope + P.geoCrest * crest + (P.geoHollow || 0) * Math.max(0, hollow) * flat + P.geoDry * (0.5 - m) + c.nG[i];
@@ -278,6 +302,10 @@
       V5.failed = true; this._v5 = null;
       for (const k of ['e5', 'm5', 'g5', 'k5', 'v5', 's5', 'p5']) delete this.F[k];
       try { console.warn('Terrain V5 stood down:', e); } catch (e2) {}
+    }
+    // (v9) the plateau's woods follow the ground as it is painted (Tiers.noteGround: once a world)
+    if (this._v5 && typeof Tiers !== 'undefined' && Tiers.noteGround) {
+      try { Tiers.noteGround(this.F, BIOMES[this._v5], CFG.W, CFG.H); } catch (e) { try { console.warn('the dry wood stood down:', e); } catch (e2) {} }
     }
     return r;
   };

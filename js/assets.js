@@ -808,7 +808,22 @@ const Assets = {
      tree (and every undergrowth piece), l the grown tree, xl the elder. */
   TREE_SIZES: { dome: ['xs', 's', 'l', 'xl'], conifer: ['xs', 's', 'l', 'xl'], wide: ['l'], tall: ['l'],
     lobed: ['l'], lean: ['l'], birch: ['l'], fir: ['l'],
-    orchard: ['s', 'l'], berry: ['s'], stone: ['s', 'l'], gold: ['l'] },
+    orchard: ['s', 'l'], berry: ['s'], stone: ['s', 'l'], gold: ['l'],
+    snag: ['l'], krumm: ['l'], wither: ['l'], juniper: ['s'] },
+  /* (v9) THE DRY GROUND'S WOOD (the operator, on the terraces: "if the ground looks more arid, the trees should look
+     more scraggly, withered, bare, dead, broken … Lush green plateau, lush trees. Arid rocks, withered and struggling
+     trees"): dead and broken trees (snag), wind-bent pines (krumm), withered broadleaf (wither) and junipers, thorn
+     scrub and dry grass — the wood of a dry plateau (R.FLORA.arid, chosen by Tiers.aridAt). PixelLab pieces drawn on
+     a dry palette (the gold leaves and the dry grass taken down to ochre and straw, never the gold language), masters
+     in assets/masters/trees/arid/. Asked for only where terraces are played (Tiers.on, or a terraced world opened —
+     wantArid): the live game never fetches them. A tree style the catalog lacks is served from the wood's own (ARID). */
+  ARID_STYLES: ['snag', 'krumm', 'wither', 'juniper', 'thorn', 'dryg'],
+  ARID: { snag: 'dome', wither: 'dome', krumm: 'conifer', juniper: 'dome' },
+  _aridAsked: false,
+  wantArid() {
+    if (this._aridAsked) return; this._aridAsked = true;
+    for (const style of this.ARID_STYLES) for (const size of (this.TREE_SIZES[style] || ['s'])) this._tryTreePiece(style, size, 0);
+  },
   // the wood's own families: a broadleaf the catalog lacks is served from the
   // dome set, a needle tree from the spruce (THE SPECIES COLLAPSE)
   BROAD: { dome: 1, wide: 1, tall: 1, lobed: 1, lean: 1, birch: 1, oak: 1, round: 1 },
@@ -818,6 +833,7 @@ const Assets = {
   _tryTrees() {
     for (const style of this.TREE_STYLES) for (const size of (this.TREE_SIZES[style] || ['s']))
       this._tryTreePiece(style, size, 0);
+    try { if (typeof Tiers !== 'undefined' && Tiers.on && Tiers.on()) this.wantArid(); } catch (e) { /* the dry wood waits for a terraced world */ }
     this._treesAsked = true;
     if (this.pendingTrees <= 0) this._treeDone(0);
   },
@@ -1198,7 +1214,7 @@ const Assets = {
       /* …and forest v3's every new piece (the broadleaf forms, the fir, the
          undergrowth): drawn on the same palette, shipped as drawn. */
       const st0 = key.slice(0, key.lastIndexOf('-'));
-      if (st0 === 'dome' || st0 === 'conifer' || this.BROAD[st0] || this.NEEDLE[st0] || this.UNDER[st0]) { this._treesMuted[key] = this.trees[key].slice(); continue; }
+      if (st0 === 'dome' || st0 === 'conifer' || this.BROAD[st0] || this.NEEDLE[st0] || this.UNDER[st0] || this.ARID[st0]) { this._treesMuted[key] = this.trees[key].slice(); continue; }
       this._treesMuted[key] = this.trees[key].map((c, i) => {
         const m = this._muteCanvas(c, k, ramps);
         m._cfName = c._cfName; m._cfFlip = c._cfFlip;     // the piece's name survives the mute
@@ -1358,7 +1374,7 @@ const Assets = {
      with procedural trees of another species; the species mix becomes a
      variant and size mix. Ground accents (stump, snag, log) never
      collapse: a missing stump must not sprout a whole tree. */
-  UNDER: { bush: 1, fern: 1, fernd: 1, sapling: 1, bloom: 1, fallen: 1, shroom: 1, dead: 1, rock: 1 },
+  UNDER: { bush: 1, fern: 1, fernd: 1, sapling: 1, bloom: 1, fallen: 1, shroom: 1, dead: 1, rock: 1, thorn: 1, dryg: 1 },
   _hasStyle(st) { for (const sz of (this.TREE_SIZES[st] || ['s', 'l'])) if (this.trees[st + '-' + sz] && this.trees[st + '-' + sz].length) return true; return false; },
   /* `rr` is the layout's tier ('xs' | 's' | 'l' | 'xl') or, from the older
      callers (the fertile ground, the procedural fallback), a crown radius:
@@ -1369,6 +1385,8 @@ const Assets = {
     let tier = typeof rr === 'string' ? rr : rr >= 12 ? 'xl' : rr >= 8 ? 'l' : 's';
     // an UNDERGROWTH piece never collapses: a missing fern must not sprout a tree
     if (this.UNDER[style]) { const a0 = this._muted(style + '-s'); return a0 && a0.length ? a0[(h >>> 0) % a0.length] : null; }
+    // (v9) a dry tree the catalog lacks (its art not landed, or a terraced save opened where terraces are off) is the wood's own
+    if (this.ARID[style] && !this._hasStyle(style)) { style = this.ARID[style]; if (tier === 'xl') tier = 'l'; }
     if (style !== 'dome' && (this.BROAD[style] || this.NEEDLE[style]) && !this._hasStyle(style)) {
       const fam = this.NEEDLE[style] && style !== 'conifer' && this._hasStyle('conifer') ? 'conifer' : 'dome';
       // a spruce's place was laid out for a spruce (LAND.TREE_BOX's c*): with
