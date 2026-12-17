@@ -2169,7 +2169,23 @@ const R = {
       small: { juniper: 1 },
       smallNeedle: { juniper: 1 },
       under: { thorn: 3, dryg: 2.4, rock: 1.6, dead: 1, fallen: 0.6 },
+      floor: 'dry',
+      thin: 0.48,      // (v10) a dry wood is a few struggling trees, never a stand: this share of the points kept…
+      lighter: 1,      // …and each point a class lighter (more scrub and dry grass, fewer grown trees)
+    },
+    /* (v10) THE HARDY WOOD: a plateau over the sea grows a little windswept wood — wind-bent pines and junipers, the
+       odd birch, dry grass, thorn and weathered stone under them; thinner than an inland stand. A dry top's ground
+       where it still reads green grows it too: alive, never lush beside its dead */
+    coast: {
+      needle: 0.7,
+      broad: { birch: 2, dome: 0.7 },
+      needles: { krumm: 3, juniper: 1.6, conifer: 0.5 },
+      small: { juniper: 1 },
+      smallNeedle: { juniper: 1 },
+      under: { dryg: 3, rock: 2, thorn: 1.2, bush: 1, fallen: 0.5 },
       floor: false,
+      thin: 0.55,
+      lighter: 1,
     },
   },
   /* THE WOOD GROWS IN STANDS (build 250): which kind a tile's trees mostly
@@ -2188,12 +2204,22 @@ const R = {
     return n < LAND.TREE_CONIFER ? 'conifer' : 'round';
   },
   forestBiomeAt(tx, ty) {
-    // (v9) a dry plateau grows the dry wood: wholly past the upper mark, tile by tile between the two
+    // (v9) a dry plateau grows the dry wood: wholly past the upper mark…
     if (typeof Tiers !== 'undefined' && Tiers.aridAt && S && S.map && S.map.tiered) {
       // the ground as the V5 painter colours it (Tiers.noteGround), else the plateau's own dryness
       const i = ty * CFG.W + tx, g = Tiers.dryLookAt ? Tiers.dryLookAt(i) : null;
       const a = g != null ? g : Tiers.aridAt(i), lo = g != null ? TIER.DRY_WOOD[0] : 0.42, hi = g != null ? TIER.DRY_WOOD[1] : 0.6;
-      if (a > hi || (a > lo && this._lh(tx, ty, 977) < (a - lo) / (hi - lo))) return 'arid';
+      if (a > hi) return 'arid';
+      /* (v10) …and between the two marks the plateau decides, never a hash a tile (a dead tree stood beside a lush
+         one): a top whose ground reads dry on the whole grows the dry wood; the rock's foot its pines; a coast its
+         windswept wood (Tiers.woodAt) */
+      const w = Tiers.woodAt ? Tiers.woodAt(i) : null;
+      if (w) {
+        // a dry top: the dry wood, and where its ground still reads green, the hardy wood (pines, junipers, birch)
+        if (w.dry > (lo + hi) / 2 || w.ch === 'dry') return a > lo ? 'arid' : 'coast';
+        if (w.ch === 'mountain') return 'evergreen';
+        if (w.ch === 'coast') return 'coast';
+      } else if (a > lo && this._lh(tx, ty, 977) < (a - lo) / (hi - lo)) return 'arid';
     }
     return this.standKindAt(tx, ty) === 'conifer' ? 'evergreen' : 'temperate';
   },
@@ -2320,7 +2346,7 @@ const R = {
     const needleP = Math.min(0.95, fl.needle + (mt2 ? 0.35 : 0));
     const underBoost = mt2 ? { rock: 4, dead: 2, fallen: 1.5 } : null;
     const young = ((seed >>> 9) & 3) === 0;     // one fringe tile in four is a growing stand
-    const keep = 0.42 + 0.58 * d;
+    const keep = (0.42 + 0.58 * d) * (fl.thin || 1);
     // the open sides (open ground or water) and where a point stands to them
     const oW = openT2(tx - 1, ty) || wetT2(tx - 1, ty), oE = openT2(tx + 1, ty) || wetT2(tx + 1, ty);
     const oS = openT2(tx, ty + 1) || wetT2(tx, ty + 1), oN = openT2(tx, ty - 1) || wetT2(tx, ty - 1);
@@ -2356,6 +2382,7 @@ const R = {
         let cls = d >= 0.85 ? 2 : d >= 0.45 ? 1 : 0;
         if (edgeDist(lx, ly) < LAND.TREE_EDGE_PX) cls = Math.max(0, cls - 1);
         if (mt2) cls = Math.min(cls, 1);
+        if (fl.lighter) cls = Math.max(0, cls - fl.lighter);
         const mix = LAND.TREE_MIX[cls], u = this._lh(i, j, 914);
         let hgt = u < mix[0] ? 'large' : u < mix[0] + mix[1] ? 'small' : 'under';
         if (young && cls < 2 && hgt === 'large') hgt = 'small';
@@ -2420,7 +2447,7 @@ const R = {
       for (const t of out) {
         if (t.under) continue;
         // (v9) a dry plateau's grown tree is its own dry kind, never a lush dome
-        const st = biome === 'arid' ? Object.keys(t.fam === 'needle' ? fl.needles : fl.broad)[0] : t.fam === 'needle' ? 'conifer' : 'dome';
+        const st = biome === 'arid' || biome === 'coast' ? Object.keys(t.fam === 'needle' ? fl.needles : fl.broad)[0] : t.fam === 'needle' ? 'conifer' : 'dome';
         if (fits(t.wx - x0, t.wy - y0, st, 'l', 'large')) {
           Object.assign(t, { kind: st, tier: 'l', rr: RR.l, pickRr: TIER.l });
           break;
@@ -2434,7 +2461,7 @@ const R = {
     if (!out.some(t => !t.under)) {
       const lx = wW && !wE ? 20 : wE && !wW ? 12 : 16;
       const ly = wS ? TL - backOf('small') : TL - 3;
-      const st = biome === 'arid' ? Object.keys(fl.broad)[0] : fl.needle > 0.5 ? 'conifer' : 'dome';
+      const st = biome === 'arid' ? Object.keys(fl.broad)[0] : biome === 'coast' ? Object.keys(fl.needles)[0] : fl.needle > 0.5 ? 'conifer' : 'dome';
       const tier = ['l', 's', 'xs'].find(t2 => fits(lx, ly, st, t2, t2 === 'l' ? 'large' : 'small')) || 'xs';
       const r = ART.rng(seed);
       out.push({ wx: x0 + lx, wy: y0 + ly, rr: RR[tier], pickRr: TIER[tier], kind: st, tier, pv: (seed >>> 3) & 0xffff,
@@ -2559,13 +2586,17 @@ const R = {
   floorLayoutAt(tx, ty, terr) {
     const W = CFG.W, t0 = terr[ty * W + tx];
     if (!LAND.TREE_FLOOR || (t0 !== T.FOREST && t0 !== T.GRASS && t0 !== T.STUMPS)) return [];
-    const ever = (x2, y2) => MapGen.onBoard(x2, y2) && terr[y2 * W + x2] === T.FOREST && this.forestBiomeAt(x2, y2) === 'evergreen';
+    // the floor a wood lays (its flora's): needles under the evergreen, (v10) dust and dry litter under the dry wood
+    const kindAt = (x2, y2) => { if (!MapGen.onBoard(x2, y2) || terr[y2 * W + x2] !== T.FOREST) return ''; const f = this.FLORA[this.forestBiomeAt(x2, y2)].floor; return f === true ? 'needle' : f || ''; };
     const TL = CFG.TILE, x0 = tx * TL, y0 = ty * TL, out = [];
+    let fk = '';
+    const ever = (x2, y2) => { const k2 = kindAt(x2, y2); if (k2 && !fk) fk = k2; return !!k2 && k2 === fk; };
     const put = (k, dens, bx, by) => {
       const v = (this._lh(tx * 3 + k, ty, 941) * 12) | 0;
       const ph = this._floorH(v);
       const wx = x0 + Math.round(bx * TL), wy = y0 + ph + Math.round(by * (TL - 1 - ph));
-      out.push({ floor: true, v, dens, wx, wy });
+      const it = { floor: true, v, dens, wx, wy }; if (fk === 'dry') it.fk = 'dry';
+      out.push(it);
     };
     if (t0 === T.FOREST) {
       if (!ever(tx, ty)) return out;
@@ -2585,7 +2616,41 @@ const R = {
   },
   _floorH(v) { return 8 + ((v >> 2) % 3) * 2; },
   _floorCache: {},
-  _floorPic(v, dens) {
+  /* (v10) THE DRY WOOD'S FLOOR: bare dust under the struggling trees, straw and twigs and the odd stone on it, thinning
+     out over the ground round the stand — the wood grows out of its ground, never stands on it */
+  FLOOR_DRY: { dust: ['#8d7554', '#7e6748', '#9b8460'], straw: ['#a69055', '#b29c62', '#95824c'], twig: ['#5e4732', '#6f573c'],
+    stone: ['#8a827a', '#736b64'] },
+  _floorPicDry(v, dens) {
+    const key = 'd' + (v * 4 + dens);
+    let c = this._floorCache[key];
+    if (c) return c;
+    const w = 26 + (v % 4) * 5, h = this._floorH(v), P = this.FLOOR_DRY;
+    c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    let hh = Math.imul(v + 3, 0x9E3779B1) ^ Math.imul(dens + 11, 0x85EBCA6B);
+    const rnd = () => { hh = Math.imul(hh ^ (hh >>> 15), 0x2c1b3c6d); hh = (hh ^ (hh >>> 12)) >>> 0; return hh / 4294967295; };
+    const D = [0.05, 0.3, 0.5][dens], put = (x, y, col) => { g.fillStyle = col; g.fillRect(x, y, 1, 1); };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const nx = (x + 0.5 - w / 2) / (w / 2), ny = (y + 0.5 - h / 2) / (h / 2);
+      const rim = 1 + (((Math.imul((x >> 2) + 17 * v, 0x27d4eb2d) ^ Math.imul((y >> 1) + 9, 0x165667b1)) >>> 20) / 4096 - 0.5) * 0.6;
+      const rad = (nx * nx + ny * ny) / rim;
+      if (rad > 1) continue;
+      const u = rnd();
+      // the dust itself where the litter lies thick (its middle), in clumps of two
+      if (dens > 0 && rad < 0.55 && u < 0.5 * (1 - rad)) { put(x, y, P.dust[(rnd() * 3) | 0]); continue; }
+      if (rnd() >= D * (1 - 0.6 * rad)) continue;
+      const u2 = rnd();
+      if (u2 < 0.62) {             // a straw: a short stroke lying along the ground
+        const col = P.straw[(rnd() * 3) | 0]; put(x, y, col); if (x + 1 < w && rnd() < 0.6) put(x + 1, y, col);
+      } else if (u2 < 0.84) {      // a twig, darker, a little longer
+        const col = P.twig[(rnd() * 2) | 0]; put(x, y, col); if (x + 1 < w) put(x + 1, y + (y + 1 < h && rnd() < 0.5 ? 1 : 0), col);
+      } else put(x, y, P.stone[(rnd() * 2) | 0]);
+    }
+    this._floorCache[key] = c;
+    return c;
+  },
+  _floorPic(v, dens, fk) {
+    if (fk === 'dry') return this._floorPicDry(v, dens);
     const key = v * 4 + dens;
     let c = this._floorCache[key];
     if (c) return c;
@@ -2621,7 +2686,7 @@ const R = {
     return c;
   },
   _stampFloor(g, t) {
-    const pic = this._floorPic(t.v, t.dens);
+    const pic = this._floorPic(t.v, t.dens, t.fk);
     g.drawImage(this.treeHue(pic, t.wx, t.wy), t.wx - (pic.width >> 1), t.wy - pic.height);
   },
   /* THE HUE COAT ON A TREE (the tall wood). The wood is stamped after the hue

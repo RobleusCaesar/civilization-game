@@ -213,12 +213,27 @@ const Tiers = {
      the sides that face the greenery and cliffs make more sense in smaller sections, along the water, around
      mountains") */
   EDGE: { s: 0.35, n: 0.8, side: 0.6 },   // (v8: more slopes on the sides and backs — the walls broken by gradual ground)
+  EDGE_LEAN: [1, 1.35, 1, 0.7, 0.75],   // (v10) EDGE's chances times this, by the top's geology: -, grass, dry, coast, mountain
   CLIFF_MAX: 12,       // tiles a stretch of rock over open ground runs before a slope is always cut in it
   FACE_CUT: 8,         // (v7b) the shortest stretch of the face the camera sees that a slope is ever cut into
   SOUTH_ROOM: 4,       // (v7b) rows kept low along the board's south edge: a plateau's face is never laid off the board
   DEEP: 1,             // 1: the face the camera sees stands two tiles tall (Tiers._deepen)
   THIN: 0.15,          // the share of woods and bushes a plateau's barest ground loses (js/map.js, Tiers.thin)
   THIN_FLOOR: 0.5,    // (v8) …and at least this share of it anywhere up there: the barren look is faint now, the vegetation still restrained
+  THIN_DRY: 3,         // (v10) …times this on a dry top (Tiers.character): a few struggling trees, never a busy stand
+  THIN_COAST: 1.8,     // …and this on a windswept coast
+  /* (v10) THE HIGH GROUND SEES FARTHER (operator, v10: "Strategic elevated positions and sightlines, where compatible
+     with existing combat systems"; the proposal's lowest-risk rule): a unit or a finished building standing on raised
+     ground (never a slope) lights HIGH_SIGHT more tiles of the fog round it — both tribes alike (G.updateVisibility,
+     AI.updateVision and its glance). Sight only: no blow, reach or pace moves, a bow on a tower keeps the reach its
+     platform gives it. A flat world answers 0 everywhere. */
+  HIGH_SIGHT: 1,
+  sightUp(x, y) {
+    if (!(this.HIGH_SIGHT > 0) || typeof S === 'undefined' || !S || !S.map || !S.map.tiered || !S.map.elev) return 0;
+    if (x < 0 || y < 0 || x >= CFG.W || y >= CFG.H) return 0;
+    const i = y * CFG.W + x, e = S.map.elev, k = typeof e === 'string' ? e.charCodeAt(i) - 48 : e[i];
+    return k > 0 && S.map.terrain[i] !== T.RAMP ? this.HIGH_SIGHT : 0;
+  },
   /* WHO GETS THEM. ?tiers=1 / ?tiers=0 choose for this device (remembered until
      ?tiers=auto), ?tiers=all terraces EVERY world that can take them (a tester's
      link); otherwise a test page does and the live game does not (CFG.TIERS.ON /
@@ -334,7 +349,7 @@ const Tiers = {
       const a = lat(x0, y0, s), b = lat(x0 + 1, y0, s), c = lat(x0, y0 + 1, s), d = lat(x0 + 1, y0 + 1, s);
       return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy; };
     const fbm = (x, y, s) => vn(x, y, s) * 0.62 + vn(x * 2.07, y * 2.07, s + 5) * 0.27 + vn(x * 4.3, y * 4.3, s + 9) * 0.11;
-    const ctx = { W, H, N, t, water, mtn, seats, rnd, vn, fbm, landform: o.landform };
+    const ctx = { W, H, N, t, water, mtn, seats, rnd, vn, fbm, landform: o.landform, seed: o.seed, lf: (o.landform || 'valley') + ':' + (o.variant || 'classic') };
     const tier = new Uint8Array(N);
     const base = typeof CFG !== 'undefined' && CFG.baseMode ? CFG.baseMode(o.mode) : o.mode;
     // the later attempts lay less (a world whose passes would not join tries something simpler)
@@ -1122,6 +1137,9 @@ const Tiers = {
     };
     const dir = new Uint8Array(N);
     for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) dir[y * W + x] = dirOf(y * W + x);
+    // (v10) the plateau's geology leans the choice (operator, v10: "Grassland plateaus: … softer cliff transitions";
+    // a coast's and the rock's foot's edges stay rockier): EDGE_LEAN by its character (Tiers.character)
+    const chs = this.character(tier, t, W, H, ctx.seed, ctx.lf), lean = j => this.EDGE_LEAN[chs[j]] || 1;
     const done = new Uint8Array(N);
     for (let i0 = 0; i0 < N; i0++) {
       const d = dir[i0]; if (!d || done[i0]) continue;
@@ -1131,7 +1149,7 @@ const Tiers = {
       const L = run.length;
       if (L < 3) continue;
       if (keep && run.some(j => keep[j]) && d !== 2) continue;
-      const p = d === 1 ? E.s : d === 2 ? E.n : E.side;
+      const p = Math.min(0.95, (d === 1 ? E.s : d === 2 ? E.n : E.side) * lean(run[L >> 1]));
       // (v7b) the face the camera sees is what says a plateau stands up: a slope is cut in it only where it runs long,
       // and a good stretch of wall is left at both its shoulders (a short wall cut up reads as a few loose stones)
       if (d === 1 && L < this.FACE_CUT) { const rr = rnd(); if (rr >= 0) continue; }
@@ -1445,7 +1463,9 @@ const Tiers = {
     if (seed == null && typeof S !== 'undefined' && S) seed = S.seed;
     if (!lf && typeof S !== 'undefined' && S && S.map) lf = (S.map.landform || 'valley') + ':' + (S.map.variant || 'classic');
     const c = this._aridC;
-    if (c && c.e === e && c.seed === String(seed) && c.lf === lf && c.W === W && c.H === H && c.t === terr) return c.out;
+    // (v10) keyed on what it reads, not only the arrays (the generator raises ground in the same arrays between asks)
+    let ck = 0; for (let i = 0; i < N; i++) { const v = terr[i]; ck = (Math.imul(ck, 31) + ev(i) * 4 + (v === T.WATER || v === T.MOAT ? 2 : 0)) | 0; }
+    if (c && c.e === e && c.ck === ck && c.seed === String(seed) && c.lf === lf && c.W === W && c.H === H && c.t === terr) return c.out;
     const reg = typeof TerrainV5 !== 'undefined' && TerrainV5.AUTO ? TerrainV5.AUTO[lf] : null;
     const bias = this.DRY_BIAS[reg] != null ? this.DRY_BIAS[reg] : 0.4;
     const out = new Float32Array(N), lab = new Int32Array(N).fill(-1), st = [];
@@ -1465,13 +1485,80 @@ const Tiers = {
       }
       for (const j of tiles) out[j] = a;
     }
-    this._aridC = { e, seed: String(seed), lf, W, H, t: terr, out };
+    this._aridC = { ck, e, seed: String(seed), lf, W, H, t: terr, out };
     return out;
+  },
+  /* (v10) A PLATEAU'S GEOLOGY (operator, the v10 brief: "Plateaus should have geographical identity, not simply
+     randomized decorations… Coastal plateaus: exposed weathered rock, eroded edges, occasional coastal vegetation. Dry
+     inland plateaus: sandstone formations, sparse scrub, dead trees, exposed soil. Mountain-adjacent plateaus:
+     fractured bedrock, rocky outcroppings, scree and smaller extensions of nearby mountain formations. Grassland
+     plateaus: more vegetation, isolated boulders, softer cliff transitions"). Every stretch of high ground (the regions
+     aridity reads) is ONE of four, by what it stands against, in this order: MOUNTAIN (it holds or touches a range —
+     CHAR_MTN tiles of it), COAST (its edge meets the water along CHAR_COAST tiles, a share of its size), DRY (its
+     dryness is DRY_AT or more) or GRASS. The generator's dressing and crags, the edges and the woods all read the same
+     answer. A crag's own footprint is never the range it stands against (`skip`, the crags' mask). A pure function of
+     the levels, the terrain, the seed and the landform; 0 on the low ground. */
+  CHAR: { grass: 1, dry: 2, coast: 3, mountain: 4 },
+  CHAR_NAMES: ['', 'grass', 'dry', 'coast', 'mountain'],
+  CHAR_MTN: 3,
+  CHAR_COAST: 4,
+  DRY_AT: 0.55,
+  character(e, terr, W, H, seed, lf, skip) {
+    const N = W * H, ev = typeof e === 'string' ? j => e.charCodeAt(j) - 48 : j => e[j] | 0;
+    const c = this._charC, sk = skip ? skip.length + ':' + skip.reduce((s, v, j) => v ? s + j : s, 0) : '';
+    // what it reads, summed: the levels and where the rock and the water lie (the generator raises and lays ground in
+    // the same arrays between two asks — an identity key answered a later ask from the earlier ground)
+    let ck = 0; for (let i = 0; i < N; i++) { const v = terr[i]; ck = (Math.imul(ck, 31) + ev(i) * 4 + (v === T.MOUNTAIN ? 1 : v === T.WATER || v === T.MOAT ? 2 : 0)) | 0; }
+    if (c && c.e === e && c.t === terr && c.ck === ck && c.seed === String(seed) && c.lf === lf && c.W === W && c.H === H && c.sk === sk) return c.out;
+    const ar = this.aridity(e, terr, W, H, seed, lf), out = new Uint8Array(N), lab = new Int32Array(N).fill(-1), st = [];
+    const isM = j => terr[j] === T.MOUNTAIN && !(skip && skip[j]);
+    for (let i0 = 0; i0 < N; i0++) {
+      if (lab[i0] >= 0 || !(ev(i0) > 0) || terr[i0] === T.WATER || terr[i0] === T.MOAT) continue;
+      const tiles = []; lab[i0] = i0; st.push(i0);
+      let mtn = 0, coast = 0;
+      while (st.length) {
+        const j = st.pop(); tiles.push(j); const x = j % W, y = (j / W) | 0;
+        let nm = isM(j), nw = false;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+          const k = yy * W + xx;
+          if (isM(k)) nm = true;
+          if ((!dx || !dy) && (terr[k] === T.WATER || terr[k] === T.MOAT)) nw = true;
+          if ((dx && dy) || lab[k] >= 0 || !(ev(k) > 0) || terr[k] === T.WATER || terr[k] === T.MOAT) continue;
+          lab[k] = i0; st.push(k);
+        }
+        if (nm) mtn++;
+        if (nw) coast++;
+      }
+      const ch = mtn >= this.CHAR_MTN ? 4 : coast >= this.CHAR_COAST && coast >= tiles.length * 0.06 ? 3
+        : (ar ? ar[i0] : 0) >= this.DRY_AT ? 2 : 1;
+      for (const j of tiles) out[j] = ch;
+    }
+    this._charC = { e, t: terr, ck, seed: String(seed), lf, W, H, sk, out };
+    return out;
+  },
+  // the geology of the high ground at tile i ('' on the low ground): the live world's answer (the crags' footprints
+  // never counting as the range they stand against)
+  charAt(i) {
+    if (typeof S === 'undefined' || !S || !S.map || !S.map.tiered || !S.map.elev) return '';
+    const L = S.map.crags || [], lv = this._charLive;
+    // read once a world (and again only when its crags change): asked per forest tile by the woods
+    if (!lv || lv.map !== S.map || lv.n !== L.length || lv.elev !== S.map.elev) {
+      const sk = typeof Crags !== 'undefined' && Crags.mask ? Crags.mask(CFG.W, CFG.H) : null;
+      const lf = (S.map.landform || 'valley') + ':' + (S.map.variant || 'classic');
+      this._charLive = { map: S.map, n: L.length, elev: S.map.elev, out: this.character(S.map.elev, S.map.terrain, CFG.W, CFG.H, S.seed, lf, sk) };
+    }
+    const c = this._charLive.out;
+    return c ? this.CHAR_NAMES[c[i]] || '' : '';
   },
   // the dryness of the ground at tile i (0 on the low ground; the woods and the dressing read it)
   aridAt(i) {
     if (typeof S === 'undefined' || !S || !S.map || !S.map.tiered || !S.map.elev) return 0;
-    const a = this.aridity(S.map.elev, S.map.terrain, CFG.W, CFG.H);
+    // read once a world (asked per tile by the woods and the crags)
+    const L = this._aridLive;
+    if (!L || L.map !== S.map || L.elev !== S.map.elev) this._aridLive = { map: S.map, elev: S.map.elev, out: this.aridity(S.map.elev, S.map.terrain, CFG.W, CFG.H) };
+    const a = this._aridLive.out;
     return a ? a[i] || 0 : 0;
   },
   /* (v9) THE WOOD FOLLOWS THE GROUND IT STANDS ON (the operator: "if the ground looks more arid, the trees should
@@ -1506,6 +1593,30 @@ const Tiers = {
     const changed = [];
     for (const [i, b0] of before) if (R.forestBiomeAt(i % W, (i / W) | 0) !== b0) changed.push([i % W, (i / W) | 0]);
     if (changed.length && R.terrainCache && R.drawTilesAt) R.drawTilesAt(changed);
+  },
+  /* (v10) A PLATEAU'S WOOD IS THE PLATEAU'S (operator, v10: "Some dead-tree clusters look overly busy and
+     disconnected"): the woods of one raised area wear one flora — read off its geology (Tiers.character) and the mean of
+     how dry its ground is painted (dryLookAt, else its dryness) — never a hash tile by tile that set a dead tree beside
+     a lush one. Kept per world and per painted ground: { ch, dry } for a raised tile, null on the low ground */
+  woodAt(i) {
+    if (typeof S === 'undefined' || !S || !S.map || !S.map.tiered || !S.map.elev) return null;
+    const gd = this._gd && this._gd.map === S.map ? this._gd : null, n = (S.map.crags || []).length, c = this._woodC;
+    if (!c || c.map !== S.map || c.gd !== gd || c.n !== n || c.elev !== S.map.elev) {
+      const W = CFG.W, H = CFG.H, N = W * H, e = S.map.elev, t = S.map.terrain, lab = new Int32Array(N).fill(-1), reg = [];
+      for (let i0 = 0; i0 < N; i0++) {
+        if (lab[i0] >= 0 || !(e[i0] > 0) || t[i0] === T.WATER || t[i0] === T.MOAT) continue;
+        const r = reg.length, st = [i0]; lab[i0] = r; let sum = 0, cnt = 0;
+        while (st.length) {
+          const j = st.pop(), x = j % W, y = (j / W) | 0;
+          const d = gd ? gd.d[j] : (this.aridAt ? this.aridAt(j) : 0); sum += d; cnt++;
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+            const q = yy * W + xx; if (lab[q] >= 0 || !(e[q] > 0) || t[q] === T.WATER || t[q] === T.MOAT) continue; lab[q] = r; st.push(q); }
+        }
+        reg.push({ ch: this.charAt(i0), dry: cnt ? sum / cnt : 0 });
+      }
+      this._woodC = { map: S.map, gd, n, elev: S.map.elev, lab, reg };
+    }
+    const r = this._woodC.lab[i]; return r >= 0 ? this._woodC.reg[r] : null;
   },
   // how dry the ground at tile i is painted (0 lush … 1 the dry ramp), or null before the V5 ground is known
   dryLookAt(i) { const g = this._gd; return g && typeof S !== 'undefined' && S && g.map === S.map ? g.d[i] : null; },
@@ -1610,12 +1721,14 @@ const Tiers = {
   thin(t, elev, W, H, o, res) {
     if (!elev || !TIER.BARREN || !(this.THIN > 0)) return 0;
     const tb = this.barrenField(elev, t, W, H, o.seed, o.lf), rnd = mulberry32(hashSeed(String(o.seed) + '::thin'));
+    // (v10) a dry top keeps a few struggling trees, never a stand; a windswept coast a little more than that
+    const ch = this.character(elev, t, W, H, o.seed, o.lf), byCh = [1, 1, this.THIN_DRY, this.THIN_COAST, 1];
     const seats = [o.player, o.ai].filter(Boolean), R = this.SEAT_R + 3, kinds = [T.FOREST, T.FERTILE].filter(k => k !== o.scarce);
     const cap = new Map(); for (const k of kinds) { let n = 0; for (let i = 0; i < W * H; i++) if (t[i] === k) n++; cap.set(k, Math.floor(n * 0.4)); }
     let cut = 0;
     for (let i = 0; i < W * H; i++) {
       const v = t[i]; if (!elev[i] || !cap.has(v)) continue;
-      const roll = rnd(); if (roll >= this.THIN * Math.max(tb[i], this.THIN_FLOOR) || cap.get(v) <= 0) continue;
+      const roll = rnd(); if (roll >= this.THIN * Math.max(tb[i], this.THIN_FLOOR) * (byCh[ch[i]] || 1) || cap.get(v) <= 0) continue;
       const x = i % W, y = (i / W) | 0; if (seats.some(q => Math.hypot(x + 0.5 - (q.x + 1), y + 0.5 - (q.y + 1)) < R)) continue;
       t[i] = T.GRASS; if (res) res[i] = 0; cap.set(v, cap.get(v) - 1); cut++;
     }
@@ -1636,10 +1749,23 @@ const Tiers = {
     { t: 'FERTILE', lush: 1.6, dry: 0.3, n: [2, 4], nd: [2, 3] },
     { t: 'HILLS', lush: 0.9, dry: 2.8, n: [2, 4], nd: [2, 5] },
   ],
+  /* (v10) WHAT A PLATEAU HOLDS IS ITS GEOLOGY'S (operator, v10: "Plateaus should have geographical identity, not
+     simply randomized decorations … Coastal plateaus: exposed weathered rock … occasional coastal vegetation. Dry
+     inland plateaus: sandstone formations, sparse scrub, dead trees, exposed soil. Mountain-adjacent plateaus:
+     fractured bedrock, rocky outcroppings, scree … Grassland plateaus: more vegetation, isolated boulders"): by the
+     top's character (Tiers.character), how often it holds a find and what — [weight, [least, most] tiles]. A grassy
+     top a copse, berries or one lone boulder of stone; a dry top stone and a few struggling trees; a coast a little
+     windswept wood or rock; the rock's own foot stone and a few pines (its crags lay more stone at their feet). */
+  DRESS_BY: {
+    grass:    { p: 0.55, FOREST: [3, [3, 7]], FERTILE: [1.8, [2, 4]], HILLS: [0.8, [1, 1]] },
+    dry:      { p: 0.5,  FOREST: [0.7, [2, 3]], FERTILE: [0.12, [2, 2]], HILLS: [2.6, [2, 5]] },
+    coast:    { p: 0.4,  FOREST: [1.3, [2, 4]], FERTILE: [0.5, [2, 3]], HILLS: [1.1, [2, 3]] },
+    mountain: { p: 0.45, FOREST: [1.4, [2, 4]], FERTILE: [0.1, [2, 2]], HILLS: [2.4, [2, 4]] },
+  },
   dress(t, elev, W, H, o) {
     if (!elev || !(this.DRESS > 0)) return 0;
     const N = W * H, rnd = mulberry32(hashSeed(String(o.seed) + '::dress'));
-    const ar = this.aridity(elev, t, W, H, o.seed, o.lf);
+    const ch = this.character(elev, t, W, H, o.seed, o.lf);
     const BLK = v => v === T.WATER || v === T.MOAT || v === T.MOUNTAIN || v === T.FOREST || v === T.HILLS || v === T.FERTILE || v === T.CLIFF;
     const seats = [o.player, o.ai].filter(Boolean), SR = this.SEAT_R + 3;
     // a slope's way up kept clear (two tiles), and a tile of the top's own ground round every cell of the patch
@@ -1669,13 +1795,15 @@ const Tiers = {
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
           const q = yy * W + xx; if (lab[q] >= 0 || elev[q] !== k || t[q] === T.WATER || t[q] === T.MOAT || t[q] === T.RAMP) continue; lab[q] = i0; st.push(q); } }
       const open = tiles.filter(j => t[j] === T.GRASS && MapGen.onBoard(j % W, (j / W) | 0)).length;   // the rim is no room
-      if (open < 12 || rnd() >= this.DRESS) continue;
-      const a = ar ? ar[i0] : 0.5, want = 1 + (open >= 90 && rnd() < 0.45 ? 1 : 0);
+      const by = this.DRESS_BY[this.CHAR_NAMES[ch[i0]] || 'grass'] || this.DRESS_BY.grass;
+      if (open < 12 || rnd() >= this.DRESS * by.p / 0.45) continue;
+      const want = 1 + (open >= 90 && rnd() < 0.45 ? 1 : 0);
       for (let n = 0; n < want; n++) {
-        const kinds = this.DRESS_KINDS.filter(d => T[d.t] !== o.scarce);
-        let tot = 0; const ws = kinds.map(d => { const w = d.lush * (1 - a) + d.dry * a; tot += w; return w; });
+        const kinds = this.DRESS_KINDS.filter(d => T[d.t] !== o.scarce && by[d.t]);
+        if (!kinds.length) break;
+        let tot = 0; const ws = kinds.map(d => { const w = by[d.t][0]; tot += w; return w; });
         let r = rnd() * tot, d = kinds[0]; for (let q = 0; q < kinds.length; q++) { r -= ws[q]; if (r <= 0) { d = kinds[q]; break; } }
-        const [lo, hi] = a > 0.55 ? d.nd : d.n, size = lo + Math.floor(rnd() * (hi - lo + 1)), tv = T[d.t];
+        const [lo, hi] = by[d.t][1], size = lo + Math.floor(rnd() * (hi - lo + 1)), tv = T[d.t];
         const seeds = tiles.filter(j => ok(j, k));
         for (let tries = 0; tries < 6 && seeds.length; tries++) {
           const s0 = seeds.splice(Math.floor(rnd() * seeds.length), 1)[0];
@@ -1878,6 +2006,10 @@ const Tiers = {
     this._init();
     const m = S.map, W = CFG.W, H = CFG.H;
     if (this._prepFor === m && this._prepW === W && this._prepT === m.terrain && this._prepE === m.elev && !this._stale) return this._pp;
+    const sw = this._cragSwap(m.terrain);
+    try { return this._prepBuild(m, W, H); } finally { this._cragBack(m.terrain, sw); }
+  },
+  _prepBuild(m, W, H) {
     const e = m.elev, t = m.terrain, N = W * H, need = new Uint8Array(N), pe = new Uint8Array(N);
     /* (v8) ALL WATER LIES AT ONE LEVEL, BELOW EVERY SHORE: water beside a cliff used to be a level lower than the rest
        of its lake (so a cliff at the low ground's own tier had somewhere to drop to), which ran a false step through the
@@ -2449,9 +2581,28 @@ const Tiers = {
     this._mtg.putImageData(this._mti, 0, 0); this._fresh(this._mtg);
     g.save(); if (layer) g.globalCompositeOperation = 'destination-over'; g.drawImage(this._mtc, x0, y0); g.restore();
   },
+  /* (v10) A CRAG STANDS ON THE TOP'S OWN GROUND: to the rules its footprint is a mountain, but to this painter it is
+     the plateau it rises from — a mountain tile draws no rim (its drop is the range's own art), so a crag at a
+     plateau's edge left the lip under it a flat box cut out of the crest. While a tile (or the tables) is painted the
+     crag's tiles read as grass and are put back the moment it is done: a crag's own tiles, never a range tile a spur
+     crag's upper row leans on (its lower row only) */
+  _cragSwap(arr) {
+    const L = typeof Crags !== 'undefined' && Crags.list ? Crags.list() : null;
+    if (!L || !L.length || !arr) return null;
+    const W = CFG.W, out = [];
+    for (const c of L) for (let dy = c.spur ? c.h - 1 : 0; dy < c.h; dy++) for (let dx = 0; dx < c.w; dx++) {
+      const j = (c.y + dy) * W + c.x + dx; if (arr[j] === T.MOUNTAIN) { out.push(j); arr[j] = T.GRASS; }
+    }
+    return out.length ? out : null;
+  },
+  _cragBack(arr, sw) { if (sw) for (const j of sw) arr[j] = T.MOUNTAIN; },
   paint(g, tx, ty) {
     if (!S || !S.map || !S.map.tiered || !S.map.elev) return;
     if (!MapGen.onBoard(tx, ty)) return;
+    const arr = S.map.seenTerrain || S.map.terrain, sw = this._cragSwap(arr);
+    try { this._paint(g, tx, ty); } finally { this._cragBack(arr, sw); }
+  },
+  _paint(g, tx, ty) {
     this._init();
     const pp = this._prep(), W = CFG.W, ti = ty * W + tx, code = pp.need[ti];
     if (!code) return;
