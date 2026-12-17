@@ -1637,11 +1637,6 @@ const MapGen = {
       var goldSeams = seams;
     }
 
-    /* THE STOCK A TILE STARTED WITH. Kept beside the live amount because
-       how worked-out a tile IS can only be read against what it held: the
-       stone deposits crack open in thirds as they are mined, the way a
-       felled wood drops its stand. Written once, never edited. */
-    const resMax = resAmount.slice();
     // anything left at a tier's edge that is neither cliff nor ramp becomes one (js/tiers.js)
     if (elev) {
       Tiers.settle(t, elev, W, H, carvedM);
@@ -1653,7 +1648,14 @@ const MapGen = {
        the plateaus — their footprint laid as mountain (every rule already knows one), never cutting the ground in
        two; its own side stream */
     const crags = elev && typeof Crags !== 'undefined' && Crags.place
-      ? Crags.place(t, elev, W, H, { seed: seedStr, lf: landform + ':' + variant, player, ai, camps, gold: goldSeams, res: resAmount }) : [];
+      ? Crags.place(t, elev, W, H, { seed: seedStr, lf: landform + ':' + variant, player, ai, camps, gold: goldSeams, res: resAmount, scarce: scarce.terrain }) : [];
+    /* THE STOCK A TILE STARTED WITH. Kept beside the live amount because
+       how worked-out a tile IS can only be read against what it held: the
+       stone deposits crack open in thirds as they are mined, the way a
+       felled wood drops its stand. Written once, never edited — after the
+       crags have laid the talus at their feet (a deposit there starts with
+       the stock it was given). */
+    const resMax = resAmount.slice();
     return { terrain: t, resAmount, resMax, scarce: scarce.name, landform, variant, elev, crags,
       worldName: MapGen.worldName(landform, variant),
       spawns: { player, ai, camps, gold: goldSeams, seaStarts } };

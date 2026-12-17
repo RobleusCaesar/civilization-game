@@ -771,9 +771,48 @@ async function page(q) {
   ck('cragsAndDressingSometimesNotAlways', gen.plat > 20 && gen.withCrag >= gen.plat * 0.15 && gen.withCrag <= gen.plat * 0.75 && gen.dressed >= gen.plat * 0.35 && gen.bare >= gen.plat * 0.05,
     JSON.stringify({ plat: gen.plat, withCrag: gen.withCrag, dressed: gen.dressed, bare: gen.bare, kinds: gen.kinds }));
   { const fs = await import('fs'); const miss = [];
-    const kinds = await p.evaluate(() => Object.entries(Crags.KINDS).map(([k, d]) => [k, d.n]));
-    for (const [k, n] of kinds) for (let v = 0; v < n; v++) { const f = join(root, 'assets/terrain/crags', k + '-' + 'abcdef'[v] + '.png'); if (!fs.existsSync(f)) miss.push(k + '-' + 'abcdef'[v]); }
-    ck('everyCragHasItsPictureOnDisk', miss.length === 0 && kinds.length >= 6, kinds.map(([k, n]) => k + '×' + n).join(' ') + (miss.length ? ' missing ' + miss.join(',') : '')); }
+    // (v10) the kept pictures only: each kind names its own (the generic cones, fins and twins were cut)
+    const kinds = await p.evaluate(() => Object.entries(Crags.KINDS).map(([k, d]) => [k, d.pics]));
+    for (const [k, pics] of kinds) for (const v of pics) { const f = join(root, 'assets/terrain/crags', k + '-' + v + '.png'); if (!fs.existsSync(f)) miss.push(k + '-' + v); }
+    const dir = fs.readdirSync(join(root, 'assets/terrain/crags')).filter(f => f.endsWith('.png'));
+    const named = new Set(kinds.flatMap(([k, pics]) => pics.map(v => k + '-' + v + '.png')));
+    const stray = dir.filter(f => !named.has(f));
+    ck('everyCragHasItsPictureOnDisk', miss.length === 0 && kinds.length >= 3 && stray.length === 0,
+      kinds.map(([k, pics]) => k + '×' + pics.length).join(' ') + (miss.length ? ' missing ' + miss.join(',') : '') + (stray.length ? ' unused ' + stray.join(',') : '')); }
+
+  /* ---- (v10) THE GEOLOGY DECIDES (operator, v10: "Plateaus should have geographical identity, not simply randomized
+     decorations"): each crag on a top its kind wants (never a butte at the rock's foot, a double peak only there), no
+     two of a kind crowding, a dry top's finds stone more than wood and a grassy top's wood more than stone, and the
+     dry and coastal tops' woods thinner than a grassy top's ---- */
+  const geo = await p.evaluate(() => {
+    const o = { crags: 0, wrong: [], crowd: [], byCh: {}, deps: 0 };
+    for (const size of ['medium', 'large', 'xlarge']) { CFG.W = CFG.H = CFG.SIZES[size];
+      for (let s = 0; s < 16; s++) {
+        const seed = 'terr-v10-' + size + s, g = MapGen.generate(seed, ['calm', 'moderate', 'hard'][s % 3]); if (!g.elev) continue;
+        const W = CFG.W, H = CFG.H, t = g.terrain, e = g.elev, cs = g.crags || [], sk = new Uint8Array(W * H);
+        for (const c of cs) for (let dy = 0; dy < c.h; dy++) for (let dx = 0; dx < c.w; dx++) sk[(c.y + dy) * W + c.x + dx] = 1;
+        const ch = Tiers.character(e, t, W, H, seed, g.landform + ':' + g.variant, sk);
+        for (const c of cs) {
+          o.crags++;
+          const gname = Tiers.CHAR_NAMES[ch[(c.y + c.h - 1) * W + c.x]], kd = Crags.KINDS[c.k];
+          if (!kd || !(kd.want[gname] > 0)) o.wrong.push(seed + ':' + c.k + ' on ' + gname);
+          for (const d of cs) if (d !== c && d.k === c.k && Math.hypot(d.x - c.x, d.y - c.y) < Crags.CLUSTER) o.crowd.push(seed + ':' + c.k);
+          let dep = 0; for (let dy = -1; dy <= c.h; dy++) for (let dx = -1; dx <= c.w; dx++) { const j = (c.y + dy) * W + c.x + dx; if (t[j] === T.HILLS) dep++; } if (dep) o.deps++;
+        }
+        // what each character's tops hold, tile for tile
+        for (let i = 0; i < W * H; i++) { if (!(e[i] > 0) || sk[i]) continue; const n = Tiers.CHAR_NAMES[ch[i]]; if (!n) continue;
+          const b = o.byCh[n] || (o.byCh[n] = { tiles: 0, wood: 0, stone: 0, food: 0 }); b.tiles++;
+          if (t[i] === T.FOREST) b.wood++; else if (t[i] === T.HILLS) b.stone++; else if (t[i] === T.FERTILE) b.food++; }
+      } }
+    return o;
+  });
+  const bc = geo.byCh, share = (n, k) => bc[n] && bc[n].tiles ? bc[n][k] / bc[n].tiles : 0;
+  ck('eachCragStandsOnTheGeologyItsKindWants', geo.crags > 10 && geo.wrong.length === 0 && geo.crowd.length === 0,
+    geo.crags + ' crags; ' + JSON.stringify({ wrong: geo.wrong.slice(0, 4), crowd: geo.crowd.slice(0, 4) }));
+  ck('andSomeLayStoneAtTheirFoot', geo.deps > 0 && geo.deps < geo.crags, geo.deps + ' of ' + geo.crags);
+  ck('aDryTopHoldsStoneAndFewTreesAGrassyTopItsWood',
+    share('dry', 'stone') / Math.max(1e-6, share('dry', 'wood')) > share('grass', 'stone') / Math.max(1e-6, share('grass', 'wood')) && share('dry', 'wood') < share('grass', 'wood'),
+    JSON.stringify(bc));
 
   // a played world: the sappers, the save, the kit's hole, the woods and the ring
   await p.evaluate(() => { CFG.W = CFG.H = CFG.SIZES.large; let seed = null;
@@ -796,11 +835,32 @@ async function page(q) {
     const tilesOf = c => { const out = []; for (let dy = 0; dy < c.h; dy++) for (let dx = 0; dx < c.w; dx++) { const i = (c.y + dy) * W + c.x + dx; if (t[i] === T.MOUNTAIN) out.push(i); } return out; };
     delete Crags.art[n0]; const hole2 = Crags.mtnHole(); Crags.art[n0] = keep;
     o.hole = { landed: !!keep, inWhenLanded: tilesOf(c0).every(i => hole && hole.has(i)), outWhenNot: tilesOf(c0).every(i => !(hole2 && hole2.has(i))) };
+    // (v10) A CRAG GROWS OUT OF ITS GROUND: in the world's own rock (its picture recoloured), its foot painted into the
+    // ground round it (worn stony earth, scree, its shadow), never a sprite with its own base
+    o.look = S.map.crags.map(c => { const lk = Crags.look(c); if (!lk) return 'none';
+      const img = Crags.img(c); let n = 0; if (lk.under) { const d = lk.under.getContext('2d').getImageData(0, 0, lk.under.width, lk.under.height).data; for (let k = 3; k < d.length; k += 4) if (d[k]) n++; }
+      return (lk.pic !== img ? 'r' : '-') + (lk.painted ? 'p' : '-') + (n > 200 ? 'g' : '-'); });
+    // …and the painter draws the top under it, so a crag at a rim stands on an unbroken lip (its tiles read as the
+    // plateau's ground while a tile is painted, and are a mountain again the moment it is done)
+    const c1 = S.map.crags[0], j1 = (c1.y + c1.h - 1) * W + c1.x, sw = Tiers._cragSwap(S.map.terrain), mid = S.map.terrain[j1];
+    Tiers._cragBack(S.map.terrain, sw); o.swap = { during: mid === T.GRASS, after: S.map.terrain[j1] === T.MOUNTAIN };
+    // THE HIGH GROUND SEES FARTHER: a man on a plateau lights more of the fog than the same man on the low ground
+    let hiT = -1, loT = -1;
+    for (let i = 0; i < W * H; i++) { const x = i % W, y = (i / W) | 0; if (x < 8 || y < 8 || x >= W - 8 || y >= H - 8 || t[i] !== T.GRASS) continue;
+      if (e[i] > 0 && hiT < 0 && Tiers.sightUp(x, y) > 0) hiT = i; if (!(e[i] > 0) && loT < 0) loT = i; }
+    const saveU = S.units, fv = G.freeVis, ex = Array.from(S.map.explored); G.freeVis = false;
+    const lit = i => { S.units = [{ id: 99999, owner: 'P', kind: 'archer', x: (i % W) + 0.5, y: ((i / W) | 0) + 0.5, hp: 1, maxhp: 1 }];
+      const sb = S.buildings; S.buildings = []; G.updateVisibility(); S.buildings = sb; let n = 0; for (let k = 0; k < W * H; k++) if (G.visibleAt(k % W, (k / W) | 0)) n++; return n; };
+    o.sight = { hi: hiT >= 0 ? lit(hiT) : -1, lo: loT >= 0 ? lit(loT) : -1, up: hiT >= 0 ? Tiers.sightUp(hiT % W, (hiT / W) | 0) : -1, flatUp: loT >= 0 ? Tiers.sightUp(loT % W, (loT / W) | 0) : -1 };
+    S.units = saveU; G.freeVis = fv; for (let k = 0; k < ex.length; k++) S.map.explored[k] = ex[k]; G.updateVisibility();
     return o;
   });
   ck('sappersCannotReshapeTheHighGround', w.sap.hi > 20 && w.sap.hiOk === 0 && w.sap.lo > 20 && /high ground/.test(w.sap.why), JSON.stringify(w.sap));
   ck('theCragsRideTheSave', w.save.n > 0 && w.save.same, JSON.stringify(w.save));
   ck('theKitDressesACragUntilItsPictureLands', w.hole.landed && w.hole.inWhenLanded && w.hole.outWhenNot, JSON.stringify(w.hole));
+  ck('aCragGrowsOutOfItsGround', w.look.length > 0 && w.look.every(x => x === 'rpg'), JSON.stringify(w.look));
+  ck('andThePainterDrawsTheTopUnderIt', w.swap.during && w.swap.after, JSON.stringify(w.swap));
+  ck('theHighGroundSeesFarther', w.sight.up > 0 && w.sight.flatUp === 0 && w.sight.hi > w.sight.lo, JSON.stringify(w.sight));
   // the reload made a new world object: wait for its ground once more
   await p.waitForFunction(() => typeof TerrainX !== 'undefined' && TerrainX.ready && Tiers._gd && Tiers._gd.map === S.map, null, { timeout: 90000 }).catch(() => {});
   await p.waitForTimeout(300);
@@ -811,6 +871,10 @@ async function page(q) {
     for (let i = 0; i < W * H; i++) { if (!(e[i] > 0) || t[i] !== T.FOREST) continue; n++; const d = Tiers.dryLookAt(i), b = R.forestBiomeAt(i % W, (i / W) | 0);
       if (d == null || (d > hi && b !== 'arid') || (d <= lo && b === 'arid')) wrong.push(i + ':' + d + ':' + b); }
     o.wood = { n, wrong: wrong.slice(0, 4), wn: wrong.length };
+    // (v10) A PLATEAU'S WOOD IS ONE WOOD: never a lush tree in the same raised area as a dead one
+    const reg = new Map(); for (let i = 0; i < W * H; i++) { if (!(e[i] > 0) || t[i] !== T.FOREST) continue; const wd = Tiers.woodAt(i); if (!wd) continue;
+      const b = R.forestBiomeAt(i % W, (i / W) | 0), s2 = reg.get(wd) || new Set(); s2.add(b); reg.set(wd, s2); }
+    o.flora = [...reg.values()].map(s2 => [...s2].sort().join('+'));
     // …and the cache the first bake made, repainted where the woods changed kind, is a rebake's to the byte
     const c = R.terrainCache, a = c.getContext('2d').getImageData(0, 0, c.width, c.height).data.slice();
     R.rebuildTerrain(); const c2 = R.terrainCache, bb = c2.getContext('2d').getImageData(0, 0, c2.width, c2.height).data;
@@ -828,6 +892,7 @@ async function page(q) {
     return o;
   });
   ck('theWoodFollowsTheGroundItStandsOn', g2.wood.n > 0 && g2.wood.wn === 0, JSON.stringify(g2.wood));
+  ck('aPlateausWoodIsOneWood', g2.flora.length > 0 && g2.flora.every(f => !(f.includes('arid') && f.includes('temperate'))), JSON.stringify(g2.flora));
   ck('andTheWoodsRepaintAsTheyRebake', g2.rebake === 0, g2.rebake + ' bytes differ');
   ck('aRingNeverLaysTheTerracesWashTwice', g2.ring.solid > 50 && g2.ring.solidKept === g2.ring.solid && g2.ring.faint > 50 && g2.ring.faintGone === g2.ring.faint, JSON.stringify(g2.ring));
   await ctx.close();
