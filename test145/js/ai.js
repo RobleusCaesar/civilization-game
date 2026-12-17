@@ -2063,13 +2063,15 @@ const AI = {
         const i = MapGen.idx(x, y); vis[i] = 1; seen[i] = 1;
       }
     };
+    // (v10) the high ground sees a tile farther, for this tribe as for the player's (Tiers.sightUp)
+    const hiSight = (x, y) => typeof Tiers !== 'undefined' && Tiers.sightUp ? Tiers.sightUp(x, y) : 0;
     for (const b of Bld.list('A')) {
       if (b.key === 'wall' || b.key === 'gate') continue;
-      mark(Bld.cx(b) | 0, Bld.cy(b) | 0, Bld.done(b) ? G.sightIn(Bld.lv(b).vision || 4, b, 'A') : 2);
+      mark(Bld.cx(b) | 0, Bld.cy(b) | 0, Bld.done(b) ? G.sightIn((Bld.lv(b).vision || 4) + hiSight(b.x, b.y), b, 'A') : 2);
     }
     // the swallowed sun blinds both tribes alike (G.sightIn) — and a card's
     // sun (js/deckfx-rival.js) blinds this tribe alone, hence the owner
-    for (const u of S.units) if (u.owner === 'A') mark(u.x | 0, u.y | 0, G.sightIn(CFG.UNITS[u.kind].vision || CFG.UNIT_VISION, null, 'A'));
+    for (const u of S.units) if (u.owner === 'A') mark(u.x | 0, u.y | 0, G.sightIn((CFG.UNITS[u.kind].vision || CFG.UNIT_VISION) + hiSight(u.x | 0, u.y | 0), null, 'A'));
     // remember player buildings we can currently see; forget razed ones we can see are gone
     const kb = S.ai.knownB, liveTL = new Set();
     for (const b of S.buildings) {
@@ -2101,7 +2103,7 @@ const AI = {
     const got = this._gl; let any = false;
     for (const u of S.units) {
       if (u.owner !== 'A' || !Units.moving(u)) continue;
-      const r = G.sightIn(CFG.UNITS[u.kind].vision || CFG.UNIT_VISION, null, 'A'), cx = u.x | 0, cy = u.y | 0;
+      const cx = u.x | 0, cy = u.y | 0, r = G.sightIn((CFG.UNITS[u.kind].vision || CFG.UNIT_VISION) + (typeof Tiers !== 'undefined' && Tiers.sightUp ? Tiers.sightUp(cx, cy) : 0), null, 'A');
       for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
         if (dx * dx + dy * dy > r * r + r) continue;
         const x = cx + dx, y = cy + dy;
