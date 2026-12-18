@@ -70,6 +70,17 @@ if os.path.exists(p):
   open(p, 'w').write(s.replace(a, "DIR: '" + t + "/assets/terrain/crags/',")); print('crags.js: the crags from', t + '/')
 PY3
 if [ -d "$SRC/assets/terrain/crags" ]; then mkdir -p "$DST/$T/assets/terrain/crags"; cp "$SRC"/assets/terrain/crags/*.png "$DST/$T/assets/terrain/crags/"; fi
+# ROUTE (build 275): the Gate of Kings padded to 7x2 is a new file name (relic-7x2-kingsgate-a.png); it rides
+# in the test folder, never the live root, until its build is released
+python3 - "$DST/$T/js/assets.js" "$T" <<'PY4'
+import sys
+p, t = sys.argv[1:3]; s = open(p).read()
+a = "relicUrl(key) { return this.RELIC_DIR +"
+assert s.count(a) == 1, 'assets.js changed — re-point ROUTE (relics)'
+s = s.replace(a, "relicUrl(key) { return (key === 'kingsgate' ? '" + t + "/' : '') + this.RELIC_DIR +")
+open(p, 'w').write(s); print('assets.js: the Gate of Kings from', t + '/')
+PY4
+mkdir -p "$DST/$T/assets/features/relic"; cp "$SRC"/assets/features/relic/relic-7x2-kingsgate-a.png "$DST/$T/assets/features/relic/" 2>/dev/null || true
 mkdir -p "$DST/$T/assets/terrain/trees" "$DST/$T/assets/fx"
 for st in dome conifer wide tall lobed lean birch fir bush fern fernd sapling bloom fallen shroom dead rock snag krumm wither juniper thorn dryg; do
   for f in "$SRC"/assets/terrain/trees/$st-*.png; do [ -e "$f" ] && cp "$f" "$DST/$T/assets/terrain/trees/"; done
