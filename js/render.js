@@ -9370,10 +9370,26 @@ const R = {
      back: the rect is copied to a scratch and its alpha raised to the eighth power by laying it on itself three times
      with destination-in (a translucent pixel gone, 0.5 → 0.004; an opaque one untouched). A flat world lays the rect
      as ever, byte for byte. The 9-argument draw: the V4 hook lays its ground only under a whole-cache draw. */
+  _washUnder(sx, sy, sw, sh) {
+    const m = S.map, el = m.elev; if (!el) return false;
+    const pp = typeof Tiers !== 'undefined' && Tiers._prep ? Tiers._prep() : null;
+    const TL = CFG.TILE, W = CFG.W, H = CFG.H, terr = m.seenTerrain || m.terrain;
+    const x0 = Math.max(0, Math.floor(sx / TL)), y0 = Math.max(0, Math.floor(sy / TL));
+    const x1 = Math.min(W - 1, Math.floor((sx + sw - 1) / TL)), y1 = Math.min(H - 1, Math.floor((sy + sh - 1) / TL));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const i = y * W + x;
+      if (el[i] || terr[i] === T.MOUNTAIN || (pp && pp.busy && pp.busy[i])) return true;
+    }
+    return false;
+  },
   relayCache(g, sx, sy, sw, sh) {
     const C = this.terrainCache;
     if (!C || sw <= 0 || sh <= 0) return;
-    if (!(S && S.map && S.map.tiered)) { g.drawImage(C, sx, sy, sw, sh, sx, sy, sw, sh); return; }
+    /* (build 277) only where the terraces' wash lies: on the low ground's open tiles (elevation 0, no
+       cliff near — Tiers._prep's busy tiles) the cache holds nothing of a tier, so it is laid straight
+       back as on a flat world. The relay (five copies of the rect) for every gatherer in view on every
+       terraced world was the smoothness gate's +0.1 ms a frame */
+    if (!(S && S.map && S.map.tiered) || !this._washUnder(sx, sy, sw, sh)) { g.drawImage(C, sx, sy, sw, sh, sx, sy, sw, sh); return; }
     let s = this._relayC;
     if (!s) { s = this._relayC = document.createElement('canvas'); s.width = s.height = 1; this._relayG = s.getContext('2d'); }
     if (s.width < sw || s.height < sh) { s.width = Math.max(s.width, sw); s.height = Math.max(s.height, sh); }
