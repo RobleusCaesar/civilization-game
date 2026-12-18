@@ -3377,6 +3377,34 @@ const Tiers = {
   brinkOf(i) { return null; },
   browAt(x, y) { return false; },
   unitClip(g, u, x0, x1, top, hold) { return false; },
+  /* AT THE FOOT OF THE HIGH GROUND (build 273 — the operator, with a phone shot of a barbarian camp
+     standing against a plateau's back edge: "The perspective looks wrong putting this building right next to
+     the plateau, almost like the building is partially on the plateau when in reality it should be far below").
+     A tile of lower land with higher land beside it (east or west) or south of it (south-west, south,
+     south-east): the drop between them faces away from the camera and is drawn as a crease or a strip of the
+     side's rock, so a building whose foot stands there reads as standing on the top. Nothing is built there
+     (Bld.canPlace, code 'tier'; a wall, a gate and a road are low and follow the land), no camp is seated
+     there (MapGen, G.campHomeSpot) and no relic (Relics._score). Higher ground NORTH of a tile is its south
+     face, the wall the camera sees: a building stands in front of it, as it should. A mountain is not high
+     ground here (its own picture stands in front of what is behind it), nor is water. False on a flat world;
+     the generator passes its own arrays (S.map is the last world's then). */
+  FOOT: [[-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]],
+  atFoot(x, y, elev, terr, W, H) {
+    if (!elev) {
+      if (typeof S === 'undefined' || !S || !S.map || !S.map.tiered || !S.map.elev) return false;
+      elev = S.map.elev; terr = S.map.terrain; W = CFG.W; H = CFG.H;
+    }
+    if (x < 0 || y < 0 || x >= W || y >= H) return false;
+    const i = y * W + x, e = elev[i], ti = terr[i];
+    if (ti === T.WATER || ti === T.MOAT) return false;
+    for (const [dx, dy] of this.FOOT) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx, v = terr[j];
+      if (elev[j] > e && v !== T.MOUNTAIN && v !== T.WATER && v !== T.MOAT) return true;
+    }
+    return false;
+  },
   /* THE OPENING VIEW SHOWS THE HIGH GROUND (v7 — operator: "I've tried several games and can't find any
      plateaus"): the near knoll stands just past the seat's clearing, which on a phone held upright is just
      under the top bar or past the screen's side. A world with raised ground near home opens with the camera

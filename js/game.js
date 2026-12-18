@@ -2741,7 +2741,7 @@ const G = {
   CAMP_HOME_R: { sea: 20, wolf: 14, flint: 14, woad: 14, broken: 14 },
   campHomeSpot(site, tribe, placed) {
     const idx = MapGen.idx, terr = S.map.terrain;
-    if (this.campOnHomeGround(site.x, site.y, tribe)) return { x: site.x, y: site.y };
+    if (this.campOnHomeGround(site.x, site.y, tribe) && !this.campFooted(site.x, site.y)) return { x: site.x, y: site.y };
     /* the walk may never carry a fire meaningfully nearer a town than
        MapGen seated it — floored just past chaseR + a town's building ring
        (raider-camps.mjs pins `> 14` across boards), and never binding
@@ -2753,7 +2753,7 @@ const G = {
     const mannered = (x, y) => (
       Math.hypot(x - P0.x, y - P0.y) >= needP && Math.hypot(x - A0.x, y - A0.y) >= needA &&
       placed.every(p => Math.hypot(x - p.x, y - p.y) > chase) &&
-      !MapGen.mtnShadow(x, y, terr));
+      !MapGen.mtnShadow(x, y, terr) && !this.campFooted(x, y));
     const ok = (x, y) => {
       if (terr[idx(x, y)] !== T.GRASS || !mannered(x, y)) return false;
       let openN = 0;
@@ -2808,6 +2808,24 @@ const G = {
     return { x: site.x, y: site.y };
   },
 
+  /* A CAMP'S YARD STANDS ON ONE LEVEL, AWAY FROM THE HIGH GROUND'S BACK (build 273 — the operator, with a
+     phone shot of a Flintfolk camp against a plateau's back edge: "almost like the building is partially on
+     the plateau when in reality it should be far below"). Every tile of the fire's 3x3 yard on the fire's own
+     level (a mountain or water aside) and none at the foot of higher ground (Tiers.atFoot). MapGen seats by
+     the same rule; this answers for a seat a later pass (a wooded bluff) raised ground beside. */
+  campFooted(x, y) {
+    const m = S.map;
+    if (!m || !m.tiered || !m.elev || typeof Tiers === 'undefined' || !Tiers.atFoot) return false;
+    const idx = MapGen.idx, e0 = m.elev[idx(x, y)];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const nx = x + dx, ny = y + dy;
+      if (!MapGen.inB(nx, ny)) continue;
+      const v = m.terrain[idx(nx, ny)];
+      if (v === T.MOUNTAIN || v === T.WATER || v === T.MOAT) continue;
+      if (m.elev[idx(nx, ny)] !== e0 || Tiers.atFoot(nx, ny)) return true;
+    }
+    return false;
+  },
   plantRaiderCamp(x, y, tribe) {
     if (!MapGen.inB(x, y) || Bld.at(x, y)) return null;
     /* ONLY THE FIRE'S OWN TILE IS WORN GROUND (tests/raider-camps.mjs). The

@@ -999,6 +999,12 @@ const Bld = {
         if (typeof Tiers !== 'undefined' && Tiers.browAt)
           for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++)
             if (Tiers.browAt(x + dx, y + dy)) return { ok: false, code: 'tier', why: 'The high ground overhangs this spot' };
+        /* …and never at the foot of the high ground's back or side, where the drop is drawn as a crease
+           and the building would read as standing on the top (Tiers.atFoot, build 273). A wall, a gate
+           and a road are low and follow the land. */
+        if (typeof Tiers !== 'undefined' && Tiers.atFoot && key !== 'wall' && key !== 'gate' && key !== 'road')
+          for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++)
+            if (Tiers.atFoot(x + dx, y + dy)) return { ok: false, code: 'tier', why: 'Too close to the foot of the high ground' };
       }
       /* A SEAM IS FOR THE MINE, AND THE MINE IS FOR A SEAM (tests/gold-mine.mjs).
          Both halves matter: a mine sited on ordinary grass would be gold from

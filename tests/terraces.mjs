@@ -339,7 +339,11 @@ async function page(q) {
       const x = bi % W, y = (bi / W) | 0, u = Units.spawn('villager', 'P', x, y); u.x = x + 0.5; u.y = y + 0.5;
       const g = { save() {}, beginPath() {}, moveTo() {}, lineTo() {}, closePath() {}, clip() {}, restore() {} };
       const pl = Bld.canPlace('P', 'house', x, y, { noCost: true, noSeal: true, free: true });
-      o.brow = { clip: Tiers.unitClip(g, u, 0, 64, 0), brink: Tiers.brinkOf(bi), browAt: Tiers.browAt(x, y), place: { ok: pl.ok, code: pl.code } };
+      // (build 273) a row farther north, off the foot of the high ground, builds like any other
+      let fy = y - 1; while (fy > 1 && Tiers.atFoot(x, fy)) fy--;
+      const pl2 = Bld.canPlace('P', 'house', x, fy, { noCost: true, noSeal: true, free: true });
+      o.brow = { clip: Tiers.unitClip(g, u, 0, 64, 0), brink: Tiers.brinkOf(bi), browAt: Tiers.browAt(x, y),
+        place: { ok: pl.ok, code: pl.code, why: pl.why }, beyond: { ok: pl2.ok, code: pl2.code, dy: y - fy } };
       Units.despawn(u);
     }
     // a wooded step: a raised forest tile beside lower open ground keeps its rock when felled; one on level ground is stumps
@@ -362,7 +366,11 @@ async function page(q) {
   ck('theSeatsPassIsRolledMostOnCalmLeastOnHard', v2.roll.calm > v2.roll.moderate && v2.roll.moderate > v2.roll.hard && v2.choked.calm >= v2.choked.hard,
     'rolled ' + JSON.stringify(v2.roll) + ', laid ' + JSON.stringify(v2.choked) + ' of 40 terraced worlds');
   ck('noManIsCutOffNorthOfTheHighGround', !!v2.brow && v2.brow.clip === false && v2.brow.brink === null && v2.brow.browAt === false, v2.browSeed + ' ' + JSON.stringify(v2.brow));
-  ck('andTheGroundThereBuildsLikeAnyOther', !!v2.brow && v2.brow.place.code !== 'tier', JSON.stringify(v2.brow && v2.brow.place));
+  // (build 273, the operator: a building against the high ground's back "should be far below") the ground at the
+  // foot of a higher cliff refuses a building in its own words; the ground past it builds like any other
+  ck('theGroundAtItsFootRefusesABuildingAndTheGroundBeyondDoesNot',
+    !!v2.brow && v2.brow.place.code === 'tier' && /foot of the high ground/.test(v2.brow.place.why || '') && v2.brow.beyond.code !== 'tier',
+    JSON.stringify(v2.brow && { place: v2.brow.place, beyond: v2.brow.beyond }));
   ck('aWoodedStepFelledLeavesItsRock', v2.spent.step === true && v2.spent.flat === true, v2.stepSeed + ' ' + JSON.stringify(v2.spent));
   ck('aRampIsASlopeNotARoad', v2.rampRoad === 0 && v2.rampTrack === 0, 'RAMP_ROAD ' + v2.rampRoad + ', road tiles on ramps ' + v2.rampTrack);
 
@@ -813,6 +821,52 @@ async function page(q) {
   ck('aDryTopHoldsStoneAndFewTreesAGrassyTopItsWood',
     share('dry', 'stone') / Math.max(1e-6, share('dry', 'wood')) > share('grass', 'stone') / Math.max(1e-6, share('grass', 'wood')) && share('dry', 'wood') < share('grass', 'wood'),
     JSON.stringify(bc));
+
+  /* ---- (build 273) NOTHING STANDS AT THE FOOT OF THE HIGH GROUND'S BACK (the operator, with a phone shot of a
+     camp against a plateau's back edge: "almost like the building is partially on the plateau when in reality it
+     should be far below"): no camp's yard and no relic at the foot of higher ground beside it or south of it
+     (Tiers.atFoot), a building refused there in its own words, a wall not. On the build before, 11 of 51 camps and
+     6 of 36 relics on 24 worlds stood there. ---- */
+  const foot = await p.evaluate(() => {
+    const o = { worlds: 0, camps: 0, campsAt: [], relics: 0, relicsAt: [], footTiles: 0, land: 0, refused: 0, wordsOk: 0, wallTier: 0, allowedAt: 0 };
+    Screens._demo = false;
+    for (let s = 0; s < 12; s++) {
+      const seed = 'foot' + s, size = ['medium', 'large'][s % 2];
+      G.newGame(seed, ['calm', 'moderate', 'hard'][s % 3], size);
+      const m = S.map, W = CFG.W, H = CFG.H;
+      if (!m.tiered || !m.elev) continue;
+      o.worlds++;
+      for (const b of S.buildings) if (b.key === 'raidercamp') { o.camps++; if (G.campFooted(b.x, b.y)) o.campsAt.push(seed + '@' + b.x + ',' + b.y); }
+      for (const r of [S.relic, S.relic2]) if (r) {
+        o.relics++;
+        let at = false; for (let dy = 0; dy < (r.h || 1); dy++) for (let dx = 0; dx < (r.w || 1); dx++) if (Tiers.atFoot(r.x + dx, r.y + dy)) at = true;
+        if (at) o.relicsAt.push(seed + ':' + r.key);
+      }
+      const tc = Bld.tcOf('P');
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+        const v = m.terrain[y * W + x];
+        if (v !== T.GRASS) continue;
+        o.land++;
+        const at = Tiers.atFoot(x, y);
+        if (at) o.footTiles++;
+        if (Math.hypot(x - tc.x, y - tc.y) > 9) continue;
+        const r = Bld.canPlace('P', 'house', x, y, { noCost: true, noSeal: true });
+        if (at) {
+          if (!r.ok) o.refused++; else o.allowedAt++;
+          if (!r.ok && r.code === 'tier' && /foot of the high ground/.test(r.why)) o.wordsOk++;
+          const wl = Bld.canPlace('P', 'wall', x, y, { noCost: true, noSeal: true });
+          if (!wl.ok && wl.code === 'tier') o.wallTier++;
+        }
+      }
+    }
+    return o;
+  });
+  ck('noCampOrRelicStandsAtTheFootOfTheHighGround',
+    foot.worlds >= 8 && foot.camps > 10 && foot.campsAt.length === 0 && foot.relics > 4 && foot.relicsAt.length === 0,
+    JSON.stringify({ worlds: foot.worlds, camps: foot.camps, campsAt: foot.campsAt.slice(0, 4), relics: foot.relics, relicsAt: foot.relicsAt.slice(0, 4) }));
+  ck('andNoBuildingIsRaisedThereButAWallMayBe',
+    foot.footTiles > 20 && foot.allowedAt === 0 && foot.wordsOk > 0 && foot.wallTier === 0 && foot.footTiles / foot.land < 0.08,
+    JSON.stringify({ footTiles: foot.footTiles, land: foot.land, share: +(foot.footTiles / foot.land).toFixed(3), refusedNearHall: foot.refused, inItsWords: foot.wordsOk, allowed: foot.allowedAt, wallRefused: foot.wallTier }));
 
   // a played world: the sappers, the save, the kit's hole, the woods and the ring
   await p.evaluate(() => { CFG.W = CFG.H = CFG.SIZES.large; let seed = null;
