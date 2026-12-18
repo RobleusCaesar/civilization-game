@@ -4147,6 +4147,16 @@ const UI = {
       : (now.paused ? `Training paused (${b.upgrading ? 'upgrading' : 'wall works'})` : `Training ${nm}…`) + ` ${b.queue.length}/${Bld.queueCap(b)}`;
     return head + (held ? ` — ⚠ ${held} waiting for open ground` : '');
   },
+  // Keep queue status and rally controls beside the building details.
+  yardTools(b) {
+    let tools = `<div class="ptools"><span class="psub" id="qLine">${this.queueLine(b)}</span>`;
+    if (b.key === 'tc') {
+      const idle = S.units.filter(u => u.owner === 'P' && Units.isVillager(u) && !Units.isLevied(u) && !u.task && !u.tUnit).length;
+      if (idle) tools += `<button class="pchip" data-act="callidle" aria-label="Call idle villagers" title="Call idle villagers">📣 <span class="idleWords">Call </span><span id="idleN">${idle}</span><span class="idleWords"> idle</span></button>`;
+    }
+    tools += `<button class="pchip${b.rally ? ' on' : ''}" data-act="rally"><span class="flag" aria-hidden="true">🚩 </span>${b.rally ? 'Move rally' : 'Set rally'}</button></div>`;
+    return tools;
+  },
   /* THE TRAIN BUTTON SHOWS ITS WORK (operator, build 201: "when you click to
      build a villager it's not always obvious that something is happening … on
      the button itself … we show the progress bar of someone being created and
@@ -4411,10 +4421,11 @@ const UI = {
       const demoOk = b.owner === 'P' && b.key !== 'tc';
       const demoArmed = demoOk && this.confirmDemolish === b.id;
       const demoBack = demoOk ? Bld.costStr(Bld.demolishRefund(b)) : '';
-      html += `<div class="phead"><canvas id="pIcon"></canvas><div>
+      const tools = b.owner === 'P' && d.train && !b.construction ? this.yardTools(b) : '';
+      html += `<div class="phead${tools ? ' yard' : ''}"><canvas id="pIcon"></canvas><div class="yardInfo">
         <div class="ptitle">${b.owner === 'A' ? 'Rival ' : ''}${nm} <span style="color:var(--gold)">Lv ${b.level}</span></div>
         <div class="psub">${sub}</div></div>
-        ${demoOk ? this.killBtn('demolish', demoArmed, '🔥', 'Demolish — refund ' + demoBack) : ''}<button class="abtn" id="panelClose">✕</button></div>`;
+        ${tools}${demoOk ? this.killBtn('demolish', demoArmed, '🔥', 'Demolish — refund ' + demoBack) : ''}<button class="abtn" id="panelClose">✕</button></div>`;
       // …and each people's one signature habit, so learning a camp's danger
       // is as simple as walking up and reading its fire (tests/tribe-traits.mjs)
       if (b.key === 'raidercamp' && b.tribe && G.tribeDef(b.tribe).trait)
@@ -4432,9 +4443,7 @@ const UI = {
            below — and a Send builder, when nobody is at the works, shares
            its row. */
         const works = Bld.cancelWork(b);
-        // the yard's tool row is laid AFTER every action (the hall's Back to
-        // work and wall works included), so the buttons pack two to a row
-        let tools = '';
+
         /* QUEUED FOR A BUILDER (Bld.enqueue): with no idle hand, Send builder
            puts the works in the builder queue, and the button stays lit
            while they wait, saying so; a tap on it then sends an idle hand if
@@ -4518,18 +4527,7 @@ const UI = {
               html += `<button class="abtn" data-act="levy">⚔ Raise the levy<small id="levyN">${vills} hand${vills === 1 ? ' takes' : 's take'} up arms — they eat like soldiers</small></button>`;
             if (vills && threat) html += `<button class="abtn" data-act="shelter">🔔 Sound the horn<small id="shelterN">${vills} at work — all to shelter</small></button>`;
           }
-          /* THE YARD'S TOOLS ARE ONE ROW (operator: "shrink the Set Rally
-             button and move it to one row"): the queue on the left, small
-             chips on the right — the rally (its reach is said by the toast
-             and the ring once it is armed) and, at the hall, the call to the
-             idle hands. They are housekeeping, not the building's actions,
-             so they are not .abtn: the actions grid stays the actions. */
-          tools = `<div class="ptools"><span class="psub" id="qLine">${this.queueLine(b)}</span>`;
-          if (b.key === 'tc') {
-            const idle = S.units.filter(u => u.owner === 'P' && Units.isVillager(u) && !Units.isLevied(u) && !u.task && !u.tUnit).length;
-            if (idle) tools += `<button class="pchip" data-act="callidle">📣 Call <span id="idleN">${idle}</span> idle</button>`;
-          }
-          tools += `<button class="pchip${b.rally ? ' on' : ''}" data-act="rally">🚩 ${b.rally ? 'Move rally' : 'Set rally'}</button></div>`;
+
         }
         if (b.key === 'tc' && !b.construction) {
           /* THE HORN'S SECOND CALL (tests/muster-horn.mjs). Sounding it was
@@ -4603,7 +4601,7 @@ const UI = {
             html += `<button class="abtn" data-act="tradeback">← Pick something else</button>`;
           }
         }
-        html += wallNote + tools;
+        html += wallNote;
       } else {
         html += `<span class="psub">Enemy structure — order defenders to attack it.</span>`;
       }

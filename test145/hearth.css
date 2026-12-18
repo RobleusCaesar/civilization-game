@@ -1,9 +1,7 @@
-/* Amber inlaid walnut surrounds a shallow enamel well. Preserve HUD geometry,
-   mobile breakpoints, action semantics and the original hit boxes. */
+/* Carry the walnut and amber Settings plates into the HUD. */
 :root {
-  --inlay: linear-gradient(180deg,#efcb7729 0 2%,transparent 4%,transparent 92%,#080e13aa 100%) border-box,
-      radial-gradient(ellipse at 45% 24%,#22584e 0%,#123931 45%,#09241f 79%,#081512 100%) border-box;
-  --lit-inlay: radial-gradient(ellipse at 45% 22%,#578358,#275c46 40%,#1b402e 74%,#423216) border-box;
+  --inlay: var(--plate-face-solid);
+  --lit-inlay: var(--plate-face-lit);
 }
 #topbar,#bottombar{--wood-tex:var(--walnut);--hud-wood:#25140f}
 #topbar {background-image:var(--hdr-knot),var(--hdr-knot-r),var(--hdr-knot-b),var(--hdr-knot-br),var(--hdr-trim),
@@ -23,29 +21,123 @@
 #topbar #hudNav .iconbtn::before{content:"";position:absolute;inset:2px;z-index:-1;border:8px solid transparent;border-image:var(--plate-rim) 32 / 8px stretch;background:var(--inlay);clip-path:var(--hud-chamfer)}
 #topbar #hudNav .iconbtn{isolation:isolate}
 #miniWrap #mini{filter:saturate(1.13) contrast(1.1)}
-#miniToggle{background:#102a25;color:#ffdb85;box-shadow:inset 0 0 0 1px #ce944a,0 2px 2px #180e08}
-#bmBanner b {color:#fff0b7;letter-spacing:2.2px;text-shadow:0 2px #261009,1px 0 #261009;background:linear-gradient(#3d6754,#1b4135 50%,#0c211c);clip-path:polygon(7.5% 50%,14% 16%,86% 16%,92.5% 50%,86% 84%,14% 84%)}
+#miniToggle{background:#271b0f;color:#ffdb85;box-shadow:inset 0 0 0 1px #ce944a,0 2px 2px #180e08}
+#bmBanner b {color:#fff0b7;letter-spacing:2.2px;text-shadow:0 2px #261009,1px 0 #261009;background:linear-gradient(#684b22,#453119 50%,#231708);clip-path:polygon(7.5% 50%,14% 16%,86% 16%,92.5% 50%,86% 84%,14% 84%)}
 @media(min-width:430px){
  #bmBanner::before,#bmBanner::after{content:"";position:absolute;top:8px;width:62px;height:22px;background:var(--sprig) center/contain no-repeat;image-rendering:pixelated;filter:drop-shadow(0 2px #291407)}
  #bmBanner::before{right:96%}
  #bmBanner::after{left:96%;transform:scaleX(-1)}
 }
 #bottombar[data-bm="open"] #bmToggle::before,
-#bottombar .bbtn::after,#panel .abtn:not(.danger):not(.pkill)::before,#panel .pchip::before,
-body #scrSetx .sxBtn:not(.sxQuiet)::before {background:var(--inlay)}
-#bottombar .bbtn::after{border-image-source:var(--plate-rim-lit);box-shadow:inset 0 -24px 20px -12px #020e0a56}
-#bottombar .bbtn canvas {filter:drop-shadow(0px 3px 1px #030e0bc7) saturate(1.12) brightness(1.09)}
+#bottombar .bbtn::after,#panel .abtn:where(:not(.danger,.pkill))::before,#panel .pchip::before,
+body #scrSetx .sxBtn:where(:not(.sxQuiet,.danger))::before {background:var(--inlay)}
+#bottombar .bbtn::after{border-image-source:var(--plate-rim-lit);box-shadow:inset 0 -24px 20px -12px #11090650}
+#bottombar .bbtn canvas {filter:drop-shadow(0px 3px 1px #120c08cf) saturate(1.12) brightness(1.09)}
 #bottombar .bbtn .bname {color:#fff0bd;text-shadow:0 2px #090e09,1px 0 #060904;letter-spacing:.22px}
 #bottombar .bbtn .bcost {border-color:#bb8e4977;color:#fff3cf;font-variant-numeric:tabular-nums;text-shadow:0 1px 1px #000}
-#bottombar .bbtn.locked:not(.wonder) {opacity:.71;filter:saturate(.7)}
+#bottombar .bbtn.locked:not(.wonder) {opacity:1;filter:saturate(.68)}
 #bottombar .bbtn .blk{color:#ffda91}
 #bottombar .bbtn.sel::after,#panel .abtn.sel::before,#panel .abtn.on::before,#panel .pchip.on::before,body #scrSetx .sxGame .sxGo::before {background:var(--lit-inlay);border-image-source:var(--plate-rim-lit)}
 #bottombar .bbtn.sel::after{box-shadow:inset 0 0 0 2px #ffda77,inset 0 0 20px #ffe68b77}
 #bottombar .bbtn.sel .bname{color:#fff8c9}
 #bottombar .bbtn:focus-visible,#panel .abtn:focus-visible{outline:2px solid #fff4bc;outline-offset:1px}
 @media(hover:hover){
- #bottombar .bbtn:not(.locked):hover::after,#topbar .iconbtn:hover::before,#panel .abtn:hover::before,body #scrSetx .sxBtn:hover::before{filter:brightness(1.32)}
+ #bottombar .bbtn:not(.locked):hover::after,#topbar .iconbtn:hover::before,#panel .abtn:not(.cant):hover::before,#panel .pchip:hover::before,body #scrSetx .sxBtn:hover::before{filter:brightness(1.16)}
  #topbar .res:hover .ric{filter:drop-shadow(0 0 3px #ffc052aa) brightness(1.15)}
 }
-body #scrSetx .sxCard{background:linear-gradient(115deg,#11363294,#0b1716bd),var(--walnut);border-color:#ac7844}
+body #scrSetx .sxCard{background:linear-gradient(115deg,#392b1ba8,#18120ed4),var(--walnut);border-color:#ac7844}
 body #scrSetx .sxCard h3{color:#ffe2a1}
+
+/* Building panels use the same dark wood, pale lettering and amber
+   selection as the Settings tabs. Leave alerts on the red plates. */
+#panel .phead.yard {
+  display: grid;
+  grid-template-columns: 44px fit-content(30%) minmax(0, 1fr);
+  grid-auto-columns: max-content;
+  grid-auto-flow: column;
+  align-items: center;
+}
+#panel .yard > div { padding-right: 0; }
+#panel .yard .ptools { display: flex; align-items: center; gap: 8px; }
+#panel .yard #panelClose, #panel .yard .abtn.pkill {
+  position: relative;
+  margin: 0;
+  right: auto;
+  width: 44px;
+  min-height: 44px;
+}
+#panel .yard .pchip { height: 40px; font-size: 13px; }
+#panel .yard .pchip::after { inset: -2px 0; }
+#panel .yard #qLine {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  padding: 4px 0 4px 16px;
+  margin-left: 8px;
+  border-left: 1px solid #cb994c85;
+  flex: 1;
+  min-width: 0;
+  text-shadow: 0 1px 1px #110907;
+}
+#panel .yard #qLine:not(.qon) { color: #eddcb8; }
+#panel .yard #qLine.qon { color: #ffda79; }
+#panel .yard .pchip[data-act="rally"] { margin-right: 6px; }
+#panel .yard .psub:not(#qLine) { color: #d6c4a4; }
+#panel .yard .ptitle, #panel .yard .psub { overflow-wrap: anywhere; }
+#panel .yard .ptitle span { white-space: nowrap; }
+
+@media (max-width: 679px) {
+  /* On a phone the queue sits just below HP and the tools occupy both
+     lines beside it. Long status messages can grow without clipping. */
+  #panel .phead.yard {
+    grid-template-columns: 40px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    gap: 0 6px;
+  }
+  #panel .yard #pIcon { width: 40px; height: 40px; }
+  #panel .yard .ptools { display: contents; }
+  #panel .yard #pIcon, #panel .yard button { grid-row: 1 / 3; }
+  #panel .yard .yardInfo { grid-area: 1 / 2; align-self: end; }
+  #panel .yard #qLine {
+    grid-area: 2 / 2;
+    align-self: start;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    font-size: 11px;
+  }
+  #panel .yard .pchip { padding: 0 9px; font-size: 12px; }
+  #panel .yard .pchip[data-act="rally"] { margin-right: 0; }
+}
+@media (max-width: 465px) {
+  #panel .yard .idleWords { display: none; }
+  #panel .yard .pchip { min-width: 44px; padding: 0 7px; }
+}
+@media (max-width: 374px) {
+  #panel .phead.yard { grid-template-columns: 32px minmax(0, 1fr); column-gap: 4px; }
+  #panel .yard #pIcon { width: 32px; height: 32px; }
+  #panel .yard .flag { display: none; }
+  #panel .yard .ptitle { font-size: 12px; }
+}
+
+#panel .abtn:not(.pkill):not(.danger), #panel .pchip, body #scrSetx .sxBtn:not(.danger):not(.sxQuiet) { color: #fff4d3; }
+#panel .abtn small { color: #ffe4ac; text-wrap: balance; }
+#panel .pactions .abtn:not(.cant):not(.danger)::before, #panel .yard .pchip::before { border-image-source: var(--plate-rim-lit); }
+#panel .pactions .abtn:where(:not(.cant,.danger,.trn,.sel,.on,.pkill))::before {
+  background: linear-gradient(#ffdda32b, transparent 8px) border-box, linear-gradient(#533c21, #382512 70%, #271a0e) border-box;
+}
+#panel .abtn.trn::before { background: var(--lit-inlay); }
+#panel .abtn.cant:not(.trn) { opacity: 1; color: #d4c8b4; }
+#panel .abtn.cant:not(.trn)::before {
+  background: linear-gradient(#312e28,#211e1b 75%,#1b1714) border-box;
+  border-image-source: var(--plate-rim);
+  filter: saturate(.61) brightness(.9);
+}
+#panel .abtn.cant:not(.trn) small { color: #beb4a5; }
+#panel .abtn.cant:not(.trn) .ri { filter: saturate(.7); }
+#panel .abtn.trn.cant { opacity: 1; }
+#panel .pchip:focus-visible { outline: 2px solid #ffebac; outline-offset: 1px; }
+body #scrSetx .sxBtn.sxQuiet:not(.danger), body #scrSetx .sxTab:not(.on) { color: #f0dfbd; }
+body #scrSetx .sxTab:not(.on) img { filter: drop-shadow(0 1px 1px #000a); }
+body #scrSetx .sxNote, body #scrSetx .sxSaved { color: #d9c8a6; }
