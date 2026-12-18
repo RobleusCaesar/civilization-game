@@ -777,44 +777,8 @@ const R = {
     this.cv.height = Math.round(h * this.dpr);
   },
 
-  // a loose V of little seagull "M" silhouettes, wings flapping out of phase
-  _drawFlock(g, a, ax, ay) {
-    g.fillStyle = ART.PALETTE.ink[1];
-    for (let k = 0; k < a.n; k++) {
-      const bx = ax - a.dir * k * 4.5, by = ay + (k ? ((k & 1) ? 1 : -1) * ((k + 1) >> 1) * 3 : 0) - k * 1.2;
-      const flap = Math.sin(a.t * 9 + k * 1.3) > 0 ? 1.4 : 0;
-      g.fillRect(bx - 2.6, by - flap, 2.6, 1.4);
-      g.fillRect(bx + 0.5, by - flap, 2.6, 1.4);
-      g.fillRect(bx - 0.4, by + 0.4, 1, 1);   // body
-    }
-  },
-  // a tiny characterful animal, mirrored by facing; hops when it wanders
-  _drawCritter(g, a, ax, ay) {
-    const P = ART.PALETTE, f = a.face || 1;
-    const hop = a.state === 'wander' ? Math.max(0, Math.sin((a.t + a.ph) * 7)) * 2
-      : a.state === 'flee' ? 1.2 : 0;
-    const y = ay - hop;
-    const px = (dx, dy, w, h, c) => { g.fillStyle = c; g.fillRect(ax + f * dx - (f < 0 ? w : 0), y + dy, w, h); };
-    if (a.sub === 'rabbit') {
-      px(-2, 0, 4, 3, P.bone[1]);            // body
-      px(1, -2, 2, 3, P.bone[2]);            // head/haunch
-      px(0, -4, 1, 3, P.bone[1]); px(2, -4, 1, 3, P.bone[1]);   // ears
-      px(-3, -1, 1, 1, P.bone[2]);           // white tail puff
-      px(2, -1, 1, 1, P.ink[0]);             // eye
-    } else if (a.sub === 'fox') {
-      px(-3, 0, 5, 2, P.fire[1]);            // body
-      px(2, -2, 3, 3, P.fire[1]);            // head
-      px(3, -4, 1, 2, P.fire[0]);            // ear
-      px(-5, -1, 2, 2, P.fire[1]); px(-6, 0, 1, 1, P.bone[2]);  // bushy white-tipped tail
-      px(4, -1, 1, 1, P.ink[0]);             // eye/snout
-      px(-2, 2, 1, 1, P.ink[1]); px(1, 2, 1, 1, P.ink[1]);      // legs
-    } else {                                 // squirrel
-      px(-1, 0, 3, 3, P.hide[2]);            // body
-      px(1, -2, 2, 2, P.hide[3]);            // head
-      px(-4, -4, 2, 6, P.hide[1]); px(-3, -5, 2, 2, P.hide[2]); // big curled tail
-      px(2, -1, 1, 1, P.ink[0]);             // eye
-    }
-  },
+  _drawFlock(g, a, ax, ay) { WildAmbient.flock(g, a, ax, ay); },
+  _drawCritter(g, a, ax, ay) { WildAmbient.critter(g, a, ax, ay); },
 
   // The shared grass floor: a flat green fill plus a sparse, near-tone felt grain
   // whose positions come from a fully-mixed hash of the tile's world (x,y) —
@@ -10113,11 +10077,11 @@ const R = {
     return m;
   },
   drawCarcass(g, c, art) {
-    const TL = CFG.TILE, st = this.carcassStage(c), fr = art[st];
+    const TL = CFG.TILE, st = this.carcassStage(c), fr = Wildlife.has(c.kind) ? Wildlife.body(c,st) : art[st];
     if (!fr) return;
     const B = (Assets.UNIT_BOX && Assets.UNIT_BOX[c.kind]) || TL, F = fr.width, k = B / F;
     const x0 = Math.round(c.x * TL - B / 2), y0 = Math.round(this.frameTop(c.y, B, B));
-    const flip = ((Math.floor(c.x * 7) * 73 + Math.floor(c.y * 7) * 19) & 1) === 1;
+    const flip = !Wildlife.has(c.kind) && ((Math.floor(c.x * 7) * 73 + Math.floor(c.y * 7) * 19) & 1) === 1;
     const m = this.carcassFoot(fr);
     const bl = flip ? F - m.x1 : m.x0, br = flip ? F - m.x0 : m.x1;
     const cx = x0 + (bl + br) / 2 * k, cy = y0 + m.y1 * k - 1;
@@ -11237,8 +11201,12 @@ const R = {
     // monument's own art (tests/wonder.mjs)
     if (b.key === 'wonder')
       return stage < 2 ? Sprites.misc['wonderBuild' + (stage + 1)] : this.bldSprite(b, tgt);
-    if (b.key === 'dock' && Sprites.dockBuildFace)
-      return this.dockPic(Sprites.dockBuildFace[Bld.dockShore(b)][stage], b);
+    if (b.key === 'dock' && Sprites.dockBuildFace) {
+      const side = Bld.dockShore(b);
+      const sprite = typeof DockWorks === 'undefined' ? Sprites.dockBuildFace[side][stage]
+        : DockWorks.face(b, tgt, stage, side);
+      return this.dockPic(sprite, b, side);
+    }
     if (Sprites.misc[b.key + 'Build1'] && !this.ownStage(b.key, tgt, stage))
       return Sprites.misc[b.key + (up ? 'Up' : 'Build') + (stage + 1)];
     // a fortification's bldSprite is its auto-tiled mask — the wrong picture
@@ -16656,7 +16624,7 @@ const R = {
   // terraform job → sheet pose (bridgeup reinforces a span: same craft)
   TERRA_POSE: { dig: 'dig', bridge: 'bridge', bridgeup: 'bridge', clear: 'clear', mound: 'mound' },
   TERRA_POSES: { dig: 1, bridge: 1, clear: 1, mound: 1 },
-  sheetFrames(u) {
+  sheetFrames(u, raw = false) {
     // the variant key first, then the kind's own plain slot (a villager
     // with no tiered art yet falls through to the procedural cast below)
     const key = this.unitArtKey(u);
@@ -16781,7 +16749,13 @@ const R = {
       if (ps && ps.fr) { fr = ps.fr; this._strikeK = ps.k; this._strikeWind = !!ps.wind; }
     }
     this._sheetPose = (fr && fr === d.idle) ? 'idle' : pose;   // what actually resolved (for the idle tempo)
-    this._sheetFace = face;                                      // the facing that resolved (probes, tests)
+    this._sheetFace = face;
+    // The pack's PNGs remain the source of selection masks and registration.
+    // Resolve coat and gait only for drawing, never on a raw hit test.
+    if (!raw && fr && fr._shipped && Wildlife.has(u.kind)) {
+      const phase = pose === 'walk' || pose === 'charge' ? this.walkPhase(u) : 0;
+      return Wildlife.sheet(u, ua, face, pose, phase);
+    }
     /* A STATIONARY POSE BORROWED FROM THE WALK IS HELD, NOT PLAYED (the
        stuck-cow report: her graze sheets ship after the generation reset,
        and until then a standing cow cycling her walk read as "walking
@@ -16793,7 +16767,7 @@ const R = {
     return fr;
   },
   HULL_BURN_AT: 0.5,                 // a warship below half its timbers burns (sheetFrames)
-  sheetUnit(u) { return !!this.sheetFrames(u); },
+  sheetUnit(u) { return !!this.sheetFrames(u, true); },
   /* the square box a unit's sprite draws into, in world px. CFG.TILE for
      the whole cast; a character-class kind may declare a bigger one
      (Assets.UNIT_BOX — the bear's 48) at the same exact 2:1 sheet
@@ -17013,7 +16987,7 @@ const R = {
     const s = B / TL, cy = u.y - lift - (s - 1) / 2;
     const d = Math.hypot(u.x - wx, cy - wy) / s;
     if (d > 1.2) return d;                                  // nowhere near its box
-    const img = this.unitSprite(u), m = this._unitMask(img);
+    const img = this.unitSprite(u, true), m = this._unitMask(img);
     if (!m) return d;
     // the frame's own pixel under the finger, in the box R.draw blits it to
     // (a frame bigger than the kind's walk frame draws in its own bigger box — R.frameBox)
@@ -17103,13 +17077,14 @@ const R = {
     if (k < 0.05) return null;
     return { up: up > 0, k, vx: m.vx / vl, stride: up > 0 ? 1 + (C.upStride - 1) * k : 1 + (C.downStride - 1) * k };
   },
-  unitSprite(u) {
+  unitSprite(u, hitTest = false) {
     /* CHARACTER-CLASS PNG SHEETS (Assets.unitArt — animals first, the
        villagers later): 8 directions × real frame counts, preferred over
        the procedural sheet PER LOOKUP — a kind shipping only its south
        walk still falls back everywhere else, and deleting the PNGs
        restores the procedural cast untouched. */
-    const fr2 = this.sheetFrames(u);
+    const fr2 = this.sheetFrames(u, hitTest);
+    if (fr2 && fr2._wild) return Wildlife.current(u, fr2);
     if (fr2 && fr2.length) {
       if (this._sheetHold) return fr2[0];   // standing on borrowed walk legs: hold the stance
       // a synced strike: the impact frame on the blow (js/battlefx.js)
@@ -17491,27 +17466,9 @@ const R = {
     }
     // ---- the tile pass: drifting sparkle, foam dots, ripples, the one fish ----
     const tB = prof ? performance.now() : 0;
-    /* WHICH FISH, AND WHEN. Up to FISH_N leaps per FISH_EVERY seconds. The
-       epoch picks them out of the good fishing water that is ON SCREEN at
-       the moment it turns over — picking from the whole map is what made
-       the fish invisible — and gives each its own offset inside the epoch
-       so they never leap together. Everything else ripples. */
     const every = Math.max(1, +LAND.FISH_EVERY || 14);
     const ep = Math.floor(t0 / every);
-    if (ep !== this._fishEpoch) {
-      this._fishEpoch = ep;
-      const all = this.fishSpots();
-      const seen = all.filter(s => s[0] * TL >= vx0 && s[0] * TL <= vx1 && s[1] * TL >= vy0 && s[1] * TL <= vy1 && G.visibleAt(s[0], s[1]));
-      const from = seen.length ? seen : all;
-      const want = from.length ? Math.max(1, Math.min(LAND.FISH_N | 0 || 1, from.length)) : 0;   // no water worth fishing: no leap (a held, unbaked world has no spots yet)
-      const picks = [];
-      for (let k = 0; k < want; k++) {
-        const s = from[(Math.imul(ep + 1 + k * 7919, 0x9e3779b1) >>> 8) % from.length];
-        if (!picks.some(q => q[0] === s[0] && q[1] === s[1])) picks.push(s);
-      }
-      // each leap gets its own slot in the epoch, so two fish never share a frame
-      this._fishPicks = picks.map((s, k) => [s[0], s[1], (k + 0.15) * every / (picks.length + 0.4)]);
-    }
+    if(ep!==this._fishEpoch)this.rollFish(ep,every,vx0,vy0,vx1,vy1);
     const picks = this._fishPicks || [];
     const fishT = t0 - ep * every, fishWin = LAND.FISH_TIME * 2 + 0.6;
     /* …flattened before the tile loop. Walking the picks with for-of inside
@@ -17788,6 +17745,41 @@ const R = {
      of spots never moves; the STOCK does, so this is rebuilt each epoch
      (once every FISH_EVERY seconds — an O(map) scan at that rate is
      nothing) and a fished-out shoal quietly drops out of the rotation. */
+  // Both terrain painters use the same shoals, rate and visible picks.
+  rollFish(ep,every,vx0,vy0,vx1,vy1) {
+    const TL=CFG.TILE;
+    this._fishEpoch = ep;
+    const all = this.fishSpots();
+    const seen = all.filter(s => s[0] * TL >= vx0 && s[0] * TL <= vx1 && s[1] * TL >= vy0 && s[1] * TL <= vy1 && G.visibleAt(s[0], s[1]));
+    const from = seen.length ? seen : all;
+    const want = from.length ? Math.max(1, Math.min(LAND.FISH_N | 0 || 1, from.length)) : 0;   // no water worth fishing: no leap (a held, unbaked world has no spots yet)
+    const picks = [];
+    for (let k = 0; k < want; k++) {
+      const s = from[(Math.imul(ep + 1 + k * 7919, 0x9e3779b1) >>> 8) % from.length];
+      if (!picks.some(q => q[0] === s[0] && q[1] === s[1])) picks.push(s);
+    }
+    // each leap gets its own slot in the epoch, so two fish never share a frame
+    this._fishPicks = picks.map((s, k) => [s[0], s[1], (k + 0.15) * every / (picks.length + 0.4)]);
+  },
+  // TerrainX owns the water surface and suppresses the entire classic
+  // water pass. Only draw the already chosen leaps here. Avoid a tile scan.
+  shoalLeaps(g,dt) {
+    this.fishClock=(this.fishClock||0)+dt;
+    const every=Math.max(1,+LAND.FISH_EVERY||14), ep=Math.floor(this.fishClock/every);
+    const TL=CFG.TILE;
+    if(ep!==this._fishEpoch) this.rollFish(ep,every,this.cam.x-TL,this.cam.y-TL,
+      this.cam.x+this.viewW()/this.cam.z+TL,this.cam.y+this.viewH()/this.cam.z+TL);
+    const list=this._fishPicks;
+    if(!list)return;
+    for(let i=0;i<list.length;i++) {
+      const age=this.fishClock-ep*every-list[i][2];
+      if(age<0 || age>=LAND.FISH_TIME*2+.6)continue;
+      const x=list[i][0],y=list[i][1];
+      if(!MapGen.onBoard(x,y)||!G.visibleAt(x,y)||S.map.terrain[y*CFG.W+x]!==T.WATER)continue;
+      // The arc and its spray can extend beyond the last playable tile.
+      this.clipBoard(g, () => this.drawFishJump(g,x,y,(x*73856093^y*19349663)>>>0,age));
+    }
+  },
   _fishEpoch: -1, _fishPick: null,
   fishSpots() {
     if (typeof MapGen === 'undefined' || !MapGen.shoal || !S || !S.map || !S.map.resAmount) return [];
@@ -17807,35 +17799,19 @@ const R = {
   /* ONE FISH, ONE JUMP (1c): tw is seconds into the cycle's jump window.
      A short per-tile delay so a lake full of shoals is not a metronome;
      then the arc — FISH_RISE px at the top of a sine over FISH_TIME up and
-     the same down, the squashed frame around the peak — and on re-entry
+     the same down, with the fish turning through the apex — and on re-entry
      the authored splash frame, the ripple ring the bombard's water hit
      draws (same stroke, its own timeline: no pool, the tile hash and the
-     clock are the state), and two or three droplets. Everything here is a
-     stroke or a 2px rect, so the shore hooks in the bridge tests never
-     see a plank. */
+     clock are the state), and two or three droplets. */
   drawFishJump(g, x, y, h, tw) {
     const TL = CFG.TILE, F = Sprites.misc.fish;
     const t = tw - ((h >>> 8) % 3) * 0.05;
     if (t < 0) return;
     const A = LAND.FISH_TIME * 2;
-    /* WHICH OF THE TWO FISH. An authored strip used to replace the small
-       procedural leap outright wherever it was installed, which quietly
-       retired the older fish. The tile hash chooses instead, so a share
-       FISH_ART of the leaps fly the authored fish and the rest fly the
-       small one. Both walk the SAME arc, so nothing about the path, the
-       splash or the gating differs — only what the fish looks like. */
-    const wantArt = ((h >>> 5) & 255) / 255 < (+LAND.FISH_ART || 0);
-    const art = (wantArt && window.Assets && Assets.fishFrames) ? Assets.fishFrames(h >>> 5) : null;
     if (t < A) {
       const k = t / A, rise = Math.round(Math.sin(k * Math.PI) * LAND.FISH_RISE);
-      if (art) {
-        const n = art.length, fr = art[Math.min(n - 1, (k * n) | 0)];
-        const s = Math.round(TL * LAND.FISH_SIZE), o = (TL - s) >> 1;
-        g.drawImage(fr, 0, 0, fr.width, fr.height, x * TL + o, y * TL + o - rise, s, s);
-        return;
-      }
-      const fr = (k > 0.35 && k < 0.65 && F[2]) ? F[2] : F[0];
-      g.drawImage(fr, x * TL, y * TL - rise);
+      const big = ((h >>> 5) & 255) / 255 < (+LAND.FISH_ART || 0);
+      WildAmbient.fish(g,(x+.5)*TL,(y+.5)*TL-rise,h,k,big);
       return;
     }
     const k = (t - A) / 0.4;                               // the splash
@@ -18089,7 +18065,7 @@ const R = {
         // the drawn carcass (W12) when its strip has landed; the procedural
         // one cut from the cast is the fallback
         const art = window.Assets && Assets.carcass && Assets.carcass[c.kind];
-        if (art) this.drawCarcass(g, c, art);
+        if (art || Wildlife.has(c.kind)) this.drawCarcass(g, c, art);
         else {
           const spr = this.corpseOf(c.kind, this.carcassStage(c) === 2 ? 'bone' : 'meat');
           // the same TL×TL box a living unit draws through, so the remains are
@@ -18257,14 +18233,11 @@ const R = {
               Assets.drawSprite(g, 'misc/wonderScaffold', bx, by, { w: bw, h: bw });
             }
           } else if (b.key === 'dock' && Sprites.dockBuildFace) {
-            /* A DOCK SITE POINTS THE WAY THE DOCK WILL. Its stages live in the
-               same jetty frame as the finished deck (Sprites.dockBuildFace), so
-               the piles march out from the shore rather than from a fixed edge.
-               'n' goes through the ordinary misc/ name so a manifest image can
-               still override the canonical set. */
+            // Match the target deck and keep its original shoreline seat.
             const side = Bld.dockShore(b);
-            // seated on its shore like the finished deck (R.dockPic), every facing
-            this.blitBld(g, this.dockPic(Sprites.dockBuildFace[side][stage], b, side), bx, by, bw, bw);
+            const sprite = typeof DockWorks === 'undefined' ? Sprites.dockBuildFace[side][stage]
+              : DockWorks.face(b, tgt, stage, side);
+            this.blitBld(g, this.dockPic(sprite, b, side), bx, by, bw, bw);
           } else if (Sprites.misc[b.key + 'Build1'] && !this.ownStage(b.key, tgt, stage)) {
             // BESPOKE stage art (the tower — tests/build-stages.mjs): its own
             // three raising sprites for ALL three stages, no derived look —
@@ -18335,6 +18308,7 @@ const R = {
           this._gZoom.set(b.id, { px, py, sx: gz.sx, sy: gz.sy });
         }
         this.blitBld(g, spr, bx + jolt, by, bw, bw);
+        if (this._dusk.k > 0.1) HearthLight.draw(g, b, spr, bx + jolt, by, bw, this._dusk.k);
         if (jolt || (window.BattleFX && BattleFX._bHit.size)) BattleFX.drawBldFlash(g, b, spr, bx + jolt, by, bw);
         if (gBr && gFx && gFx.flash) gFx.flash(g, gBr);
         // …and the walk running south out of it comes half way up its front
@@ -18495,6 +18469,7 @@ const R = {
     // Drawn HERE — before the mountains-and-units pass — on purpose: all of
     // it lives ON the water's surface, so a hull floats OVER a jumping fish,
     // never under one (the operator's transport-raft report).
+    if (window.TerrainX && TerrainX.on) this.shoalLeaps(g,dt);
     this.drawLivingWater(g, dt);
     // …and a hull under way leaves a wake on that surface (R.drawWakes)
     this.drawWakes(g, dt);
@@ -18909,6 +18884,23 @@ const R = {
       const arc = Math.min(0.34, dl * 0.09);          // longer shots loft higher
       const wx = s.x1 + dx * k, wy = s.y1 + dy * k - Math.sin(k * Math.PI) * arc;
       const px = wx * TL, py = wy * TL;
+      // A bowstring's short snap at the launch point. Follow the existing
+      // arrow, including garrison height and misses, without adding events.
+      if (k < .40 && G.visibleAt(Math.floor(s.x1), Math.floor(s.y1 + .3))) {
+        const q = k / .40, ax = dx / dl, ay = dy / dl;
+        const sx = s.x1 * TL, sy = s.y1 * TL;
+        g.save();
+        g.globalAlpha = .9 * (1 - q);
+        g.fillStyle = s.fire ? '#ffbb41' : '#ffeebe';
+        for (const hand of [-1, 1]) {
+          for (let i = 0; i < 4; i++) {
+            const along = 2 + q * 4 - i * .67, across = hand * (1 + i + 3 * q);
+            g.fillRect(Math.round(sx + ax * along - ay * across),
+              Math.round(sy + ay * along + ax * across), i < 2 ? 2 : 1, 1);
+          }
+        }
+        g.restore();
+      }
       // the shadow slides along the flat ground track under the lofted shaft
       g.fillStyle = 'rgba(20,16,10,0.22)';
       g.fillRect((s.x1 + dx * k) * TL - 2, (s.y1 + dy * k) * TL, 4, 2);
@@ -19130,7 +19122,7 @@ const R = {
     // ambient life: bird flocks glide over the forest, butterflies flutter over
     // open grass, and shy critters (rabbit/fox/squirrel) creep out of the forest
     // edge, potter about, then dart back into cover and vanish. Pure decoration —
-    // transient, pooled render-side particles (never in S), a handful of fillRects
+    // transient, pooled render-side particles (never in S), a cached atlas stamp
     // each, viewport-only. No per-frame allocation beyond the entity objects.
     this.ambient = this.ambient || [];
     this.ambientT = (this.ambientT || 0) - dt;
@@ -19232,13 +19224,7 @@ const R = {
       g.globalAlpha = Math.max(0, fade * 0.9);
       if (a.kind === 'flock') this._drawFlock(g, a, ax, ay);
       else if (a.kind === 'critter') this._drawCritter(g, a, ax, ay);
-      else {
-        g.fillStyle = a.col;
-        const open = Math.sin((a.t + a.ph) * 10) > 0;
-        g.fillRect(ax - (open ? 2.5 : 1.5), ay, 2, 2);
-        g.fillRect(ax + (open ? 0.5 : -0.5), ay, 2, 2);
-        g.fillStyle = ART.PALETTE.ink[1]; g.fillRect(ax - 0.5, ay, 1, 2);   // slim body
-      }
+      else WildAmbient.butterfly(g,a,ax,ay);
       g.globalAlpha = 1;
     }
     });
@@ -19461,7 +19447,7 @@ const R = {
       const { k, warm } = this._dusk || this.dayPhase();
       if (k > 0.02) {
         g.setTransform(1, 0, 0, 1, 0, 0);
-        g.fillStyle = 'rgba(22,28,64,' + (0.20 * k).toFixed(3) + ')';
+        g.fillStyle = 'rgba(15,22,61,' + (0.34 * k).toFixed(3) + ')';
         g.fillRect(0, 0, this.cv.width, this.cv.height);
         if (warm > 0.01) {
           g.fillStyle = 'rgba(240,150,70,' + warm.toFixed(3) + ')';

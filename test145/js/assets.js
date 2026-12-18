@@ -46,6 +46,7 @@ const Assets = {
   ui: { card: {} },  // ui/card/<key> drawables (Origin Cards art)
 
   ART_DIR: 'assets/buildings/',
+  VILLAGE_DIR: 'test145/assets/buildings/',
   /* what the {id}-l{level}.png convention does NOT cover, and why
      (ART_PLAN.md): walls and gates tile from 16-mask atlases (one rectangle
      cannot be a curtain); the wonder's art is per-monument, rolled per run
@@ -68,7 +69,7 @@ const Assets = {
   campTribes() { return CFG.TRIBES.map(t => t.key); },
   campSlotKey(tribe) { return 'camp-' + tribe; },
   campName(tribe) { return this.campSlotKey(tribe).toLowerCase() + '.png'; },
-  campUrl(tribe) { return this.ART_DIR + this.campName(tribe) + '?v=' + (CFG.ART_V || 1); },
+  campUrl(tribe) { return this.VILLAGE_DIR + this.campName(tribe) + '?v=' + (CFG.ART_V || 1); },
 
   _tryLoadCamp(tribe) {
     const img = new Image();
@@ -160,7 +161,7 @@ const Assets = {
   wonderKeys() { return (CFG.WONDERS || []).map(w => w.key); },
   wonderSlotKey(key) { return 'wonder-' + key; },
   wonderArtName(key) { return this.wonderSlotKey(key).toLowerCase() + '.png'; },
-  wonderArtUrl(key) { return this.ART_DIR + this.wonderArtName(key) + '?v=' + (CFG.ART_V || 1); },
+  wonderArtUrl(key) { return this.VILLAGE_DIR + this.wonderArtName(key) + '?v=' + (CFG.ART_V || 1); },
   _tryLoadWonder(key) {
     const img = new Image();
     const k = this.wonderSlotKey(key);
@@ -680,7 +681,7 @@ const Assets = {
      source rect — slicing them into frame canvases would pin ~2MB a strip,
      the canvas memory iOS purges the terrain to win back. A 404 leaves the
      hall its old scorched sprite and flames. */
-  HALL_FIRE_DIR: 'assets/fire/',
+  HALL_FIRE_DIR: 'test145/assets/fire/',
   HALL_FIRE_STATES: ['catch', 'blaze', 'gutted', 'fall', 'ruin'],
   hallFire: {},                   // 'tc-l2-blaze', 'house-l1-fall' -> the decoded strip (every kind's)
   _hallAsked: {},                 // the hall: level -> true once its strips are asked for
@@ -1873,7 +1874,7 @@ const Assets = {
        undecoded PNG decodes it right there, inside the install; img.decode()
        does it on the browser's own threads and the install only copies. A
        strip that will not decode still installs (or fails) as before. */
-    const install = () => this._queueInstall(() => { if (this._keepKey(key, true)) this.setUnitFrames(key, dir, pose, img, tunic); }, done);
+    const install = () => this._queueInstall(() => { if (this._keepKey(key, true)) this.setUnitFrames(key, dir, pose, img, tunic, true); }, done);
     img.onload = () => { landed(); if (typeof img.decode === 'function') img.decode().then(install, install); else install(); };
     img.onerror = () => {                      // absent art is the default state
       landed(); done();
@@ -2142,7 +2143,7 @@ const Assets = {
   _tryLoadUnit(kind, dir, pose) {
     this._stripLoad(kind, dir, pose, this.unitUrl(kind, dir, pose), undefined, true, false);   // the LATE tier — see _track
   },
-  setUnitFrames(kind, dir, pose, img, tunic) {
+  setUnitFrames(kind, dir, pose, img, tunic, shipped = false) {
     if (!img || !img.height) return false;
     const fh = img.height, n = Math.floor(img.width / fh);
     if (n < 1 || img.width !== n * fh) {
@@ -2168,6 +2169,8 @@ const Assets = {
     }
     const ua = this.unitArt[kind] || (this.unitArt[kind] = { dirs: {} });
     const d = ua.dirs[dir] || (ua.dirs[dir] = {});
+    // External art installs retain their own poses and cadence.
+    if (shipped) frames._shipped = true;
     d[pose] = frames;
     /* playback rate: a full walk cycle takes ~0.9s REGARDLESS of how many
        frames it ships — more frames buy smoothness, never slow motion.
@@ -2331,7 +2334,7 @@ const Assets = {
   },
   stageOwner(id, lv) { const k = this.slotKey(id, lv); return this.STAGE_SHARE[k] || k; },
   stageName(id, lv, n) { return (String(id) + '-l' + lv + '-b' + n + '.png').toLowerCase(); },
-  stageUrl(id, lv, n) { return this.ART_DIR + this.stageName(id, lv, n) + '?v=' + (CFG.ART_V || 1); },
+  stageUrl(id, lv, n) { return (id === 'dock' ? this.ART_DIR : this.VILLAGE_DIR) + this.stageName(id, lv, n) + '?v=' + (CFG.ART_V || 1); },
   stages: {},
   // the drawable for a slot's stage (n is 1-based), or null to fall back
   stageArt(id, lv, n) {
@@ -2392,7 +2395,7 @@ const Assets = {
 
      All three are optional and 404 quietly: a tier with no files keeps the
      procedural atlas, mural tower and gatehouse it has always had. */
-  FORT_DIR: 'assets/fort/',
+  FORT_DIR: 'test145/assets/fort/',
   /* 'road' is the track through a GAP GATE (R.gapGate — a gate in a
      north-south line): three tiles wide, laid on the ground under every
      building — a trodden track at level 1, a log corduroy at 2, cobbles
@@ -2451,7 +2454,7 @@ const Assets = {
      procedural face it replaces, so the land end meets the canvas edge the
      same way and R.dockPic seats it on the bank. A face that 404s keeps the
      procedural jetty (Sprites.dockFace's own canvas). */
-  DOCK_DIR: 'assets/dock/',
+  DOCK_DIR: 'test145/assets/dock/',
   DOCK_FACES: ['n', 's', 'e'],
   dock: {},
   _tryDock(lv, f) {
@@ -2601,7 +2604,7 @@ const Assets = {
     };
     img.onerror = () => { /* no damage art — darkOf/ruinOf stand */ };
     this._track(img, false);
-    img.src = this.ART_DIR + (String(id) + '-l' + lv + '-d' + k + '.png').toLowerCase() + '?v=' + (CFG.ART_V || 1);
+    img.src = this.VILLAGE_DIR + (String(id) + '-l' + lv + '-d' + k + '.png').toLowerCase() + '?v=' + (CFG.ART_V || 1);
   },
 
   artIds() { return Object.keys(CFG.BUILDINGS).filter(k => this.EXCLUDE.indexOf(k) < 0); },
@@ -2615,11 +2618,7 @@ const Assets = {
   // the canonical filename — ALWAYS lowercase; Pages serves case-sensitively
   artName(id, lv) { return (String(id) + '-l' + lv + '.png').toLowerCase(); },
   artUrl(id, lv) {
-    // This build's founding structures use the same slot, dimensions and
-    // anchor as the shared set. Later levels and work stages stay shared.
-    const local = lv === 1 && ['tc', 'farm', 'lodge', 'lumber', 'quarry', 'mine',
-      'house', 'tower', 'barracks', 'range'].includes(id);
-    return (local ? 'test145/assets/buildings/' : this.ART_DIR) + this.artName(id, lv) + '?v=' + (CFG.ART_V || 1);
+    return (id === 'dock' ? this.ART_DIR : this.VILLAGE_DIR) + this.artName(id, lv) + '?v=275w5';
   },
 
   /* EVERY REQUEST IS COUNTED. Art used to arrive whenever it arrived, and

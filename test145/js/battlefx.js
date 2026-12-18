@@ -341,12 +341,12 @@ const BattleFX = {
       if (u.owner === 'W') {
         // a wild beast goes over before the carcass the hunting ground keeps
         if (this.falls.length >= 16) this.falls.shift();
-        this.falls.push({ x: at.x, y: at.y, t: 0, sheet: this.fallSheet(cur, 'c'), B, D: R.frameBox(u, cur, B), flip: false, organic: true });
+        this.falls.push({ x: at.x, y: at.y, t: 0, sheet: Wildlife.has(u.kind) ? Wildlife.fall(u,cur) : this.fallSheet(cur, 'c'), B, D: R.frameBox(u, cur, B), flip: false, organic: true });
         return;
       }
       const ua = !beast && window.Assets && Assets.unitArt && key ? Assets.unitArt[key] : null;
       const d = ua && ua.dirs[face];
-      let frames = d && d.die && d.die.length ? d.die : null;
+      let frames = Wildlife.has(u.kind) ? Wildlife.fall(u,cur) : d && d.die && d.die.length ? d.die : null;
       let base = null;
       if (ua) { const s = ua.dirs.s || ua.dirs[face]; base = s && ((s.walk && s.walk[0]) || (s.idle && s.idle[0])); }
       let proc = false, D;
