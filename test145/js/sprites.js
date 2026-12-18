@@ -449,10 +449,10 @@ const Sprites = {
     Sprites.terrain[T.STUMPS] = buildStumpTiles();
     // …and every other catalog-fed canvas: the fertile gradient (orchard
     // trees and berry bushes through fertPiece) and the gold seam
-    Sprites.terrain[T.FERTILE] = fertSet(17, 0, 6);
-    Sprites.terrainMed[T.FERTILE] = fertSet(311, 1, 6);
-    Sprites.terrainFull[T.FERTILE] = fertSet(577, 2, 6);
-    Sprites.terrain[T.GOLDORE] = [goldTile()];
+    Sprites.terrain[T.FERTILE] = fertSet(17, 0, 12);
+    Sprites.terrainMed[T.FERTILE] = fertSet(311, 1, 12);
+    Sprites.terrainFull[T.FERTILE] = fertSet(577, 2, 12);
+    Sprites.terrain[T.GOLDORE] = Array.from({ length: 24 }, (_, v) => goldTile(v));
   };
 
   // Water — the hero. [0] = shallow (near land, lighter), [1] = deep interior.
@@ -964,6 +964,7 @@ const Sprites = {
     return false;
   }
   function orchardTile(p, seed, level) {
+    if (FruitArt.tile(p, 'orchard', seed, level, AP)) return;
     const f = p.f, r = ART.rng(seed + 5);          // transparent floor — render paints the grass ground
     level = level || 0;
     const fruitTree = (cx, cy, s2) => {
@@ -1011,6 +1012,7 @@ const Sprites = {
     f(13, 27, 2, 1, AP.berry[1]); f(27, 12, 2, 1, AP.berry[1]);     // windfall fruit
   }
   function berryTile(p, seed, level) {
+    if (FruitArt.tile(p, 'berry', seed, level, AP)) return;
     const f = p.f, r = ART.rng(seed + 7);          // transparent floor — render paints the grass ground
     level = level || 0;
     /* THE BUSH SPEAKS THE CANOPY'S AND THE ORE'S LANGUAGE (a reported
@@ -1294,7 +1296,7 @@ const Sprites = {
      Authored on a TRANSPARENT floor like every other resource node: render.js
      paints the grass under it (GROUND_GRAIN). */
   const QUARTZ = ['#6a6a63', '#8c8b80', '#a8a79a', '#c2c1b3', '#dcdbcc', '#f2f1e4'];
-  const goldTile = () => tile(p => {
+  const goldTile = (variant = 0) => tile(p => {
     /* THE SEAM. With the gold catalog installed (assets/terrain/trees/
        gold-l-*.png — the referee's dark-host-bright-vein pick), one
        authored deposit anchors the tile with a small procedural quartz
@@ -1305,9 +1307,14 @@ const Sprites = {
     const f = p.f;
     const A = (typeof Assets !== 'undefined' && Assets._muted) ? Assets._muted('gold-l') : null;
     if (A && A.length) {
-      const art = A[613 % A.length];
+      const art = A[variant % A.length];
+      // Broken contact shadow and a few fragments embed the seam in its bed.
+      f(6,22,20,3,ART.STYLE.SHADOW);
+      f(10,25,13,1,ART.STYLE.SHADOW);
+      f(4,24,3,2,AP.rock[1]); f(4,24,2,1,AP.rock[3]);
+      f(8,25,2,1,AP.rock[2]);
       p.g.drawImage(art, 15 - (art.width >> 1), 25 - art.height);
-      Sprites.oreBoulder(f, 26, 23, 4, null, 617, true);
+      MineralArt.quartz(f, 26, 23, variant);
       return;
     }
     Sprites.oreBoulder(f, 13, 15, 9, null, 613, true);
@@ -4569,18 +4576,22 @@ const Sprites = {
      wonder is raised the same way, by the same masons — and then stage three
      is the monument's OWN art under a scaffold (render.js), so the last third
      of a very long build is when the valley finally sees what it is getting. */
+  const scaffoldWood = ['#33212a', '#643326', '#955336', '#d9914d', '#ffda88'];
+  const plinthStone = ['#40313c', '#746057', '#a78b70', '#cfb68a', '#f0dca9'];
+  const dugEarth = ['#442a2a', '#65412f', '#955c39', '#bc864d'];
+
   Sprites.misc.wonderBuild1 = ART.outline(tileW(p => {
-    const q = p, W = AP.wood, ST = AP.stone, SO = AP.soil, r = ART.rng(19);
+    const q = p, W = scaffoldWood, ST = plinthStone, SO = dugEarth, r = ART.rng(19);
     wShadow(q, 48, 80);
     // the ground broken: a great dug pad, spoil heaps, staked-out string lines
     q(6, WGY - 16, 84, 17, SO[2]); q(6, WGY - 16, 84, 2, SO[3]); q(6, WGY - 1, 84, 2, SO[1]);
     for (let i = 0; i < 60; i++) q(8 + ((r() * 80) | 0), WGY - 14 + ((r() * 14) | 0), 2, 1, r() < 0.5 ? SO[1] : SO[3]);
-    for (let i = 0; i < 9; i++) {                                  // surveyors' stakes and string
-      const sx = 10 + i * 10;
+    for (let i = 0; i < 5; i++) {                                  // surveyors' stakes and string
+      const sx = 10 + i * 19;
       q(sx, WGY - 30, 2, 15, W[1]); q(sx, WGY - 30, 2, 1, W[3]);
     }
-    q(10, WGY - 29, 72, 1, AP.bone[1]);
-    q(10, WGY - 22, 72, 1, AP.bone[1]);
+    q(10, WGY - 29, 78, 1, AP.bone[1]);
+    q(10, WGY - 22, 78, 1, AP.bone[1]);
     for (const hx of [16, 76]) {                                    // spoil heaps either side
       for (let i = 0; i < 9; i++) q(hx - 12 + i, WGY - 20 - i, 26 - i * 2, 2, i & 1 ? SO[1] : SO[2]);
       for (let i = 0; i < 10; i++) { const r = ART.rng(hx + i); q(hx - 10 + ((r() * 20) | 0), WGY - 26 + ((r() * 8) | 0), 2, 1, SO[3]); }
@@ -4603,7 +4614,7 @@ const Sprites = {
   }), 2);
 
   Sprites.misc.wonderBuild2 = ART.outline(tileW(p => {
-    const q = p, W = AP.wood, ST = AP.stone, SO = AP.soil, TH = AP.thatch, r = ART.rng(23);
+    const q = p, W = scaffoldWood, ST = plinthStone, SO = dugEarth, TH = AP.thatch, r = ART.rng(23);
     wShadow(q, 48, 84);
     q(6, WGY - 12, 84, 13, SO[2]); q(6, WGY - 12, 84, 2, SO[3]);
     // a broad plinth of coursed stone rising, stepped down where work stopped
@@ -4616,13 +4627,17 @@ const Sprites = {
     for (const sx of [8, 24, 68, 86]) {
       q(sx, 12, 3, WGY - 12, W[1]); q(sx, 12, 1, WGY - 12, W[3]);
     }
-    for (const sy of [20, 36, 52, 68]) {
-      q(8, sy, 81, 2, W[2]); q(8, sy, 81, 1, W[3]);
+    for (const sy of [20, 40, 62]) {
+      const span = sy === 20 ? 80 : 22;
+      for (const sx of span === 80 ? [8] : [6, 66]) {
+        q(sx, sy, span, 3, W[0]);
+        q(sx, sy, span, 1, W[3]);
+      }
       for (const lx of [8, 24, 68, 86]) { q(lx - 1, sy - 1, 5, 1, TH[1]); q(lx - 1, sy + 2, 5, 1, TH[1]); }
     }
     for (let i = 0; i < 6; i++) q(26, 22 + i * 8, 42, 1, W[1]);     // putlogs across the face
     // planked working platforms with blocks and tools on them
-    for (const [px, py, pw] of [[10, 34, 26], [58, 50, 30], [26, 18, 24]]) {
+    for (const [px, py, pw] of [[8, 40, 24], [62, 62, 26], [26, 20, 24]]) {
       ART.woodPlankTexture(q, px, py - 3, pw, 3, 7);
       ashlarBlock(q, px + 4, py - 9, 10, 6, 33, ST);
     }
@@ -4630,7 +4645,7 @@ const Sprites = {
     q(74, 4, 4, 44, W[1]); q(74, 4, 2, 44, W[3]);
     q(40, 4, 38, 3, W[2]); q(40, 4, 38, 1, W[3]);
     for (let i = 0; i < 5; i++) q(72 + i, 8 + i * 2, 2, 2, W[0]);   // the brace
-    ART.shadedCircle(q, 82, 20, 9, AP.wood, 2);                     // the tread wheel
+    ART.shadedCircle(q, 82, 20, 9, W, 2);                     // the tread wheel
     for (let a = 0; a < 8; a++) q(82 + Math.round(Math.cos(a * 0.785) * 6), 20 + Math.round(Math.sin(a * 0.785) * 6), 2, 2, W[1]);
     q(44, 6, 1, 22, TH[1]);                                          // the fall rope
     ashlarBlock(q, 38, 28, 14, 9, 55, ST);                           // the block swinging on it
@@ -4642,17 +4657,32 @@ const Sprites = {
 
   // the scaffold the finished-looking monument wears through its last third —
   // open in the middle so the wonder itself is what the eye lands on
-  Sprites.misc.wonderScaffold = tileW(p => {
-    const q = p, W = AP.wood, TH = AP.thatch;
-    for (const sx of [6, 20, 72, 86]) {
-      q(sx, 8, 3, WGY - 6, W[1]); q(sx, 8, 1, WGY - 6, W[3]);
+  Sprites.misc.wonderScaffold = tileW(q => {
+    // The masons work from two narrow side platforms. Keep the monument in view.
+    const W = scaffoldWood;
+    for (const [x, top] of [[7, 30], [72, 9]]) {
+      for (const post of [x, x + 14]) {
+        q(post, top, 3, WGY - top + 2, W[0]);
+        q(post, top, 2, WGY - top, W[2]);
+        q(post, top, 1, WGY - top, W[3]);
+      }
+      for (let y = top + 6; y < WGY - 6; y += 21) {
+        q(x - 2, y, 21, 4, W[0]);
+        q(x - 2, y, 21, 3, W[2]);
+        q(x - 2, y, 21, 1, W[4]);
+        for (const post of [x, x + 14]) q(post - 1, y + 2, 5, 1, W[3]);
+        if (y + 19 < WGY) {
+          for (let n = 0; n < 14; n++) q(x + n, y + 4 + n, 2, 3, W[1]);
+        }
+      }
     }
-    for (const sy of [16, 34, 52, 70]) {
-      q(6, sy, 83, 2, W[2]); q(6, sy, 83, 1, W[3]);
-      for (const lx of [6, 20, 72, 86]) { q(lx - 1, sy - 1, 5, 1, TH[1]); q(lx - 1, sy + 2, 5, 1, TH[1]); }
-    }
-    for (const [px, py, pw] of [[4, 34, 20], [70, 52, 22]]) ART.woodPlankTexture(q, px, py - 3, pw, 3, 11);
-    q(78, 2, 4, 30, W[1]); q(50, 2, 32, 3, W[2]); q(54, 4, 1, 16, TH[1]);   // the crane still standing over it
+    q(79, 2, 4, 20, W[0]);
+    q(80, 3, 2, 18, W[3]);
+    q(54, 2, 32, 4, W[0]);
+    q(54, 2, 32, 1, W[4]);
+    q(54, 3, 32, 2, W[2]);
+    q(58, 6, 1, 14, W[4]);
+    q(57, 19, 3, 3, W[1]);
   });
 
 

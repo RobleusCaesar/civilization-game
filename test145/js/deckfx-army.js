@@ -1359,14 +1359,15 @@ Deck.armyFx = {
     if (layer === 'world') {
       // the frame it lands: a white-hot flare over the feet (one frame, by
       // the ground pass's own stamp — the same frame the column went white),
-      // a star of light above; a man already standing there (Veterans) is his
+      // a glancing edge of light across the ground; a man already standing there (Veterans) is his
       // own flash instead
       if (opts && opts.burst === false) return;
       for (const m of s.units || []) {
         if (s.fl[m.id] !== s.t) continue;
         const u = Units.get(m.id), x = (u ? u.x : m.x) * TL, y = (u ? u.y : m.y) * TL + TL * 0.3, k = this.engine(u) ? 1.5 : 1;
         R.fxGlow(g, x, y - TL * 0.2, TL * 0.62 * k, 1, 'white', { core: 0.45, soft: 1.5 });
-        R.fxSpark(g, x, y - TL * 0.55 * k, 8, 1, 'white', { diag: true });
+        // A brief flare rises from the contact, leaving the face visible.
+        this.streak(g, x - 10 * k, y, x + 10 * k, y - 2, .45, 1.6, tone, .86);
       }
       return;
     }
@@ -1401,6 +1402,9 @@ Deck.armyFx = {
           const rx = TL * (0.3 + Math.pow(qq, 0.6) * 1.15 * sp) * (eng ? 1.4 : 1);
           R.fxRing(g, x, foot, rx, aa * (1 - qq * qq), tone, { squash: 0.42, css: 2.8 * (1 - qq * 0.55) });
         }
+        if (s.id !== 'black_ships' && !(opts && opts.clods === false)) {
+          this.impact(g, x, foot, t, m.id, eng, tone);
+        }
         // a few clods thrown off the ground, up and back down: crumbs of the
         // earth's own browns at their true positions
         const qc = t / T.ring;
@@ -1416,6 +1420,39 @@ Deck.armyFx = {
       }
     });
   },
+  // A broken rim of pressure under the boots. A heavy engine kicks
+  // larger stones forward, cavalry throw them behind the hooves.
+  impact(g, x, y, t, id, heavy, tone) {
+    const q = t / (heavy ? .50 : .34);
+    if (q < 0 || q >= 1) return;
+    const k = 1 - q, extent = heavy ? 34 : 21;
+    const col = tone === 'steel' ? '#bfeaff' : tone === 'gold' ? '#ffe794' : '#ffc786';
+    g.save();
+    g.globalAlpha = k * k * .65;
+    g.fillStyle = '#392637';
+    g.beginPath(); g.ellipse(x, y, extent * (.4 + .5 * q), extent * (.16 + .19 * q), 0, 0, 6.284); g.fill();
+    // Draw all the hot facets together. Short, staggered parabolas keep
+    // their upward motion distinct from the outward wave at ground level.
+    const count = heavy ? 15 : 9;
+    for (let pass = 0; pass < 2; pass++) {
+      g.fillStyle = pass ? '#ffffde' : col;
+      g.globalAlpha = pass ? k * k : k * .81;
+      g.beginPath();
+      for (let i = pass; i < count; i += 2) {
+        const a = id * 1.83 + i * 2.4, c = Math.cos(a), sn = Math.sin(a);
+        const speed = .65 + .13 * ((i * 5 + id) % 4);
+        const r = extent * (.24 + speed * q);
+        const dx = c * r, dy = sn * r * .42;
+        const h = 4 * q * k * (5 + (i % 5) * 2.3) * (heavy ? 1.6 : 1);
+        const px = x + dx, py = y + dy - h;
+        g.moveTo(px - 1.1, py); g.lineTo(px + .75, py - 1.6 * k);
+        g.lineTo(px - dx * .22, py + (1 - 2 * q) * 6.2 * speed);
+      }
+      g.fill();
+    }
+    g.restore();
+  },
+
   engine(u) { return !!u && Deck.fanClass(u.kind) === 'engine'; },
   // (ellipseDots — a ring of touching 2px squares, then a flat line in the
   // caller's colour that read as a selection ring — is gone: every ring an
@@ -1508,6 +1545,136 @@ if (typeof Sound !== 'undefined' && Sound._VOICES) {
 /* ---------------- THE CARDS ---------------- */
 {
   const A = Deck.armyFx, TLs = () => CFG.TILE;
+  // Small props are drawn once, at twice their largest world size. Keep
+  // color ramps and rim widths independent of zoom and device density.
+  const props = new Map();
+  function prop(key, w, h, paint) {
+    if (props.has(key)) return props.get(key);
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const p = c.getContext('2d');
+    paint((x, y, a, b, color) => { p.fillStyle = color; p.fillRect(x, y, a, b); });
+    props.set(key, c);
+    return c;
+  }
+
+  // A rolled blanket, leather flap, two bindings, and a brass clasp.
+  function satchel(i) {
+    return prop('satchel' + i, 22, 24, r => {
+      const cloth = [['#254553','#427581','#94cbb4'], ['#733228','#b65332','#ffa959'], ['#524125','#a57334','#ffdc87']][i];
+      const ink = '#291926', deep = '#663028', tan = '#b06534', lip = '#ecaa57';
+      r(3, 4, 16, 19, ink); r(5, 22, 12, 2, ink); r(1, 10, 20, 10, ink);
+      r(4, 8, 14, 13, deep); r(5, 13, 12, 7, tan); r(6, 20, 9, 1, '#8e4426');
+      r(5, 7, 12, 8, ink); r(5, 8, 12, 5, '#d6853d'); r(6, 12, 9, 2, tan);
+      r(2, 1, 18, 9, ink); r(0, 3, 22, 5, ink); r(4, 0, 14, 1, ink);
+      r(2, 3, 18, 5, cloth[0]); r(3, 2, 15, 4, cloth[1]); r(3, 2, 14, 2, cloth[2]);
+      r(17, 4, 2, 3, cloth[2]); r(3, 12, 1, 5, tan);
+      for (const x of [5, 14]) {
+        r(x, 1, 3, 8, deep); r(x, 1, 1, 7, lip); r(x, 15, 2, 6, deep);
+      }
+      r(9, 11, 4, 7, deep); r(9, 13, 4, 3, '#efe389'); r(10, 14, 2, 1, '#9e5430');
+    });
+  }
+
+  function trackSteps(g, s, m, u, x, foot) {
+    // Only leave prints where the traveller has actually walked. Sampling
+    // by distance keeps the spacing the same on fast and slow displays.
+    const trail = m.road || (m.road = { x, foot, sign: 1, prints: [] });
+    const dx = x - trail.x, dy = foot - trail.foot, len = Math.hypot(dx, dy);
+    if (len > 8 && Units.moving(u)) {
+      const vx = dx / len, vy = dy / len;
+      const turn = trail.sign *= -1;
+      trail.prints.push({ x: x - vx * 5 + vy * turn * 2, y: foot - vy * 5 - vx * turn, t: s.t, vx, vy });
+      trail.x = x; trail.foot = foot;
+    }
+    while (trail.prints.length && s.t - trail.prints[0].t > .55) trail.prints.shift();
+    if (trail.prints.length === 0) return;
+    g.save();
+    for (const step of trail.prints) {
+      const q = (s.t - step.t) / .55, k = 1 - q;
+      g.globalAlpha = .48 * k;
+      g.fillStyle = '#583130';
+      g.beginPath();
+      g.ellipse(step.x, step.y, 2.4, 1.3, Math.atan2(step.vy * .53, step.vx), 0, Math.PI * 2); g.fill();
+      g.globalAlpha = k * k * .68;
+      g.fillStyle = '#ffcc81';
+      g.beginPath();
+      g.ellipse(step.x - step.vx * q * 4, step.y - q * 5, 1.4 + q * 3, .9 + q * 2, 0, 0, 6.284); g.fill();
+    }
+    g.restore();
+  }
+
+  // A warm guiding light on the lead traveller, moving on a short arc
+  // below the hand. On arrival it dissolves into the welcome at the door.
+  function waylight(g, x, y, t, dir, strength) {
+    if (strength <= 0) return;
+    const lamp = prop('copper', 12, 18, r => {
+      r(3, 0, 6, 6, '#372034'); r(4, 2, 4, 3, '#e5a24d'); r(1, 6, 10, 11, '#49222a');
+      r(0, 5, 12, 3, '#362030'); r(1, 5, 10, 1, '#ffad49'); r(3, 8, 6, 6, '#fe7a1c');
+      r(4, 8, 4, 6, '#ffd04d'); r(4, 10, 3, 4, '#fff8c4'); r(2, 15, 7, 1, '#e59042');
+    });
+    const px = x + dir * (8 + Math.sin(11 * t) * .85), py = y - 10 + Math.sin(18 * t);
+    R.fxGlow(g, px, py, 10 + Math.sin(t * 7), .66 * strength, 'bronze', { core: .22, soft: 1.45 });
+    g.save(); g.globalAlpha = strength; g.imageSmoothingEnabled = false;
+    g.drawImage(lamp, Math.round(px - 3), Math.round(py - 5), 6, 9);
+    g.restore();
+  }
+
+  // Two overlapping curves of falling water break into beads at the tips.
+  function launchSurf(g, x, y, q, id) {
+    const water = '#94e4dc', high = '#f3ffff';
+    g.save();
+    for (let j = 0; j < 16; j++) {
+      const t = q * 1.3 - (j % 4) * .105;
+      if (t < 0 || t >= 1) continue;
+      const a = j * 2.399 + id, rad = 12 + Math.sqrt(t) * (15 + 3 * (j % 4));
+      const dx = Math.cos(a), dy = Math.sin(a) * .43;
+      const px = x + rad * dx, py = y + rad * dy;
+      const lift = Math.sin(Math.PI * t) * (6 + (j % 5) * 2);
+      g.globalAlpha = Math.min(1, (1 - t) * 2.5);
+      g.fillStyle = water;
+      g.beginPath();
+      g.moveTo(px - dx * 8, py - dy * 8);
+      g.quadraticCurveTo(px - dx * 5, py - lift * .55, px, py - lift);
+      g.quadraticCurveTo(px - dx * 2, py - lift * .2, px + dx * 2, py + 1);
+      g.fill();
+      g.fillStyle = high;
+      g.beginPath(); g.ellipse(px, py - lift, 1.4, 1.9, dx * .6, 0, 6.284); g.fill();
+      g.beginPath(); g.ellipse(px + 2 * dx, py, 3.7, 1.1, dy, 0, 6.284); g.fill();
+    }
+    g.restore();
+  }
+
+  // A brief, broken glint travelling along the actual metal, never a
+  // screen-sized cross over the soldier's face.
+  function steelCatch(g, x, y, q, tone, shield) {
+    const f = Math.sin(Math.PI * Math.sqrt(q));
+    if (f < .02) return;
+    const px = x + (q - .5) * (shield ? 8 : 3);
+    const py = y + (q - .5) * (shield ? 3 : -9);
+    R.fxGlow(g, px, py, 3.7 + f * 2.4, f * .9, tone, { core: .28, soft: 1.45 });
+    A.lineLight(g, c => {
+      c.beginPath();
+      if (shield) c.ellipse(x, y, 6 + q, 7, -.32, q * 2 - 3.1, q * 2 - .68);
+      else { c.moveTo(px - 1.6, py + 4 * f); c.lineTo(px + 1, py - 3.5 * f); }
+    }, 1.1, tone, f);
+  }
+
+  function salute(g, x, y, q, veteran) {
+    if (q < 0 || q >= 1) return;
+    const tone = veteran ? 'gold' : 'steel';
+    const height = 4 + 9 * (1 - (1 - q) ** 3);
+    const k = Math.min(1, 8 * q, (1 - q) * 2.2);
+    A.lineLight(g, c => {
+      c.beginPath();
+      for (let i = 0; i < 2; i++) {
+        const py = y - height - i * 3.8;
+        c.moveTo(x - 4.7, py + 2.6); c.lineTo(x, py); c.lineTo(x + 4.7, py + 2.6);
+      }
+    }, 1.25, tone, k);
+  }
+
+
   const sound = k => { if (typeof Sound !== 'undefined') Sound.play(k); };
   const show = (id, data) => (window.R && R.startCardShow) ? R.startCardShow(id, data) : null;
   // the summoned, as a show carries them: where they stand and when their
@@ -1643,22 +1810,17 @@ if (typeof Sound !== 'undefined' && Sound._VOICES) {
         return { ok: true, x: hx, y: hy, units: units.map(u => u.id),
           msg: 'Willing Hands: three strangers walk up out of the ' + (wood ? 'trees' : 'fields') + ', asking for a roof and a job — +3 villagers.' };
       },
-      // the bundle on a stranger's back, 7×7, at the cast's own density (one world pixel a cell)
       packArt() {
-        if (this._pack) return this._pack;
-        const c = document.createElement('canvas'); c.width = 7; c.height = 7;
-        const x = c.getContext('2d');
-        ['..ooo..', '.oHHMo.', 'oHMMMSo', 'oMMMMSo', 'oSSSSSo', 'oMMMMSo', '.ooooo.'].forEach((row, j) => {
-          for (let i = 0; i < 7; i++) {
-            const col = { o: '#2a1a0c', H: '#c49a62', M: '#8a6236', S: '#5e4020' }[row[i]];
-            if (col) { x.fillStyle = col; x.fillRect(i, j, 1, 1); }
-          }
-        });
-        return (this._pack = c);
+        if (!this._pack) {
+          const strip = document.createElement('canvas');
+          strip.width = 66; strip.height = 24;
+          const g = strip.getContext('2d');
+          for (let i = 0; i < 3; i++) g.drawImage(satchel(i), i * 22, 0);
+          this._pack = strip;
+        }
+        return this._pack;
       },
-      /* (the path and the welcome's ring lie ON THE GROUND — the ground pass,
-         under the strangers' feet and the hall; the packs, the welcome's
-         spark and its motes are in the air over them — the world pass) */
+      // Packs ride with the shoulders. Footprints fade in the ground pass.
       show: {
         ms: 6500, layers: ['ground', 'world'],
         draw(g, s, p, dt, layer) {
@@ -1674,28 +1836,16 @@ if (typeof Sound !== 'undefined' && Sound._VOICES) {
           const stand = u => { const lean = R.workLean ? R.workLean(u) : null; return { wx: (lean ? lean.x : u.x) * TL, foot: (lean ? lean.y : u.y) * TL + TL / 2 - CFG.SPRITE_LIFT }; };
           if (layer === 'ground') {
             R.clipBoard(g, () => {
-              // the short dotted path they take, from the trees to the door,
-              // there while they are on it: a soft bead of silver-pale light
-              // every seven world px, each at its true place (it was a 2px
-              // cell on the art's grain, which read as a pebble in the grass;
-              // and the stone-white 'pale' tone, this small, rims olive on
-              // the meadow — the steel one never does)
-              if (s.t < 3.2) {
-                const fade = s.t < 2.4 ? 1 : 1 - (s.t - 2.4) / 0.8;
-                const pts = (lead && lead.path && lead.path.length) ? [{ x: s.fx, y: s.fy }].concat(lead.path.map(q => ({ x: (q.x != null ? q.x : q[0]) + 0.5, y: (q.y != null ? q.y : q[1]) + 0.5 }))) : [{ x: s.fx, y: s.fy }, { x: s.mx, y: s.my }];
-                const fa = 0.95 * Math.max(0, fade);
-                if (fa > 0.01) {
-                  let acc = 0, next = 3.5;
-                  for (let k = 1; k < pts.length && acc < 40 * TL; k++) {
-                    const a = pts[k - 1], b = pts[k], seg = Math.hypot(b.x - a.x, b.y - a.y) * TL;
-                    while (next <= acc + seg) {
-                      const u = (next - acc) / seg;
-                      R.fxDot(g, a.x * TL + (b.x - a.x) * TL * u, a.y * TL + (b.y - a.y) * TL * u + TL * 0.25, 1.4, fa, 'steel');
-                      next += 7;
-                    }
-                    acc += seg;
-                  }
-                }
+              for (const m of s.units) {
+                const u = live(m.id);
+                if (!u) continue;
+                const { wx, foot } = stand(u);
+                trackSteps(g, s, m, u, wx, foot);
+              }
+              // Light on the doorstep grows as the travellers approach.
+              if (lead) {
+                const reach = Math.max(0, 1 - Math.hypot(lead.x - s.mx, lead.y - s.my) / 6);
+                R.fxGlow(g, s.mx * TL, s.my * TL + 8, 24, reach * Math.min(.68, (1 - p) * 2), 'bronze', { squash: .46, soft: 1.6 });
               }
               // the welcome's ring of gold light, running out round their feet
               for (const m of s.units) {
@@ -1709,7 +1859,7 @@ if (typeof Sound !== 'undefined' && Sound._VOICES) {
             });
             return;
           }
-          const pack = this.packArt();
+          const guide = s.units[0];
           for (const m of s.units) {
             const u = live(m.id);
             if (!u) continue;
@@ -1722,11 +1872,18 @@ if (typeof Sound !== 'undefined' && Sound._VOICES) {
               const prev = s['p' + m.id] || { x: u.x, y: u.y }, mx2 = u.x - prev.x, my2 = u.y - prev.y;
               s['p' + m.id] = { x: u.x, y: u.y };
               const side = Math.abs(mx2) > Math.abs(my2) * 0.6 ? -Math.sign(mx2) : 0, toward = my2 > Math.abs(mx2) * 0.6;
+              const pack = this.packArt(), src = (m.id % 3) * 22;
+              const step = Units.moving(u) ? Math.round(1.15 * Math.sin(16 * s.t + m.id)) : 0;
+              const sx = side || (m.id % 2 ? 1 : -1);
+              g.save();
+              g.imageSmoothingEnabled = false;
               if (toward) {
-                // walking at us the pack is behind them: only its top shows, over a shoulder
-                const sx = (m.id % 2 ? 1 : -1);
-                g.drawImage(pack, 0, 0, 7, 3, Math.round(wx + sx * 4 - 3.5), Math.round(foot - 27), 7, 3);
-              } else g.drawImage(pack, Math.round(wx + side * 5 - 3.5), Math.round(foot - 19));
+                g.drawImage(pack, src, 0, 22, 10, Math.round(wx + sx * 4 - 5), Math.round(foot - 24) + step, 10, 5);
+              } else {
+                g.drawImage(pack, src, 0, 22, 24, Math.round(wx + side * 5 - 5), Math.round(foot - 21) + step, 10, 11);
+              }
+              g.restore();
+              if (m === guide) waylight(g, wx, foot, s.t, -sx, Math.min(1, s.t * 5, (1 - p) * 4));
             } else {
               // the welcome (its ring is on the ground, above): a spark at
               // its heart that shrinks as it goes, and four motes flung clear
@@ -1735,7 +1892,9 @@ if (typeof Sound !== 'undefined' && Sound._VOICES) {
               const q = (s.t - s.joined[m.id]) / 0.45;
               if (q >= 0 && q < 1) {
                 const e = 1 - (1 - q) * (1 - q), k = 1 - q;
-                if (q < 0.6) R.fxSpark(g, wx, foot - 9, 9 * (1 - q / 0.6) + 2, 1 - q / 0.6, 'gold', { diag: true });
+                if (m === guide) waylight(g, wx, foot - e * 6, s.t, 1, k * k);
+                R.fxSpark(g, wx + (m === guide ? 8 : 1), foot - e * 6 - 10, 3.5, k, 'gold');
+                R.fxGlow(g, wx, foot - 7, 6 + 6 * e, k, 'bronze', { soft: 1.4 });
                 for (let j = 0; j < 4; j++) {
                   const th = j * 1.571 + 0.785 + m.id * 0.6, rr = 4 + e * 11;
                   R.fxDot(g, wx + Math.cos(th) * rr, foot - 6 + Math.sin(th) * rr * 0.6 - e * 6, 1.3, k, 'gold');
@@ -1774,7 +1933,7 @@ if (typeof Sound !== 'undefined' && Sound._VOICES) {
         ms: 2000, layers: ['ground', 'world'],
         draw(g, s, p, dt, layer) {
           A.arrive(g, s, layer, 'bronze');
-          if (layer === 'world') spears(g, s, 0.35);
+          if (layer === 'world') spears(g, s, 0.38);
         },
       },
     },
@@ -1847,6 +2006,14 @@ if (typeof Sound !== 'undefined' && Sound._VOICES) {
             // and thinning as they go — smooth strokes at the device's own
             // resolution (A.lineLight), never a row of cells
             const B = R.unitBox(u), hx = u.x * TL, hy = R.frameTop(u.y, B, B) + B * 0.3;
+            // Cold breath curls above the tilted muzzle and breaks away.
+            const wind = Math.sin(u.id * 8.7) > 0 ? 1 : -1;
+            A.lineLight(g, path => {
+              const r = 3 + hq * 12, up = hy - 4 - hq * 14;
+              path.beginPath();
+              path.moveTo(hx + wind * 3, hy - 2);
+              path.bezierCurveTo(hx + wind * r, up + 6, hx - wind * r * .55, up, hx + wind * 8, up - 4);
+            }, 1.3 * (1 - hq) + .4, A.HOWL, .62 * Math.sin(Math.PI * hq));
             for (let w = 0; w < 2; w++) {
               const q = hq * 1.25 - w * 0.3;
               if (q <= 0 || q >= 1) continue;
@@ -2080,7 +2247,7 @@ if (typeof Sound !== 'undefined' && Sound._VOICES) {
             const ST = this.RISE, up = Math.min(1, p / 0.06), down = p < ST + 0.1 ? 1 : Math.max(0, 1 - (p - ST - 0.1) / 0.25);
             if (down > 0) {
               const colTop = top - TL * 3, h = (foot - colTop) * (1 - Math.pow(1 - up, 3));
-              R.fxBeam(g, mid, colTop + h, colTop, sz * TL * 0.5 * (0.15 + 0.85 * down), 0.95 * (0.4 + 0.6 * down), 'steel', { core: 1.2, fade: 0.32, foot: up >= 1 ? 0.5 * down : 0 });
+              R.fxBeam(g, mid, colTop + h, colTop, sz * TL * 0.34 * (0.15 + 0.85 * down), 0.75 * (0.4 + 0.6 * down), 'steel', { core: 1.2, fade: 0.32, foot: up >= 1 ? 0.5 * down : 0 });
             }
             // a ring of the light runs out over the water as the dock stands
             if (p > ST) {
@@ -2092,6 +2259,7 @@ if (typeof Sound !== 'undefined' && Sound._VOICES) {
               const q = (s.t - m.d) / 0.55;
               if (q < 0 || q >= 1) continue;
               const u = live(m.id), x = (u ? u.x : m.x) * TL, y = (u ? u.y : m.y) * TL + TL * 0.25;
+              launchSurf(g, x, y, q, m.id);
               for (const [lag, k] of [[0, 1], [0.18, 0.7]]) {
                 const qq = (q - lag) / (1 - lag);
                 if (qq > 0 && qq < 1) R.fxRing(g, x, y, TL * (0.35 + qq * 0.9) * k, 0.85 * (1 - qq), 'white', { squash: 0.45, css: 2 * (1 - qq * 0.5) });
@@ -2218,15 +2386,7 @@ if (typeof Sound !== 'undefined' && Sound._VOICES) {
             if (!l.hull && t > 0.1 && t < 0.55) {
               const img = R.unitSprite(u), B = R.unitBox(u), D = R.frameBox(u, img, B), x = u.x * TL - D / 2, y = R.frameTop(u.y, B, D);
               const pip = Deck.drawRank(g, x, y, D, u.vet ? 2 : 1, img, true);
-              // its catch of light: a four-point star of the rank's own
-              // light over the pip, flaring and gone (R.fxSpark, smooth —
-              // the pip itself is the pixel badge he will wear). Sized to
-              // the BADGE, in world px: its lower arm reaches down onto the
-              // crown of his head and no further, so the light is on him and
-              // over his head, never a box of light round him (the man's
-              // own pixels are the flash: theFlashIsTheMansOwnPixels)
-              const k = (t - 0.1) / 0.45, f = k < 0.2 ? k / 0.2 : 1 - (k - 0.2) / 0.8;
-              if (pip) R.fxSpark(g, pip.x, pip.y, (3 + 2.5 * f) / R.fxPx(g), Math.min(1, 0.3 + f), u.vet ? 'gold' : 'steel');
+              if (pip) salute(g, pip.x, pip.y, (t - .1) / .45, u.vet);
             }
           }
         },
@@ -2455,10 +2615,7 @@ if (typeof Sound !== 'undefined' && Sound._VOICES) {
     const last = s.units.length ? s.units[s.units.length - 1].d : 0;
     return Array.from({ length: n }, (x, k) => last + 0.18 + k * gap);
   }
-  /* A SPEAR'S GLINT as each one lands — over its head, a four-point star of
-     the tier's own light (R.fxSpark: hair-thin arms tapering to points at
-     the device's own resolution, its hue laid under it so it never reads
-     lime), flaring in and shrinking away over `life` */
+  // A narrow moving highlight along each spearhead.
   function spears(g, s, life, tone) {
     const TL = CFG.TILE;
     tone = tone || 'bronze';
@@ -2469,8 +2626,7 @@ if (typeof Sound !== 'undefined' && Sound._VOICES) {
       if (!u) continue;
       const img = R.unitSprite(u), B = R.unitBox(u), D = R.frameBox(u, img, B);
       const x = u.x * TL + D * 0.22, y = R.frameTop(u.y, B, D) + D * 0.12;
-      const k = q < 0.18 ? q / 0.18 : 1 - (q - 0.18) / 0.82;
-      R.fxSpark(g, x, y, 3 + 7 * k, Math.min(1, 0.35 + k), tone, { diag: true, rot: q * 0.6 });
+      steelCatch(g, x, y + 4, q, tone, false);
     }
   }
 
@@ -2495,6 +2651,19 @@ if (typeof Sound !== 'undefined' && Sound._VOICES) {
       const q = ((s.t * 0.55 + r / 3) % 1);
       A.ring(g, fx, fy, TL * (0.8 + q * 3.6), 30, '190,232,255', 0.7 * (1 - q) * k);
     }
+    // Narrow northern lights spiral into the column in opposing pairs.
+    for (let j = 0; j < 2; j++) {
+      const th = s.t * 3.8 + j * Math.PI;
+      A.lineLight(g, c => {
+        c.beginPath();
+        for (let i = 0; i <= 30; i++) {
+          const v = i / 30, a = th + v * 8;
+          const x = fx + Math.cos(a) * (11 + v * 22);
+          const y = fy - v * 110 + Math.sin(a) * 6;
+          if (i) c.lineTo(x, y); else c.moveTo(x, y);
+        }
+      }, .95, A.COLD, k * .49);
+    }
     A.motes(g, fx, fy, 10, s.t, 7, '220,242,255', k, TL * 0.35, TL * 3.6);
     for (const m of s.units) {
       const q = (s.t - m.d) / Deck.RISE_S;
@@ -2509,14 +2678,7 @@ if (typeof Sound !== 'undefined' && Sound._VOICES) {
     g.restore();
   }
 
-  /* EACH SHIELD CATCHES THE SUN IN TURN (Iron Legion): as each champion
-     lands, a big four-point flare on its shield-arm and a ring of light
-     round the boss — one after another down the ranks, on the muster's own
-     stagger. In the tier's steel light (R.fxSpark / fxRing / fxGlow: smooth,
-     its hue laid under it — cold light merely ADDED over the meadow went
-     mint), drawn at the device's own resolution: the flare's arms taper to
-     points, the ring runs out and thins, the boss's white-hot catch shrinks
-     away in its first beat. */
+  // The same sweep, bent around the boss of each shield.
   function shields(g, s, life, tone) {
     const TL = CFG.TILE;
     tone = tone || 'steel';
@@ -2527,10 +2689,10 @@ if (typeof Sound !== 'undefined' && Sound._VOICES) {
       if (!u) continue;
       const img = R.unitSprite(u), B = R.unitBox(u), D = R.frameBox(u, img, B);
       const x = u.x * TL + D * 0.16, y = R.frameTop(u.y, B, D) + D * 0.56;
-      const k = q < 0.12 ? q / 0.12 : 1 - (q - 0.12) / 0.88, e = 1 - (1 - q) * (1 - q);
+      const e = 1 - (1 - q) * (1 - q);
       if (q < 0.3) R.fxGlow(g, x, y, 7 * (1 - q / 0.3) + 2, 1 - q / 0.3, 'white', { core: 0.5, soft: 1.6 });
       R.fxRing(g, x, y, 4 + e * TL * 0.45, 1 - q, tone, { squash: 0.8, css: 2 * (1 - q * 0.5) });
-      R.fxSpark(g, x, y, 4 + 10 * k, Math.min(1, 0.3 + k), q < 0.3 ? 'white' : tone, { diag: true });
+      steelCatch(g, x, y, q, tone, true);
     }
   }
   /* THE DUST SKIDS OUT from under an engine as it is set down: a short
@@ -2606,7 +2768,8 @@ if (typeof Sound !== 'undefined' && Sound._VOICES) {
     q = q || 0;
     const k = 1 - q;
     R.fxGlow(g, x, cy, TL * (0.26 + 0.1 * q), 0.95 * k + 0.05, A.COLD, { core: 0.42 * k + 0.08, soft: 1.7 });
-    R.fxSpark(g, x, cy, 5 + 7 * k, Math.min(1, 0.4 + k), A.COLD, { diag: true });
+    // A horizontal split widens under the spirit, then closes.
+    A.ring(g, x, y, TL * (.16 + q * .46), 18, A.COLD, k, .36);
     const rr = TL * (0.3 + q * 0.3);
     for (let j = 0; j < 8; j++) {
       const th = j / 8 * 6.283 + 0.39, c = Math.cos(th), sn = Math.sin(th) * 0.6;
@@ -2728,6 +2891,18 @@ if (typeof Sound !== 'undefined' && Sound._VOICES) {
           return { x: q.x * TL + ((h & 15) - 7.5) * 0.4, y: q.y * TL + TL * 0.3 - a * 9, r: 4 + f * 9,
             a: Math.pow(Math.max(0, 1 - f), 0.8) * (a < 0.06 ? a / 0.06 : 1), sq: 0.6 + 0.3 * f };
         }));
+        // Narrow, paired heel strikes appear between the fading hoof clouds.
+        g.save();
+        g.lineWidth = 1.1; g.strokeStyle = '#54352e';
+        for (const q of tr) {
+          const beat = Math.floor(q.t * 18);
+          if (beat % 3) continue;
+          g.globalAlpha = .6 * (1 - (s.t - q.t) / .6);
+          g.beginPath();
+          g.ellipse(q.x * TL + (beat % 2 ? -4 : 4), q.y * TL + TL * .34, 2.1, 1.25, .22, -.4, 3.8);
+          g.stroke();
+        }
+        g.restore();
         for (const q of tr) {
           const a = s.t - q.t, f = a / 0.6, h = (Math.imul(id * 31 + ((q.t * 100) | 0), 0x9e3779b1) >>> 0);
           const bx = q.x * TL, by = q.y * TL + TL * 0.3;

@@ -777,44 +777,8 @@ const R = {
     this.cv.height = Math.round(h * this.dpr);
   },
 
-  // a loose V of little seagull "M" silhouettes, wings flapping out of phase
-  _drawFlock(g, a, ax, ay) {
-    g.fillStyle = ART.PALETTE.ink[1];
-    for (let k = 0; k < a.n; k++) {
-      const bx = ax - a.dir * k * 4.5, by = ay + (k ? ((k & 1) ? 1 : -1) * ((k + 1) >> 1) * 3 : 0) - k * 1.2;
-      const flap = Math.sin(a.t * 9 + k * 1.3) > 0 ? 1.4 : 0;
-      g.fillRect(bx - 2.6, by - flap, 2.6, 1.4);
-      g.fillRect(bx + 0.5, by - flap, 2.6, 1.4);
-      g.fillRect(bx - 0.4, by + 0.4, 1, 1);   // body
-    }
-  },
-  // a tiny characterful animal, mirrored by facing; hops when it wanders
-  _drawCritter(g, a, ax, ay) {
-    const P = ART.PALETTE, f = a.face || 1;
-    const hop = a.state === 'wander' ? Math.max(0, Math.sin((a.t + a.ph) * 7)) * 2
-      : a.state === 'flee' ? 1.2 : 0;
-    const y = ay - hop;
-    const px = (dx, dy, w, h, c) => { g.fillStyle = c; g.fillRect(ax + f * dx - (f < 0 ? w : 0), y + dy, w, h); };
-    if (a.sub === 'rabbit') {
-      px(-2, 0, 4, 3, P.bone[1]);            // body
-      px(1, -2, 2, 3, P.bone[2]);            // head/haunch
-      px(0, -4, 1, 3, P.bone[1]); px(2, -4, 1, 3, P.bone[1]);   // ears
-      px(-3, -1, 1, 1, P.bone[2]);           // white tail puff
-      px(2, -1, 1, 1, P.ink[0]);             // eye
-    } else if (a.sub === 'fox') {
-      px(-3, 0, 5, 2, P.fire[1]);            // body
-      px(2, -2, 3, 3, P.fire[1]);            // head
-      px(3, -4, 1, 2, P.fire[0]);            // ear
-      px(-5, -1, 2, 2, P.fire[1]); px(-6, 0, 1, 1, P.bone[2]);  // bushy white-tipped tail
-      px(4, -1, 1, 1, P.ink[0]);             // eye/snout
-      px(-2, 2, 1, 1, P.ink[1]); px(1, 2, 1, 1, P.ink[1]);      // legs
-    } else {                                 // squirrel
-      px(-1, 0, 3, 3, P.hide[2]);            // body
-      px(1, -2, 2, 2, P.hide[3]);            // head
-      px(-4, -4, 2, 6, P.hide[1]); px(-3, -5, 2, 2, P.hide[2]); // big curled tail
-      px(2, -1, 1, 1, P.ink[0]);             // eye
-    }
-  },
+  _drawFlock(g, a, ax, ay) { WildAmbient.flock(g, a, ax, ay); },
+  _drawCritter(g, a, ax, ay) { WildAmbient.critter(g, a, ax, ay); },
 
   // The shared grass floor: a flat green fill plus a sparse, near-tone felt grain
   // whose positions come from a fully-mixed hash of the tile's world (x,y) —
@@ -1199,6 +1163,7 @@ const R = {
     if (typeof Bld !== 'undefined' && Bld.at && Bld.at(x, y)) return;
     if (t === T.GRASS && G.wearLevel(x, y) >= 2) return;   // nothing lies long on a trodden path
     const clump = this.landClump(x, y);
+    if (t === T.GRASS && (!window.Assets || !Assets.hasTerrainArt(t))) MeadowArt.scatter(g, this, x, y, terr, clump);
     if (clump < LAND.DECAL_GATE) return;              // the empty ground between patches
     const lush = (clump - LAND.DECAL_GATE) / (1 - LAND.DECAL_GATE);
 
@@ -1837,7 +1802,7 @@ const R = {
     if (this._oreCarries(x, y, terr))
       return { pile: 1, wx: x * TL + (TL >> 1) + ((h >>> 5) % 5) - 2,
                wy: y * TL + 24 + ((h >>> 11) % (TL - 24)),
-               stone: slabs[(h >>> 3) % slabs.length] };
+               stone: MineralArt.pile(slabs, h) };
     /* …AND EVERY OTHER DEPOSIT TILE CARRIES LOOSE STONE (the same report as
        9c, one iteration on, with a photograph: a villager swinging a pick at
        bare meadow — "it's not clear that it's chopping stone"). The sprinkle
@@ -2546,16 +2511,24 @@ const R = {
     // the undergrowth lays a faint core where it meets the ground, no crown's shadow
     if (t.under) { ell(wx + 1, wy + 1, Math.min(7, (root >> 1) + 1), 1, LAND.TREE_SHADE_CORE * 0.6, false); return; }
     if (!t.snag) {
-      const rx = Math.min(22, Math.round(W * 0.4)), ry = Math.max(2, Math.min(5, Math.round(rx * 0.3)));
+      // Shallow, broken penumbra follows the crown away from the light.
+      const rx = Math.min(22, Math.round(W * 0.43)), ry = Math.max(2, Math.min(5, Math.round(rx * 0.31)));
+      ell(wx + Math.round(W * 0.15), wy + 1, rx + 2, Math.min(5, ry + 1), 0.13, true);
       ell(wx + Math.round(W * 0.07), wy + Math.min(2, 4 - ry + 2), rx, ry, LAND.TREE_SHADE, true);
     }
     ell(wx + 1, wy + 1, Math.min(12, (root >> 1) + 2), 2, LAND.TREE_SHADE_CORE, false);
+    if (!t.snag && t.kind !== 'snag' && t.kind !== 'wither' && t.kind !== 'krumm')
+      MeadowArt.roots(g, wx, wy, W, rnd);
   },
   // one tree, stone or snag of the stream — the bake's, the repaint's and the
   // occlusion's (R.occludeByTrees) one drawing, so the three agree pixel for pixel
   _stampOne(g, t, fG) {
     // a DEPOSIT STONE rides the same y-sorted stream as the trees
-    if (t.stone) { const st = this.treeHue(t.stone, t.wx, t.wy); g.drawImage(st, t.wx - (st.width >> 1), t.wy - st.height); return; }
+    if (t.stone) {
+      const st = this.treeHue(t.stone, t.wx, t.wy);
+      g.drawImage(st, t.wx - (st.width >> 1), t.wy - st.height);
+      return;
+    }
     if (t.floor) { this._stampFloor(g, t); return; }
     const art = this.treePic(t);
     if (t.snag) {
@@ -2697,7 +2670,9 @@ const R = {
      cool washes R.hueTint lays, kept per piece and step. */
   _hueArt: new WeakMap(),
   treeHue(art, wx, wy) {
-    if (!art || !(LAND.HUE_AMP > 0)) return art;
+    if (!art) return art;
+    art = MeadowArt.canopy(art);
+    if (!(LAND.HUE_AMP > 0)) return art;
     const TL = CFG.TILE, S0 = LAND.HUE_STEPS, mid = (S0 - 1) / 2;
     const step = Math.min(S0 - 1, (this.hueAt(wx / TL, (wy - 0.5) / TL) * S0) | 0);
     const a = (step - mid) / mid * LAND.HUE_AMP;
@@ -5855,7 +5830,9 @@ const R = {
            window onto the grass between them. The top is never torn: that is
            the summit, and a piece that needed one torn was refused at load. */
         const tear = Math.max(2, Math.min(TEARMAX, Math.round(Math.min(pc.w, pc.h) * 0.17)));
-        const bad = q.p.kind === 'fill' ? fillCut : banned, allow = q.p.kind === 'fill' ? MTN.CUT_ALLOW_FILL : MTN.CUT_ALLOW_BAN;
+        // The outer hills need the same support under their ragged feet
+        // as the fill. A steep face can overhang north, never across a pass.
+        const bad = q.p.kind === 'fill' ? fillCut : (x,y) => banned(x,y) || !honest(x,y), allow = q.p.kind === 'fill' ? MTN.CUT_ALLOW_FILL : MTN.CUT_ALLOW_BAN;
         const cutAway = new Uint8Array(pc.w * pc.h), tileCut = new Map();
         let anyCut = false;
         const cutAt = (wx, wy) => {
@@ -6012,6 +5989,7 @@ const R = {
        which is why this is built BEFORE the wood is stamped: the strips are
        shared canvases, and composited after the stamp the contract measured
        tree crowns south of a fill piece as rock standing on the meadow. */
+    const apron = HighlandArt.range(strips, bx0, by0, cw, ch, terrK);
     for (const st of rockStrips) g.drawImage(st.c, st.x - bx0, st.y - by0);
     /* THE WOOD IN FRONT. Trees standing south of a piece's foot are nearer
        the camera than it is, so they draw over it; trees behind stay hidden.
@@ -6034,7 +6012,7 @@ const R = {
         g2.restore();
       }
     }
-    return { c, x: bx0, y: by0, cover, kind: 'chain', box: r.box, strips, hits };
+    return { c, x: bx0, y: by0, cover, kind: 'chain', box: r.box, strips, hits, apron };
   },
 
   drawMtnRegion(r) {
@@ -6998,6 +6976,8 @@ const R = {
     this._bake = null; this._bakeDue = false;    // a full bake supersedes any plan
     this.holdBake = false;                       // …and any hold: this world is baked now
     this._repaintQ = null;                       // …and any queued repaint tail with it
+    this._tierQ = null;                          // …and every terrace, painted in place now
+    if (typeof Tiers !== 'undefined' && Tiers.deferDone) Tiers.deferDone();
     for (const step of this._bakeSteps()) step();
   },
   /* THE BENCH'S RE-DERIVE (js/dev.js, the ?dev=1 Land bench — LAND_REFRESH.md
@@ -7038,6 +7018,14 @@ const R = {
     if (!this._bake) {
       if (!this._bakeDue || this.holdBake) return false;
       this._bakeDue = false;
+      /* (build 277) THE TERRACES IN VIEW FIRST (operator, on the smoothness gate's hold: "Very few
+         terraces appear in the first screen, can you restructure the load so only terraces in view
+         get painted first, the rest outside the field of view are painted second"): a sliced bake —
+         a founded world's, behind the plaque — paints only the cliff tiles round the opening view
+         (Tiers.deferFrom); the rest wait in R._tierQ and are painted after the world opens, nearest
+         the view first, a few a frame (tickRepaint), each its own square through the exact repaint */
+      this._tierQ = null;
+      if (typeof Tiers !== 'undefined' && Tiers.deferFrom && S && S.map && S.map.tiered) Tiers.deferFrom(this.viewTiles());
       this._bake = { steps: this._bakeSteps(), i: 0 };
     }
     const b = this._bake, t0 = performance.now();
@@ -7045,8 +7033,47 @@ const R = {
       b.steps[b.i++]();
       if (performance.now() - t0 >= budgetMs) break;
     }
-    if (b.i >= b.steps.length) { this._bake = null; return false; }
+    if (b.i >= b.steps.length) {
+      this._bake = null;
+      const later = typeof Tiers !== 'undefined' && Tiers.deferDone ? Tiers.deferDone() : null;
+      if (later && later.length) this.queueTiers(later);
+      return false;
+    }
     return true;
+  },
+  // the cliff tiles a sliced bake left for later, nearest the view first
+  queueTiers(list) {
+    const v = this.viewTiles(), cx = (v.x0 + v.x1) / 2, cy = (v.y0 + v.y1) / 2;
+    list.sort((a, b) => ((a[0] - cx) ** 2 + (a[1] - cy) ** 2) - ((b[0] - cx) ** 2 + (b[1] - cy) ** 2));
+    this._tierQ = (this._tierQ || []).concat(list);
+    this._tierT0 = performance.now(); this._tierLast = 0;
+  },
+  /* THE OPENING IS LEFT TO THE OPENING (the gate's frame time while a world opens): the queued
+     terraces wait TIER_WAIT_MS, then go one every TIER_PACE_MS — and a queued tile the view comes
+     to is painted at once, two a frame at most, so a pan never meets a cliff still unpainted */
+  TIER_WAIT_MS: 6000,
+  TIER_PACE_MS: 150,
+  _tickTiers() {
+    const q = this._tierQ; if (!q || !q.length) { this._tierQ = null; return false; }
+    const now = performance.now(), v = this.viewTiles();
+    let n = 0;
+    for (let i = 0; i < q.length && n < 2; i++) {
+      const x = q[i][0], y = q[i][1];
+      if (x >= v.x0 - 1 && x <= v.x1 + 1 && y >= v.y0 - 1 && y <= v.y1 + 1) { this.drawTilesAt(q.splice(i--, 1), true, true); n++; }
+    }
+    if (!n && q.length && now - (this._tierT0 || 0) >= this.TIER_WAIT_MS && now - (this._tierLast || 0) >= this.TIER_PACE_MS) {
+      this.drawTilesAt([q.shift()], true, true); this._tierLast = now;
+    }
+    if (!q.length) this._tierQ = null;
+    return !!this._tierQ;
+  },
+  _drainTiers() {
+    const q = this._tierQ;
+    if (!q || !q.length) { this._tierQ = null; return false; }
+    const t = q.shift();
+    if (!q.length) this._tierQ = null;
+    this.drawTilesAt([t], true, true);      // its own square: the ground under it never changed
+    return !!this._tierQ;
   },
 
   /* REPAINT A TILE AND ITS RING, GROUND FIRST THEN DECALS. A tile's own look
@@ -7153,19 +7180,23 @@ const R = {
     return !!this._repaintQ;
   },
   tickRepaint(budgetMs) {
-    if (!this._repaintQ || this._groundHold) return false;   // (a falling hall's ground waits — R.groundHeld)
+    if ((!this._repaintQ && !this._tierQ) || this._groundHold) return false;   // (a falling hall's ground waits — R.groundHeld)
+    if (!this.terrainCache) return false;
     const t0 = performance.now();
-    let more = true;
+    let more = !!this._repaintQ;
     while (more && performance.now() - t0 < budgetMs) more = this._drainRepaint(LAND.REPAINT_CHUNK);
-    return more;
+    // the terraces a sliced bake left for later: paced, and at once where the view comes to them
+    if (this._tierQ && !this._repaintQ) this._tickTiers();
+    return more || !!this._tierQ;
   },
   flushRepaint() {
     // drained in the SAME slices the live path uses, so what the contract
     // measures is what the player actually gets
     while (this._drainRepaint(LAND.REPAINT_CHUNK)) { /* to the last tile */ }
+    while (this._drainTiers()) { /* to the last terrace */ }
   },
 
-  drawTilesAt(list, isTail) {
+  drawTilesAt(list, isTail, boxOnly) {
     if (!this.terrainCache || !list || !list.length) return;
     const moved = this.waterDirty();
     const movedH = this.hillsDirty();        // a quarried knot repaints whole
@@ -7198,7 +7229,9 @@ const R = {
     const W = CFG.W, ground = new Set(), deco = new Set();
     for (const [x, y] of list) {
       // …one ring further NORTH where a tall wood stands within two (groundNorth)
-      const GR = this.groundRing(x, y, terr), DR = GR + 1, GN = this.groundNorth(x, y, terr);
+      /* boxOnly (a terrace a sliced bake left for later, R._drainTiers): nothing on the map changed, so
+         only the tile's own square is reset, and what reaches into it from a tile round it is laid again */
+      const GR = boxOnly ? 0 : this.groundRing(x, y, terr), DR = GR + 1, GN = boxOnly ? 0 : this.groundNorth(x, y, terr);
       for (let oy = -DR - GN; oy <= DR; oy++) for (let ox = -DR; ox <= DR; ox++) {
         const nx = x + ox, ny = y + oy;
         if (!MapGen.inB(nx, ny)) continue;
@@ -7548,6 +7581,8 @@ const R = {
     this._gSel = new Map(); this._gSelB = new Map();             // …nor a ring's snap (R.GRING: reused ids start afresh)
     if (window.GoldFX && GoldFX.forget) GoldFX.forget();         // …nor a pop waiting to be drawn (js/goldfx.js)
     this._repaintQ = null;                                       // …nor a half-drained repaint tail
+    this._tierQ = null;                                          // …nor a terrace left for later
+    if (typeof Tiers !== 'undefined' && Tiers.deferDone) Tiers.deferDone();
     // pre-render the full terrain layer once — or mark it due, when the
     // caller has somewhere better to spend the wait (see deferBake)
     this._bakeDue = false; this.holdBake = false;   // a founding starts unheld; Screens holds it when it waits for art
@@ -8828,7 +8863,7 @@ const R = {
      lattice slot names (`pv`, forest v3), or the old position hash for an
      item laid before v3 (a snag's tree read through an older layout) */
   treePic(t) {
-    return Assets.treePiece(t.kind, t.tier || t.pickRr, t.pv != null ? t.pv : (t.wx * 73856093 ^ t.wy * 19349663) >>> 0);
+    return HearthTrees.paint(Assets.treePiece(t.kind, t.tier || t.pickRr, t.pv != null ? t.pv : (t.wx * 73856093 ^ t.wy * 19349663) >>> 0), t);
   },
   _treeArt(t) {
     const rev = Assets.treesRev, k = LAND.TREE_MUTE;
@@ -8944,6 +8979,53 @@ const R = {
       g.save(); g.beginPath(); g.rect(x0, y0, x1 - x0, y1 - y0); g.clip(); lay(g); g.restore();
       return true;
     }
+    /* THROUGH A CLIP SHAPED LIKE HIM (build 276 — the operator: "especially
+       with higher number of units / armies, I see them stutter"). The scratch
+       below cost two scratch canvases, a mask and three canvas-to-canvas
+       copies a man, every frame: with thirty soldiers beside a wood the world
+       pass measured 24-27 ms on a 4x-slowed phone, 5.8 with the wood not laid
+       over them at all. His frame's opaque pixels are row runs (R.runsOf,
+       found when the strip is installed — Assets.setUnitFrames — or once by
+       a read here), and each run becomes a rect in DEVICE pixels, its edges
+       rounded as nearest-neighbour sampling rounds them, so the clip is
+       pixel-aligned and lays the trees exactly where the destination-in mask
+       did; the shadow at his feet is the same ellipse. The trees are then
+       laid on the world itself, inside that clip: 8.1-8.7 ms. A picture that
+       cannot be read (a page from disk without file access) keeps the
+       scratch. */
+    const img = mask.img, rr = img && this.runsOf(img);
+    if (rr) {
+      const a = m.a, d = m.d, e = m.e, f = m.f, cw = g.canvas.width, ch = g.canvas.height;
+      const bx0 = Math.max(0, Math.round(a * x0 + e)), bx1 = Math.min(cw, Math.round(a * x1 + e));
+      const by0 = Math.max(0, Math.round(d * y0 + f)), by1 = Math.min(ch, Math.round(d * y1 + f));
+      if (bx1 <= bx0 || by1 <= by0) return false;
+      const P = new Path2D(), sx = mask.w / rr.w, sy = mask.h / rr.h, off = rr.off, xs = rr.xs;
+      let any = false;
+      for (let y = 0; y < rr.h; y++) {
+        const o0 = off[y], o1 = off[y + 1];
+        if (o0 === o1) continue;
+        const ry0 = Math.round(d * (mask.y + y * sy) + f), ry1 = Math.round(d * (mask.y + (y + 1) * sy) + f);
+        if (ry1 <= ry0 || ry1 <= by0 || ry0 >= by1) continue;
+        for (let k = o0; k < o1; k += 2) {
+          const rx0 = Math.round(a * (mask.x + xs[k] * sx) + e), rx1 = Math.round(a * (mask.x + xs[k + 1] * sx) + e);
+          if (rx1 > rx0) { P.rect(rx0, ry0, rx1 - rx0, ry1 - ry0); any = true; }
+        }
+      }
+      const sh = mask.shadow;
+      if (sh) {
+        const cx = a * sh.x + e, cy = d * sh.y + f, rx = Math.abs(a) * sh.rx, ry = Math.abs(d) * sh.ry;
+        if (rx > 0 && ry > 0) { P.moveTo(cx + rx, cy); P.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); any = true; }
+      }
+      if (!any) return false;
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.beginPath(); g.rect(bx0, by0, bx1 - bx0, by1 - by0); g.clip();
+      g.clip(P);
+      g.setTransform(m);
+      lay(g);
+      g.restore();
+      return true;
+    }
     const cw = g.canvas.width, ch = g.canvas.height;
     const dx0 = Math.max(0, Math.floor(Math.min(m.a * x0, m.a * x1) + m.e)), dx1 = Math.min(cw, Math.ceil(Math.max(m.a * x0, m.a * x1) + m.e));
     const dy0 = Math.max(0, Math.floor(Math.min(m.d * y0, m.d * y1) + m.f)), dy1 = Math.min(ch, Math.ceil(Math.max(m.d * y0, m.d * y1) + m.f));
@@ -9010,8 +9092,49 @@ const R = {
      Asked by the taps (UI.treeTap), the hover and the cursor (js/feel.js);
      a picture's own pixels, as R.unitHit is for a man. */
   _alphaMask: new WeakMap(),
+  /* A PICTURE'S OPAQUE PIXELS AS ROW RUNS (build 276): {w, h, off, xs} —
+     row y's runs are xs[off[y] .. off[y+1]) in [x0, x1) pairs, alpha > 127
+     (_artAlpha's own threshold). A unit frame carries its runs from its
+     install (Assets.setUnitFrames reads the strip once, on a CPU scratch);
+     anything else is read once here. Null where it cannot be read. */
+  runsFrom(d, stride, x0, w, h) {
+    const off = new Uint16Array(h + 1), tmp = [];
+    for (let y = 0; y < h; y++) {
+      off[y] = tmp.length;
+      const row = (y * stride + x0) * 4 + 3;
+      let x = 0;
+      while (x < w) {
+        while (x < w && d[row + x * 4] <= 127) x++;
+        if (x >= w) break;
+        const s = x;
+        while (x < w && d[row + x * 4] > 127) x++;
+        tmp.push(s, x);
+      }
+    }
+    off[h] = tmp.length;
+    return { w, h, off, xs: Int16Array.from(tmp) };
+  },
+  runsOf(img) {
+    if (!img || !img.width || !img.height) return null;
+    if (img._cfRuns !== undefined) return img._cfRuns;
+    let r = null;
+    try {
+      let c = img;
+      if (!img.getContext) { c = document.createElement('canvas'); c.width = img.width; c.height = img.height; c.getContext('2d').drawImage(img, 0, 0); }
+      r = this.runsFrom(c.getContext('2d').getImageData(0, 0, img.width, img.height).data, img.width, 0, img.width, img.height);
+    } catch (e) { r = null; }                         // tainted (a page from disk)
+    try { img._cfRuns = r; } catch (e) {}
+    return r;
+  },
   _artAlpha(c, x, y) {
     if (x < 0 || y < 0 || x >= c.width || y >= c.height) return false;
+    // a unit's frame shares the one read the wood's relay makes of it (runsOf)
+    const rr = c._cfRuns || (c._cfFrame && c._cfRuns === undefined ? this.runsOf(c) : null);
+    if (rr) {                                          // a frame installed with its runs: no read at all
+      const xs = rr.xs, o1 = rr.off[y + 1];
+      for (let k = rr.off[y]; k < o1; k += 2) { if (x < xs[k]) return false; if (x < xs[k + 1]) return true; }
+      return false;
+    }
     let m = this._alphaMask.get(c);
     if (m === undefined) {
       m = null;
@@ -9038,7 +9161,8 @@ const R = {
         if (t.wy <= bwy) continue;
         const art = this._treeArt(t);
         if (!art) continue;
-        if (this._artAlpha(art, Math.floor(px) - (t.wx - (art.width >> 1)), Math.floor(py) - (t.wy - art.height))) { best = { x, y }; bwy = t.wy; }
+        // Crown variations are visual only. Orders use the catalogue mask.
+        if (this._artAlpha(art._cfHit || art, Math.floor(px) - (t.wx - (art.width >> 1)), Math.floor(py) - (t.wy - art.height))) { best = { x, y }; bwy = t.wy; }
       }
     }
     return best;
@@ -9242,10 +9366,26 @@ const R = {
      back: the rect is copied to a scratch and its alpha raised to the eighth power by laying it on itself three times
      with destination-in (a translucent pixel gone, 0.5 → 0.004; an opaque one untouched). A flat world lays the rect
      as ever, byte for byte. The 9-argument draw: the V4 hook lays its ground only under a whole-cache draw. */
+  _washUnder(sx, sy, sw, sh) {
+    const m = S.map, el = m.elev; if (!el) return false;
+    const pp = typeof Tiers !== 'undefined' && Tiers._prep ? Tiers._prep() : null;
+    const TL = CFG.TILE, W = CFG.W, H = CFG.H, terr = m.seenTerrain || m.terrain;
+    const x0 = Math.max(0, Math.floor(sx / TL)), y0 = Math.max(0, Math.floor(sy / TL));
+    const x1 = Math.min(W - 1, Math.floor((sx + sw - 1) / TL)), y1 = Math.min(H - 1, Math.floor((sy + sh - 1) / TL));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const i = y * W + x;
+      if (el[i] || terr[i] === T.MOUNTAIN || (pp && pp.busy && pp.busy[i])) return true;
+    }
+    return false;
+  },
   relayCache(g, sx, sy, sw, sh) {
     const C = this.terrainCache;
     if (!C || sw <= 0 || sh <= 0) return;
-    if (!(S && S.map && S.map.tiered)) { g.drawImage(C, sx, sy, sw, sh, sx, sy, sw, sh); return; }
+    /* (build 277) only where the terraces' wash lies: on the low ground's open tiles (elevation 0, no
+       cliff near — Tiers._prep's busy tiles) the cache holds nothing of a tier, so it is laid straight
+       back as on a flat world. The relay (five copies of the rect) for every gatherer in view on every
+       terraced world was the smoothness gate's +0.1 ms a frame */
+    if (!(S && S.map && S.map.tiered) || !this._washUnder(sx, sy, sw, sh)) { g.drawImage(C, sx, sy, sw, sh, sx, sy, sw, sh); return; }
     let s = this._relayC;
     if (!s) { s = this._relayC = document.createElement('canvas'); s.width = s.height = 1; this._relayG = s.getContext('2d'); }
     if (s.width < sw || s.height < sh) { s.width = Math.max(s.width, sw); s.height = Math.max(s.height, sh); }
@@ -10079,7 +10219,7 @@ const R = {
      killing ground is not a row of identical deer. Under it a small HARD
      contact shadow, cut in whole world pixels from the frame's own opaque
      extent (never a soft ellipse — every other mark on the ground is
-     drawn in hard steps), and on fresh meat a small dark stain; the bones
+     drawn in hard steps), and on fresh meat a red pool with a drying edge; the bones
      lie on bare ground. */
   _carcassFoot: new WeakMap(),
   carcassFoot(fr) {
@@ -10097,12 +10237,12 @@ const R = {
     this._carcassFoot.set(fr, m);
     return m;
   },
-  drawCarcass(g, c, art) {
-    const TL = CFG.TILE, st = this.carcassStage(c), fr = art[st];
+  drawCarcass(g, c, art, fall = null) {
+    const TL = CFG.TILE, st = this.carcassStage(c), fr = Wildlife.has(c.kind) ? Wildlife.body(c,st) : art[st];
     if (!fr) return;
     const B = (Assets.UNIT_BOX && Assets.UNIT_BOX[c.kind]) || TL, F = fr.width, k = B / F;
     const x0 = Math.round(c.x * TL - B / 2), y0 = Math.round(this.frameTop(c.y, B, B));
-    const flip = ((Math.floor(c.x * 7) * 73 + Math.floor(c.y * 7) * 19) & 1) === 1;
+    const flip = !Wildlife.has(c.kind) && ((Math.floor(c.x * 7) * 73 + Math.floor(c.y * 7) * 19) & 1) === 1;
     const m = this.carcassFoot(fr);
     const bl = flip ? F - m.x1 : m.x0, br = flip ? F - m.x0 : m.x1;
     const cx = x0 + (bl + br) / 2 * k, cy = y0 + m.y1 * k - 1;
@@ -10114,8 +10254,16 @@ const R = {
         if (w > 0) g.fillRect(Math.round(ex - w), Math.round(ey + dy), 2 * w, 1);
       }
     };
-    if (st < 2) ell(cx + (flip ? 2 : -2), cy + 1, rx * (st ? 0.7 : 0.85), ry * 1.3, st ? 'rgba(70,16,12,0.34)' : 'rgba(92,20,14,0.36)');
-    ell(cx, cy, rx, ry, 'rgba(18,14,8,0.30)');
+    // Lay the shadow first. The stain spreads beneath the falling body
+    // and remains tied to its actual foot, even when a bear rolls over.
+    const progress = fall ? Math.min(1, (fall.t - .32) / .35) : 1;
+    if (progress <= 0) return;
+    ell(cx, cy, rx, ry * .8, 'rgba(18,14,8,' + .24 * progress + ')');
+    if (st < 2 && Wildlife.has(c.kind) && (!window.BattleFX || (BattleFX.ON && !BattleFX.wetAt(c.x,c.y)))) {
+      const seed = Math.imul(Math.floor(c.x * 97), 31) ^ Math.floor(c.y * 113);
+      Wildlife.blood(g, c.kind, cx, cy, seed, st === 1, progress);
+    }
+    if (fall) return;
     if (flip) {
       g.save(); g.translate(x0 + B, y0); g.scale(-1, 1);
       g.drawImage(fr, 0, 0, B, B); g.restore();
@@ -11222,8 +11370,12 @@ const R = {
     // monument's own art (tests/wonder.mjs)
     if (b.key === 'wonder')
       return stage < 2 ? Sprites.misc['wonderBuild' + (stage + 1)] : this.bldSprite(b, tgt);
-    if (b.key === 'dock' && Sprites.dockBuildFace)
-      return this.dockPic(Sprites.dockBuildFace[Bld.dockShore(b)][stage], b);
+    if (b.key === 'dock' && Sprites.dockBuildFace) {
+      const side = Bld.dockShore(b);
+      const sprite = typeof DockWorks === 'undefined' ? Sprites.dockBuildFace[side][stage]
+        : DockWorks.face(b, tgt, stage, side);
+      return this.dockPic(sprite, b, side);
+    }
     if (Sprites.misc[b.key + 'Build1'] && !this.ownStage(b.key, tgt, stage))
       return Sprites.misc[b.key + (up ? 'Up' : 'Build') + (stage + 1)];
     // a fortification's bldSprite is its auto-tiled mask — the wrong picture
@@ -12241,6 +12393,10 @@ const R = {
       hot: live && st.phase === 'down' ? Math.max(0, 1 - st.t / D.DOWN_S) : 0,
       smoke: D ? D.SMOKE : 1,
     });
+    if (live && Deck.ironShower) {
+      const hit = st.phase === 'down';
+      Deck.ironShower(g, this.cardStarPath(sky), hit ? st.t : st.t / D.FALL_S, hit, this.cam.z * this.dpr);
+    }
     this.cardStarFlash(g, dt, sky);
     if (!live && !sky.trail.length && !sky.shed.length && !sky.debris.length && !sky.smoke.length && sky.flashT == null &&
         !(sky.burnT != null && sky.burnT < this.CARD_STAR.burnS) &&
@@ -16641,7 +16797,7 @@ const R = {
   // terraform job → sheet pose (bridgeup reinforces a span: same craft)
   TERRA_POSE: { dig: 'dig', bridge: 'bridge', bridgeup: 'bridge', clear: 'clear', mound: 'mound' },
   TERRA_POSES: { dig: 1, bridge: 1, clear: 1, mound: 1 },
-  sheetFrames(u) {
+  sheetFrames(u, raw = false) {
     // the variant key first, then the kind's own plain slot (a villager
     // with no tiered art yet falls through to the procedural cast below)
     const key = this.unitArtKey(u);
@@ -16735,7 +16891,8 @@ const R = {
       }
       if (!sited) face = this.AWAY_TO_FRONT[face] || face;
     }
-    const d = ua.dirs[face] || ua.dirs.s;
+    let stripFace = ua.dirs[face] ? face : 's';
+    let d = ua.dirs[stripFace];
     if (!d) return null;
     // the sheet's own pose first; a missing pose borrows sensibly
     // (fight falls to walk — motion — and gather-ish poses to idle)
@@ -16743,6 +16900,20 @@ const R = {
     // a boar's head-down tusk thrust is the same body as its charge)
     let fr = d[pose] || (pose === 'fight' && d.charge) ||
       ((pose === 'fight' || pose === 'charge') ? d.walk : d.idle) || d.walk || d.idle || null;
+    // The shipped lancer and trebuchet art leads its file labels by one
+    // and three octants. Use the actual strip's strike timing, but leave
+    // world heading, hit masks and external sheets on their original keys.
+    if (!raw && fr && fr._shipped && (u.kind === 'lancer' || u.kind === 'trebuchet')) {
+      const offset = u.kind === 'lancer' ? 1 : 3;
+      const source = this.FACE8[(this.FACE8.indexOf(face) + 8 - offset) % 8];
+      const bank = ua.dirs[source];
+      const action = fr === d.walk ? 'walk' : fr === d.idle ? 'idle' : pose;
+      if (bank && bank[action] && bank[action]._shipped) {
+        stripFace = source;
+        d = bank;
+        fr = bank[action];
+      }
+    }
     /* A HULL ON FIRE SAILS ON FIRE (build 167, the operator: "design the
        sprites for fighting and being attacked (fires), and sinking"): a
        warship that has lost HULL_BURN_AT of its timbers shows its own
@@ -16762,11 +16933,17 @@ const R = {
     if (fr && fr === d[pose] && (pose === 'fight' || pose === 'guard') &&
         window.BattleFX && BattleFX.pickStrike) {
       // the facing the strips really came from (a missing facing borrows the south's)
-      const ps = BattleFX.pickStrike(u, d, fr, pose, ua.dirs[face] ? face : 's', this._sheetKey);
+      const ps = BattleFX.pickStrike(u, d, fr, pose, stripFace, this._sheetKey);
       if (ps && ps.fr) { fr = ps.fr; this._strikeK = ps.k; this._strikeWind = !!ps.wind; }
     }
     this._sheetPose = (fr && fr === d.idle) ? 'idle' : pose;   // what actually resolved (for the idle tempo)
-    this._sheetFace = face;                                      // the facing that resolved (probes, tests)
+    this._sheetFace = face;
+    // The pack's PNGs remain the source of selection masks and registration.
+    // Resolve coat and gait only for drawing, never on a raw hit test.
+    if (!raw && fr && fr._shipped && Wildlife.has(u.kind)) {
+      const phase = pose === 'walk' || pose === 'charge' ? this.walkPhase(u) : 0;
+      return Wildlife.sheet(u, ua, face, pose, phase);
+    }
     /* A STATIONARY POSE BORROWED FROM THE WALK IS HELD, NOT PLAYED (the
        stuck-cow report: her graze sheets ship after the generation reset,
        and until then a standing cow cycling her walk read as "walking
@@ -16778,7 +16955,7 @@ const R = {
     return fr;
   },
   HULL_BURN_AT: 0.5,                 // a warship below half its timbers burns (sheetFrames)
-  sheetUnit(u) { return !!this.sheetFrames(u); },
+  sheetUnit(u) { return !!this.sheetFrames(u, true); },
   /* the square box a unit's sprite draws into, in world px. CFG.TILE for
      the whole cast; a character-class kind may declare a bigger one
      (Assets.UNIT_BOX — the bear's 48) at the same exact 2:1 sheet
@@ -16998,7 +17175,7 @@ const R = {
     const s = B / TL, cy = u.y - lift - (s - 1) / 2;
     const d = Math.hypot(u.x - wx, cy - wy) / s;
     if (d > 1.2) return d;                                  // nowhere near its box
-    const img = this.unitSprite(u), m = this._unitMask(img);
+    const img = this.unitSprite(u, true), m = this._unitMask(img);
     if (!m) return d;
     // the frame's own pixel under the finger, in the box R.draw blits it to
     // (a frame bigger than the kind's walk frame draws in its own bigger box — R.frameBox)
@@ -17088,13 +17265,14 @@ const R = {
     if (k < 0.05) return null;
     return { up: up > 0, k, vx: m.vx / vl, stride: up > 0 ? 1 + (C.upStride - 1) * k : 1 + (C.downStride - 1) * k };
   },
-  unitSprite(u) {
+  unitSprite(u, hitTest = false) {
     /* CHARACTER-CLASS PNG SHEETS (Assets.unitArt — animals first, the
        villagers later): 8 directions × real frame counts, preferred over
        the procedural sheet PER LOOKUP — a kind shipping only its south
        walk still falls back everywhere else, and deleting the PNGs
        restores the procedural cast untouched. */
-    const fr2 = this.sheetFrames(u);
+    const fr2 = this.sheetFrames(u, hitTest);
+    if (fr2 && fr2._wild) return Wildlife.current(u, fr2);
     if (fr2 && fr2.length) {
       if (this._sheetHold) return fr2[0];   // standing on borrowed walk legs: hold the stance
       // a synced strike: the impact frame on the blow (js/battlefx.js)
@@ -17476,27 +17654,9 @@ const R = {
     }
     // ---- the tile pass: drifting sparkle, foam dots, ripples, the one fish ----
     const tB = prof ? performance.now() : 0;
-    /* WHICH FISH, AND WHEN. Up to FISH_N leaps per FISH_EVERY seconds. The
-       epoch picks them out of the good fishing water that is ON SCREEN at
-       the moment it turns over — picking from the whole map is what made
-       the fish invisible — and gives each its own offset inside the epoch
-       so they never leap together. Everything else ripples. */
     const every = Math.max(1, +LAND.FISH_EVERY || 14);
     const ep = Math.floor(t0 / every);
-    if (ep !== this._fishEpoch) {
-      this._fishEpoch = ep;
-      const all = this.fishSpots();
-      const seen = all.filter(s => s[0] * TL >= vx0 && s[0] * TL <= vx1 && s[1] * TL >= vy0 && s[1] * TL <= vy1 && G.visibleAt(s[0], s[1]));
-      const from = seen.length ? seen : all;
-      const want = from.length ? Math.max(1, Math.min(LAND.FISH_N | 0 || 1, from.length)) : 0;   // no water worth fishing: no leap (a held, unbaked world has no spots yet)
-      const picks = [];
-      for (let k = 0; k < want; k++) {
-        const s = from[(Math.imul(ep + 1 + k * 7919, 0x9e3779b1) >>> 8) % from.length];
-        if (!picks.some(q => q[0] === s[0] && q[1] === s[1])) picks.push(s);
-      }
-      // each leap gets its own slot in the epoch, so two fish never share a frame
-      this._fishPicks = picks.map((s, k) => [s[0], s[1], (k + 0.15) * every / (picks.length + 0.4)]);
-    }
+    if(ep!==this._fishEpoch)this.rollFish(ep,every,vx0,vy0,vx1,vy1);
     const picks = this._fishPicks || [];
     const fishT = t0 - ep * every, fishWin = LAND.FISH_TIME * 2 + 0.6;
     /* …flattened before the tile loop. Walking the picks with for-of inside
@@ -17773,6 +17933,41 @@ const R = {
      of spots never moves; the STOCK does, so this is rebuilt each epoch
      (once every FISH_EVERY seconds — an O(map) scan at that rate is
      nothing) and a fished-out shoal quietly drops out of the rotation. */
+  // Both terrain painters use the same shoals, rate and visible picks.
+  rollFish(ep,every,vx0,vy0,vx1,vy1) {
+    const TL=CFG.TILE;
+    this._fishEpoch = ep;
+    const all = this.fishSpots();
+    const seen = all.filter(s => s[0] * TL >= vx0 && s[0] * TL <= vx1 && s[1] * TL >= vy0 && s[1] * TL <= vy1 && G.visibleAt(s[0], s[1]));
+    const from = seen.length ? seen : all;
+    const want = from.length ? Math.max(1, Math.min(LAND.FISH_N | 0 || 1, from.length)) : 0;   // no water worth fishing: no leap (a held, unbaked world has no spots yet)
+    const picks = [];
+    for (let k = 0; k < want; k++) {
+      const s = from[(Math.imul(ep + 1 + k * 7919, 0x9e3779b1) >>> 8) % from.length];
+      if (!picks.some(q => q[0] === s[0] && q[1] === s[1])) picks.push(s);
+    }
+    // each leap gets its own slot in the epoch, so two fish never share a frame
+    this._fishPicks = picks.map((s, k) => [s[0], s[1], (k + 0.15) * every / (picks.length + 0.4)]);
+  },
+  // TerrainX owns the water surface and suppresses the entire classic
+  // water pass. Only draw the already chosen leaps here. Avoid a tile scan.
+  shoalLeaps(g,dt) {
+    this.fishClock=(this.fishClock||0)+dt;
+    const every=Math.max(1,+LAND.FISH_EVERY||14), ep=Math.floor(this.fishClock/every);
+    const TL=CFG.TILE;
+    if(ep!==this._fishEpoch) this.rollFish(ep,every,this.cam.x-TL,this.cam.y-TL,
+      this.cam.x+this.viewW()/this.cam.z+TL,this.cam.y+this.viewH()/this.cam.z+TL);
+    const list=this._fishPicks;
+    if(!list)return;
+    for(let i=0;i<list.length;i++) {
+      const age=this.fishClock-ep*every-list[i][2];
+      if(age<0 || age>=LAND.FISH_TIME*2+.6)continue;
+      const x=list[i][0],y=list[i][1];
+      if(!MapGen.onBoard(x,y)||!G.visibleAt(x,y)||S.map.terrain[y*CFG.W+x]!==T.WATER)continue;
+      // The arc and its spray can extend beyond the last playable tile.
+      this.clipBoard(g, () => this.drawFishJump(g,x,y,(x*73856093^y*19349663)>>>0,age));
+    }
+  },
   _fishEpoch: -1, _fishPick: null,
   fishSpots() {
     if (typeof MapGen === 'undefined' || !MapGen.shoal || !S || !S.map || !S.map.resAmount) return [];
@@ -17792,35 +17987,19 @@ const R = {
   /* ONE FISH, ONE JUMP (1c): tw is seconds into the cycle's jump window.
      A short per-tile delay so a lake full of shoals is not a metronome;
      then the arc — FISH_RISE px at the top of a sine over FISH_TIME up and
-     the same down, the squashed frame around the peak — and on re-entry
+     the same down, with the fish turning through the apex — and on re-entry
      the authored splash frame, the ripple ring the bombard's water hit
      draws (same stroke, its own timeline: no pool, the tile hash and the
-     clock are the state), and two or three droplets. Everything here is a
-     stroke or a 2px rect, so the shore hooks in the bridge tests never
-     see a plank. */
+     clock are the state), and two or three droplets. */
   drawFishJump(g, x, y, h, tw) {
     const TL = CFG.TILE, F = Sprites.misc.fish;
     const t = tw - ((h >>> 8) % 3) * 0.05;
     if (t < 0) return;
     const A = LAND.FISH_TIME * 2;
-    /* WHICH OF THE TWO FISH. An authored strip used to replace the small
-       procedural leap outright wherever it was installed, which quietly
-       retired the older fish. The tile hash chooses instead, so a share
-       FISH_ART of the leaps fly the authored fish and the rest fly the
-       small one. Both walk the SAME arc, so nothing about the path, the
-       splash or the gating differs — only what the fish looks like. */
-    const wantArt = ((h >>> 5) & 255) / 255 < (+LAND.FISH_ART || 0);
-    const art = (wantArt && window.Assets && Assets.fishFrames) ? Assets.fishFrames(h >>> 5) : null;
     if (t < A) {
       const k = t / A, rise = Math.round(Math.sin(k * Math.PI) * LAND.FISH_RISE);
-      if (art) {
-        const n = art.length, fr = art[Math.min(n - 1, (k * n) | 0)];
-        const s = Math.round(TL * LAND.FISH_SIZE), o = (TL - s) >> 1;
-        g.drawImage(fr, 0, 0, fr.width, fr.height, x * TL + o, y * TL + o - rise, s, s);
-        return;
-      }
-      const fr = (k > 0.35 && k < 0.65 && F[2]) ? F[2] : F[0];
-      g.drawImage(fr, x * TL, y * TL - rise);
+      const big = ((h >>> 5) & 255) / 255 < (+LAND.FISH_ART || 0);
+      WildAmbient.fish(g,(x+.5)*TL,(y+.5)*TL-rise,h,k,big);
       return;
     }
     const k = (t - A) / 0.4;                               // the splash
@@ -17880,6 +18059,7 @@ const R = {
     // above the ground, below everything that moves or stands
     if (window.Relics) Relics.draw(g);
     // …and a crag on the high ground lays its shadow on the ground here (js/crags.js; the rock itself stands in the unit pass)
+    if (!this._mtnDirty) HighlandArt.ground(g, this._mtnArt, this.viewTiles());
     if (window.Crags && Crags.drawGround) Crags.drawGround(g);
     // …and a gold seam the clan can see winks now and then (build 212)
     this.drawSeamGlints(g);
@@ -18069,11 +18249,15 @@ const R = {
       for (const c of S.corpses) {
         if (!this.rememberedAt(MapGen.idx(c.x | 0, c.y | 0))) continue;
         // a beast still going over where it fell: the carcass waits for it (js/battlefx.js)
-        if (window.BattleFX && BattleFX.falls.length && BattleFX.falling(c.x, c.y)) continue;
+        const fall = window.BattleFX && BattleFX.falls.length && BattleFX.fallAt(c.x, c.y);
+        if (fall) {
+          if (Wildlife.has(c.kind) && fall.t > .32) this.drawCarcass(g, c, null, fall);
+          continue;
+        }
         // the drawn carcass (W12) when its strip has landed; the procedural
         // one cut from the cast is the fallback
         const art = window.Assets && Assets.carcass && Assets.carcass[c.kind];
-        if (art) this.drawCarcass(g, c, art);
+        if (art || Wildlife.has(c.kind)) this.drawCarcass(g, c, art);
         else {
           const spr = this.corpseOf(c.kind, this.carcassStage(c) === 2 ? 'bone' : 'meat');
           // the same TL×TL box a living unit draws through, so the remains are
@@ -18241,14 +18425,11 @@ const R = {
               Assets.drawSprite(g, 'misc/wonderScaffold', bx, by, { w: bw, h: bw });
             }
           } else if (b.key === 'dock' && Sprites.dockBuildFace) {
-            /* A DOCK SITE POINTS THE WAY THE DOCK WILL. Its stages live in the
-               same jetty frame as the finished deck (Sprites.dockBuildFace), so
-               the piles march out from the shore rather than from a fixed edge.
-               'n' goes through the ordinary misc/ name so a manifest image can
-               still override the canonical set. */
+            // Match the target deck and keep its original shoreline seat.
             const side = Bld.dockShore(b);
-            // seated on its shore like the finished deck (R.dockPic), every facing
-            this.blitBld(g, this.dockPic(Sprites.dockBuildFace[side][stage], b, side), bx, by, bw, bw);
+            const sprite = typeof DockWorks === 'undefined' ? Sprites.dockBuildFace[side][stage]
+              : DockWorks.face(b, tgt, stage, side);
+            this.blitBld(g, this.dockPic(sprite, b, side), bx, by, bw, bw);
           } else if (Sprites.misc[b.key + 'Build1'] && !this.ownStage(b.key, tgt, stage)) {
             // BESPOKE stage art (the tower — tests/build-stages.mjs): its own
             // three raising sprites for ALL three stages, no derived look —
@@ -18319,6 +18500,7 @@ const R = {
           this._gZoom.set(b.id, { px, py, sx: gz.sx, sy: gz.sy });
         }
         this.blitBld(g, spr, bx + jolt, by, bw, bw);
+        if (this._dusk.k > 0.1) HearthLight.draw(g, b, spr, bx + jolt, by, bw, this._dusk.k);
         if (jolt || (window.BattleFX && BattleFX._bHit.size)) BattleFX.drawBldFlash(g, b, spr, bx + jolt, by, bw);
         if (gBr && gFx && gFx.flash) gFx.flash(g, gBr);
         // …and the walk running south out of it comes half way up its front
@@ -18479,6 +18661,7 @@ const R = {
     // Drawn HERE — before the mountains-and-units pass — on purpose: all of
     // it lives ON the water's surface, so a hull floats OVER a jumping fish,
     // never under one (the operator's transport-raft report).
+    if (window.TerrainX && TerrainX.on) this.shoalLeaps(g,dt);
     this.drawLivingWater(g, dt);
     // …and a hull under way leaves a wake on that surface (R.drawWakes)
     this.drawWakes(g, dt);
@@ -18893,6 +19076,23 @@ const R = {
       const arc = Math.min(0.34, dl * 0.09);          // longer shots loft higher
       const wx = s.x1 + dx * k, wy = s.y1 + dy * k - Math.sin(k * Math.PI) * arc;
       const px = wx * TL, py = wy * TL;
+      // A bowstring's short snap at the launch point. Follow the existing
+      // arrow, including garrison height and misses, without adding events.
+      if (k < .40 && G.visibleAt(Math.floor(s.x1), Math.floor(s.y1 + .3))) {
+        const q = k / .40, ax = dx / dl, ay = dy / dl;
+        const sx = s.x1 * TL, sy = s.y1 * TL;
+        g.save();
+        g.globalAlpha = .9 * (1 - q);
+        g.fillStyle = s.fire ? '#ffbb41' : '#ffeebe';
+        for (const hand of [-1, 1]) {
+          for (let i = 0; i < 4; i++) {
+            const along = 2 + q * 4 - i * .67, across = hand * (1 + i + 3 * q);
+            g.fillRect(Math.round(sx + ax * along - ay * across),
+              Math.round(sy + ay * along + ax * across), i < 2 ? 2 : 1, 1);
+          }
+        }
+        g.restore();
+      }
       // the shadow slides along the flat ground track under the lofted shaft
       g.fillStyle = 'rgba(20,16,10,0.22)';
       g.fillRect((s.x1 + dx * k) * TL - 2, (s.y1 + dy * k) * TL, 4, 2);
@@ -19114,7 +19314,7 @@ const R = {
     // ambient life: bird flocks glide over the forest, butterflies flutter over
     // open grass, and shy critters (rabbit/fox/squirrel) creep out of the forest
     // edge, potter about, then dart back into cover and vanish. Pure decoration —
-    // transient, pooled render-side particles (never in S), a handful of fillRects
+    // transient, pooled render-side particles (never in S), a cached atlas stamp
     // each, viewport-only. No per-frame allocation beyond the entity objects.
     this.ambient = this.ambient || [];
     this.ambientT = (this.ambientT || 0) - dt;
@@ -19216,13 +19416,7 @@ const R = {
       g.globalAlpha = Math.max(0, fade * 0.9);
       if (a.kind === 'flock') this._drawFlock(g, a, ax, ay);
       else if (a.kind === 'critter') this._drawCritter(g, a, ax, ay);
-      else {
-        g.fillStyle = a.col;
-        const open = Math.sin((a.t + a.ph) * 10) > 0;
-        g.fillRect(ax - (open ? 2.5 : 1.5), ay, 2, 2);
-        g.fillRect(ax + (open ? 0.5 : -0.5), ay, 2, 2);
-        g.fillStyle = ART.PALETTE.ink[1]; g.fillRect(ax - 0.5, ay, 1, 2);   // slim body
-      }
+      else WildAmbient.butterfly(g,a,ax,ay);
       g.globalAlpha = 1;
     }
     });
@@ -19445,7 +19639,7 @@ const R = {
       const { k, warm } = this._dusk || this.dayPhase();
       if (k > 0.02) {
         g.setTransform(1, 0, 0, 1, 0, 0);
-        g.fillStyle = 'rgba(22,28,64,' + (0.20 * k).toFixed(3) + ')';
+        g.fillStyle = 'rgba(15,22,61,' + (0.34 * k).toFixed(3) + ')';
         g.fillRect(0, 0, this.cv.width, this.cv.height);
         if (warm > 0.01) {
           g.fillStyle = 'rgba(240,150,70,' + warm.toFixed(3) + ')';

@@ -108,6 +108,66 @@ Object.assign(Deck, {
       if (list && Assets.wantUnit) for (const e of list) Assets.wantUnit({ kind: e.kind, owner: 'P' }, true);
     }
   },
+  // The black crust, hot fracture, and highlighted edge of a chip of
+  // sky-iron. Both sky acts use the same fire palette at different scales.
+  _cinders: [],
+  cinder(kind) {
+    if (this._cinders[kind]) return this._cinders[kind];
+    const c = document.createElement('canvas');
+    c.width = c.height = 24;
+    const g = c.getContext('2d');
+    const palette = ['#291e31', '#513043', '#763734', '#ba4525', '#ef6926', '#ffb230', '#ffe78a', '#fff6cd'];
+    for (let y = 1; y < 23; y++) {
+      for (let x = 1; x < 23; x++) {
+        const dx = x - 11, dy = y - 12;
+        const depth = Math.hypot(dx + dy * .23, dy * .88) +
+          Math.sin(x * .56 + kind) * 1.5 + Math.cos(y * .67 + kind * 4);
+        if (depth > 9.8) continue;
+        const seam = Math.abs(dx + 2 * Math.sin(dy * .66 + kind) - dy * .36);
+        const sun = dy - dx * .3;
+        const face = (dx + dy < 0 ? 0 : 1) + (sun > 1 ? 1 : 0);
+        const value = depth > 8.4 ? 0 : seam < 1.2 || (dy > 1 && Math.abs(dx * .56 + dy - 6) < 1.1) ? 6 :
+          sun > 4 ? 4 + (depth > 7 ? 1 : 0) : face + (dy < -4 ? 1 : 0);
+        g.fillStyle = palette[value];
+        g.fillRect(x, y, 1, 1);
+      }
+    }
+    return (this._cinders[kind] = c);
+  },
+
+  // Debris curls off the edge on descent, then arcs away from the impact
+  // in the plane of the ground. All positions follow the strike clock.
+  ironShower(g, path, time, hit, z) {
+    const r = R, phase = hit ? time / .82 : time;
+    if (hit && phase >= 1) return;
+    const B = r.boardPx();
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.beginPath();
+    g.rect((B.x0 - r.cam.x) * z, (B.y0 - r.cam.y) * z, (B.x1 - B.x0) * z, (B.y1 - B.y0) * z);
+    g.clip();
+    g.imageSmoothingEnabled = false;
+    for (let i = 0; i < (hit ? 19 : 9); i++) {
+      const f = hit ? phase * (1 + (i % 3) * .17) : (phase * 2.7 + i * .618) % 1;
+      if (f >= 1) continue;
+      const a = i * 2.4 + .46, radius = z * (21 + f * (48 + (i % 4) * 11));
+      const along = path.L * Math.pow(Math.max(0, phase - .14 * f), r.CARD_STAR.accel);
+      const cross = (i % 2 ? -1 : 1) * (14 + f * (13 + i * 2)) * z;
+      const x = hit ? path.ex + Math.cos(a) * radius : path.sx + path.ux * along + path.uy * cross;
+      const y = hit ? path.ey + Math.sin(a) * radius * .42 - 4 * f * (1 - f) * z * (14 + i % 5 * 8)
+        : path.sy + path.uy * along - path.ux * cross;
+      const size = z * (6 + i % 4 * 2) * (1 - f * .45);
+      g.save();
+      g.translate(Math.round(x), Math.round(y));
+      g.rotate(a + f * 4.8);
+      g.globalAlpha = Math.min(1, f * 8, (1 - f) * 4);
+      g.drawImage(this.cinder(i % 3), -size / 2, -size / 2, size, size);
+      g.restore();
+    }
+    g.restore();
+  },
+
+
   // a live timed card that asks for a world cue by name (R.drawCardWorld)
   cue(name) {
     const fx = typeof S !== 'undefined' && S && S.deck && S.deck.fx;
@@ -615,6 +675,34 @@ Object.assign(Deck.FX, {
           g.drawImage(sil, -sw / 2, -sh / 2, sw, sh);
           g.restore();
         }
+        // Updrafts come only from fire already laid down by the dragon.
+        // They stop at a wet gap in the line, just like the breath itself.
+        const fire = S.dragon.fire;
+        if (fire && fire.length && ev.phase !== 'fly') {
+          const B = Rr.boardPx();
+          g.save();
+          g.beginPath();
+          g.rect((B.x0 - Rr.cam.x) * z, (B.y0 - Rr.cam.y) * z, (B.x1 - B.x0) * z, (B.y1 - B.y0) * z);
+          g.clip();
+          g.imageSmoothingEnabled = false;
+          const from = Math.max(0, fire.length - 18);
+          for (let i = from; i < fire.length; i++) {
+            const fp = fire[i], ox = (fp.x * TL - Rr.cam.x) * z, oy = (fp.y * TL - Rr.cam.y) * z;
+            const q = (T * (1.27 + i % 4 * .09) + i * .618) % 1;
+            const fade = Math.sin(q * Math.PI) * Math.min(1, fp.ttl / .6);
+            const x = ox + z * (Math.sin(i + q * 6) * 7 - ev.dir * q * 15);
+            const y = oy - z * (6 + q * (18 + (i % 5) * 5));
+            const size = (4 + i % 3) * z;
+            g.globalAlpha = fade;
+            g.drawImage(Deck.cinder(i % 3), x - size / 2, y - size / 2, size, size);
+            g.fillStyle = i % 3 ? '#ffb53b' : '#ffefb0';
+            g.beginPath();
+            g.moveTo(x - 1.25 * z, y); g.lineTo(x + 1.25 * z, y);
+            g.lineTo(x + ev.dir * z * 3, y + z * 6); g.fill();
+          }
+          g.restore();
+        }
+
         // THE TITLE: up as the shadow passes, held through the dive, down as the fire walks
         const a = T < 0.35 ? 0 : T < 0.6 ? (T - 0.35) / 0.25 : T < 2.5 ? 1 : T < 2.85 ? 1 - (T - 2.5) / 0.35 : 0;
         if (a > 0 && Rr.actTitle) {
