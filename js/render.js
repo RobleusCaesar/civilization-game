@@ -6998,6 +6998,8 @@ const R = {
     this._bake = null; this._bakeDue = false;    // a full bake supersedes any plan
     this.holdBake = false;                       // …and any hold: this world is baked now
     this._repaintQ = null;                       // …and any queued repaint tail with it
+    this._tierQ = null;                          // …and every terrace, painted in place now
+    if (typeof Tiers !== 'undefined' && Tiers.deferDone) Tiers.deferDone();
     for (const step of this._bakeSteps()) step();
   },
   /* THE BENCH'S RE-DERIVE (js/dev.js, the ?dev=1 Land bench — LAND_REFRESH.md
@@ -7038,6 +7040,14 @@ const R = {
     if (!this._bake) {
       if (!this._bakeDue || this.holdBake) return false;
       this._bakeDue = false;
+      /* (build 277) THE TERRACES IN VIEW FIRST (operator, on the smoothness gate's hold: "Very few
+         terraces appear in the first screen, can you restructure the load so only terraces in view
+         get painted first, the rest outside the field of view are painted second"): a sliced bake —
+         a founded world's, behind the plaque — paints only the cliff tiles round the opening view
+         (Tiers.deferFrom); the rest wait in R._tierQ and are painted after the world opens, nearest
+         the view first, a few a frame (tickRepaint), each its own square through the exact repaint */
+      this._tierQ = null;
+      if (typeof Tiers !== 'undefined' && Tiers.deferFrom && S && S.map && S.map.tiered) Tiers.deferFrom(this.viewTiles());
       this._bake = { steps: this._bakeSteps(), i: 0 };
     }
     const b = this._bake, t0 = performance.now();
@@ -7045,8 +7055,27 @@ const R = {
       b.steps[b.i++]();
       if (performance.now() - t0 >= budgetMs) break;
     }
-    if (b.i >= b.steps.length) { this._bake = null; return false; }
+    if (b.i >= b.steps.length) {
+      this._bake = null;
+      const later = typeof Tiers !== 'undefined' && Tiers.deferDone ? Tiers.deferDone() : null;
+      if (later && later.length) this.queueTiers(later);
+      return false;
+    }
     return true;
+  },
+  // the cliff tiles a sliced bake left for later, nearest the view first
+  queueTiers(list) {
+    const v = this.viewTiles(), cx = (v.x0 + v.x1) / 2, cy = (v.y0 + v.y1) / 2;
+    list.sort((a, b) => ((a[0] - cx) ** 2 + (a[1] - cy) ** 2) - ((b[0] - cx) ** 2 + (b[1] - cy) ** 2));
+    this._tierQ = (this._tierQ || []).concat(list);
+  },
+  _drainTiers() {
+    const q = this._tierQ;
+    if (!q || !q.length) { this._tierQ = null; return false; }
+    const t = q.shift();
+    if (!q.length) this._tierQ = null;
+    this.drawTilesAt([t], true, true);      // its own square: the ground under it never changed
+    return !!this._tierQ;
   },
 
   /* REPAINT A TILE AND ITS RING, GROUND FIRST THEN DECALS. A tile's own look
@@ -7153,19 +7182,26 @@ const R = {
     return !!this._repaintQ;
   },
   tickRepaint(budgetMs) {
-    if (!this._repaintQ || this._groundHold) return false;   // (a falling hall's ground waits — R.groundHeld)
+    if ((!this._repaintQ && !this._tierQ) || this._groundHold) return false;   // (a falling hall's ground waits — R.groundHeld)
+    if (!this.terrainCache) return false;
     const t0 = performance.now();
-    let more = true;
+    let more = !!this._repaintQ;
     while (more && performance.now() - t0 < budgetMs) more = this._drainRepaint(LAND.REPAINT_CHUNK);
-    return more;
+    // the terraces a sliced bake left for later: one square at least, then as many as the budget allows
+    if (this._tierQ && !this._repaintQ) {
+      let n = 0;
+      while (this._tierQ && (n++ === 0 || performance.now() - t0 < budgetMs)) this._drainTiers();
+    }
+    return more || !!this._tierQ;
   },
   flushRepaint() {
     // drained in the SAME slices the live path uses, so what the contract
     // measures is what the player actually gets
     while (this._drainRepaint(LAND.REPAINT_CHUNK)) { /* to the last tile */ }
+    while (this._drainTiers()) { /* to the last terrace */ }
   },
 
-  drawTilesAt(list, isTail) {
+  drawTilesAt(list, isTail, boxOnly) {
     if (!this.terrainCache || !list || !list.length) return;
     const moved = this.waterDirty();
     const movedH = this.hillsDirty();        // a quarried knot repaints whole
@@ -7198,7 +7234,9 @@ const R = {
     const W = CFG.W, ground = new Set(), deco = new Set();
     for (const [x, y] of list) {
       // …one ring further NORTH where a tall wood stands within two (groundNorth)
-      const GR = this.groundRing(x, y, terr), DR = GR + 1, GN = this.groundNorth(x, y, terr);
+      /* boxOnly (a terrace a sliced bake left for later, R._drainTiers): nothing on the map changed, so
+         only the tile's own square is reset, and what reaches into it from a tile round it is laid again */
+      const GR = boxOnly ? 0 : this.groundRing(x, y, terr), DR = GR + 1, GN = boxOnly ? 0 : this.groundNorth(x, y, terr);
       for (let oy = -DR - GN; oy <= DR; oy++) for (let ox = -DR; ox <= DR; ox++) {
         const nx = x + ox, ny = y + oy;
         if (!MapGen.inB(nx, ny)) continue;
@@ -7548,6 +7586,8 @@ const R = {
     this._gSel = new Map(); this._gSelB = new Map();             // …nor a ring's snap (R.GRING: reused ids start afresh)
     if (window.GoldFX && GoldFX.forget) GoldFX.forget();         // …nor a pop waiting to be drawn (js/goldfx.js)
     this._repaintQ = null;                                       // …nor a half-drained repaint tail
+    this._tierQ = null;                                          // …nor a terrace left for later
+    if (typeof Tiers !== 'undefined' && Tiers.deferDone) Tiers.deferDone();
     // pre-render the full terrain layer once — or mark it due, when the
     // caller has somewhere better to spend the wait (see deferBake)
     this._bakeDue = false; this.holdBake = false;   // a founding starts unheld; Screens holds it when it waits for art

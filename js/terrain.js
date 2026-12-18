@@ -712,7 +712,8 @@
          nothing there and an edit paints exactly what a rebake would. */
       R.drawTile = function (g, x, y) { const TL = CFG.TILE; g.clearRect(x * TL, y * TL, TL, TL); return O.drawTile.call(this, g, x, y); };
       R.drawTileAt = function () { self._pend = true; return O.drawTileAt.apply(this, arguments); };
-      R.drawTilesAt = function () { self._pend = true; return O.drawTilesAt.apply(this, arguments); };
+      // (a terrace left for later, painted in its own square, is no edit of the world: R._drainTiers)
+      R.drawTilesAt = function (l, t, boxOnly) { if (!boxOnly) self._pend = true; return O.drawTilesAt.apply(this, arguments); };
       this._painted = true;
     },
     hook() {

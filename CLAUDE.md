@@ -10894,7 +10894,17 @@ up half way on the villager"). **WHO HAS THEM**: every player since build 277
 (`CFG.TIERS.ON` true — operator: "Turn on terraces in the live game"), but an
 AUTOMATED browser (`navigator.webdriver`, the journey's rule) founds flat worlds
 unless it asks, so the contracts' fixed seeds keep their worlds (the smoothness
-gate asks, `?tiers=1`, and plays what ships); the test page (`Backend.testSlot`, `TEST` true); any page with
+gate asks, `?tiers=1`, and plays what ships). **THE TERRACES IN VIEW ARE PAINTED
+FIRST** (operator, when the gate held build 277 at keep to playing +42%: "only
+terraces in view get painted first, the rest outside the field of view are painted
+second"): a SLICED bake (`R.tickBake`, a founded world's, behind the plaque) paints a
+cliff tile (busy, two levels in it) only inside the opening view and `DEFER_M` (2)
+tiles round it (`Tiers.deferFrom` / `deferDone`); the rest wait in `R._tierQ`, nearest
+the view first (`R.queueTiers`), and `tickRepaint` paints them after the world opens,
+at least one a frame, each its own square (`drawTilesAt(list, true, boxOnly)`: the
+tile's square reset, everything within a tile of it laid again — nothing on the map
+changed, so no V4 edit is marked). The drained cache equals a full rebake pixel for
+pixel; a synchronous `rebuildTerrain` paints everything and drops the queue; the test page (`Backend.testSlot`, `TEST` true); any page with
 `?tiers=1` (remembered in `neo-tiers`, `?tiers=0` off, `?tiers=auto` forgets;
 `?tiers=all` skips the roll, for tests and the bench); never the journey's authored
 worlds, never `__CLASSIC_WORLDS`. **ABOUT A THIRD OF WORLDS**: a seeded roll
