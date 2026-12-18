@@ -643,6 +643,8 @@ const Screens = {
     // …and a plaque still up for an earlier press retires with it: one entry, never two
     const run = this._prepRun;
     if (run) { run.gone = true; clearTimeout(run.t); this._prepRun = null; this.showPrep(false); }
+    // a world this page has not opened yet (never a Resume from the pause menu)
+    const firstOpen = !this._demo && !!window.S && !(this._opened && this._opened.has(S));
     /* ANALYTICS: a run BEGINS here — after the draft, so the kept card is
        known, and only for a world G.newGame just founded (G._freshRun), so
        loading a save is never counted as a new run. A start with no matching
@@ -698,6 +700,16 @@ const Screens = {
     S.paused = false;
     { const pb = document.getElementById('btnPause'); if (pb) pb.textContent = '⏸'; }   // (the ⏸ left the bar in build 214)
     this.show('playing');
+    /* A WORLD OPENS ON THE WORLD (operator, build 274: "start new games with
+       the build menu hidden, and the map hidden. It's too much when you
+       launch the game"): a world this page opens for the first time — a new
+       game, a Continue, a Load, a journey game — opens with the build menu
+       folded to its BUILD button and the map folded to the top bar's map
+       button. A Resume from the pause menu keeps whatever the player had. */
+    if (firstOpen && typeof UI !== 'undefined') {
+      if (UI.setMiniCollapsed) UI.setMiniCollapsed(true);
+      if (UI.setMenuCollapsed && !UI.sel && !UI.placing) UI.setMenuCollapsed(true, true);
+    }
     this.unsay();   // nothing the shell said follows the player into the game
     // the world board is looked at while the game is played: a win reads
     // where it stands from it, the moment it ends (WorldBoard.placeFor)
