@@ -8944,6 +8944,53 @@ const R = {
       g.save(); g.beginPath(); g.rect(x0, y0, x1 - x0, y1 - y0); g.clip(); lay(g); g.restore();
       return true;
     }
+    /* THROUGH A CLIP SHAPED LIKE HIM (build 276 — the operator: "especially
+       with higher number of units / armies, I see them stutter"). The scratch
+       below cost two scratch canvases, a mask and three canvas-to-canvas
+       copies a man, every frame: with thirty soldiers beside a wood the world
+       pass measured 24-27 ms on a 4x-slowed phone, 5.8 with the wood not laid
+       over them at all. His frame's opaque pixels are row runs (R.runsOf,
+       found when the strip is installed — Assets.setUnitFrames — or once by
+       a read here), and each run becomes a rect in DEVICE pixels, its edges
+       rounded as nearest-neighbour sampling rounds them, so the clip is
+       pixel-aligned and lays the trees exactly where the destination-in mask
+       did; the shadow at his feet is the same ellipse. The trees are then
+       laid on the world itself, inside that clip: 8.1-8.7 ms. A picture that
+       cannot be read (a page from disk without file access) keeps the
+       scratch. */
+    const img = mask.img, rr = img && this.runsOf(img);
+    if (rr) {
+      const a = m.a, d = m.d, e = m.e, f = m.f, cw = g.canvas.width, ch = g.canvas.height;
+      const bx0 = Math.max(0, Math.round(a * x0 + e)), bx1 = Math.min(cw, Math.round(a * x1 + e));
+      const by0 = Math.max(0, Math.round(d * y0 + f)), by1 = Math.min(ch, Math.round(d * y1 + f));
+      if (bx1 <= bx0 || by1 <= by0) return false;
+      const P = new Path2D(), sx = mask.w / rr.w, sy = mask.h / rr.h, off = rr.off, xs = rr.xs;
+      let any = false;
+      for (let y = 0; y < rr.h; y++) {
+        const o0 = off[y], o1 = off[y + 1];
+        if (o0 === o1) continue;
+        const ry0 = Math.round(d * (mask.y + y * sy) + f), ry1 = Math.round(d * (mask.y + (y + 1) * sy) + f);
+        if (ry1 <= ry0 || ry1 <= by0 || ry0 >= by1) continue;
+        for (let k = o0; k < o1; k += 2) {
+          const rx0 = Math.round(a * (mask.x + xs[k] * sx) + e), rx1 = Math.round(a * (mask.x + xs[k + 1] * sx) + e);
+          if (rx1 > rx0) { P.rect(rx0, ry0, rx1 - rx0, ry1 - ry0); any = true; }
+        }
+      }
+      const sh = mask.shadow;
+      if (sh) {
+        const cx = a * sh.x + e, cy = d * sh.y + f, rx = Math.abs(a) * sh.rx, ry = Math.abs(d) * sh.ry;
+        if (rx > 0 && ry > 0) { P.moveTo(cx + rx, cy); P.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); any = true; }
+      }
+      if (!any) return false;
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.beginPath(); g.rect(bx0, by0, bx1 - bx0, by1 - by0); g.clip();
+      g.clip(P);
+      g.setTransform(m);
+      lay(g);
+      g.restore();
+      return true;
+    }
     const cw = g.canvas.width, ch = g.canvas.height;
     const dx0 = Math.max(0, Math.floor(Math.min(m.a * x0, m.a * x1) + m.e)), dx1 = Math.min(cw, Math.ceil(Math.max(m.a * x0, m.a * x1) + m.e));
     const dy0 = Math.max(0, Math.floor(Math.min(m.d * y0, m.d * y1) + m.f)), dy1 = Math.min(ch, Math.ceil(Math.max(m.d * y0, m.d * y1) + m.f));
@@ -9010,8 +9057,48 @@ const R = {
      Asked by the taps (UI.treeTap), the hover and the cursor (js/feel.js);
      a picture's own pixels, as R.unitHit is for a man. */
   _alphaMask: new WeakMap(),
+  /* A PICTURE'S OPAQUE PIXELS AS ROW RUNS (build 276): {w, h, off, xs} —
+     row y's runs are xs[off[y] .. off[y+1]) in [x0, x1) pairs, alpha > 127
+     (_artAlpha's own threshold). A unit frame carries its runs from its
+     install (Assets.setUnitFrames reads the strip once, on a CPU scratch);
+     anything else is read once here. Null where it cannot be read. */
+  runsFrom(d, stride, x0, w, h) {
+    const off = new Uint16Array(h + 1), tmp = [];
+    for (let y = 0; y < h; y++) {
+      off[y] = tmp.length;
+      const row = (y * stride + x0) * 4 + 3;
+      let x = 0;
+      while (x < w) {
+        while (x < w && d[row + x * 4] <= 127) x++;
+        if (x >= w) break;
+        const s = x;
+        while (x < w && d[row + x * 4] > 127) x++;
+        tmp.push(s, x);
+      }
+    }
+    off[h] = tmp.length;
+    return { w, h, off, xs: Int16Array.from(tmp) };
+  },
+  runsOf(img) {
+    if (!img || !img.width || !img.height) return null;
+    if (img._cfRuns !== undefined) return img._cfRuns;
+    let r = null;
+    try {
+      let c = img;
+      if (!img.getContext) { c = document.createElement('canvas'); c.width = img.width; c.height = img.height; c.getContext('2d').drawImage(img, 0, 0); }
+      r = this.runsFrom(c.getContext('2d').getImageData(0, 0, img.width, img.height).data, img.width, 0, img.width, img.height);
+    } catch (e) { r = null; }                         // tainted (a page from disk)
+    try { img._cfRuns = r; } catch (e) {}
+    return r;
+  },
   _artAlpha(c, x, y) {
     if (x < 0 || y < 0 || x >= c.width || y >= c.height) return false;
+    const rr = c._cfRuns;
+    if (rr) {                                          // a frame installed with its runs: no read at all
+      const xs = rr.xs, o1 = rr.off[y + 1];
+      for (let k = rr.off[y]; k < o1; k += 2) { if (x < xs[k]) return false; if (x < xs[k + 1]) return true; }
+      return false;
+    }
     let m = this._alphaMask.get(c);
     if (m === undefined) {
       m = null;

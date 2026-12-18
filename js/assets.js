@@ -1709,7 +1709,21 @@ const Assets = {
     catch (e) { return null; }                         // tainted (file://) — the frames keep the key colours
     this._swapTunic(d.data, tunic);
     g.putImageData(d, 0, 0);
+    this._dyePx = d.data;                              // setUnitFrames reads each frame's runs from it
     return c;
+  },
+  /* the strip's pixels, read once on the CPU scratch (an undyed strip: the
+     wild, the bands) — for the frames' opaque runs (R.runsOf), so no frame
+     is ever read back from its own canvas while the world is drawn */
+  _stripPx(img) {
+    try {
+      const c = this._dyeScr || (this._dyeScr = document.createElement('canvas'));
+      if (c.width !== img.width || c.height !== img.height) { c.width = img.width; c.height = img.height; }
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.clearRect(0, 0, c.width, c.height);
+      g.drawImage(img, 0, 0);
+      return g.getImageData(0, 0, c.width, c.height).data;
+    } catch (e) { return null; }
   },
   /* fetch one faction's tier art: NEUTRAL files on disk
      (unit-villager-l{tier}-{m|f}-{dir}-{pose}.png), installed under the
@@ -2245,12 +2259,22 @@ const Assets = {
     // villager variants bake their faction's tunic at install — once,
     // here, and never again (the recolor-exactly-once rule) — on the whole
     // strip before it is cut, so the dye costs one read, not one per frame
+    this._dyePx = null;
     const src = (tunic && this._dyeStrip(img, tunic)) || img;
+    /* EACH FRAME KNOWS ITS OPAQUE PIXELS (build 276): its row runs, from the
+       one read of the strip the dye already made (or one read of an undyed
+       strip on the CPU scratch), so the tall wood laid over a man and the
+       cover he is drawn with never read a frame back from its canvas — a
+       readback per new frame was a spike every time an army turned or
+       struck (R.runsOf, R._layThrough) */
+    const px = this._dyePx || (typeof R !== 'undefined' && R.runsFrom ? this._stripPx(img) : null);
+    this._dyePx = null;
     const frames = [];
     for (let i = 0; i < n; i++) {
       const c = document.createElement('canvas');
       c.width = fh; c.height = fh;
       c.getContext('2d').drawImage(src, i * fh, 0, fh, fh, 0, 0, fh, fh);
+      if (px && typeof R !== 'undefined' && R.runsFrom) c._cfRuns = R.runsFrom(px, img.width, i * fh, fh, fh);
       frames.push(c);
     }
     const ua = this.unitArt[kind] || (this.unitArt[kind] = { dirs: {} });
@@ -2867,8 +2891,21 @@ const Assets = {
      behind it. A run that ends before the gallery is in still gets
      whichever pictures had arrived (endgameImgs). Idempotent. */
   _galleryStarted: false,
+  /* …AND ONLY WHERE IT CAN BE SEEN (build 276 — the operator: "my buddy's
+     phone was freezing and not running it right"). These pictures are the
+     OLD victory and defeat scenes (js/victoryart.js, js/defeatart.js), and
+     with the card deck on — the live game — every ending is the reward
+     screen (DeckScreens.takeEnd), which wears assets/endgame/reward/ and
+     never these. Measured on a first visit: half a minute into the
+     journey's first game the page began pulling 38-51 MB of them (25
+     pictures of 1536x1024, ~2 MB each) over the player's phone connection,
+     beside the strips the game was waiting for, and held every one decoded.
+     With the deck on nothing is asked; with it off (the kill switch) the
+     gallery loads as it always has, and a scene with no picture draws its
+     procedural painting. */
   startEndgameArt() {
     if (this._galleryStarted) return;
+    if (window.Deck && typeof Deck.on === 'function' && Deck.on()) return;
     this._galleryStarted = true;
     const buckets = [];
     for (const outcome of this.ENDGAME_OUTCOMES) for (const mode of this.endgameModes()) buckets.push([outcome, mode]);

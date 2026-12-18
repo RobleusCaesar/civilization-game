@@ -71,14 +71,28 @@
     },
     buildFields() {
       const W = CFG.W, H = CFG.H, terr = this.terr(), F = {};
-      const mk = pred => { const f = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) f[i] = pred(terr[i], i) ? 1 : 0; const d = this.edt(f, W, H), o = new Float32Array(W * H); for (let i = 0; i < W * H; i++) o[i] = Math.sqrt(d[i]); return o; };
+      /* A FIELD WHOSE GROUND DID NOT MOVE IS KEPT (build 276): every edit rebuilt
+         every distance field, so a tree felled re-ran the mountain's, the rock's
+         and the water's transforms and the water's labelling too — a stutter each
+         time a hand spent a tile. Each field is keyed on the mask it is made from
+         and handed back unchanged (the same array) while that mask is the same:
+         byte for byte what a rebuild would make. */
+      const keep = this._fKeep || (this._fKeep = {}), prev = this.F || null;
+      const same = (k, f) => { const o = keep[k]; if (!o || o.length !== f.length) return false; for (let i = 0; i < f.length; i++) if (o[i] !== f[i]) return false; return true; };
+      const mk = (pred, key) => {
+        const f = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) f[i] = pred(terr[i], i) ? 1 : 0;
+        if (key && prev && prev[key] && same(key, f)) return prev[key];
+        const d = this.edt(f, W, H), o = new Float32Array(W * H); for (let i = 0; i < W * H; i++) o[i] = Math.sqrt(d[i]);
+        if (key) keep[key] = f;
+        return o;
+      };
       /* (v9) a CRAG on the high ground (js/crags.js) is a mountain to every rule but stands on the plateau's own
          ground: its picture is the rock, so no talus apron or rocky ground is spread round it */
       const crag = typeof Crags !== 'undefined' && Crags.mask ? Crags.mask(W, H) : null;
       const mtnT = (t, i) => t === T.MOUNTAIN && !(crag && crag[i]);
-      F.dForest = mk(t => t === T.FOREST || t === T.FERTILE);
-      F.dMtn = mk(mtnT);
-      F.dRock = mk((t, i) => t === T.HILLS || mtnT(t, i) || t === T.PEBBLES || t === T.CLIFF);
+      F.dForest = mk(t => t === T.FOREST || t === T.FERTILE, 'dForest');
+      F.dMtn = mk(mtnT, 'dMtn');
+      F.dRock = mk((t, i) => t === T.HILLS || mtnT(t, i) || t === T.PEBBLES || t === T.CLIFF, 'dRock');
       // THE TERRACES: each tier's grass a little lighter and drier than the one below it
       // (a ramp halfway between its two tiers). Absent on a flat world, so its chunks are
       // byte for byte what they were.
@@ -110,11 +124,14 @@
          a cliff), the water left out of the count and the whole eased a few times — a lone stone barely moves it, a cliff
          along the shore makes it rocky, and a stretch's ends fade out over a couple of tiles */
       {
-        const rk = new Float32Array(W * H), ld = new Float32Array(W * H);
-        for (let i = 0; i < W * H; i++) { const v = terr[i]; if (v === T.WATER || v === T.MOAT) continue; ld[i] = 1; if (v === T.HILLS || mtnT(v, i) || v === T.PEBBLES || v === T.CLIFF) rk[i] = 1; }
-        const a = this.blurT(rk, W, H, 3), b = this.blurT(ld, W, H, 3), o = new Float32Array(W * H);
-        for (let i = 0; i < W * H; i++) o[i] = b[i] > 0.02 ? a[i] / b[i] : 0;
-        F.rockS = o;
+        const rk = new Float32Array(W * H), ld = new Float32Array(W * H), rm = new Uint8Array(W * H);
+        for (let i = 0; i < W * H; i++) { const v = terr[i]; if (v === T.WATER || v === T.MOAT) continue; ld[i] = 1; rm[i] = 1; if (v === T.HILLS || mtnT(v, i) || v === T.PEBBLES || v === T.CLIFF) { rk[i] = 1; rm[i] = 2; } }
+        if (prev && prev.rockS && same('rockS', rm)) F.rockS = prev.rockS;
+        else {
+          const a = this.blurT(rk, W, H, 3), b = this.blurT(ld, W, H, 3), o = new Float32Array(W * H);
+          for (let i = 0; i < W * H; i++) o[i] = b[i] > 0.02 ? a[i] / b[i] : 0;
+          F.rockS = o; keep.rockS = rm;
+        }
       }
       /* (v8) THE WATER UNDER A CLIFF RUNS DEEP: how tall a wall of rock stands over the water here (a cliff tile beside
          the water, its tier and a second course where the wall stands two tiles tall), spread over the water and eased
@@ -141,10 +158,18 @@
         for (let i = 0; i < W * H; i++) a[i] = e[i] > 0 && !mtnT(terr[i], i) ? Math.min(8, F.dMtn[i] * TIER.APRON_UP) : F.dMtn[i];
         F.dAp = this.blurT(a, W, H, 1);
       }
-      F.dMoat = mk(t => t === T.MOAT);
-      F.dSea = mk(t => t === T.WATER);
-      F.dWet = mk(t => t === T.WATER || t === T.MOAT);
+      F.dMoat = mk(t => t === T.MOAT, 'dMoat');
+      F.dSea = mk(t => t === T.WATER, 'dSea');
+      F.dWet = mk(t => t === T.WATER || t === T.MOAT, 'dWet');
       // each body of water: how deep it can get (its deepest tile's distance to land), spread onto its shore
+      const wm = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) wm[i] = terr[i] === T.WATER ? 1 : terr[i] === T.MOAT ? 2 : 0;
+      if (prev && prev.bodyD && same('bodyD', wm)) {
+        F.bodyD = prev.bodyD;
+        this.F = F;
+        this.blds = (S.buildings || []).filter(b => b.key !== 'wall' && b.key !== 'gate' && b.key !== 'raidercamp' && b.key !== 'road').map(b => ({ x: b.x, y: b.y, s: Bld.size(b), tc: b.key === 'tc', key: b.key }));
+        return;
+      }
+      keep.bodyD = wm;
       const wet = t => t === T.WATER || t === T.MOAT, lab = new Int32Array(W * H).fill(-1), deep = [];
       const dIn = this.edt(Uint8Array.from(terr, t => wet(t) ? 0 : 1), W, H);
       for (let i = 0; i < W * H; i++) {
@@ -593,6 +618,7 @@
     // ---- edits ---------------------------------------------------------------------------
     snapshot() { this._Fsnap = {}; for (const k of Object.keys(this.F || {})) this._Fsnap[k] = Float32Array.from(this.F[k]); this._tsnap = Uint8Array.from(this.terr()); this._bsig = new Set(this.blds.map(b => b.key + '@' + b.x + ',' + b.y)); this._wkey = R.waterKey ? R.waterKey() : null; },
     noteEdit() {
+      this._pendWait = false;
       const t0 = performance.now(), W = CFG.W, H = CFG.H, terr = this.terr(), old = this._tsnap, changed = [];
       if (old && old.length === terr.length) for (let i = 0; i < terr.length; i++) if (old[i] !== terr[i]) changed.push([i % W, (i / W) | 0, old[i], terr[i]]);
       const nowB = (S.buildings || []).filter(b => b.key !== 'wall' && b.key !== 'gate' && b.key !== 'raidercamp' && b.key !== 'road');
@@ -641,7 +667,7 @@
     },
 
     // ---- tests ---------------------------------------------------------------------------
-    whenIdle(timeout) { const t0 = performance.now(); return new Promise(res => { const tick = () => { const need = this.viewChunks(0).some(([a, b]) => !this.chunks.has(a + ',' + b) || this.dirty.has(a + ',' + b)); if ((!need && !this.pending.size && !(this._arrive && this._arrive.length)) || performance.now() - t0 > (timeout || 20000)) res(performance.now() - t0); else { this.schedule(); setTimeout(tick, 16); } }; tick(); }); },
+    whenIdle(timeout) { const t0 = performance.now(); return new Promise(res => { const tick = () => { const need = this.viewChunks(0).some(([a, b]) => !this.chunks.has(a + ',' + b) || this.dirty.has(a + ',' + b)); if ((!need && !this._pend && !this.pending.size && !(this._arrive && this._arrive.length)) || performance.now() - t0 > (timeout || 20000)) res(performance.now() - t0); else { this.schedule(); setTimeout(tick, 16); } }; tick(); }); },
     coreHash(cx, cy, core) { const b = (core || this.core).chunk(cx, cy).buf; let h = 2166136261; for (let i = 0; i < b.length; i++) h = Math.imul(h ^ b[i], 16777619); return (h >>> 0).toString(16); },
 
     // ---- install ---------------------------------------------------------------------------
@@ -698,7 +724,9 @@
           // whole number of chunks), so the ground and the water life are clipped to the board
           const b = R.boardPx(); this.save(); this.beginPath(); this.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); this.clip();
           // (an edit waits while a hall comes down — R.groundHeld: the scar must not show under it)
-          try { if (self.ready) { if (self._pend && !(R.groundHeld && R.groundHeld())) { self._pend = false; self.noteEdit(); } self.drawGround(this); } else self.drawStandIn(this); } finally { this.restore(); }
+          /* (build 276) the frame that repainted the cache (a tree felled, a building razed) has paid
+             for that repaint: the ground's own rebuild follows on the next frame, never in the same one */
+          try { if (self.ready) { if (self._pend && !(R.groundHeld && R.groundHeld())) { if (!self._pendWait) self._pendWait = true; else { self._pend = false; self.noteEdit(); } } self.drawGround(this); } else self.drawStandIn(this); } finally { this.restore(); }
         }
         return orig.apply(this, arguments);
       };
