@@ -155,29 +155,43 @@ const MineralArt = (() => {
     }
   }
 
-  // The twelve original seams each take a different path. Keep that line,
-  // cut it deep into slate and build the metal up where fissures meet.
-  function seam(put, d, w, h, AP) {
-    const vein = new Uint8Array(w * h);
-    for (let k = 0; k < vein.length; k++) {
-      const i = k * 4;
-      if (d[i + 3] && d[i] > 108 && d[i] - d[i + 2] > 25) vein[k] = 1;
-    }
-    const gold = AP.gold;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const k = y * w + x, i = k * 4;
-      const up = vein[k - w], dn = vein[k + w], lt = x && vein[k - 1], rt = x < w - 1 && vein[k + 1];
-      const lit = d[i];
-      let color;
-      if (vein[k]) {
-        color = !up && !lt && (dn || rt) || lit > 214 ? gold[3]
-          : dn || rt || lit > 157 ? gold[2] : gold[1];
-      } else if (up || lt) color = up && lt || dn || rt ? gold[1] : AP.wood[2];
-      else if (dn || rt) color = lit > 88 ? AP.wood[3] : AP.sandst[1];
-      else color = lit >= 95 ? AP.rock[2] : lit >= 78 ? AP.rock[1] : lit >= 66 ? AP.mrock[1]
-        : lit >= 52 ? AP.rock[0] : lit >= 40 ? AP.rust[1] : lit >= 25 ? AP.sandst[1] : AP.granite[1];
-      put(x, y, color);
-    }
+  // A low outcrop, with a broad sun-facing table and a short, broken
+  // front face. Inclusions cross the ledges in pockets of native gold.
+  function seam(put, w, h, index) {
+    const palette = ['#1b1921','#322f36','#51454a','#695854','#837167',
+      '#92775e','#af9775','#c0ac88','#754222','#b56a23','#e39724',
+      '#ffbf32','#ffdd59','#fff3af'];
+    const id = index >> 1;
+    const rnd = ART.rng(8199 + id * 911);
+    const shelf = 5 + id % 3, ridge = 6 + (id * 7 % 9);
+    const face = (x, y) => {
+      const lip = shelf + Math.floor((x - ridge) * .23);
+      if (x < 5 - (y >> 2)) return y < 9 ? 5 : 3;
+      if (x > 16 + (y >> 2)) return y < 7 ? 3 : 1;
+      if (y < lip) return y < 3 ? 6 : x < ridge ? 5 : 4;
+      if (y === lip) return x < ridge ? 7 : 5;
+      if (y >= 12 - (x >> 3)) return y === 12 - (x >> 3) ? 4 : 1;
+      return x < ridge - (y >> 2) ? 3 : x < ridge + 3 ? 2 : 1;
+    };
+    const paint = (x,y,k) => {
+      if (x >= 0 && y >= 0 && x < w && y < h) put(x,y,palette[k]);
+    };
+    for (let y=0;y<h;y++) for (let x=0;x<w;x++)
+      paint(x,y,face(x,y) - (rnd() < .08 ? 1 : 0));
+    const crystal = (x,y,rows) => rows.forEach((row,j) => {
+      for (let i=0;i<row.length;i++) if (row[i] !== '.')
+        paint(x+i,y+j,parseInt(row[i],16));
+    });
+    const big = ['..ccc..','.ddbb92','ccbaa82','abba982','.98821.'];
+    const small = ['.dc.','cba8','a981'];
+    const seamX = 8 + id%4;
+    crystal(seamX,3+id%2,big);
+    crystal(seamX-4,5+id%3,small);
+    crystal(seamX+5,7+id%2,small);
+    crystal(3+id%4,h-5,['.cb','a91']);
+    crystal(seamX+1,9+id%2,['.cb.','daa8','a981']);
+    crystal(seamX+3,6,['.bc','b98']);
+    if (id%2) crystal(15,3,['bc','a8']);
   }
 
   function finish(c, key, index, AP) {
@@ -194,7 +208,7 @@ const MineralArt = (() => {
       const n = parseInt(hex.slice(1), 16);
       d[i] = n >> 16; d[i + 1] = (n >> 8) & 255; d[i + 2] = n & 255;
     };
-    if (key === 'gold-l') seam(put, d, w, h, AP);
+    if (key === 'gold-l') seam(put, w, h, index);
     else quarry(put, key, index, w, h, AP);
     const art = document.createElement('canvas');
     art.width = w; art.height = h;

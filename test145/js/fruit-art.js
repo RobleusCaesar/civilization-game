@@ -37,8 +37,8 @@ const FruitArt = (() => {
       4: mix(L[4], ap.thatch[3], bush ? 0.17 : 0.24),
       5: sun, 6: mix(ap.bloom[2], ap.bone[2], 0.28),
       x: ap.ink[0], y: ap.wood[0], a: ap.hide[1], b: ap.hide[3], c: ap.skin[2],
-      d: mix(ap.berry[0], ap.red[0], 0.35), r: '#e32d24',
-      p: '#ff6342', P: mix(ap.berry[2], ap.skin[3], 0.55)
+      d: mix(ap.berry[0], ap.red[0], 0.35), r: '#ca2931',
+      p: '#fc6542', P: mix(ap.berry[2], ap.skin[3], 0.55)
     };
   }
 
@@ -132,18 +132,17 @@ const FruitArt = (() => {
       place(9 + jitter(3), 12 + turn);
       place(22 + jitter(4), 14 - turn);
       place(13 + jitter(6), 25 + drift);
-      if (level || r() < .35) place(24 + jitter(3), 26 - drift);
-      if (level) place(15 + jitter(4), 18 + jitter(4));
-      if (core) place(8 + jitter(3), 30 + jitter(2));
+      if (core || r() < (level ? .57 : .25)) place(24 + jitter(3), 26 - drift);
+      if (core && r() < .35) place(15 + jitter(4), 18 + jitter(4));
+      if (core && r() < .47) place(8 + jitter(3), 30 + jitter(2));
     } else {
       // A mature fruit tree and its younger neighbours. The harvest pose
       // follows the tile's original even/odd key regardless of the layout.
-      const x = 13 + jitter(4), up = jitter(5);
+      const x = 14 + jitter(5), up = jitter(4);
       place(x, 26 + up, true);
       place(25 + jitter(3), 17 - up + jitter(2));
-      if (level || r() < .45) place(24 + jitter(3), 28 + jitter(3));
+      if (r() < (level ? .64 : .25)) place(24 + jitter(3), 28 + jitter(3));
       if (level && (up > 0 || core)) place(6 + jitter(2), 11 + jitter(2));
-      if (core && up > 0) place(17 + jitter(3), 12 + jitter(1));
     }
     if (!pieces.length) return false;
     pieces.sort((a, b) => a.foot - b.foot);
@@ -152,14 +151,22 @@ const FruitArt = (() => {
     // the trunks visible down to their roots even in a full orchard.
     for (const { c, x, foot } of pieces) {
       const cx = x + (c.width >> 1), w = (c.width * 0.53) | 0;
-      const depth = core ? 5 : level ? 4 : 3;
+      const depth = core ? 4 : 3;
+      // A quiet edge of leaf litter under the skirt of an orchard.
+      if (!bush && c.width>12) {
+        for(let i=0;i<8;i++) {
+          const xx=cx+jitter(w), yy=foot+jitter(2);
+          p.f(xx,yy,3,1,ap.grass[0]);
+          p.f(xx-1,yy-1,2,1,i%3 ? ap.grass[2] : ap.thatch[1]);
+        }
+      }
       for (let y = -depth; y <= depth; y++) {
         const span = Math.round(w * (1.25 - 0.7 * y * y / (depth * depth)));
         p.f(cx - span + 2 + jitter(1), foot + y - 2, 2 * span + jitter(2), 1, ART.STYLE.SHADOW);
       }
       p.f(cx - w + 1, foot - 2, w * 2, 2, ART.STYLE.SHADOW);
       p.f(cx - w + 3, foot, w * 2 - 3, 1, ART.STYLE.SHADOW);
-      for (let i = 0; i < (core ? 9 : 4); i++) {
+      for (let i = 0; i < (core ? 4 : 2); i++) {
         const tx = cx + jitter(w), ty = foot + jitter(3);
         p.f(tx, ty - 1, 3, 1, ap.leaf[0]);
         p.f(tx - 1, ty - 2, 1, 1, ap.leaf[4]);

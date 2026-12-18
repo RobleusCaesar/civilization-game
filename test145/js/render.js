@@ -2547,7 +2547,9 @@ const R = {
     // the undergrowth lays a faint core where it meets the ground, no crown's shadow
     if (t.under) { ell(wx + 1, wy + 1, Math.min(7, (root >> 1) + 1), 1, LAND.TREE_SHADE_CORE * 0.6, false); return; }
     if (!t.snag) {
-      const rx = Math.min(22, Math.round(W * 0.4)), ry = Math.max(2, Math.min(5, Math.round(rx * 0.3)));
+      // Shallow, broken penumbra follows the crown away from the light.
+      const rx = Math.min(22, Math.round(W * 0.43)), ry = Math.max(2, Math.min(5, Math.round(rx * 0.31)));
+      ell(wx + Math.round(W * 0.15), wy + 1, rx + 2, Math.min(5, ry + 1), 0.13, true);
       ell(wx + Math.round(W * 0.07), wy + Math.min(2, 4 - ry + 2), rx, ry, LAND.TREE_SHADE, true);
     }
     ell(wx + 1, wy + 1, Math.min(12, (root >> 1) + 2), 2, LAND.TREE_SHADE_CORE, false);
@@ -2558,7 +2560,11 @@ const R = {
   // occlusion's (R.occludeByTrees) one drawing, so the three agree pixel for pixel
   _stampOne(g, t, fG) {
     // a DEPOSIT STONE rides the same y-sorted stream as the trees
-    if (t.stone) { const st = this.treeHue(t.stone, t.wx, t.wy); g.drawImage(st, t.wx - (st.width >> 1), t.wy - st.height); return; }
+    if (t.stone) {
+      const st = this.treeHue(t.stone, t.wx, t.wy);
+      g.drawImage(st, t.wx - (st.width >> 1), t.wy - st.height);
+      return;
+    }
     if (t.floor) { this._stampFloor(g, t); return; }
     const art = this.treePic(t);
     if (t.snag) {
@@ -2700,7 +2706,9 @@ const R = {
      cool washes R.hueTint lays, kept per piece and step. */
   _hueArt: new WeakMap(),
   treeHue(art, wx, wy) {
-    if (!art || !(LAND.HUE_AMP > 0)) return art;
+    if (!art) return art;
+    art = MeadowArt.canopy(art);
+    if (!(LAND.HUE_AMP > 0)) return art;
     const TL = CFG.TILE, S0 = LAND.HUE_STEPS, mid = (S0 - 1) / 2;
     const step = Math.min(S0 - 1, (this.hueAt(wx / TL, (wy - 0.5) / TL) * S0) | 0);
     const a = (step - mid) / mid * LAND.HUE_AMP;

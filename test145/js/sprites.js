@@ -1308,6 +1308,11 @@ const Sprites = {
     const A = (typeof Assets !== 'undefined' && Assets._muted) ? Assets._muted('gold-l') : null;
     if (A && A.length) {
       const art = A[(variant * 2 + (variant % 3 === 0 ? 1 : 0)) % A.length];
+      // Broken contact shadow and a few fragments embed the seam in its bed.
+      f(6,22,20,3,ART.STYLE.SHADOW);
+      f(10,25,13,1,ART.STYLE.SHADOW);
+      f(4,24,3,2,AP.rock[1]); f(4,24,2,1,AP.rock[3]);
+      f(8,25,2,1,AP.rock[2]);
       p.g.drawImage(art, 15 - (art.width >> 1), 25 - art.height);
       MineralArt.quartz(f, 26, 23, AP);
       return;

@@ -1,105 +1,150 @@
 "use strict";
-/* Wildland ground cover. Distinct shapes for warm seed heads, low bracken,
-   clover, daisies and spikes of purple meadow sage. Built at world resolution,
-   cached once, and painted only in the terrain bake. No simulation RNG. */
+// World-space colours. The ground painter supplies the region and moisture.
+// Cache leaf colours and small brush marks, never touch simulation random state.
 const MeadowArt = (() => {
-  const P = ART.PALETTE;
-  const mix = (a, b, t) => 'rgb(' + [1, 3, 5].map(i =>
-    Math.round(parseInt(a.slice(i, i + 2), 16) * (1-t) + parseInt(b.slice(i, i + 2), 16) * t)).join(',') + ')';
-  const shade = ART.STYLE.SHADOW, soil = P.grass[0];
-  const greens = [
-    [P.leaf[1], P.grass[3], mix(P.grass[4], P.bloom[2], .34), mix(P.grass[4], P.bloom[2], .72)],
-    [P.grass[1], mix(P.grass[3], P.thatch[2], .20), mix(P.grass[4], P.thatch[3], .54), mix(P.bone[2],P.bloom[2],.45)],
-    [P.leaf[1], P.leaf[4], mix(P.grass[4], P.bone[2], .33), mix(P.grass[4],P.bloom[2],.56)]
-  ];
-  const sage = [mix(P.blue[1], P.bloom[0], .45), mix(P.blue[3], P.bloom[1], .55), mix(P.blue[3],P.bloom[3],.65)];
-  const pool = {};
-  function sprig(kind, n) {
-    const seed = ART.rng(1231 + n * 677), c = document.createElement('canvas');
-    const flower = kind === 'sage' || kind === 'daisy', low = kind === 'clover';
-    c.width = low ? 11 : 19; c.height = low ? 7 : flower ? 16 : 14;
-    const g = c.getContext('2d'), mx = c.width >> 1, base = c.height - 2;
-    const colors = greens[kind === 'straw' ? 1 : n % 3];
-    const dot = (x,y,col,w=1,h=1) => { g.fillStyle = col; g.fillRect(mx+x,base-y,w,h); };
-    const blades = low ? 4 : 7 + n % 4;
-    const growth = .70 + seed() * .44, lean = n%5-2;
-    for(let j=0;j<blades;j++) {
-      const spread = j/(blades-1)*2-1, sign = spread < 0 ? -1 : 1;
-      const h = low ? 1+Math.floor(seed()*3) : Math.round(growth*(1-Math.abs(spread)*.48)*(6+seed()*4));
-      const w = low ? 4 : 5 + seed()*2, foot = seed()*3|0;
-      for(let i=0;i<=h;i++) {
-        const t=i/h, x=Math.round(spread*(2+(w-2)*t*t)+lean*t*.7), y=i+foot;
-        if(i===0) {
-          dot(x+1,y-1,shade,2);
-          dot(x,y,soil);
-        }
-        else {
-          if(i<h && !low) dot(x+sign,y,colors[0]);
-          const tier = i===h ? (j+n)%3===0 ? 3 : 2 : t>.75 ? 2 : t>.35 ? 1 : 0;
-          dot(x,y,colors[tier]);
-          if(kind==='fern' && i>1 && i%2===0) {
-            dot(x+sign,y,colors[1]); dot(x+2*sign,y+1,colors[2]);
-          } else if(low && i===h) dot(x-1,y,colors[1],2);
-          else if(kind==='straw' && i===h && j%2) dot(x+sign,y+1,P.bloom[2]);
+  const profiles = {
+    tuscan:     { light: [255,224,97],  shade: [35,66,32], petal: '#eba579' },
+    karst:      { light: [214,218,149], shade: [28,65,53], petal: '#c1afd5' },
+    carpathian: { light: [224,241,128], shade: [16,64,57], petal: '#ddd5f0' },
+    steppe:     { light: [255,209,95],  shade: [72,75,32], petal: '#ede3ba' },
+    med:        { light: [228,228,159], shade: [30,78,69], petal: '#bfa1e3' }
+  };
+  const region = () => window.TerrainX?._v5 || 'tuscan';
+  const painted = new WeakMap();
+  function canopy(art) {
+    const key = region();
+    let variants = painted.get(art);
+    if (!variants) painted.set(art, variants = {});
+    if (variants[key]) return variants[key];
+    const name = art._cfName || '';
+    if (!/^(dome|birch|wide|tall|sapling|lean|lobed|fir|conifer|bush|fern|fernd|bloom)-/.test(name))
+      return variants[key] = art;
+    const w = art.width, h = art.height, c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    c._cfName = name; c._cfFlip = art._cfFlip;
+    const g = c.getContext('2d'), small = /^(bush|fernd?|bloom)-/.test(name);
+    g.imageSmoothingEnabled = false;
+    // Low understory, anchored at the same foot within its catalogue box.
+    if (small) g.drawImage(art, Math.round(w*.12), Math.round(h*.29),
+      w-2*Math.round(w*.12), h-Math.round(h*.29));
+    else g.drawImage(art,0,0);
+    let img;
+    try { img = g.getImageData(0,0,w,h); } catch (_) { return variants[key] = art; }
+    const d = img.data, p = profiles[key];
+    for (let i=0;i<d.length;i+=4) {
+      if (!d[i+3] || d[i+1] < d[i] || d[i+1] < 38) continue;
+      const t = Math.max(0,Math.min(1,(d[i+1]-60)/155));
+      const strength = small ? .46 : .16 + .14*t;
+      for (let j=0;j<3;j++) {
+        const tone = p.shade[j] + (p.light[j]-p.shade[j])*t;
+        d[i+j] += (tone-d[i+j])*strength;
+      }
+    }
+    // Short broken sprays follow an existing lit bough. Only paint leaf
+    // pixels inside the original silhouette, keeping forks and roots open.
+    if (!small) {
+      const rng = ART.rng(w*139+h*91+name.charCodeAt(name.length-1));
+      const needle = /^(conifer|fir)-/.test(name);
+      const sprig = needle ? [[0,0],[1,1],[2,1],[-1,1],[-2,2]]
+        : [[0,0],[1,0],[-1,1],[-2,1],[1,2],[2,1]];
+      const leaf = i => d[i+3] && d[i+1]>d[i]*.93 && d[i+1]>88;
+      for (let j=0;j<w*h/15;j++) {
+        const x=2+(rng()*(w-4)|0), y=rng()*(h*.7)|0, k=(y*w+x)*4;
+        if (!leaf(k) || d[k+1] < (needle ? 104 : 143)) continue;
+        for (const [dx,dy] of sprig) {
+          const i=k+4*(dy*w+dx);
+          if (!leaf(i)) continue;
+          const f=(dy===0 ? .56 : .26)*(.65+rng()*.5)*(needle ? .58 : 1);
+          for (let ch=0;ch<3;ch++) d[i+ch]+=(p.light[ch]+14-d[i+ch])*f;
         }
       }
     }
-    if(flower) for(let k=-1;k<(n%3===0?1:2);k++) {
-      const x=k*(3+(seed()*3|0))+lean, h=7+(seed()*5|0)+(k?0:2);
-      for(let y=2;y<=h;y++) dot(Math.round(x*y/h),y,y>5?colors[2]:colors[1]);
-      if(kind==='daisy') {
-        const petal = n%2 ? P.bloom[3] : '#e4d36a';
-        dot(x-1,h-1,P.bone[1],2); dot(x-1,h,petal,3);
-        dot(x,h+1,petal); dot(x,h,n%2 ? P.bloom[2] : '#b58032');
-      } else {
-        for(let j=0;j<4;j++) {
-          const dx=x+(j%2?0:-1);
-          dot(dx,h-3+j,sage[0],2); dot(dx,h-3+j,sage[j===3?2:1]);
-        }
-        dot(x,h+1,sage[2]);
+    g.putImageData(img,0,0);
+    return variants[key] = c;
+  }
+
+  // Short horizontal flecks overlap like turf seen from above. Leave the
+  // centre of the meadow open, with small drifts along its sheltered edges.
+  const marks = new Map();
+  function patch(key,zone,n) {
+    const id = key+zone+n;
+    if (marks.has(id)) return marks.get(id);
+    const c = document.createElement('canvas');
+    c.width=19; c.height=10;
+    const g=c.getContext('2d'), r=ART.rng(931+n*7919);
+    const profile=profiles[key], dry=zone==='dry', wet=zone==='lush';
+    const ramp=window.TerrainV5?.BIOMES[key][zone] || ART.PALETTE.grass;
+    const ink=(x,y,color,opacity,w=1)=>{
+      g.fillStyle=color; g.globalAlpha=opacity; g.fillRect(x,y,w,1);
+    };
+    for (let i=0;i<15;i++) {
+      const x=1+Math.floor((r()+r())*8), y=3+Math.floor((r()+r())*3);
+      ink(x,y,ramp[1],.32,2+(r()*2|0));
+      ink(x-1,y-1,ramp[7]||ramp[4],.29,1+(r()*3|0));
+    }
+    const bloom = !dry && n%6===0;
+    for (let j=0;j<(n%3)+2;j++) {
+      const x=4+(r()*11|0), y=6+(r()*3|0), s=r()<.5?-1:1;
+      const h=bloom?4+(r()*2|0):1+(r()*(wet?4:3)|0);
+      ink(x,y,ramp[0],.52,2);
+      for(let i=1;i<h;i++) ink(x,y-i,ramp[3],.86);
+      ink(x+s,y-h,ramp[8]||ramp[4],.84,2);
+      if (bloom) {
+        ink(x+s,y-h-1,profile.petal,.96,2);
+        ink(x+s,y-h-2,'#fff6dc',.89);
       }
     }
+    marks.set(id,c);
     return c;
   }
-  for(const kind of ['sage','daisy','straw','fern','clover','grass'])
-    pool[kind]=Array.from({length:9},(_,n)=>sprig(kind,n));
-  function scatter(g, R, tx, ty, terr, lush) {
-    const TL=CFG.TILE, x=tx*TL, y=ty*TL;
+  function scatter(g,R,tx,ty,terr,clump) {
+    const i=ty*CFG.W+tx, key=region(), F=window.TerrainX?.F;
+    const moisture=F?.m5?.[i] ?? .5, P=window.TerrainV5?.BIOMES[key];
+    const zone=moisture<(P?.dryT ?? .4)?'dry':moisture>(P?.lushT ?? .7)?'lush':'mid';
     const r=ART.rng(1+Math.floor(R._lh(tx,ty,1413)*2147483645));
-    let edge=false, bank=false;
-    for(const [dx,dy] of NEIGH8) {
-      const k=terr[(ty+dy)*CFG.W+tx+dx];
-      if(k===T.FOREST || k===T.FERTILE || k===T.HILLS || k===T.GOLDORE) edge=true;
-      if(k===T.MOAT || k===T.WATER) bank=true;
-    }
-    const dry=typeof Tiers!=='undefined' && Tiers.aridAt(ty*CFG.W+tx)>.45;
-    if(r()>(dry ? .20 : edge ? .76 : bank ? .63 : .12+Math.max(0,lush-.36)*1.25)) return;
-    const many=r()<(edge ? .67 : .43), flowers=!dry && r()<(edge ? .27 : .20);
-    const pick=r(), main=dry?'straw':flowers?(pick<.32?'sage':'daisy'):pick<.28?'grass':pick<.64?'straw':pick<.86?'fern':'clover';
-    const px=2+Math.floor((TL-4)*r()), py=3+Math.floor((TL-3)*r());
-    const stamp=(kind,cx,cy)=>{
-      const a=pool[kind][r()*9|0], ox=x+cx-(a.width>>1), oy=y+cy-a.height;
-      // Allow tufts to straddle the grid within an open meadow.
+    const edge=NEIGH8.some(([dx,dy])=>{
+      const t=terr[i+dy*CFG.W+dx];
+      return t===T.FOREST || t===T.FERTILE || t===T.HILLS || t===T.GOLDORE;
+    });
+    if (r()>(edge ? .69 : .09+Math.max(0,clump-.37)*.95) || F?.g5?.[i]>.59) return;
+    const TL=CFG.TILE, x=tx*TL, y=ty*TL;
+    const cx=3+(r()*(TL-6)|0), cy=3+(r()*(TL-6)|0);
+    const count=1+(r()<(edge ? .43 : .2)?1:0);
+    for(let k=0;k<count;k++) {
+      const a=patch(key,zone,r()*24|0);
+      const ox=x+cx-9+k*(cx>TL/2?-10:10), oy=y+cy-5+k*(r()*15-7|0);
+      let clear=true;
       for(let j=Math.floor(oy/TL);j<=Math.floor((oy+a.height-1)/TL);j++)
-        for(let i=Math.floor(ox/TL);i<=Math.floor((ox+a.width-1)/TL);i++) {
-          if(i===tx && j===ty) continue;
-          const k=j*CFG.W+i;
-          if(!MapGen.onBoard(i,j) || terr[k]!==T.GRASS || Bld.at(i,j) ||
-              G.wearLevel(i,j)>=2 || S.map.burnt?.[k]!=null || R.craterPit(i,j)) return;
+        for(let u=Math.floor(ox/TL);u<=Math.floor((ox+a.width-1)/TL);u++) {
+          if(u===tx && j===ty) continue;
+          const v=j*CFG.W+u;
+          if(!MapGen.onBoard(u,j) || terr[v]!==T.GRASS || Bld.at(u,j) ||
+             G.wearLevel(u,j)>=2 || S.map.burnt?.[v]!=null || R.craterPit(u,j)) clear=false;
         }
-      g.drawImage(a,ox,oy);
-    };
-    if(many) stamp('clover',px+(r()>.5?8:-8),py-(r()*10|0));
-    stamp(main,px,py);
-    if(many && !bank) stamp(r()<.47?'clover':'grass',px+(px>TL/2?-10:10),py+(r()*10|0));
+      if(clear) g.drawImage(a,ox,oy);
+    }
   }
-  function roots(g, x, y, width, r) {
-    if(r()<.12) return;
-    const side=r()<.5?-1:1;
-    const kind=r()<.32?'clover':r()<.65?'fern':'grass';
-    const a=pool[kind][r()*9|0];
-    g.drawImage(a,x+side*Math.round(width*.24)-(a.width>>1),y+2-a.height);
-    if(width>30 && r()<.6) g.drawImage(pool.clover[r()*9|0],x-side*8-5,y-4);
+  function roots(g,x,y,width,r) {
+    // Small fallen leaves settle in the lee of the trunk. Keep all marks
+    // inside the same vertical band as the contact shadow.
+    const key=region(), palette=window.TerrainV5?.BIOMES[key];
+    if (palette && width>=22) {
+      const spread=Math.min(20,Math.floor(width*.48));
+      const offset=(r()-.5)*spread;
+      for(let i=0;i<16;i++) {
+        const dx=Math.round(offset+(r()+r()-1)*spread);
+        const dy=Math.round((r()+r()-1)*3);
+        g.fillStyle='rgba(39,34,18,.24)';
+        g.fillRect(x+dx,y+dy,3,1);
+        if(i%3===0) {
+          g.fillStyle=i%2 ? palette.dry[4] : palette.mid[6];
+          g.fillRect(x+dx,y+dy-1,2,1);
+        }
+      }
+    }
+    if(r()<.34) return;
+    const a=patch(region(),'mid',1+(r()*5|0));
+    g.drawImage(a,x+(r()<.5?-1:1)*Math.round(width*.24)-9,y-6);
   }
-  return {scatter,roots};
+  return {scatter,roots,canopy};
 })();
