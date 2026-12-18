@@ -854,9 +854,8 @@ const Bld = {
      the stations' own `onWorked` / `onHunted`, never a hand-kept list, so a
      station added later answers for its ground by itself — and the words for
      it. Asked of the ground as the PLAYER remembers it (seenTerrain): the
-     panel a tap opens (UI.selectGround), the hover note (js/feel.js) and
-     the claim stakes (R.drawClaimStakes). A gold seam is the mine's, and has
-     its own tap. */
+     panel a tap opens (UI.selectGround) and the hover note (js/feel.js). A
+     gold seam is the mine's, and has its own tap. */
   GROUND_WORDS: {
     [T.BARREN]: { title: 'Picked-bare ground', was: 'Berry bushes or fruit trees were picked bare here.', back: 'Left alone, they grow back in time.' },
     [T.STUMPS]: { title: 'Felled stand', was: 'Trees were felled here.', back: 'Left alone, the wood grows back in time.' },
