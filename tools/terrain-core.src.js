@@ -41,9 +41,9 @@ function TCCore() {
   // V4: the water's colour is light scattered back out of it, shallow -> deep, per body
   // kind; the bed shows through by per-channel transmittance (red is absorbed first)
   const WPAL = {
-    sea:  { s0: [58, 164, 176], s1: [30, 100, 168], k: [2.4, 1.15, 0.85] },
-    lake: { s0: [56, 156, 160], s1: [32, 102, 152], k: [2.3, 1.1, 0.9] },
-    pond: { s0: [54, 158, 150], s1: [30, 104, 118], k: [2.0, 1.0, 0.95] },
+    sea:  { s0: [39, 180, 166], s1: [1, 54, 87], k: [2.4, 1.15, 0.85] },
+    lake: { s0: [38, 168, 151], s1: [7, 68, 96], k: [2.3, 1.1, 0.9] },
+    pond: { s0: [65, 157, 129], s1: [19, 81, 86], k: [2.0, 1.0, 0.95] },
     chan: { s0: [66, 140, 126], s1: [44, 100, 106], k: [2.4, 1.25, 1.15] },
   };
   const SKY = [200, 226, 236];
@@ -197,7 +197,7 @@ function TCCore() {
       const ramp = a => P(a.map(hx)), shrubs = [];
       const P5 = Object.assign({}, r, { dry: ramp(r.dry), mid: ramp(r.mid), lush: ramp(r.lush), geoA: ramp(r.geoA), geoB: ramp(r.geoB || r.geoA) });
       P5.flowers = (r.flowers || []).map(([a, b]) => { const petal = pk(...hx(a)), eye = pk(...hx(b)), st = [P5.mid[3], P5.mid[2], P5.mid[4]];
-        return this.sprite(5, 6, p => { p(2, 0, petal); p(1, 1, petal); p(3, 1, petal); p(2, 1, eye); p(2, 2, petal); p(2, 3, st[0]); p(2, 4, st[1]); p(3, 3, st[2]); }); });
+        return this.sprite(6, 7, p => { p(1, 0, petal);p(3, 0, petal);p(1, 2, petal);p(3, 2, petal);p(0,1,petal);p(4,1,eye);p(4,2,st[1]);p(3,4,st[1]); p(2, 0, petal); p(1, 1, petal); p(3, 1, petal); p(2, 1, eye); p(2, 2, petal); p(2, 3, st[0]); p(2, 4, st[1]); p(3, 3, st[2]); }); });
       /* THE ARID PLANTS: short and squat, the dry country's own (a thyme or broom cushion, a
          creeping juniper mat, a feather-grass tussock) — never a cone or a bush standing up
          off the grass, which reads as a tree that cannot be cut. Each is outlined in its
@@ -408,21 +408,32 @@ function TCCore() {
       // from the macro fields; there is NO ordered dither, so every edge is a pixel edge.
       const micA = this.makeMicro(256, 12, 300), micB = this.makeMicro(256, 22, 310);
       const cl = this.makeNoiseTex(512, 22, 341), cl2 = this.makeNoiseTex(512, 9, 342), n3 = this.makeNoiseTex(512, 170, 330);
+      // Sunlit islands of turf. Shear the two scales in opposite directions.
+      // Store the stepped values in the grass atlas, never shade the live frame.
       const GMp = 512, GM = new Float32Array(GMp * GMp), HM = new Float32Array(GMp * GMp), CL = new Float32Array(GMp * GMp);
       for (let y = 0; y < GMp; y++) for (let x = 0; x < GMp; x++) {
         const q = y * GMp + x, c1 = cl.d[q], c2 = cl2.d[((y + 211) & 511) * GMp + ((x + 97) & 511)];
-        GM[q] = (c1 - 0.5) * 0.07 + (c2 - 0.5) * 0.05 + (n3.d[q] - 0.5) * 0.11;   // the fine term rags every tone edge
+        const r = cl.d[((y + (x >> 2)) & 511) * 512 + ((x - (y >> 1)) & 511)];
+        const rough = n3.d[q] - .5;
+        const mass = (c1 * .44 + r * .56 - .5) + rough * .28;
+        GM[q] = (mass > .22 ? .089 : mass > .075 ? .044 : mass < -.18 ? -.065 : mass < -.05 ? -.026 : 0)
+          + (c2 - .5) * .13 + rough * .055;   // the fine term rags every tone edge
         HM[q] = (n3.d[q] - 0.5) * 0.10 + this.tex(micB, x + 97, y + 41) * 0.12;
         CL[q] = Math.max(this.tex(micA, x, y), this.tex(micB, x + 53, y + 151) - 0.05);   // shore cobbles: two sizes mixed, never a grid
       }
       const put = (x, y, v, mode) => { x &= 511; y &= 511; const q = y * GMp + x; GM[q] = mode ? Math.min(GM[q], v) : Math.max(GM[q], v); };
-      for (let k = 0; k < 26000; k++) {
+      for (let k = 0; k < 11900; k++) {
         const x = Math.floor(this.hash(k, 1, 351) * GMp), y = Math.floor(this.hash(k, 2, 351) * GMp), dens = cl.d[(y & 511) * GMp + (x & 511)];
-        if (this.hash(k, 3, 351) > 0.25 + dens * 0.9) continue;           // blades gather where the clump field is high
+        if (this.hash(k, 3, 351) > 0.02 + dens * 1.14) continue;           // blades gather where the clump field is high
         const len = 2 + Math.floor(this.hash(k, 4, 351) * 2.6), lean = this.hash(k, 5, 351) < 0.55 ? 0 : (this.hash(k, 6, 351) < 0.5 ? 1 : -1), dark = this.hash(k, 7, 351) < 0.3;
         const base = GM[(y & 511) * GMp + (x & 511)];
         if (dark) { for (let j = 0; j < len; j++) put(x + (j === len - 1 ? lean : 0), y - j, base - 0.13, 1); continue; }
-        for (let j = 0; j < len; j++) put(x + (j === len - 1 ? lean : 0), y - j, base + (j === len - 1 ? 0.2 : 0.12), 0);
+        for (let j = 0; j < len; j++) put(x + (j === len - 1 ? lean : 0), y - j, base + (j === len - 1 ? 0.19 : 0.105), 0);
+        // A leaf and its partner share a base. A little of the sun catches both edges.
+        if (dens > .52) {
+          put(x+1,y-1,base+.16,0); put(x+2,y-2,base+.18,0);
+          put(x+2,y-1,base+.08,0); put(x+1,y,base-.09,1);
+        }
         put(x, y + 1, base - 0.12, 1);                                   // the root in shade
       }
       this.GM = GM; this.HM = HM; this.CL = CL;
@@ -536,8 +547,8 @@ function TCCore() {
         const u = (ox + i * CQ) / TS, v = (oy + j * CQ) / TS, k = j * cn + i;
         const fF = this.tf(F.dForest, u, v), fM = this.tf(F.dMtn, u, v), fR = this.tf(F.dRock, u, v), fW = this.tf(F.dWet, u, v);
         const bD = this.tf(this.bodyB || F.bodyD, u, v), dMo = this.tf(F.dMoat, u, v), dSe = this.tf(F.dSea, u, v);
-        cL0[k] = 0.55 + (this.fbm(u / 6.5, v / 6.5, 61) - 0.5) * 0.30 + (this.fbm(u / 1.9 + 11, v / 1.9 + 5, 62) - 0.5) * 0.18
-          - (Math.max(0, 1 - fF / 1.3) * 0.15 + Math.max(0, 1 - fM / 1.3) * 0.09);
+        cL0[k] = 0.61 + (this.fbm(u / 6.5, v / 6.5, 61) - 0.5) * 0.34 + (this.fbm((u + v * .4) / 2.45 + 11, (v - u * .31) / 1.42 + 5, 62) - 0.5) * 0.37
+          - (Math.max(0, 1 - fF / 1.56) * 0.21 + Math.max(0, 1 - fM / 1.3) * 0.09);
         cDRY[k] = Math.max(0, Math.min(1, (this.fbm(u / 3.4 + 3, v / 3.4 + 17, 65) - 0.63) / 0.1)) * Math.max(0, Math.min(1, (fW - 2.5) / 3)) * Math.max(0, Math.min(1, (fF - 1) / 2));
         cLUSH[k] = Math.max(0, Math.min(1, (2.6 - fW) / 2.2)) * 0.85 + Math.max(0, Math.min(1, (1.6 - fF) / 1.2)) * 0.5;
         const wm = Math.max(0, Math.min(1, (1.5 - dMo) * 1.2)) * Math.max(0, Math.min(1, (dSe - 0.7) / 1.0));
@@ -644,7 +655,7 @@ function TCCore() {
       for (let j0 = 0; j0 < nc; j0++) for (let i0 = 0; i0 < nc; i0++) {
         k00 = j0 * n + i0; k10 = k00 + 1; k01 = k00 + n; k11 = k01 + 1;
         const sMin = Math.min(S[k00], S[k10], S[k01], S[k11]);
-        const bandMax = Math.max(fSANDW[k00], fSANDW[k10], fSANDW[k01], fSANDW[k11]) + 4;
+        const bandMax = 6 + Math.max(fSANDW[k00], fSANDW[k10], fSANDW[k01], fSANDW[k11]) + 4;
         const pureLand = sMin > bandMax;
         for (let yy = 0; yy < Q; yy++) {
           const py = j0 * Q + yy, ty = oy + py, fy = yy / Q;
@@ -694,9 +705,10 @@ function TCCore() {
               if (cw > 0) { const sh = 1 - 0.34 * Math.min(1, cw * 1.15); br *= sh; bg *= sh; bb *= sh; }   // (v8) the wall's own shade over its foot
               const bankS = (wS < 0.3 ? 1 : wS > 0.7 ? 0 : (0.7 - wS) / 0.4) * (d0 < 1.6 ? 0.2 * (1 - d0 / 1.6) : 0), mot = (1 + (n3 - 0.5) * 0.14) * (1 - bankS);
               BR[q] = Math.max(0, Math.min(255, br * mot)); BG[q] = Math.max(0, Math.min(255, bg * mot)); BB[q] = Math.max(0, Math.min(255, bb * mot));
-              DB[q] = D; WMq[q] = wm * 255; { const kd = ip(fKIND) * 50; WI[q] = kd > 255 ? 255 : kd; } RF[q] = ip(fREFL) * 255; HU[q] = (ip(fHUE) + 0.5) * 255; SW[q] = wS > 0.55 && dd < 0.5 + n3 * 1.5 ? 255 : 0;
+              DB[q] = D; WMq[q] = wm * 255; { const kd = ip(fKIND) * 50; WI[q] = kd > 255 ? 255 : kd; } RF[q] = ip(fREFL) * 255; HU[q] = (ip(fHUE) + 0.5) * 255; // Signed-distance shore coordinate, in eighths of a world pixel.
+              SW[q] = d0 < 31 ? 1 + (d0*8|0) : 0;
               // caustics only over a light bed in the shallows
-              if (((px | py) & 1) === 0 && D < 0.8) anim.mask[(py >> 1) * AW + (px >> 1)] = Math.round(Math.min(1, (0.8 - D) / 0.5) * (wS + wR * 0.45 + wM * 0.12 + wGr * 0.15) * (wm > 0.5 ? 0.3 : 1) * 255);
+              if (((px | py) & 1) === 0 && D < 0.8) anim.mask[(py >> 1) * AW + (px >> 1)] = Math.round(Math.min(1, (0.8 - D) / 0.5) * (wS + wR * .55 + wM * .26 + wGr * .53) * (wm > 0.5 ? 0.3 : 1) * 255);
               continue;
             }
             // ---------- on land
@@ -723,6 +735,26 @@ function TCCore() {
               if (m !== 3) {
                 if (m2 === 3) bw = bw1 * e;
                 else { const bw2 = m2 === 0 ? ip(fSANDW) : m2 === 1 ? 2.2 + n3 * 3.2 : m2 === 2 ? 1.2 + n3 * 1.8 : 2.4; bw = bw1 * (0.5 + 0.5 * e) + bw2 * (0.5 - 0.5 * e); }
+              }
+              // The vertical earth cut is visible on south-facing banks. Its top
+              // catches light over the damp layer, with a hanging fringe of turf.
+              const facing = Math.max(0, Math.min(1, (S[k00]-S[k01]) * .5));
+              const beach = m === 0 ? bw : m === 1 ? bw*.45 : 0;
+              const base = wm > .4 ? 0 : Math.max(0, (1.25 + n8 * 1.95 + lo * 2.6) - beach * .25);
+              const cut = m === 4 ? 0 : .8 + facing * 2.85 + n8 * 1.25;
+              const rim = beach + base + cut + (n3-.5)*1.9;
+              if (m !== 4 && wm < .5 && s < rim + 1.1) {
+                const d = rim-s;
+                if(d <= 0) col = n3 > .34 ? pk(167,182,62) : pk(92,122,40);
+                else if(d < .8 + n3*.55) col = n8+n3 > 1.07 ? pk(119,145,46) : pk(75,86,32);
+                else if(d < cut) {
+                  const c = CL[t512] + n3 * .38 + n8 * .35 - d / cut * .32;
+                  col = c<.03 ? pk(66,43,35) : c<.24 ? pk(104,66,43) : c<.43 ? pk(147,94,53) : pk(190,135,74);
+                } else if (s < .85) col = pk(179,137,87);
+                else if(m === 1) col = PC.cob[CL[t512] > .08 ? 5 : 2];
+                else if(d < cut + .75) col = pk(159,106,60);
+                else col = n8 > .61 ? pk(248,217,146) : n8+n3<.7 ? pk(208,159,91) : pk(231,190,121);
+                out[q]=col; continue;
               }
               if (s < bw + (n3 - 0.6) * 2) {
                 if (m === 0) {
@@ -842,6 +874,16 @@ function TCCore() {
               }
               const sh = ip(fSH5) * P5.shadeAmp, f = 1 + sh, wr = sh > 0 ? sh * P5.warm : 0, cb = sh < 0 ? -sh * P5.cool : 0;
               let r = br * f + wr * 40, g = bg * f + wr * 26, b = bb * f + cb * 30;
+              // Cool open shade, amber sun, warm ochre soil. Retain the biome's
+              // moisture and geology colour, letting rock take only a little bounced light.
+              const sun = Math.min(1,Math.max(0,(L-.35)*2.03)), tint = (1-ap*.8);
+              if (!ground) {
+                r += (sun*sun*54 - 7 + (1-tL)*7) * tint;
+                g += (sun*23 - 3) * tint;
+                b += (12 - sun*25) * tint;
+              } else {
+                r += (21+sun*14)*tint; g += (6+sun*10)*tint; b -= 8*tint;
+              }
               r = Math.round(r / 3) * 3; g = Math.round(g / 3) * 3; b = Math.round(b / 3) * 3;
               out[q] = pk(r < 0 ? 0 : r > 255 ? 255 : r, g < 0 ? 0 : g > 255 ? 255 : g, b < 0 ? 0 : b > 255 ? 255 : b);
               continue;
@@ -877,28 +919,40 @@ function TCCore() {
         const xr = (D * PALT[po + 6] * 64) | 0, xg = (D * PALT[po + 7] * 64) | 0, xb = (D * PALT[po + 8] * 64) | 0;
         const Tr = 1 - OMEXP[xr > 1023 ? 1023 : xr], Tg = 1 - OMEXP[xg > 1023 ? 1023 : xg], Tb = 1 - OMEXP[xb > 1023 ? 1023 : xb];
         let r = BR[q] * Tr + scr * (1 - Tr), g = BG[q] * Tg + scg * (1 - Tg), b = BB[q] * Tb + scb * (1 - Tb);
-        const rf = RF[q] / 255, F = (0.03 + 0.10 * rf) * (0.3 + 0.7 * (D > 1.3 ? 1 : D / 1.3)) * (1 - ch * 0.6) * (0.5 + 0.5 * a1);
+        const rf = RF[q] / 255, F = (0.012 + 0.055 * rf) * (0.3 + 0.7 * (D > 1.3 ? 1 : D / 1.3)) * (1 - ch * 0.6) * (0.5 + 0.5 * a1);
         r += (SKY[0] - r) * F; g += (SKY[1] - g) * F; b += (SKY[2] - b) * F;
         const facet = (NZS[(((ty >> 1) & 255) << 8) | ((tx >> 1) & 255)] - 0.5) * 4 * (D > 0.8 ? 1 : D / 0.8);
-        r += facet; g += facet; b += facet * 1.1;
+        // Short, broken wind facets across longer swells. World coordinates
+        // keep every stroke continuous over chunk and fog boundaries.
+        const nx = tx + (ty>>1), ny = ty + (tx>>2);
+        const chop = NZ8[((ny & 255)<<8) | ((nx>>2)&255)]*.56
+          + NZS[(((ty + (tx>>3)) & 255)<<8) | ((tx>>1)&255)]*.44;
+        const wave = (chop>.78 ? 13 : chop>.62 ? 6 : chop<.31 ? -5 : 0) + facet;
+        r += wave*.52; g += wave; b += wave*.95;
+        if (SW[q] && ch<.8) {
+          const dist = (SW[q]-1)*.125, tn = ((ty & 255)<<8)|(tx&255);
+          const n8 = NZ8[tn], sn = NZS[tn], low = NZ8[(((ty>>2)&255)<<8)|((tx>>2)&255)];
+          const rough = (n8-.5)*2.2 + (sn-.5)*1.3;
+          const f = Math.max(0, 1-(dist+rough)/(9+low*18))*(.45+.55*a1)*(1-ch);
+          const wash = f*f*(3-2*f);
+          r += (78-r)*wash*.76; g += (204-g)*wash*.81; b += (185-b)*wash*.83;
+          const w = dist + rough, surf = a1*(1-ch);
+          const line = Math.abs(w - 2.6 + (low-.5)*3);
+          const echo = Math.abs(w - 8.5 - (low-.5)*9 + (sn-.5)*2);
+          const foam = (line<.76 ? .83 : line<1.6 ? .36 : echo<.64 && n8>.38 ? .52 : echo<1.2 && sn>.59 ? .22 : w<3 ? .22 : 0)
+                     * (.33+surf*.67) * Math.min(1,Math.max(0,(low-.22)*2.6 + (n8-.5)*.48));
+          r += (245-r)*foam; g += (255-g)*foam; b += (224-b)*foam;
+        }
         if (((px | py) & 1) === 0) {                                // where the moving ripples may show
+          // Fade repeating crests under the world-space wind field.
+          const gust = Math.min(1, Math.max(.11,(rf-.23)*1.85));
           const open = D < 0.12 ? 0 : D > 0.62 ? 1 : (D - 0.12) / 0.5, calm = 0.5 + 0.5 * a1 + (1 - a1) * 0;
-          SMk[(py >> 1) * AW + (px >> 1)] = Math.round(open * (0.42 + 0.58 * a1) * (0.7 + 0.3 * a2) * (1 - ch * 0.7) * (0.35 + 0.65 * rf) * 255);
+          SMk[(py >> 1) * AW + (px >> 1)] = Math.round(open * (0.42 + 0.58 * a1) * (0.7 + 0.3 * a2) * (1 - ch * 0.7) * gust * 255);
         }
         if (this.dbg === 1) { r = BR[q]; g = BG[q]; b = BB[q]; } else if (this.dbg === 2) { r = g = b = Math.min(255, D * 120); }
         const dth = BAYER[((ty & 3) << 2) | (tx & 3)] * 4;
         r = Math.round((r + dth) / 4) * 4; g = Math.round((g + dth) / 4) * 4; b = Math.round((b + dth) / 4) * 4;
         out[q] = pk(r < 0 ? 0 : r > 255 ? 255 : r, g < 0 ? 0 : g > 255 ? 255 : g, b < 0 ? 0 : b > 255 ? 255 : b);
-      }
-      // foam: only a broken wash at the very edge of a beach on open water, never white
-      for (let q = 0; q < N * N; q++) {
-        if (!SW[q] || WI[q] < 130) continue;
-        const py = (q / N) | 0, px = q - py * N, ty = oy + py, tx = ox + px, k = ((py / Q) | 0) * n + ((px / Q) | 0);
-        if (fEXPO[k] < 0.5) continue;
-        const brk = NZ8[((((ty >> 2) & 255) << 8) | ((tx >> 1) & 255))];
-        if (brk < 0.62) continue;
-        const c = out[q], a = 0.42;
-        out[q] = pk((c & 255) + (214 - (c & 255)) * a, ((c >>> 8) & 255) + (228 - ((c >>> 8) & 255)) * a, ((c >>> 16) & 255) + (218 - ((c >>> 16) & 255)) * a);
       }
       // stones breaking the surface along a rocky waterline: wet below, dry above
       for (const it of items) if (it[1] === 4) {
@@ -990,12 +1044,12 @@ function TCCore() {
         for (let gx = Math.floor((ox - M) / FC); gx <= Math.floor((ox + N + M) / FC); gx++) {
           const cxp = gx * FC + this.hash(gx, gy, 91) * FC, cyp = gy * FC + this.hash(gx, gy, 92) * FC, u = cxp / TS, v = cyp / TS;
           const sun = this.fbm(u / 3 + 70, v / 3 + 3, 93);
-          const fdens = Math.max(0, sun - 0.55) * 0.9 * (P5_ ? P5_.flower * (0.2 + this.tfc(F.v5, u, v) * 1.2) : 1);
+          const fdens = Math.max(0, sun - 0.49) * 1.28 * (P5_ ? P5_.flower * (0.2 + this.tfc(F.v5, u, v) * 1.2) : 1);
           if (this.hash(gx, gy, 94) > fdens) continue;
           const nK = P5_ && P5_.flowers.length ? P5_.flowers.length : 6;
-          const kind = Math.floor(this.hash(gx, gy, 95) * nK), nF = 3 + Math.floor(this.hash(gx, gy, 96) * 6);
+          const kind = Math.floor(this.hash(gx, gy, 95) * nK), nF = 4 + Math.floor(this.hash(gx, gy, 96) * 7);
           for (let f = 0; f < nF; f++) {
-            const a = this.hash(gx * 13 + f, gy, 97) * 6.283, r = 2 + this.hash(gx, gy * 7 + f, 98) * 9;
+            const a = this.hash(gx * 13 + f, gy, 97) * 6.283, r = 2 + this.hash(gx, gy * 7 + f, 98) * 14;
             const tx = Math.round(cxp + Math.cos(a) * r), ty = Math.round(cyp + Math.sin(a) * r * 0.7);
             if (okGround(tx, ty)) items.push([ty, 1, tx, f % 5 === 4 ? (kind + 1) % nK : kind, f]);
           }

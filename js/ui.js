@@ -90,13 +90,14 @@ const UI = {
      (so asking again stays free, tests/art-pipeline.mjs). Procedural art is
      drawn nearest-neighbour into it (whole multiples of its 32px grid), PNG
      art smoothly. */
-  iconInto(ic, spr, px) {
+  iconInto(ic, spr, px, menuKey) {
     if (!spr) return;
     px = px || ic._cfPx || 64;
     if (ic._cfIcon === spr && ic.width === px) return;   // already showing this exact drawable
     ic._cfIcon = spr; ic._cfPx = px;
     ic.width = px; ic.height = px;
     const g = ic.getContext('2d');
+    if (menuKey && this.paintMenuTerrain(g, spr, px, menuKey)) return;
     // hand-authored PNG art keeps its aspect in the menu too — fit within the
     // icon, feet on the floor (the same reading as R.blitBld's anchor rule)
     if (spr._cfArt && spr.height !== spr.width) {
@@ -114,21 +115,8 @@ const UI = {
   },
   MENU_ICON_PX: 192,
 
-  /* THE BUILD MENU WEARS ITS OWN PICTURES (build 215 — the operator: "create a
-     stylized image for each of the buildings… doesn't have to be the actual
-     image that is built in the game, we want it to look close. We don't want
-     to bait and switch the player… 25% more stylized, 25% nicer"). Each card
-     shows a drawn icon of its building standing on a small island of its own
-     ground (assets/ui/build/{key}.png, PixelLab, each made FROM that
-     building's own art); the road's and the wall's follow their tier as the
-     cards always have ({key}-l{n}.png), the Wonder's its run's monument
-     (wonder-{monument}.png). They are fetched a beat after a real world opens
-     (Screens.show('playing') → wantMenuArt — never at boot, never for the
-     title's demo), at low priority, and painted by the same idempotent
-     iconInto. A card whose picture has not landed, or 404s, shows the
-     building's live art as before; the panel, the placement ghost and the
-     map always draw the live art (tests/art-pipeline.mjs §5b). Redraw one
-     under its name and step MENU_ART_V. */
+  /* The map supplies the whole build strip. Only a missing family needs a
+     separate menu PNG. Keep the legacy slot names for custom card artwork. */
   MENU_ART_DIR: 'assets/ui/build/',
   MENU_ART_V: 2,
   MENU_ART_TIERS: { road: 3, wall: 3 },
@@ -139,15 +127,13 @@ const UI = {
     return n ? key + '-l' + Math.max(1, Math.min(n, this.menuIconLevel(key))) : key;
   },
   wantMenuArt() {
-    const names = [];
     for (const key of this.MENU_KEYS) {
       const d = CFG.BUILDINGS[key];
       if (!d || d.noMenu) continue;
-      if (key === 'wonder') { if (this.wonderOffered() && window.S && S.wonder) names.push('wonder-' + S.wonder); continue; }
-      const n = this.MENU_ART_TIERS[key];
-      if (n) { for (let i = 1; i <= n; i++) names.push(key + '-l' + i); } else names.push(key);
-    }
-    for (const nm of names) {
+      if (key === 'wonder' && !this.wonderOffered()) continue;
+      if (this.menuIconSprite(key)) continue;
+      const nm = this.menuArtName(key);
+      if (!nm) continue;
       if (this.menuArt[nm] !== undefined) continue;   // asked already: on the wire, landed or failed
       this.menuArt[nm] = null;
       const img = new Image();
@@ -260,7 +246,7 @@ const UI = {
         btn.appendChild(rib);
       }
       const ic = document.createElement('canvas');
-      this.iconInto(ic, this.menuIconSprite(key), this.MENU_ICON_PX);
+      this.iconInto(ic, this.menuIconSprite(key), this.MENU_ICON_PX, key);
       btn.appendChild(ic);
       const nm = document.createElement('div'); nm.className = 'bname'; nm.textContent = this.cardName(d.name);
       const co = document.createElement('div');
@@ -319,11 +305,88 @@ const UI = {
      installs hand-authored PNGs — so new art lands here automatically.
      The wonder is the one key whose art is rolled per run. */
   menuIconSprite(key) {
-    const nm = this.menuArtName(key), own = nm && this.menuArt[nm];
-    if (own) return own;   // the build menu's own drawn picture (MENU_ART_DIR), once it has landed
-    if (key === 'wonder') return (Sprites.building.wonder || [])[0];
     const fam = Sprites.building[key] || [];
-    return fam[Math.min(fam.length, this.menuIconLevel(key)) - 1];
+    const level = key === 'wonder' ? 1 : this.menuIconLevel(key);
+    const live = fam[Math.min(fam.length, level) - 1];
+    const name = this.MENU_ART_TIERS[key] ? key + '-l' + level : this.menuArtName(key);
+    const own = name && this.menuArt[name];
+    if (own && !own._cfArt) return own;   // explicit custom icon
+    if (key === 'dock' && !(live && live._cfArt)) {
+      const shore = Sprites.dockFace && Sprites.dockFace.P && Sprites.dockFace.P[level - 1];
+      if (shore && shore.w && shore.w._dockArt) return shore.w;
+    }
+    return live || own;
+  },
+
+  /* A wall tile has lots of empty space for its neighbours, and a dock
+     normally borrows the water underneath it. Compose their thumbnails
+     only when the source changes, inside iconInto's identity check. */
+  paintMenuTerrain(g, spr, px, key) {
+    const wall = key === 'wall' && spr._cfArt && spr._cfArt.fort;
+    const dock = key === 'dock' && spr._dockArt;
+    const road = key === 'road' && !spr._cfArt && spr.width === 64 &&
+      Sprites.building.road && Sprites.building.road.includes(spr);
+    if (!wall && !dock && !road) return false;
+    const masks = wall && Sprites.wallMask && Sprites.wallMask[this.menuIconLevel('wall') - 1];
+    if (wall && !(masks && masks[2] && masks[8] && masks[10] === spr)) return false;
+    g.save();
+    g.scale(px / 96, px / 96);
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    // Stepped banks, on the same low footing as the house and farm icons.
+    const patch = (y, rx, ry, col, x = 48) => {
+      g.fillStyle = col;
+      for (let j = -ry; j <= ry; j++) {
+        const r = Math.round(rx * Math.sqrt(1 - (j / (ry + .35)) ** 2));
+        g.fillRect(x - r, y + j, 2 * r, 1);
+      }
+    };
+    const marks = (col, rows) => {
+      g.fillStyle = col;
+      for (const [x, y, w, h] of rows) g.fillRect(x, y, w, h || 2);
+    };
+    if (road) {
+      // Roads.icon supplies the turn, its signpost and the hall's paving.
+      patch(57, 45, 30, '#42261c');
+      patch(55, 44, 30, '#765135');
+      g.filter = 'sepia(38%) saturate(78%) contrast(110%)';
+      g.drawImage(spr, 1, 18, 94, 68);
+      g.filter = 'none';
+      // Bring the little fingerpost up above the brush at thumbnail scale.
+      if (spr !== Sprites.building.road[2]) {
+        marks('#381f16', [[20,16,6,31],[16,20,22,10],[37,22,3,6],[40,24,2]]);
+        marks('#a46331', [[22,17,2,27],[18,22,18,6],[36,24,3]]);
+        marks('#f8cb77', [[21,16,4],[18,22,18],[35,24,3],[21,30,1,11]]);
+      }
+    } else if (wall) {
+      patch(74, 44, 13, '#3a241f');
+      patch(72, 43, 12, '#69472f');
+      patch(70, 40, 11, '#9c7246');
+      patch(70, 35, 8, '#573727');
+      // Two end posts, connected by the same east/west run as on the map.
+      const tile = spr.width / spr._cfArt.scale, scale = 88 / (tile * 2.2);
+      const h = spr.height * scale, w = spr.width * scale, dx = tile * scale * .68;
+      g.drawImage(spr, 48 - w / 2, 49 - h / 2, w, h);
+      g.drawImage(masks[2], 48 - dx - w / 2, 49 - h / 2, w, h);
+      g.drawImage(masks[8], 48 + dx - w / 2, 49 - h / 2, w, h);
+    } else {
+      patch(57, 43, 27, '#163335');
+      patch(54, 43, 27, '#23656a');
+      patch(55, 39, 24, '#338a88');
+      patch(58, 32, 16, '#28747c', 54);
+      patch(56, 13, 22, '#77b9a4', 20);
+      patch(55, 12, 22, '#deb36d', 18);
+      patch(53, 11, 22, '#775234', 16);
+      patch(55, 8, 16, '#6a793a', 14);
+      marks('#195563', [[44,63,21],[52,66,19],[51,70,7],[70,62,15],[79,65,4],[30,60,8]]);
+      marks('#3da7a1', [[35,62,9],[46,69,7],[63,67,13],[36,66,9],[58,73,8],[65,35,9]]);
+      marks('#a0dfcb', [[28,37,7],[36,31,6],[63,33,10],[43,74,8],[65,72,11],[76,69,5],[37,68,5]]);
+      marks('#965f37', [[14,67,7],[20,59,5],[21,64,3],[19,37,4],[10,62,5],[10,69,6]]);
+      marks('#cbc26f', [[12,38,3,4],[9,41,2,3],[15,65,4],[17,62,2,4]]);
+      g.drawImage(spr, 7, 0, 82, 82);
+    }
+    g.restore();
+    return true;
   },
 
   /* The drawable a BUILDING's panel icon shows. A work site follows its
@@ -436,7 +499,7 @@ const UI = {
          under the running game, the wall's tier stepping to stone, and this
          run's rolled monument. */
       const ic = b.querySelector('canvas');
-      if (ic) this.iconInto(ic, this.menuIconSprite(key), this.MENU_ICON_PX);
+      if (ic) this.iconInto(ic, this.menuIconSprite(key), this.MENU_ICON_PX, key);
     });
   },
 
@@ -4142,6 +4205,16 @@ const UI = {
       : (now.paused ? `Training paused (${b.upgrading ? 'upgrading' : 'wall works'})` : `Training ${nm}…`) + ` ${b.queue.length}/${Bld.queueCap(b)}`;
     return head + (held ? ` — ⚠ ${held} waiting for open ground` : '');
   },
+  // Keep queue status and rally controls beside the building details.
+  yardTools(b) {
+    let tools = `<div class="ptools"><span class="psub" id="qLine">${this.queueLine(b)}</span>`;
+    if (b.key === 'tc') {
+      const idle = S.units.filter(u => u.owner === 'P' && Units.isVillager(u) && !Units.isLevied(u) && !u.task && !u.tUnit).length;
+      if (idle) tools += `<button class="pchip" data-act="callidle" aria-label="Call idle villagers" title="Call idle villagers">📣 <span class="idleWords">Call </span><span id="idleN">${idle}</span><span class="idleWords"> idle</span></button>`;
+    }
+    tools += `<button class="pchip${b.rally ? ' on' : ''}" data-act="rally"><span class="flag" aria-hidden="true">🚩 </span>${b.rally ? 'Move rally' : 'Set rally'}</button></div>`;
+    return tools;
+  },
   /* THE TRAIN BUTTON SHOWS ITS WORK (operator, build 201: "when you click to
      build a villager it's not always obvious that something is happening … on
      the button itself … we show the progress bar of someone being created and
@@ -4406,10 +4479,11 @@ const UI = {
       const demoOk = b.owner === 'P' && b.key !== 'tc';
       const demoArmed = demoOk && this.confirmDemolish === b.id;
       const demoBack = demoOk ? Bld.costStr(Bld.demolishRefund(b)) : '';
-      html += `<div class="phead"><canvas id="pIcon"></canvas><div>
+      const tools = b.owner === 'P' && d.train && !b.construction ? this.yardTools(b) : '';
+      html += `<div class="phead${tools ? ' yard' : ''}"><canvas id="pIcon"></canvas><div class="yardInfo">
         <div class="ptitle">${b.owner === 'A' ? 'Rival ' : ''}${nm} <span style="color:var(--gold)">Lv ${b.level}</span></div>
         <div class="psub">${sub}</div></div>
-        ${demoOk ? this.killBtn('demolish', demoArmed, '🔥', 'Demolish — refund ' + demoBack) : ''}<button class="abtn" id="panelClose">✕</button></div>`;
+        ${tools}${demoOk ? this.killBtn('demolish', demoArmed, '🔥', 'Demolish — refund ' + demoBack) : ''}<button class="abtn" id="panelClose">✕</button></div>`;
       // …and each people's one signature habit, so learning a camp's danger
       // is as simple as walking up and reading its fire (tests/tribe-traits.mjs)
       if (b.key === 'raidercamp' && b.tribe && G.tribeDef(b.tribe).trait)
@@ -4427,9 +4501,7 @@ const UI = {
            below — and a Send builder, when nobody is at the works, shares
            its row. */
         const works = Bld.cancelWork(b);
-        // the yard's tool row is laid AFTER every action (the hall's Back to
-        // work and wall works included), so the buttons pack two to a row
-        let tools = '';
+
         /* QUEUED FOR A BUILDER (Bld.enqueue): with no idle hand, Send builder
            puts the works in the builder queue, and the button stays lit
            while they wait, saying so; a tap on it then sends an idle hand if
@@ -4513,18 +4585,7 @@ const UI = {
               html += `<button class="abtn" data-act="levy">⚔ Raise the levy<small id="levyN">${vills} hand${vills === 1 ? ' takes' : 's take'} up arms — they eat like soldiers</small></button>`;
             if (vills && threat) html += `<button class="abtn" data-act="shelter">🔔 Sound the horn<small id="shelterN">${vills} at work — all to shelter</small></button>`;
           }
-          /* THE YARD'S TOOLS ARE ONE ROW (operator: "shrink the Set Rally
-             button and move it to one row"): the queue on the left, small
-             chips on the right — the rally (its reach is said by the toast
-             and the ring once it is armed) and, at the hall, the call to the
-             idle hands. They are housekeeping, not the building's actions,
-             so they are not .abtn: the actions grid stays the actions. */
-          tools = `<div class="ptools"><span class="psub" id="qLine">${this.queueLine(b)}</span>`;
-          if (b.key === 'tc') {
-            const idle = S.units.filter(u => u.owner === 'P' && Units.isVillager(u) && !Units.isLevied(u) && !u.task && !u.tUnit).length;
-            if (idle) tools += `<button class="pchip" data-act="callidle">📣 Call <span id="idleN">${idle}</span> idle</button>`;
-          }
-          tools += `<button class="pchip${b.rally ? ' on' : ''}" data-act="rally">🚩 ${b.rally ? 'Move rally' : 'Set rally'}</button></div>`;
+
         }
         if (b.key === 'tc' && !b.construction) {
           /* THE HORN'S SECOND CALL (tests/muster-horn.mjs). Sounding it was
@@ -4598,7 +4659,7 @@ const UI = {
             html += `<button class="abtn" data-act="tradeback">← Pick something else</button>`;
           }
         }
-        html += wallNote + tools;
+        html += wallNote;
       } else {
         html += `<span class="psub">Enemy structure — order defenders to attack it.</span>`;
       }

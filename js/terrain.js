@@ -488,11 +488,17 @@
         const put = (x, y, r, gg, b, a) => { if (a <= 0) return; x = ((x % P_) + P_) % P_; y = ((y % P_) + P_) % P_; const i = (y * P_ + x) * 4; if (d[i + 3] >= a * 255) return; d[i] = r; d[i + 1] = gg; d[i + 2] = b; d[i + 3] = a * 255; };
         for (const [x, y, L, ph, b0] of site) {
           // a wavelet shows where a group is cresting; its own clock only breaks the line up
-          const G = grp(x, y, f), crest = G < 0.5 ? 0 : (G - 0.5) / 0.5;
-          const life = 0.45 + 0.55 * Math.sin(TAU * (f / K + ph)); if (life <= 0 || !crest) continue;
-          const I = b0 * life * crest * crest, a = q(I);
+          const G = grp(x, y, f), crest = G < .46 ? 0 : (G - .46) / .54;
+          const life = 0.58 + 0.42 * Math.sin(TAU * (f / K + ph)); if (life <= 0 || !crest) continue;
+          const I = b0 * life * crest * crest, a = q(I * .88);
           if (!a) continue;
-          for (let k = 0; k < L; k++) put(x + k, y, 236, 250, 252, a * 0.66);              // the lit crest
+          for (let k = 0; k < L; k++) put(x + k, y, 225, 255, 245, a);
+          if (a > .41) {
+            put(x+L, y-1, 175, 238, 234, a*.73);
+            put(x+L+1, y-1, 175, 238, 234, a*.62);
+            put(x+1, y+3, 138, 234, 238, a*.64);
+            put(x+2, y+3, 138, 234, 238, a*.69);
+          }               // the lit crest
           for (let k = 1; k < L - 1; k++) put(x + k, y + 1, 10, 52, 86, a * 0.24);         // its trough, a touch darker
         }
         for (const [x, y, ph, st] of spark) {
@@ -581,8 +587,8 @@
         if (did) { this._lastDid = did; this._lastCompose = now; this.stats.lifeComposes = (this.stats.lifeComposes || 0) + 1;
           // the two laid together once, so the screen takes one draw a frame
           const pg = P_.getContext('2d'), [, , w, h] = box; pg.clearRect(0, 0, w, h);
-          pg.globalAlpha = this.opt.causticA || 0.18; pg.drawImage(B, 0, 0, w, h, 0, 0, w, h);
-          pg.globalAlpha = this.opt.rippleA || 0.62; pg.drawImage(A, 0, 0, w, h, 0, 0, w, h); pg.globalAlpha = 1; }
+          pg.globalAlpha = this.opt.causticA || 0.32; pg.drawImage(B, 0, 0, w, h, 0, 0, w, h);
+          pg.globalAlpha = this.opt.rippleA || 0.9; pg.drawImage(A, 0, 0, w, h, 0, 0, w, h); pg.globalAlpha = 1; }
         this._lifeBK = bk; this._lifeBox = box;
         // only the part in view goes on screen
         const [lx, ly] = box, sx = Math.max(0, Math.floor(vx0) - lx), sy = Math.max(0, Math.floor(vy0) - ly), sw = Math.min(box[2] - sx, Math.ceil(vx1 - vx0) + 2), sh = Math.min(box[3] - sy, Math.ceil(vy1 - vy0) + 2);

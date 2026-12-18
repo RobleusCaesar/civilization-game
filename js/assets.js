@@ -39,6 +39,21 @@
    only the atlas manifest is gone. */
 
 const Assets = {
+  // The preview has a fixed set of optional artwork. In the workbench
+  // (or a loose file checkout), keep discovering drop-ins by filename.
+  // tests/village-art.mjs checks these limits against both art roots.
+  probeArt: typeof location === 'undefined' || location.protocol === 'file:' ||
+    /[?&](dev|probeArt)=1(?:&|$)/.test(location.search),
+  treeCounts: {
+    'dome-xs': 5, 'dome-s': 5, 'dome-l': 5, 'dome-xl': 3,
+    'conifer-xs': 3, 'conifer-s': 3, 'conifer-l': 4, 'conifer-xl': 4,
+    'wide-l': 3, 'tall-l': 3, 'lobed-l': 2, 'lean-l': 2, 'birch-l': 3, 'fir-l': 2,
+    'orchard-s': 12, 'orchard-l': 12, 'berry-s': 12, 'stone-s': 6, 'stone-l': 12, 'gold-l': 12,
+    'snag-l': 4, 'krumm-l': 4, 'wither-l': 4, 'juniper-s': 4, 'thorn-s': 4, 'dryg-s': 4,
+    'bush-s': 3, 'fern-s': 2, 'fernd-s': 3, 'sapling-s': 3, 'bloom-s': 3,
+    'fallen-s': 4, 'shroom-s': 5, 'dead-s': 2, 'rock-s': 4,
+  },
+  mountainCounts: { peak: 16, hill: 11, saddle: 0, roll: 0, foot: 0 },
   ready: false,      // init has kicked off (loads resolve in the background)
   loaded: {},        // slot key -> true where an image replaced procedural art
   failed: [],        // kept for diagnostics symmetry (a missing PNG is EXPECTED, never recorded)
@@ -46,6 +61,7 @@ const Assets = {
   ui: { card: {} },  // ui/card/<key> drawables (Origin Cards art)
 
   ART_DIR: 'assets/buildings/',
+  VILLAGE_DIR: 'assets/buildings/',
   /* what the {id}-l{level}.png convention does NOT cover, and why
      (ART_PLAN.md): walls and gates tile from 16-mask atlases (one rectangle
      cannot be a curtain); the wonder's art is per-monument, rolled per run
@@ -68,7 +84,7 @@ const Assets = {
   campTribes() { return CFG.TRIBES.map(t => t.key); },
   campSlotKey(tribe) { return 'camp-' + tribe; },
   campName(tribe) { return this.campSlotKey(tribe).toLowerCase() + '.png'; },
-  campUrl(tribe) { return this.ART_DIR + this.campName(tribe) + '?v=' + (CFG.ART_V || 1); },
+  campUrl(tribe) { return this.VILLAGE_DIR + this.campName(tribe) + '?v=' + (CFG.ART_V || 1); },
 
   _tryLoadCamp(tribe) {
     const img = new Image();
@@ -121,6 +137,7 @@ const Assets = {
   campPropUrl(tribe, i) { return this.ART_DIR + this.campPropName(tribe, i) + '?v=' + (CFG.ART_V || 1); },
   campProps: {},               // tribe -> { [1..4]: img }
   _tryLoadCampProp(tribe, i) {
+    if (!this.probeArt) { this.art[this.campPropSlotKey(tribe, i)] = null; return; }
     const img = new Image();
     const k = this.campPropSlotKey(tribe, i);
     img.onload = () => {
@@ -160,13 +177,13 @@ const Assets = {
   wonderKeys() { return (CFG.WONDERS || []).map(w => w.key); },
   wonderSlotKey(key) { return 'wonder-' + key; },
   wonderArtName(key) { return this.wonderSlotKey(key).toLowerCase() + '.png'; },
-  wonderArtUrl(key) { return this.ART_DIR + this.wonderArtName(key) + '?v=' + (CFG.ART_V || 1); },
+  wonderArtUrl(key) { return this.VILLAGE_DIR + this.wonderArtName(key) + '?v=' + (CFG.ART_V || 1); },
   _tryLoadWonder(key) {
     const img = new Image();
     const k = this.wonderSlotKey(key);
     img.onload = async () => {
       let meta = null;
-      if (location.protocol !== 'file:') try {
+      if (this.probeArt && location.protocol !== 'file:') try {
         const r = await fetch(this.ART_DIR + k + '.json?v=' + (CFG.ART_V || 1));
         if (r.ok) meta = await r.json();
       } catch (e) { /* no sidecar — defaults */ }
@@ -318,7 +335,11 @@ const Assets = {
     if (n > this.ENDGAME_MAX) { if (onEnd) onEnd(); return; }
     const img = new Image();
     img.onload = () => { this.setEndgameArt(outcome, mode, img); this._tryEndgame(outcome, mode, n + 1, onEnd); };
-    img.onerror = () => { if (onEnd) onEnd(); /* no more pictures in this bucket — the ones already found still stand */ };
+    img.onerror = () => {
+      // The shipped hard defeat gallery starts at 2.png.
+      if (outcome === 'loss' && mode === 'hard' && n === 1) this._tryEndgame(outcome, mode, 2, onEnd);
+      else if (onEnd) onEnd();
+    };
     try { img.fetchPriority = 'low'; } catch (e) {}
     img.src = this.endgameUrl(outcome, mode, n);
   },
@@ -500,6 +521,7 @@ const Assets = {
   fishArt: [],                    // [variant] -> [frame canvases…]
   fishUrl(n) { return this.FISH_DIR + 'fish-' + n + '.png?v=' + (CFG.ART_V || 1); },
   _tryFish(n) {
+    if (!this.probeArt && n > 2) return;
     if (n > this.FISH_MAX) return;
     const img = new Image();
     img.onload = () => { if (this.setFishArt(n, img)) this._tryFish(n + 1); };
@@ -875,6 +897,7 @@ const Assets = {
   mtnKitUrl(kind, letter) { return this.MTN_KIT_DIR + kind + '-' + letter + '.png?v=' + (CFG.ART_V || 1); },
   _tryMtnKit() { for (const kind of this.MTN_KIT_KINDS) this._tryMtnPiece(kind, 0); },
   _tryMtnPiece(kind, li) {
+    if (!this.probeArt && li >= this.mountainCounts[kind]) return;
     if (li >= 16) return;                         // letters a..p; the cascade stops at the first 404
     const img = new Image();
     const stem = kind + '-' + String.fromCharCode(97 + li);
@@ -1047,6 +1070,7 @@ const Assets = {
   mtnKitReady() { return !!(this.mtnKit.peak && this.mtnKit.peak.length); },
 
   _tryTreePiece(style, size, li) {
+    if (!this.probeArt && li >= this.treeCounts[style + '-' + size]) return;
     if (li >= 18) return;                         // letters a..r, the cascade stops at the first 404
     const img = new Image();
     this.pendingTrees++;
@@ -1083,6 +1107,7 @@ const Assets = {
       // WHICH PIECE this is and whether it is the mirror: the dry summer burns
       // every tree as ITSELF (R.drawBurningWood reads 'burn-' + _cfName)
       if (letter) { c._cfName = key + '-' + letter; c._cfFlip = flip; }
+      if (letter && typeof HearthTrees !== 'undefined') HearthTrees.keepFootprint(c);
       const g = c.getContext('2d');
       g.imageSmoothingEnabled = false;
       if (flip) { g.translate(img.width, 0); g.scale(-1, 1); }
@@ -1188,21 +1213,29 @@ const Assets = {
     } catch (e) { /* tainted on file:// — the raw piece stands */ }
     return c;
   },
+  // The catalogue arrives one piece at a time. Finish each named original
+  // only once, including its mirror. Leave raw art available for inspection.
+  _finished: new WeakMap(),
+  _resourceArt(c, key, index) {
+    if (!c._cfName) return c;   // retain the dev workbench's stone override
+    const hit = this._finished.get(c);
+    if (hit) return hit;
+    const painter = key === 'gold-l' || key.startsWith('stone-') ? MineralArt : FruitArt;
+    const a = painter.finish(c, key, index, ART.PALETTE);
+    this._finished.set(c, a);
+    return a;
+  },
   _remute() {
     const k = (typeof LAND !== 'undefined' && typeof LAND.TREE_MUTE === 'number') ? LAND.TREE_MUTE : 0;
     const ramps = this._muteRamps();
     this._treesMuted = {};
     for (const key of Object.keys(this.trees)) {
-      /* STONE IS NOT MUTED. The mute exists to drag GENERATED FOLIAGE onto
-         the world ramps, and its family test calls a pixel grey only when it
-         is near-neutral AND light (C < 0.032, L > 0.42). A slab’s dark
-         outline is near-neutral but nowhere near light, so it fell through
-         to the warm ramp and came back BROWN — which is the raised-lip the
-         referee kept seeing under the deposits. The slabs are drawn against
-         the mountain master and are already on the world’s rock, so they
-         ship exactly as authored. */
-      if (key.startsWith('stone-')) { this._treesMuted[key] = this.trees[key].slice(); continue; }
-      /* …NOR IS THE TALL WOOD (dome-*, 2026-12). Its pieces were drawn ON the
+      // Painted directly on the world ramps, including the fruit highlights.
+      if (/^(stone|gold|berry|orchard)-/.test(key)) {
+        this._treesMuted[key] = this.trees[key].map((c, i) => this._resourceArt(c, key, i));
+        continue;
+      }
+      /* THE TALL WOOD IS NOT MUTED (dome-*, 2026-12). Its pieces were drawn ON the
          world's forest palette (the leaf ramp and its two darker and two
          lighter steps, the wood and ink of the trunks), so they need no
          dragging onto it — and the mute's family test calls a near-black
@@ -1218,105 +1251,10 @@ const Assets = {
       this._treesMuted[key] = this.trees[key].map((c, i) => {
         const m = this._muteCanvas(c, k, ramps);
         m._cfName = c._cfName; m._cfFlip = c._cfFlip;     // the piece's name survives the mute
-        // FRUIT IS FAT AND BRIGHT (the referee's live report, and the same
-        // lesson the procedural orchard learned once already): the 2:1
-        // downscale left one-pixel fruit and the mute sank it to the ramp's
-        // darkest crimson — invisible at play zoom, so the fertile ground
-        // read as plain trees. Repaint the fruit after the mute.
-        if (key.startsWith('orchard-') || key.startsWith('berry-'))
-          this._fruitPass(m, key, i);
         return m;
       });
     }
     this._muteK = k; this._muteRev = this.treesRev;
-  },
-  /* find what fruit survived, fatten every cluster to a 2x2 with a lit
-     corner, and guarantee a minimum count by planting more on the crown —
-     deterministic per piece, so recomposes and repaints always agree. */
-  _fruitPass(c, key, idx) {
-    const AP = ART.PALETTE;
-    const body = AP.berry[1], lit = AP.berry[2];
-    const g = c.getContext('2d');
-    let d;
-    try { d = g.getImageData(0, 0, c.width, c.height); } catch (e) { return; }
-    const W = c.width, H = c.height, px = d.data;
-    /* TRUE CRIMSON ONLY (the referee's red-trunk report): warm trunk bark
-       also keeps red above green, but never this far — without the green
-       cap the old rule matched brown bark and studded orchard trunks with
-       fat fruit. Real fruit reds hold green under 60% of red. */
-    const reddish = o => px[o + 3] > 0 && px[o] > px[o + 1] + 20 && px[o] > px[o + 2] + 10 &&
-      px[o + 1] < px[o] * 0.6;
-    const greenish = o => px[o + 3] > 0 && px[o + 1] > px[o] + 10 && px[o + 1] > px[o + 2] + 10;
-    const hex = s => [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
-    /* TRUNK SCRUB (orchard pieces): red below the crown line is not fruit —
-       it is generator noise on the trunk, and the mute keeps it red. Repaint
-       each such pixel with its commonest clean neighbour so the trunk reads
-       bark again; the crown-line rule matches the top-up planter's own. */
-    if (key.startsWith('orchard-')) {
-      const line = (H * 0.72) | 0;
-      const marked = [], mark = new Uint8Array(W * H);
-      for (let y = line; y < H; y++) for (let x = 0; x < W; x++) {
-        const o = (y * W + x) * 4;
-        if (reddish(o)) { marked.push([x, y]); mark[y * W + x] = 1; }
-      }
-      const woodC = hex(AP.wood[2]);
-      for (const [x, y] of marked) {
-        const tally = {};
-        for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
-          if (!ox && !oy) continue;
-          const nx = x + ox, ny = y + oy;
-          if (nx < 0 || ny < 0 || nx >= W || ny >= H || mark[ny * W + nx]) continue;
-          const o = (ny * W + nx) * 4;
-          if (!px[o + 3] || reddish(o)) continue;
-          const k2 = px[o] + ',' + px[o + 1] + ',' + px[o + 2];
-          tally[k2] = (tally[k2] || 0) + 1;
-        }
-        const top = Object.entries(tally).sort((a, b2) => b2[1] - a[1])[0];
-        const col = top ? top[0].split(',').map(Number) : woodC;
-        const o = (y * W + x) * 4;
-        px[o] = col[0]; px[o + 1] = col[1]; px[o + 2] = col[2];
-      }
-    }
-    // clusters of surviving fruit (any reddish pixel not adjacent to an
-    // already-claimed one), plus the crown pixels fruit could sit on
-    const spots = [], crown = [];
-    const claimed = new Uint8Array(W * H);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const o = (y * W + x) * 4;
-      if (greenish(o)) crown.push(y * W + x);
-      if (!reddish(o) || claimed[y * W + x]) continue;
-      spots.push([x, y]);
-      for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
-        const nx = x + ox, ny = y + oy;
-        if (nx >= 0 && ny >= 0 && nx < W && ny < H) claimed[ny * W + nx] = 1;
-      }
-    }
-    // …topped up from the crown to the piece's minimum, spaced apart
-    const want = key.startsWith('orchard-l') ? 5 : 3;
-    let h = (Math.imul(idx + 3, 0x9E3779B1) ^ key.length * 2654435761) >>> 0;
-    const rnd = () => { h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); return (h >>> 0) / 4294967296; };
-    let guard = 0;
-    while (spots.length < want && crown.length && guard++ < 60) {
-      const k2 = crown[(rnd() * crown.length) | 0];
-      const x = k2 % W, y = (k2 / W) | 0;
-      if (y > H * 0.68) continue;                        // fruit hangs in the crown, not the trunk
-                                                         // (under the scrub line even after the 2x2 fatten)
-      if (spots.some(s => Math.abs(s[0] - x) + Math.abs(s[1] - y) < 4)) continue;
-      spots.push([x, y]);
-    }
-    const put = (x, y, w2, col) => { for (let oy = 0; oy < w2; oy++) for (let ox = 0; ox < w2; ox++) {
-      const nx = x + ox, ny = y + oy;
-      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-      const o = (ny * W + nx) * 4;
-      if (!px[o + 3]) continue;                          // fruit never floats off the silhouette
-      px[o] = col[0]; px[o + 1] = col[1]; px[o + 2] = col[2];
-    } };
-    const bodyC = hex(body), litC = hex(lit);
-    for (const [x, y] of spots) {
-      put(x - 1, y - 1, 2, bodyC);
-      put(x - 1, y - 1, 1, litC);                        // the lit corner sells the sphere
-    }
-    g.putImageData(d, 0, 0);
   },
   /* THE THREE STAGES OF A WORKED DEPOSIT. The catalog ships six rocks at
      three degrees of breakage — whole, cracked, smashed apart by the pick —
@@ -1945,6 +1883,7 @@ const Assets = {
      (a retry), not at its tail. */
   _stripLive: {},
   _stripLoad(key, dir, pose, url, tunic, late, retry, front) {
+    if (!this.probeArt && key === 'cow' && pose === 'idle') return;
     const a = this.unitArt[key];
     if (a && a.dirs[dir] && a.dirs[dir][pose]) return;
     const id = key + '|' + dir + '|' + pose, live = this._stripLive[id];
@@ -1961,7 +1900,7 @@ const Assets = {
        undecoded PNG decodes it right there, inside the install; img.decode()
        does it on the browser's own threads and the install only copies. A
        strip that will not decode still installs (or fails) as before. */
-    const install = () => this._queueInstall(() => { if (this._keepKey(key, true)) this.setUnitFrames(key, dir, pose, img, tunic); }, done);
+    const install = () => this._queueInstall(() => { if (this._keepKey(key, true)) this.setUnitFrames(key, dir, pose, img, tunic, true); }, done);
     img.onload = () => { landed(); if (typeof img.decode === 'function') img.decode().then(install, install); else install(); };
     img.onerror = () => {                      // absent art is the default state
       landed(); done();
@@ -2230,7 +2169,7 @@ const Assets = {
   _tryLoadUnit(kind, dir, pose) {
     this._stripLoad(kind, dir, pose, this.unitUrl(kind, dir, pose), undefined, true, false);   // the LATE tier — see _track
   },
-  setUnitFrames(kind, dir, pose, img, tunic) {
+  setUnitFrames(kind, dir, pose, img, tunic, shipped = false) {
     if (!img || !img.height) return false;
     const fh = img.height, n = Math.floor(img.width / fh);
     if (n < 1 || img.width !== n * fh) {
@@ -2272,6 +2211,8 @@ const Assets = {
     }
     const ua = this.unitArt[kind] || (this.unitArt[kind] = { dirs: {} });
     const d = ua.dirs[dir] || (ua.dirs[dir] = {});
+    // External art installs retain their own poses and cadence.
+    if (shipped) frames._shipped = true;
     d[pose] = frames;
     /* playback rate: a full walk cycle takes ~0.9s REGARDLESS of how many
        frames it ships — more frames buy smoothness, never slow motion.
@@ -2435,7 +2376,7 @@ const Assets = {
   },
   stageOwner(id, lv) { const k = this.slotKey(id, lv); return this.STAGE_SHARE[k] || k; },
   stageName(id, lv, n) { return (String(id) + '-l' + lv + '-b' + n + '.png').toLowerCase(); },
-  stageUrl(id, lv, n) { return this.ART_DIR + this.stageName(id, lv, n) + '?v=' + (CFG.ART_V || 1); },
+  stageUrl(id, lv, n) { return (id === 'dock' ? this.ART_DIR : this.VILLAGE_DIR) + this.stageName(id, lv, n) + '?v=' + (CFG.ART_V || 1); },
   stages: {},
   // the drawable for a slot's stage (n is 1-based), or null to fall back
   stageArt(id, lv, n) {
@@ -2452,6 +2393,7 @@ const Assets = {
     return out;
   },
   _tryStage(owner, n) {
+    if (!this.probeArt && /^dock-l/.test(owner)) return; // shore-specific DockWorks art
     const m = String(owner).match(/^(.*)-l(\d+)$/);
     if (!m) return;
     const img = new Image();
@@ -2705,7 +2647,7 @@ const Assets = {
     };
     img.onerror = () => { /* no damage art — darkOf/ruinOf stand */ };
     this._track(img, false);
-    img.src = this.ART_DIR + (String(id) + '-l' + lv + '-d' + k + '.png').toLowerCase() + '?v=' + (CFG.ART_V || 1);
+    img.src = this.VILLAGE_DIR + (String(id) + '-l' + lv + '-d' + k + '.png').toLowerCase() + '?v=' + (CFG.ART_V || 1);
   },
 
   artIds() { return Object.keys(CFG.BUILDINGS).filter(k => this.EXCLUDE.indexOf(k) < 0); },
@@ -2718,7 +2660,9 @@ const Assets = {
   slotKey(id, lv) { return id + '-l' + lv; },
   // the canonical filename — ALWAYS lowercase; Pages serves case-sensitively
   artName(id, lv) { return (String(id) + '-l' + lv + '.png').toLowerCase(); },
-  artUrl(id, lv) { return this.ART_DIR + this.artName(id, lv) + '?v=' + (CFG.ART_V || 1); },
+  artUrl(id, lv) {
+    return (id === 'dock' ? this.ART_DIR : this.VILLAGE_DIR) + this.artName(id, lv) + '?v=' + (CFG.ART_V || 1);
+  },
 
   /* EVERY REQUEST IS COUNTED. Art used to arrive whenever it arrived, and
      the world was built and shown with whatever had landed — the procedural
@@ -2832,9 +2776,12 @@ const Assets = {
        trees and the mountain kit, then the buildings, then everything else
        the bake composes with; the wild beasts (the LATE tier) only once the
        world's art has settled, so they never stand in front of it. */
-    for (const k of Object.keys(T)) if (T[k] !== T.CLIFF && T[k] !== T.RAMP) this._tryTerrain(T[k], 1);   // the terraces draw themselves (js/tiers.js)
-    for (const tName of this.COVER_CATALOG)
-      for (const slot of this.COVER_SLOTS) this._tryCover(tName, slot, 1);
+    // TerrainX and the procedural sward provide all the ground in this build.
+    if (this.probeArt) {
+      for (const k of Object.keys(T)) if (T[k] !== T.CLIFF && T[k] !== T.RAMP) this._tryTerrain(T[k], 1);
+      for (const tName of this.COVER_CATALOG)
+        for (const slot of this.COVER_SLOTS) this._tryCover(tName, slot, 1);
+    }
     this._tryFish(1);
     this._tryWaterFx();
     this._tryTrees();
@@ -2939,13 +2886,14 @@ const Assets = {
   },
 
   _tryLoad(id, lv) {
+    if (!this.probeArt && id === 'dock') { this.art[this.slotKey(id, lv)] = null; return; }
     const img = new Image();
     img.onload = async () => {
       // the sidecar is fetched only for art that actually exists — and only
       // over http(s): on file:// the Fetch API rejects the scheme outright
       // (and logs a console error per attempt), so defaults apply there
       let meta = null;
-      if (location.protocol !== 'file:') try {
+      if (this.probeArt && location.protocol !== 'file:') try {
         const r = await fetch(this.ART_DIR + this.slotKey(id, lv) + '.json?v=' + (CFG.ART_V || 1));
         if (r.ok) meta = await r.json();
       } catch (e) { /* no sidecar — defaults */ }

@@ -345,9 +345,9 @@ const Crags = {
     ROCK_B: 0,         // (the art was drawn a little lighter than the walls; this seats it among them)
     RIM_LIT: 0.7,      // the ink on its lit side (north and west) taken to this share of the rock inside it
     RIM_DARK: 0.5,     // …on its shaded side
-    APRON: 14,         // px the worn stony ground reaches out from its foot
-    EARTH: 0.55,       // how much of that ground is bared at its foot (it thins raggedly to nothing at its reach)
-    SCREE: 0.6,        // the talus's density at its foot (the cliffs' own pebbles)
+    APRON: 19,         // px the worn stony ground reaches out from its foot
+    EARTH: 0.82,       // how much of that ground is bared at its foot (it thins raggedly to nothing at its reach)
+    SCREE: 0.78,        // the talus's density at its foot (the cliffs' own pebbles)
     AO: 0.34,          // the contact shade where it meets the ground
     SHADOW_X: 0.5,     // its cast shadow, per px of height: as far east…
     SHADOW_Y: 0.2,     // …and south (the cliffs' south-east light)
@@ -434,6 +434,7 @@ const Crags = {
         const f = dn && y >= foot[x] - 1 ? 0.62 : (up || lf) ? L.RIM_LIT : L.RIM_DARK;
         d[o4] = res[k] * f; d[o4 + 1] = res[k + 1] * f; d[o4 + 2] = res[k + 2] * f;
       }
+      HighlandArt.crag(d, w, h, foot, P.geo, dryQ);
       q.putImageData(id, 0, 0);
       pc = cv;
     } catch (e) { pc = null; this._canRead = false; }
@@ -472,7 +473,7 @@ const Crags = {
   },
   _paintGround(c, pic, r, k) {
     const LK = this.LOOK, P = this._ramp(), TL = CFG.TILE;
-    const ox = r.x0 - 12, oy = r.y0 + Math.round((r.foot - r.y0) * 0.35), W = (r.x1 + 30) - ox, H = (r.foot + 26) - oy;
+    const ox = r.x0 - 21, oy = r.y0 + Math.round((r.foot - r.y0) * 0.35), W = (r.x1 + 30) - ox, H = (r.foot + 26) - oy;
     if (W <= 0 || H <= 0 || W * H > 4e5) return null;
     const pw = pic.width, ph = pic.height;
     const a = pic.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, pw, ph).data;
@@ -544,7 +545,10 @@ const Crags = {
       const d = D[q]; if (d > Rm) continue;
       const t = d / Rm, below = footW[x] >= 0 && y > footW[x];
       const dens = Math.pow(1 - t, 1.5) * (0.35 + 0.85 * nz(x, y, 3)) * LK.EARTH * (below ? 1 : 0.7);
-      if (dens > dith(x, y) * 0.9 + 0.08) put(U, q, P.soil[Math.min(3, Math.max(0, Math.floor(nz(x, y, 5) * 3.4 + (1 - t) * 0.6)))]);
+      if (dens > .04) {
+        const dust = P.soil[Math.min(3, Math.floor(nz(x, y, 5) * 3.4 + (1 - t) * .6))];
+        put(U, q, dust, Math.min(.9, dens * (1.25 + .5 * dith(x, y))));
+      }
       const pb = Tiers._pebble(ox + x, oy + y, LK.SCREE * Math.pow(1 - t, 1.3) * (below ? 1.15 : 0.75), 29);
       if (pb >= 0) put(U, q, P.cols[pb]);
       // the contact shade where it meets the ground
@@ -554,6 +558,12 @@ const Crags = {
        meets the ground is broken) */
     for (let x = 0; x < W; x++) {
       const f = footW[x]; if (f < 0 || f + 1 >= H || gnd(x, f + 1) !== 1) continue;
+      if (hh(x, 7, 61) < .095) {
+        const shape=hh(x, 5, 7)<.5 ? HighlandArt.slab : HighlandArt.shard;
+        HighlandArt.stamp(shape, x-4, f-2, P.cols, (xx,yy,col) => {
+          if(xx>=0 && yy>=0 && xx<W && yy<H && gnd(xx,yy)===1) put(F,yy*W+xx,col);
+        });
+      }
       if (hh(x, 0, 41) < LK.TUFTS) {
         const ht = 2 + ((hh(x, 1, 43) * 3) | 0), col = P.grass[1 + ((hh(x, 2, 47) * 3) | 0)];
         for (let e = 0; e < ht; e++) { const yy = f + 1 - e; if (yy >= 0) put(F, yy * W + x, col); }
