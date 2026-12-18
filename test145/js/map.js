@@ -829,6 +829,21 @@ const MapGen = {
        number rather than a second hand-picked one, and relaxing in step
        with it so a crowded map still seats every camp. */
     const campsFar = (x, y, clear) => camps.every(c => Math.hypot(x - c.x, y - c.y) > clear);
+    /* AND A CAMP'S YARD STANDS ON ONE LEVEL, AWAY FROM THE HIGH GROUND'S BACK (build 273, G.campFooted's
+       rule on this world's own arrays): a fire against a plateau's back or side edge read as a camp standing
+       on the top. HARD, like the mountain's shadow — it never relaxes with the tiers. */
+    const campFoot = (x, y) => {
+      if (!elev || typeof Tiers === 'undefined' || !Tiers.atFoot) return false;
+      const e0 = elev[id(x, y)];
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const v = t[id(nx, ny)];
+        if (v === T.MOUNTAIN || v === T.WATER || v === T.MOAT) continue;
+        if (elev[id(nx, ny)] !== e0 || Tiers.atFoot(nx, ny, elev, t, W, H)) return true;
+      }
+      return false;
+    };
     /* AND THE WILDS PRESS ON BOTH TRIBES EQUALLY. Alternate which seat each
        new camp must fall nearer to (by straight-line distance — the two
        seats sit on opposite ground, so "nearer to" reads as "that side of
@@ -845,7 +860,7 @@ const MapGen = {
         // because a camp the art hides is a camp the player cannot find
         // (MapGen.mtnShadow; a reported day-57 game)
         if (dP > clear && dA > clear && sideOk && t[id(x, y)] === T.GRASS &&
-            !MapGen.mtnShadow(x, y, t) &&
+            !MapGen.mtnShadow(x, y, t) && !campFoot(x, y) &&
             yardOpen(x, y, openNeed) && campsFar(x, y, clear)) {
           t[id(x, y)] = T.CAMP; camps.push({ x, y });
         }
