@@ -384,6 +384,11 @@ const Relics = {
     const P0 = S.map.spawns.player, A0 = S.map.spawns.ai;
     const cx = x + def.w / 2, cy = y + def.h / 2;
     if (Math.hypot(cx - P0.x, cy - P0.y) < deep || Math.hypot(cx - A0.x, cy - A0.y) < deep) return -1;
+    /* never at the foot of the high ground's back or side (Tiers.atFoot, build 273): the drop there is a
+       crease, and a relic against it reads as standing on the top */
+    if (typeof Tiers !== 'undefined' && Tiers.atFoot && S.map.tiered)
+      for (let dy = 0; dy < def.h; dy++) for (let dx = 0; dx < def.w; dx++)
+        if (Tiers.atFoot(x + dx, y + dy)) return -1;
     /* the ground under it: grass, water (the drowned village), or a SHORE —
        its back row on the bank, its front row in the water (the harbour's
        quay runs out over the real water) */
