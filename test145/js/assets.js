@@ -69,7 +69,7 @@ const Assets = {
   campTribes() { return CFG.TRIBES.map(t => t.key); },
   campSlotKey(tribe) { return 'camp-' + tribe; },
   campName(tribe) { return this.campSlotKey(tribe).toLowerCase() + '.png'; },
-  campUrl(tribe) { return this.VILLAGE_DIR + this.campName(tribe) + '?v=' + (CFG.ART_V || 1); },
+  campUrl(tribe) { return this.VILLAGE_DIR + this.campName(tribe) + '?v=275w8'; },
 
   _tryLoadCamp(tribe) {
     const img = new Image();
@@ -161,7 +161,7 @@ const Assets = {
   wonderKeys() { return (CFG.WONDERS || []).map(w => w.key); },
   wonderSlotKey(key) { return 'wonder-' + key; },
   wonderArtName(key) { return this.wonderSlotKey(key).toLowerCase() + '.png'; },
-  wonderArtUrl(key) { return this.VILLAGE_DIR + this.wonderArtName(key) + '?v=' + (CFG.ART_V || 1); },
+  wonderArtUrl(key) { return this.VILLAGE_DIR + this.wonderArtName(key) + '?v=275w8'; },
   _tryLoadWonder(key) {
     const img = new Image();
     const k = this.wonderSlotKey(key);
@@ -708,7 +708,7 @@ const Assets = {
       };
       img.onerror = () => { /* that state stays the old scorched sprite */ };
       this._track(this._prio(img, 'high'), false, true);
-      img.src = this.HALL_FIRE_DIR + name + '.png?v=' + (CFG.ART_V || 1);
+      img.src = this.HALL_FIRE_DIR + name + '.png?v=275w8';
     }
   },
   fireStrip(key, lv, st) { return this.hallFire[key + '-l' + lv + '-' + st] || null; },
@@ -2335,7 +2335,7 @@ const Assets = {
   },
   stageOwner(id, lv) { const k = this.slotKey(id, lv); return this.STAGE_SHARE[k] || k; },
   stageName(id, lv, n) { return (String(id) + '-l' + lv + '-b' + n + '.png').toLowerCase(); },
-  stageUrl(id, lv, n) { return (id === 'dock' ? this.ART_DIR : this.VILLAGE_DIR) + this.stageName(id, lv, n) + '?v=' + (CFG.ART_V || 1); },
+  stageUrl(id, lv, n) { return (id === 'dock' ? this.ART_DIR : this.VILLAGE_DIR) + this.stageName(id, lv, n) + '?v=275w8'; },
   stages: {},
   // the drawable for a slot's stage (n is 1-based), or null to fall back
   stageArt(id, lv, n) {
@@ -2431,7 +2431,7 @@ const Assets = {
   },
   fort: {},
   fortName(lv, piece) { return (piece + '-l' + lv + '.png').toLowerCase(); },
-  fortUrl(lv, piece) { return this.FORT_DIR + this.fortName(lv, piece) + '?v=' + (CFG.ART_V || 1); },
+  fortUrl(lv, piece) { return this.FORT_DIR + this.fortName(lv, piece) + '?v=275w8'; },
   _tryFort(lv, piece) {
     const img = new Image();
     img.onload = () => {
@@ -2463,7 +2463,7 @@ const Assets = {
     img.onload = () => this.setDockArt(lv, f, img);
     img.onerror = () => { /* the procedural face stands */ };
     this._track(img, false);
-    img.src = this.DOCK_DIR + 'dock-l' + lv + '-' + f + '.png?v=' + (CFG.ART_V || 1);
+    img.src = this.DOCK_DIR + 'dock-l' + lv + '-' + f + '.png?v=275w8';
   },
   setDockArt(lv, f, img) {
     const set = typeof Sprites !== 'undefined' && Sprites.dockFace;
@@ -2584,7 +2584,7 @@ const Assets = {
     img.onerror = () => { /* no art for this state — the old look stands */ };
     // NOT world art: the title's demo town stands finished and unhurt
     this._track(img, false);
-    img.src = this.FORT_DIR + (piece + '-l' + lv + '-' + st + '.png').toLowerCase() + '?v=' + (CFG.ART_V || 1);
+    img.src = this.FORT_DIR + (piece + '-l' + lv + '-' + st + '.png').toLowerCase() + '?v=275w8';
   },
   /* A BUILDING'S OWN DAMAGE, assets/buildings/{id}-l{lv}-d{1,2}.png: the
      battered and the broken look on the finished art's canvas, replacing
@@ -2605,7 +2605,7 @@ const Assets = {
     };
     img.onerror = () => { /* no damage art — darkOf/ruinOf stand */ };
     this._track(img, false);
-    img.src = this.VILLAGE_DIR + (String(id) + '-l' + lv + '-d' + k + '.png').toLowerCase() + '?v=' + (CFG.ART_V || 1);
+    img.src = this.VILLAGE_DIR + (String(id) + '-l' + lv + '-d' + k + '.png').toLowerCase() + '?v=275w8';
   },
 
   artIds() { return Object.keys(CFG.BUILDINGS).filter(k => this.EXCLUDE.indexOf(k) < 0); },
@@ -2619,7 +2619,7 @@ const Assets = {
   // the canonical filename — ALWAYS lowercase; Pages serves case-sensitively
   artName(id, lv) { return (String(id) + '-l' + lv + '.png').toLowerCase(); },
   artUrl(id, lv) {
-    return (id === 'dock' ? this.ART_DIR : this.VILLAGE_DIR) + this.artName(id, lv) + '?v=275w5';
+    return (id === 'dock' ? this.ART_DIR : this.VILLAGE_DIR) + this.artName(id, lv) + '?v=275w8';
   },
 
   /* EVERY REQUEST IS COUNTED. Art used to arrive whenever it arrived, and
