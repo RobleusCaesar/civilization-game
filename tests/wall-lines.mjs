@@ -93,6 +93,9 @@ const out = await p.evaluate(async () => {
     G.newGame(seed, 'moderate', 'large'); Screens._demo = false; Screens.show('playing'); S.paused = true;
     for (const t of [Bld.tcOf('P'), Bld.tcOf('A')]) if (t) { t.x = 40; t.y = t.owner === 'A' ? 44 : 40; }
     S.buildings = S.buildings.filter(bb => bb.key === 'tc'); S.units = [];
+    // a relic is walled ground (build 275): the sandbox is open grass, so the
+    // seed's relics go with its buildings
+    S.relic = null; S.relic2 = null;
     for (let i = 0; i < S.map.terrain.length; i++) { S.map.terrain[i] = T.GRASS; S.map.seenTerrain[i] = T.GRASS; S.map.explored[i] = 1; }
     Bld._block = null;
   };

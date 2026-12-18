@@ -85,6 +85,7 @@ const out = await p.evaluate(() => {
       S.map.terrain[MapGen.idx(37, 25)] = T.WATER;
     }
     S.units = [];   // hermetic: only the workers each scene spawns
+    S.relic = null; S.relic2 = null; Bld._block = null;   // a relic is walled ground (build 275), never in the box
     return { tc };
   };
   const run = (secs, pred) => {
