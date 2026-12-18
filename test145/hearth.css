@@ -1,0 +1,51 @@
+/* Amber inlaid walnut surrounds a shallow enamel well. Preserve HUD geometry,
+   mobile breakpoints, action semantics and the original hit boxes. */
+:root {
+  --inlay: linear-gradient(180deg,#efcb7729 0 2%,transparent 4%,transparent 92%,#080e13aa 100%) border-box,
+      radial-gradient(ellipse at 45% 24%,#22584e 0%,#123931 45%,#09241f 79%,#081512 100%) border-box;
+  --lit-inlay: radial-gradient(ellipse at 45% 22%,#578358,#275c46 40%,#1b402e 74%,#423216) border-box;
+}
+#topbar,#bottombar{--wood-tex:var(--walnut);--hud-wood:#25140f}
+#topbar {background-image:var(--hdr-knot),var(--hdr-knot-r),var(--hdr-knot-b),var(--hdr-knot-br),var(--hdr-trim),
+ linear-gradient(#130a06d9 0%,#74432640 20%,#140a0740 68%,#130a06b0),var(--walnut)}
+#bottombar {background-image:linear-gradient(#14090455,#190e08a6),var(--walnut)}
+#topbar .res,#topbar #rDay{color:#fff1c4;letter-spacing:.2px;text-shadow:0 2px #150c0a,1px 0 #33200b,-1px 0 #33200b}
+#topbar .ric,.ri {image-rendering:pixelated}
+.ri[data-r="food"] {background-image:var(--store-food)}
+.ri[data-r="wood"] {background-image:var(--store-wood)}
+.ri[data-r="stone"] {background-image:var(--store-stone)}
+.ri[data-r="gold"] {background-image:var(--store-gold)}
+@media (min-width:1000px){
+  #topbar .res:not(:first-child)::before{content:"";position:absolute;left:-3px;top:14px;width:clamp(24px,4vw,54px);height:16px;transform:translateX(-50%);background:var(--gem) center / contain no-repeat;image-rendering:pixelated;pointer-events:none}
+  #topbar .res {font-size:20px}
+  #topbar .res .ric {height:30px}
+}
+#topbar #hudNav .iconbtn::before{content:"";position:absolute;inset:2px;z-index:-1;border:8px solid transparent;border-image:var(--plate-rim) 32 / 8px stretch;background:var(--inlay);clip-path:var(--hud-chamfer)}
+#topbar #hudNav .iconbtn{isolation:isolate}
+#miniWrap #mini{filter:saturate(1.13) contrast(1.1)}
+#miniToggle{background:#102a25;color:#ffdb85;box-shadow:inset 0 0 0 1px #ce944a,0 2px 2px #180e08}
+#bmBanner b {color:#fff0b7;letter-spacing:2.2px;text-shadow:0 2px #261009,1px 0 #261009;background:linear-gradient(#3d6754,#1b4135 50%,#0c211c);clip-path:polygon(7.5% 50%,14% 16%,86% 16%,92.5% 50%,86% 84%,14% 84%)}
+@media(min-width:430px){
+ #bmBanner::before,#bmBanner::after{content:"";position:absolute;top:8px;width:62px;height:22px;background:var(--sprig) center/contain no-repeat;image-rendering:pixelated;filter:drop-shadow(0 2px #291407)}
+ #bmBanner::before{right:96%}
+ #bmBanner::after{left:96%;transform:scaleX(-1)}
+}
+#bottombar[data-bm="open"] #bmToggle::before,
+#bottombar .bbtn::after,#panel .abtn:not(.danger):not(.pkill)::before,#panel .pchip::before,
+body #scrSetx .sxBtn:not(.sxQuiet)::before {background:var(--inlay)}
+#bottombar .bbtn::after{border-image-source:var(--plate-rim-lit);box-shadow:inset 0 -24px 20px -12px #020e0a56}
+#bottombar .bbtn canvas {filter:drop-shadow(0px 3px 1px #030e0bc7) saturate(1.12) brightness(1.09)}
+#bottombar .bbtn .bname {color:#fff0bd;text-shadow:0 2px #090e09,1px 0 #060904;letter-spacing:.22px}
+#bottombar .bbtn .bcost {border-color:#bb8e4977;color:#fff3cf;font-variant-numeric:tabular-nums;text-shadow:0 1px 1px #000}
+#bottombar .bbtn.locked:not(.wonder) {opacity:.71;filter:saturate(.7)}
+#bottombar .bbtn .blk{color:#ffda91}
+#bottombar .bbtn.sel::after,#panel .abtn.sel::before,#panel .abtn.on::before,#panel .pchip.on::before,body #scrSetx .sxGame .sxGo::before {background:var(--lit-inlay);border-image-source:var(--plate-rim-lit)}
+#bottombar .bbtn.sel::after{box-shadow:inset 0 0 0 2px #ffda77,inset 0 0 20px #ffe68b77}
+#bottombar .bbtn.sel .bname{color:#fff8c9}
+#bottombar .bbtn:focus-visible,#panel .abtn:focus-visible{outline:2px solid #fff4bc;outline-offset:1px}
+@media(hover:hover){
+ #bottombar .bbtn:not(.locked):hover::after,#topbar .iconbtn:hover::before,#panel .abtn:hover::before,body #scrSetx .sxBtn:hover::before{filter:brightness(1.32)}
+ #topbar .res:hover .ric{filter:drop-shadow(0 0 3px #ffc052aa) brightness(1.15)}
+}
+body #scrSetx .sxCard{background:linear-gradient(115deg,#11363294,#0b1716bd),var(--walnut);border-color:#ac7844}
+body #scrSetx .sxCard h3{color:#ffe2a1}

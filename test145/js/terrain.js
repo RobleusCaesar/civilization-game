@@ -463,11 +463,17 @@
         const put = (x, y, r, gg, b, a) => { if (a <= 0) return; x = ((x % P_) + P_) % P_; y = ((y % P_) + P_) % P_; const i = (y * P_ + x) * 4; if (d[i + 3] >= a * 255) return; d[i] = r; d[i + 1] = gg; d[i + 2] = b; d[i + 3] = a * 255; };
         for (const [x, y, L, ph, b0] of site) {
           // a wavelet shows where a group is cresting; its own clock only breaks the line up
-          const G = grp(x, y, f), crest = G < 0.22 ? 0 : (G - 0.22) / 0.78;
+          const G = grp(x, y, f), crest = G < .46 ? 0 : (G - .46) / .54;
           const life = 0.58 + 0.42 * Math.sin(TAU * (f / K + ph)); if (life <= 0 || !crest) continue;
-          const I = b0 * life * crest * crest, a = q(I);
+          const I = b0 * life * crest * crest, a = q(I * .88);
           if (!a) continue;
-          for (let k = 0; k < L; k++) put(x + k, y, 236, 250, 252, a * 0.8);               // the lit crest
+          for (let k = 0; k < L; k++) put(x + k, y, 225, 255, 245, a);
+          if (a > .41) {
+            put(x+L, y-1, 175, 238, 234, a*.73);
+            put(x+L+1, y-1, 175, 238, 234, a*.62);
+            put(x+1, y+3, 138, 234, 238, a*.64);
+            put(x+2, y+3, 138, 234, 238, a*.69);
+          }               // the lit crest
           for (let k = 1; k < L - 1; k++) put(x + k, y + 1, 10, 52, 86, a * 0.24);         // its trough, a touch darker
         }
         for (const [x, y, ph, st] of spark) {

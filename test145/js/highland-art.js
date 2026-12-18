@@ -96,14 +96,22 @@ const HighlandArt = (() => {
         if(ridge && f>8 && v<65) tone=1.5+depth;
         if(join && down!==z+1 && t>.5) tone-=.45;
         const base=clamp(1-f/(10+cover*10));
-        tone-=base*1.6;
+        // Edge light on chipped shoulders, occlusion below projecting beds.
+        // Share the broken bedding and green shelves across adjoining fragments.
+        if (l>115 && slope>.35 && val[i+w]<l-18) tone+=1.15;
+        if (l<108 && up && val[i-w]>l+26) tone-=.85;
+        tone-=base*1.85;
         set(d,o,P[Math.min(11,Math.max(0,Math.floor(tone)))]);
         // Moss follows cracks and fans of scree, not a horizontal stripe.
-        if (t>.54 && l<128) {
+        if ((t>.38 || f<26) && l<146) {
           // Fold a little vegetation into sheltered seams, keeping
           // the upper rock exposed. Shared coordinates cross sprite joins.
           const pocket=Tiers._vn2(X+Y*.38,Y,17,9,1207);
-          if (pocket>.55) mix(d,o,moss[Math.min(5,(l/31+grain)|0)],(pocket-.55)*1.5);
+          if (pocket>.46) {
+            const sun = val[i-w]<l-14 || ridge;
+            const amt = Math.min(.94,(pocket-.46)*2.2);
+            mix(d,o,moss[Math.min(6,(l/29+grain+(sun?1.4:0))|0)],amt);
+          }
         }
         if(f<22 && t>.36) {
           const wedge=f+4*grain+ribs[x];

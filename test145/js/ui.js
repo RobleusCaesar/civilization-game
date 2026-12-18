@@ -320,6 +320,11 @@ const UI = {
      The wonder is the one key whose art is rolled per run. */
   menuIconSprite(key) {
     const nm = this.menuArtName(key), own = nm && this.menuArt[nm];
+    // The starter workshops use the exact site art in the card and the field.
+    if (/^(house|farm|lodge|lumber|quarry|barracks|range|tower)$/.test(key) && this.menuIconLevel(key) === 1) {
+      const fresh = Sprites.building[key] && Sprites.building[key][0];
+      if (fresh && fresh._cfArt) return fresh;
+    }
     if (own) return own;   // the build menu's own drawn picture (MENU_ART_DIR), once it has landed
     if (key === 'wonder') return (Sprites.building.wonder || [])[0];
     const fam = Sprites.building[key] || [];

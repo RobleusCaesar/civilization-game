@@ -1,229 +1,415 @@
 "use strict";
-/* The quarry's cut faces and the gold-bearing host. Paint the inside of the
-   loaded pieces once, keeping their exact ink masks, tile origins and wear
-   stages. Local coordinates below refer to the catalog, never to world tiles. */
+/* Pieces are painted directly into the 32-pixel terrain grid. Each slot of
+   the old left/right pairs gets its own carving, lit from the upper left.
+   No draw-time processing. Keep both the original catalog keys and anchors. */
 const MineralArt = (() => {
-  // 0–5 = the scree's own ink, shadow and silver greys. The quartz lip (6)
-  // catches sunlight, the deep planes (7–9) turn blue in the shade.
-  const block = [
-    '.....111111111....',
-    '...11aa5555abb1...',
-    '..1aa65555aaaab1..',
-    '..56aa55aaa5aaab1.',
-    '.65baaaaa5555aaa1.',
-    '.566aaa555bb55541.',
-    '.a566655566654481.',
-    'aa4566666544438871',
-    'c44c45654444438871',
-    'c44c44444344388871',
-    'c44c44444344388771',
-    'c44cc4433344388771',
-    'c44cc4433334388771',
-    'c34cc4433933387721',
-    '33394333999387721.',
-    '2333993998877721..',
-    '.23889998777221...',
-    '..122277221111....',
-    '....1111100.......',
-    '.......0..........'
+  // Read the planes from fissure to sun. The quarry shares its six core
+  // values with R.SCREE_RAMP. Letters are inclusions, slate or native gold.
+  const quarry = ['#14100a','#26282c','#364050','#4b4e55','#546879',
+    '#6f7579','#a2a7a6','#999d9c','#e4d5b5','#d5d6cc',
+    '#263041','#405265','#887e67','#c4ab7b','#ffebbb','#fff8da'];
+  const vein = ['#211b20','#302733','#403545','#524148','#695252',
+    '#85695c','#967966','#b09275','#c0a484','#dbc9a1',
+    '#693817','#b6681c','#ee971e','#ffbf17','#ffe45b','#fff9cd'];
+  const cleft = [
+    '.......22222',
+    '.....2299997222',
+    '...2288fe8775542',
+    '..2888e6654a67842',
+    '.28ffed6544777642',
+    '.26679eedc3566432',
+    '26655dbcdee4433231',
+    '2486542cd5543224431',
+    '2468775465432444431',
+    '2656544664332442321',
+    '2464323553223432221',
+    '2544bdcc4332332211',
+    '2544ec434322222110',
+    '.243c443222221100',
+    '.23234322110000',
+    '..123222100',
+    '...11000'
   ];
-  const bench = [
-    '......111111......',
-    '....1155555511....',
-    '...15665555aab1...',
-    '..16aaaa5aaaabb1..',
-    '.15aaaaa5aaaaab11.',
-    '.5baaaa5555aa5481.',
-    '156ba5556665548811',
-    '156655654444448771',
-    '15c666444444338771',
-    '14c4c5444443388771',
-    '14c444444443388771',
-    '14cc45444443388771',
-    '1ccc44334443387721',
-    '133443333333387221',
-    '13343339933338721.',
-    '.193333388337721..',
-    '..1993388877211...',
-    '...1222222111.....',
-    '....1111100.......',
-    '.......0..........'
+  const crag = [
+    '.....22222',
+    '....2899962',
+    '...289e87642',
+    '..28ffd64332',
+    '.28fecce54a42',
+    '.275543dc4a32',
+    '28654b444ca32',
+    '2657eb444d4322',
+    '244ec3332de652',
+    '24db334422cc432',
+    '25c344323222211',
+    '24334323a243321',
+    '232422432343211',
+    '25434432222211',
+    '233243222221100',
+    '1243222111100',
+    '.132211000',
+    '..1000'
   ];
-  const split = [
-    '....111..11111....',
-    '...15551156aa51...',
-    '..155aa51155aa41..',
-    '.15aaaa51155aaa1..',
-    '.5565aaa315566581.',
-    '156655aa511455881.',
-    '15666555b124438781',
-    '154446654214387721',
-    '1c4444443224387721',
-    '1c4444433321387721',
-    '1c4444333332138721',
-    '1c4444388831338721',
-    '1c4444338829337721',
-    '134444338827387221',
-    '13333333871238721.',
-    '.133393387113721..',
-    '.1888933711111....',
-    '..122221111.......',
-    '....111110........',
-    '......0...........'
+  const seam = [
+    '...........2222',
+    '........22299862',
+    '.....222887777752',
+    '...22889ee77655542',
+    '..289ffeecc5543352',
+    '.2856dd543beefed442',
+    '2665454456777ccb432',
+    '2567656799654322221',
+    '256678875443332221',
+    '24465543432ca3221',
+    '25333444cde432110',
+    '24554cde43222100',
+    '.233bb43322100',
+    '.13342221100',
+    '..1211000'
   ];
-  const flank = [
-    '....11111....',
-    '..11aaa551...',
-    '.15a655aaa1..',
-    '.56aaaa55581.',
-    '165566665481.',
-    '156655443481.',
-    '1c65444434871',
-    '1c44444333871',
-    '1c44444338771',
-    '1344333338771',
-    '133398338721.',
-    '.1899777211..',
-    '..1221111....',
-    '....00.......'
+  const shelf = [
+    '....22222....222',
+    '...29997622228772',
+    '..2898fe7656576642',
+    '.28887deece8766542',
+    '28867542bdfed6665432',
+    '298cdddee6523bcee6542',
+    '265544665865422bcc431',
+    '243444566765444321221',
+    '256544432444333222111',
+    '24433322233232222100',
+    '133344443322222110',
+    '.122222321111100',
+    '..1111000'
+  ];
+  const ridge = [
+    '..........222',
+    '.........29982',
+    '.......228ff72',
+    '......2867de542',
+    '....228677dc332',
+    '...286976cdb232',
+    '..286865edb43212',
+    '..28635fc3354321',
+    '.28654dcc3343221',
+    '26654ec344322221',
+    '2866db344453221',
+    '244cb4434322110',
+    '24334433322100',
+    '134432222110',
+    '.132211100',
+    '..1100'
+  ];
+  const bowl = [
+    '.....222222',
+    '...2288999722',
+    '..289998887642',
+    '.2876cd7665442',
+    '.2dcccefec45642',
+    '2888bcdffecdd52',
+    '265866cccbb54421',
+    '2468866667654421',
+    '2455556544443321',
+    '25334cd55433321',
+    '24322b433432221',
+    '12343333222110',
+    '.122222211100',
+    '...11000'
+  ];
+  const wedge = [
+    '..22222',
+    '.28ffe822',
+    '2877de57722',
+    '29865cd78662',
+    '26676ed5688c2',
+    '2444577dbcdca2',
+    '2453565ceec221',
+    '24324654222221',
+    '2333433443211',
+    '1244322321100',
+    '.132222110',
+    '..111100'
+  ];
+  const tooth = [
+    '....2222',
+    '...28ff72',
+    '..2876ed2',
+    '..26deb42',
+    '.28ec3432',
+    '286c442321',
+    '2544334221',
+    '2443443211',
+    '232342221',
+    '123322110',
+    '.121100'
   ];
   const chip = [
-    '...1111....',
-    '..156551...',
-    '.1565aaa1..',
-    '.5aaaa5581.',
-    '1566555481.',
-    '1c456643871',
-    '1c444433871',
-    '13444333871',
-    '.133398721.',
-    '..1221111..',
-    '....00.....'
+    '.....222',
+    '...229872',
+    '..289dfe62',
+    '.286dcb442',
+    '288c665321',
+    '254444221',
+    '24332211',
+    '1222110',
+    '.1000'
   ];
-  const pebble = [
-    '..1111..',
-    '.156551.',
-    '.5aaaa1.',
-    '15665481',
-    '14444371',
-    '13443371',
-    '.137221.',
-    '..1111..'
+  const flake = [
+    '....2222',
+    '..22988622',
+    '.28eedd7662',
+    '266c6544432',
+    '24433332211',
+    '1222211100',
+    '.1000'
   ];
-
-  // Back to front. Each box encloses one stone in the corresponding piece.
-  // The centre four letters of the large kit are the split, worked faces.
-  const large = [
-    [[0,0,19,19,block],[17,4,15,16,flank],[8,10,15,13,chip]],
-    [[0,0,19,20,bench],[18,5,14,16,flank],[9,12,14,12,chip]],
-    [[0,0,18,21,bench],[17,5,15,15,chip],[10,12,14,12,flank]],
-    [[0,0,18,19,block],[17,6,15,15,chip],[7,12,15,12,flank]],
-    [[0,1,20,21,split],[17,6,15,16,split],[7,13,16,11,flank]],
-    [[0,0,19,20,split],[18,5,14,15,flank],[9,13,14,11,split]],
-    [[0,0,19,21,split],[17,5,15,16,chip],[10,12,14,12,split]],
-    [[0,0,21,22,split],[18,6,14,16,split],[7,13,16,11,chip]],
-    [[2,0,18,15,bench],[20,2,10,10,chip],[0,9,12,14,flank],[17,10,15,14,block],[11,20,6,4,pebble]],
-    [[0,0,20,20,split],[21,12,11,12,flank],[0,16,9,8,pebble],[10,17,11,7,chip]],
-    [[4,3,15,16,block],[18,7,11,11,chip],[11,13,12,10,flank]],
-    [[6,0,15,13,bench],[0,7,11,12,chip],[19,5,13,12,flank],[11,14,11,10,split]],
+  const chiplet = [
+    '..222',
+    '.29ed2',
+    '26dc321',
+    '243211',
+    '12100'
   ];
-  const small = [
-    [[0,0,14,13,block],[13,3,9,10,chip],[7,8,10,7,pebble]],
-    [[0,0,13,14,flank],[12,3,9,11,pebble],[6,8,10,8,chip]],
-    [[0,0,13,14,bench],[12,4,9,10,chip],[7,9,10,7,pebble]],
-    [[0,0,15,14,block],[10,6,11,9,chip]],
-    [[0,0,15,14,bench],[12,5,9,10,flank]],
-    [[0,0,14,14,flank],[12,3,10,11,chip],[8,8,9,8,pebble]],
+  const grit = [
+    '.2772',
+    '24531',
+    '1310'
   ];
 
-  function quarry(put, key, index, w, h, AP) {
-    const bed = typeof R !== 'undefined' && R.SCREE_RAMP || [AP.ink[0], AP.granite[1], AP.granite[2], AP.granite[3], AP.granite[4], AP.ore[5]];
-    const rock = [...bed, AP.bloom[3], AP.crag[3], AP.peak[1], AP.peak[2], AP.bone[2], AP.rock[4], AP.granite[4]];
-    const kit = key === 'stone-s' ? small : large;
-    const boxes = kit[(index >> 1) % kit.length];
-    const flip = index & 1;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      let col = 1;
-      for (const [left, top, width, height, art] of boxes) {
-        const u = x - (flip ? w - left - width : left), v = y - top;
-        if (u < 0 || v < 0 || u >= width || v >= height) continue;
-        const row = art[Math.floor((v + 0.5) * art.length / height)];
-        const face = row[Math.floor((u + 0.5) * row.length / width)];
-        if (face !== '.') col = parseInt(face, 16);
-      }
-      put(x, y, rock[col]);
+  const granite = [
+    '......222222',
+    '....229ffe9822',
+    '...298767fe8982',
+    '..2878ee6dd68862',
+    '.297dffc4657defe2',
+    '.289dcb5668eedc52',
+    '26685668876344422',
+    '28776688654334221',
+    '26666655543844321',
+    '26446554434543321',
+    '24554435433422321',
+    '24583434322232221',
+    '.244332222332211',
+    '.12333234222110',
+    '..122332211000',
+    '...1111000'
+  ];
+  const horn = [
+    '.......222222',
+    '.....228ffed822',
+    '....298ecbdd8862',
+    '..22987ee55467652',
+    '.289efee565eddd642',
+    '.286dc7556dfec5452',
+    '2987788665ecb445321',
+    '2886cd7cdde65544421',
+    '265cec4665544432221',
+    '254b43334433224321',
+    '246443354333343221',
+    '24444332232222211',
+    '.123322223222110',
+    '..112222111100',
+    '....111000'
+  ];
+  const cap = [
+    '....22222',
+    '..22999862',
+    '.2887cded62',
+    '29feedffc642',
+    '286cdccb5522',
+    '269865576431',
+    '256556454321',
+    '254433243221',
+    '246543233211',
+    '13433222110',
+    '.122221100',
+    '..11000'
+  ];
+  const flint = [
+    '....22222',
+    '..229987622',
+    '.2897ee97662',
+    '2876dffe5542',
+    '2657ccbd6742',
+    '2865443543421',
+    '2665553243221',
+    '2455443233211',
+    '244323342221',
+    '.12333422110',
+    '..12221100',
+    '...1100'
+  ];
+
+  // Each entry is laid in stacking order, from the high back to the near
+  // foot. Negative offsets count in from the far edge (-1 is flush).
+  const stamps = { A:cleft, B:crag, C:seam, D:shelf, E:ridge, F:bowl,
+    G:wedge, H:tooth, I:chip, J:flake, K:chiplet, L:grit, Q:granite, X:horn, Y:cap, Z:flint };
+  const widths = Object.fromEntries(Object.entries(stamps)
+    .map(([k,rows]) => [k,Math.max(...rows.map(r => r.length))]));
+  const piles = [
+    // Full: stepped strata, ridge, twins, broad cap, and split crowns.
+    'A 3 0 E -1 3 H 0 9 G 8 -1 L -3 -2',
+    'B 14 0 C 0 4 H -1 10 J 12 -1 K 4 -3',
+    'E 0 0 B 15 2 F 5 -1 K -1 -3 L 0 -2',
+    'C -4 0 G 0 4 D -1 -2 K 2 -1 L 10 -3',
+    'A -2 0 F 0 5 I -1 -4 J 8 -1 L 3 -2',
+    'D 0 1 H -2 0 C -1 -2 I 3 -1 K -10 -2',
+    'B 1 0 F -1 4 G 8 -1 K 0 -3 L -3 -4',
+    'E 9 0 G -1 8 F 0 7 J 13 -1 K 3 -1',
+    // Worked: openings in the crown, lower shelves and loose teeth.
+    'B 5 0 H -1 5 H 0 7 C -4 -1 K -1 -4',
+    'H 1 1 E 10 0 I -1 9 D 0 -2 L -4 -1',
+    'G -8 0 F 0 4 G -1 9 K 4 -1 I 11 -1',
+    'C 2 0 H -1 3 I 0 -4 H 10 -1 J -1 -2',
+    'H 7 0 H -4 2 D -1 8 G 0 -2 K -9 -1',
+    'G 0 3 E -1 0 F 9 -1 L -1 -5 K 0 -1',
+    'H -9 0 G 0 3 I -1 7 H 21 -1 J 7 -2',
+    'I 1 4 F -6 0 C 0 -3 I -1 -1 L 10 -1',
+    // Nearly quarried: broken plates and scree, with gaps down to turf.
+    'G 0 1 J -2 3 I 2 -1 F -1 -3 L 13 -2',
+    'H -5 2 I 6 0 G 0 -3 K 15 -4 J -1 -1',
+    'I 2 3 G -1 0 J 0 -2 L 11 -5 I 13 -1',
+    'F 4 0 I -1 3 H 0 -1 J -6 -2 L -1 -5',
+    'G 3 3 H -1 6 K 0 -3 I 10 -2 L -5 -1',
+    'H 10 2 K -1 5 J 0 -6 I -3 -1 K 6 -1',
+    'I 0 5 E 11 0 I -1 -1 K 8 -2 L 0 -4',
+    'H 16 0 G 0 4 J -1 -6 I 10 -1 K 1 -1'
+  ];
+  // A second family surfaces in the same wear stages. The paler bedded
+  // granite sits in rounded domes with broken chips along the foothill.
+  const granitePiles = [
+    'Q 0 0 F -1 3 Y 9 -1 L -4 -2',
+    'X -1 0 G 0 6 Z 12 -1 K -1 -3',
+    'Z 1 2 Q -2 0 Y 6 -1 I -1 -4',
+    'Q 6 0 H 0 10 Y -1 -4 J 11 -1',
+    'B 0 2 Y -1 5 Q 7 -1 K -2 -1',
+    'Y 2 0 X -1 3 I 0 -3 G 9 -1',
+    'C -1 0 F 0 3 Z -3 -1 J 6 -1',
+    'Q -1 2 H 1 0 F 4 -1 K -1 -2',
+    'Q -6 0 I 0 5 Y 3 -1 K -1 -5 J -7 -2',
+    'E 0 3 Y -4 0 Z -1 -2 J 5 -1',
+    'X 4 0 Y 0 -3 H -1 -4 K 13 -1',
+    'I 0 3 Z 11 0 F -1 -1 J 4 -4 L 1 -1',
+    'Y 2 0 E -3 3 Y 10 -1 K 0 -3 L -1 -3',
+    'Q 0 0 H -2 4 Z 10 -1 K 1 -3',
+    'Z -1 2 C 3 0 K 0 -4 Y 11 -1 L -2 -2',
+    'H 9 0 I 0 6 Q -1 -3 J 4 -1',
+    'I 4 1 Z -2 4 Y 0 -1 K 15 -4 L -1 -1',
+    'J 0 1 Q 12 0 I 2 -3 J -1 -1 K 11 -1',
+    'Y 0 4 H 17 0 K 0 -2 Z -1 -1',
+    'I -1 3 Z 8 0 J 0 -3 K 14 -2 I -2 -1',
+    'G 0 3 Y -2 1 I -8 -1 L 0 -1 K 7 -2',
+    'Y 2 0 I 18 2 K 0 -6 Z 6 -1 J -1 -3',
+    'I 2 5 Y -7 0 J -1 -5 K 1 -1 I 12 -1',
+    'Z 3 4 H -2 3 K 0 -1 J 13 -3 L -1 -1'
+  ];
+
+  const loose = [
+    'F 0 0 H -1 -1', 'C -1 0 J 0 -1', 'H 0 0 G -1 -1',
+    'C 0 0 K -1 -1', 'D 0 0 I 4 -1', 'E -1 0 I 0 -1',
+    'G 0 0 I -1 -1 K 5 -1', 'H -2 1 I 0 2 J 5 -1',
+    'I 0 0 F -1 -1', 'H 0 0 H -1 0 K 6 -1', 'E 0 0 J -1 -1',
+    'F -1 0 K 0 3 I 2 -1'
+  ];
+  const gold = [
+    'Q 0 0 H -1 -1', 'H 0 2 F -1 0 J 6 -1',
+    'X 0 0 K -1 -1', 'Z 0 0 I -1 1 J 6 -1',
+    'C -1 0 H 0 -1', 'I 0 1 Q -1 -1 K 1 -1',
+    'F 0 0 J -1 -1', 'G -1 0 H 0 1 K 7 -1',
+    'E -1 0 H 0 -1', 'H 1 0 I -1 0 J 7 -1',
+    'G 1 0 H -1 -1 I 4 -1', 'C 0 0 L -1 -5 K -2 -1',
+    'I -1 2 Q 0 -1 K -4 -1', 'D -1 0 K 0 -2 L 12 -1',
+    'Y 0 0 Z -1 -1 L 4 -1', 'F -2 0 I 0 -1',
+    'X 3 0 K 0 -3 I -1 -1', 'H 0 1 F -1 -1',
+    'C 3 0 K 0 -1 I -1 -1', 'I -1 0 H 0 0 G 5 -1',
+    'D 0 1 H -1 -1', 'Q -1 0 J 0 -1 L -1 -1',
+    'F 0 1 H -1 0 K 11 -1', 'Z 0 0 Y -1 0 J 8 -1'
+  ];
+
+  // Native gold also breaks through the cooler, upright faces. Preserve
+  // the host outline and leave a dark lip under each mineral pocket.
+  const pockets = [
+    ['.fee.','efddc','dcbba','aa21.'],
+    ['..efc','efdc2','cbba.','21...'],
+    ['.fe.', 'eddc','cba2'],
+    ['efc..','bcdee','.2cba','..aa.']
+  ];
+  const exposure = [
+    [3,8,0, 10,6,2], [13,7,1], [5,9,2, 11,7,1], [3,6,1, 16,4,2],
+    [12,7,0], [10,8,3, 15,6,2], [4,7,1, 10,6,2], [12,6,2, 2,5,3],
+    [14,8,1], [4,5,0, 16,3,3], [3,5,2], [8,6,3, 3,8,2],
+    [4,9,1, 10,7,2], [8,7,3, 14,6,2], [13,8,1, 2,5,2], [11,7,0],
+    [7,7,1], [11,8,1, 18,6,2], [7,6,2], [3,4,1, 11,8,2],
+    [6,8,3], [11,8,0, 17,5,2], [4,7,3, 16,5,2], [2,6,2, 15,6,1]
+  ];
+
+  function paint(plot, spec, w, h, pal) {
+    const pieces = spec.split(' ');
+    for (let i = 0; i < pieces.length; i += 3) {
+      const id = pieces[i], rows = stamps[id];
+      const x = +pieces[i + 1], y = +pieces[i + 2];
+      const left = x < 0 ? w - widths[id] + x + 1 : x;
+      const top = y < 0 ? h - rows.length + y + 1 : y;
+      rows.forEach((row, j) => {
+        for (let k = 0; k < row.length; k++) {
+          if (row[k] === '.') continue;
+          const u = left + k, v = top + j;
+          if (u >= 0 && u < w && v >= 0 && v < h)
+            plot(u, v, pal[parseInt(row[k],16)]);
+        }
+      });
     }
   }
 
-  // A low outcrop, with a broad sun-facing table and a short, broken
-  // front face. Inclusions cross the ledges in pockets of native gold.
-  function seam(put, w, h, index) {
-    const palette = ['#1b1921','#322f36','#51454a','#695854','#837167',
-      '#92775e','#af9775','#c0ac88','#754222','#b56a23','#e39724',
-      '#ffbf32','#ffdd59','#fff3af'];
-    const id = index >> 1;
-    const rnd = ART.rng(8199 + id * 911);
-    const shelf = 5 + id % 3, ridge = 6 + (id * 7 % 9);
-    const face = (x, y) => {
-      const lip = shelf + Math.floor((x - ridge) * .23);
-      if (x < 5 - (y >> 2)) return y < 9 ? 5 : 3;
-      if (x > 16 + (y >> 2)) return y < 7 ? 3 : 1;
-      if (y < lip) return y < 3 ? 6 : x < ridge ? 5 : 4;
-      if (y === lip) return x < ridge ? 7 : 5;
-      if (y >= 12 - (x >> 3)) return y === 12 - (x >> 3) ? 4 : 1;
-      return x < ridge - (y >> 2) ? 3 : x < ridge + 3 ? 2 : 1;
-    };
-    const paint = (x,y,k) => {
-      if (x >= 0 && y >= 0 && x < w && y < h) put(x,y,palette[k]);
-    };
-    for (let y=0;y<h;y++) for (let x=0;x<w;x++)
-      paint(x,y,face(x,y) - (rnd() < .08 ? 1 : 0));
-    const crystal = (x,y,rows) => rows.forEach((row,j) => {
-      for (let i=0;i<row.length;i++) if (row[i] !== '.')
-        paint(x+i,y+j,parseInt(row[i],16));
-    });
-    const big = ['..ccc..','.ddbb92','ccbaa82','abba982','.98821.'];
-    const small = ['.dc.','cba8','a981'];
-    const seamX = 8 + id%4;
-    crystal(seamX,3+id%2,big);
-    crystal(seamX-4,5+id%3,small);
-    crystal(seamX+5,7+id%2,small);
-    crystal(3+id%4,h-5,['.cb','a91']);
-    crystal(seamX+1,9+id%2,['.cb.','daa8','a981']);
-    crystal(seamX+3,6,['.bc','b98']);
-    if (id%2) crystal(15,3,['bc','a8']);
+  function finish(c, key, index) {
+    const set = key === 'gold-l' ? gold : key === 'stone-s' ? loose : piles;
+    const slot = index % set.length;
+    const piece = draw(c, set[slot], set === gold ? vein : quarry, slot);
+    if (set === piles) piece._granite = draw(c, granitePiles[slot], quarry);
+    return piece;
   }
 
-  function finish(c, key, index, AP) {
-    const w = c.width, h = c.height, g = c.getContext('2d');
-    let img;
-    try { img = g.getImageData(0, 0, w, h); }
-    catch (_) { return c; } // Restricted file origin. Keep the original piece.
-    const d = img.data;
-    const put = (x, y, hex) => {
-      const i = (y * w + x) * 4;
-      if (!d[i + 3]) return;
-      if (y === h - 1 || !d[i + 4 * w + 3] || x === w - 1 || !d[i + 7]) hex = AP.ink[0];
-      else if (!x || !y || !d[i - 4 * w + 3] || !d[i - 1]) hex = key === 'gold-l' ? AP.rock[0] : AP.crag[2];
-      const n = parseInt(hex.slice(1), 16);
-      d[i] = n >> 16; d[i + 1] = (n >> 8) & 255; d[i + 2] = n & 255;
-    };
-    if (key === 'gold-l') seam(put, w, h, index);
-    else quarry(put, key, index, w, h, AP);
+  function draw(c, spec, palette, slot) {
     const art = document.createElement('canvas');
-    art.width = w; art.height = h;
+    art.width = c.width; art.height = c.height;
     art._cfName = c._cfName; art._cfFlip = c._cfFlip;
-    art.getContext('2d').putImageData(img, 0, 0);
+    const g = art.getContext('2d'), {width:w,height:h} = art;
+    const f = (x,y,s) => { g.fillStyle = s; g.fillRect(x,y,1,1); };
+    paint(f, spec, w, h, palette);
+    if (palette === vein) {
+      const hits = exposure[slot];
+      g.globalCompositeOperation = 'source-atop';
+      for (let i = 0; i < hits.length; i += 3) {
+        const rows = pockets[hits[i+2]];
+        rows.forEach((row,y) => {
+          for (let x = 0; x < row.length; x++)
+            if (row[x] !== '.') f(hits[i] + x,hits[i+1] + y,vein[parseInt(row[x],16)]);
+        });
+      }
+    }
+    // The contact shade follows each individual rock's lower rim,
+    // preserving windows of exposed grass between worked stones.
+    g.globalCompositeOperation = 'destination-over';
+    paint((x,y) => {
+      if (x+1 < w && y+1 < h) f(x+1,y+1,'#20172575');
+    }, spec, w, h, palette);
+    g.globalCompositeOperation = 'source-over';
     return art;
   }
 
-  // Same nine-by-seven silhouette and foot as the little quartz accent.
-  function quartz(f, cx, cy, AP) {
-    const pal = [AP.ink[0],AP.granite[1],AP.slate[2],AP.slate[4],AP.ore[5],AP.gold[1],AP.gold[2],AP.gold[3],AP.grass[0]];
-    const chip = ['..11111..','..17431..','.1476550.','.1465220.','013523220','.1222210.','.8000008.'];
-    chip.forEach((row,y) => {
-      for (let x = 0; x < row.length; x++) if (row[x] !== '.') f(cx - 4 + x, cy - 3 + y, 1, 1, pal[row[x]]);
-    });
+  function pile(slabs, h) {
+    // Fold the higher coordinate bits into the choice. A regular stride
+    // across a deposit otherwise repeats the same few stones.
+    const k = Math.imul(h ^ (h >>> 13), 0x85ebca6b) >>> 0;
+    const art = slabs[(k >>> 1) % slabs.length];
+    return (k & 1) && art._granite ? art._granite : art;
   }
-  return { finish, quartz };
+
+  function quartz(f, cx, cy, variant) {
+    const specs = ['K 0 1','K 1 2','L 3 0 K 0 2','K 2 0 L 0 4'];
+    paint((x,y,s) => f(cx-4+x,cy-3+y,1,1,s),
+      specs[variant % specs.length],9,7,vein);
+  }
+
+  return {finish,quartz,pile};
 })();

@@ -2614,7 +2614,13 @@ const Assets = {
   slotKey(id, lv) { return id + '-l' + lv; },
   // the canonical filename — ALWAYS lowercase; Pages serves case-sensitively
   artName(id, lv) { return (String(id) + '-l' + lv + '.png').toLowerCase(); },
-  artUrl(id, lv) { return this.ART_DIR + this.artName(id, lv) + '?v=' + (CFG.ART_V || 1); },
+  artUrl(id, lv) {
+    // This build's founding structures use the same slot, dimensions and
+    // anchor as the shared set. Later levels and work stages stay shared.
+    const local = lv === 1 && ['tc', 'farm', 'lodge', 'lumber', 'quarry', 'mine',
+      'house', 'tower', 'barracks', 'range'].includes(id);
+    return (local ? 'test145/assets/buildings/' : this.ART_DIR) + this.artName(id, lv) + '?v=' + (CFG.ART_V || 1);
+  },
 
   /* EVERY REQUEST IS COUNTED. Art used to arrive whenever it arrived, and
      the world was built and shown with whatever had landed — the procedural

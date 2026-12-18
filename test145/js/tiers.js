@@ -3069,7 +3069,23 @@ const Tiers = {
     if (r <= 3 && this._vn2(wx, wy, 7, 4, 37) > .68 && r < 2 + this._h(wx, 77)*2) {
       put(q, P.grass[r === 1 ? 4 : 1]); return 0;
     }
-    if (r === 1) ix += 2;                                                   // the lip's edge in the sun
+    // Turf tumbles in short mats over sheltered shelves. Leave lit ledges
+    // between sections to separate the walkable top from the vertical face.
+    if (r <= 8) {
+      const curl = this._vn2(wx+3,wy,12,7,713) * 11 - 4 + this._h(wx,176)*2;
+      if (r < curl) {
+        const lit = r <= 2 && this._h(wx,95) > .25;
+        put(q, P.grass[lit ? 4 : r>curl-1.2 ? 0 : r>3 ? 1 : 2]); return 0;
+      }
+      if (r < curl + 1) ix -= 3;
+    }
+    if (r === 1) ix += 3;
+    if (r > 3 && r < fh-5 && ix>2) {
+      const ledge = this._vn2(wx,wy,19,8,857);
+      const shelf = r - (6 + (this._h(wx>>4,138)*9|0) + (this._h(wx>>2,504)*2|0));
+      if (ledge>.42 && shelf===0) ix+=3;
+      if (ledge>.45 && shelf===1) ix-=2;
+    }                                                   // the lip's edge in the sun
     // a dark stain run down from the lip, here and there
     const sc = Math.floor(wx / 9), sh = this._h(sc, 849);
     if (sh < TIER.STREAK && Math.abs(wx - (sc * 9 + 2 + sh * 14)) < 1.2 && r < fh * (0.3 + sh * 1.6)) ix -= 1;

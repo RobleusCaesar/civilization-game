@@ -1,111 +1,102 @@
 "use strict";
-/* Forage is baked at the same resolution as the tree catalog. Each piece
-   keeps its original box and foot. The fruit is drawn at its final size,
-   so a small apple still has a lit cheek at a one-pixel zoom. */
+/* The harvest piece retains its catalogue bounds and foot. Apple canopies
+   fit inside their own tile and the harvest pose still follows the tile key. */
 const FruitArt = (() => {
-  // A sunlit sprig, the scalloped edge of a bough, and a young shoot.
-  // The shaded pocket below each tier is where the apples hang.
-  const bough = [
-    '...1411..', '.1564561.', '165454431', '144541322',
-    '341342321', '012323101', '.010100..'
+  const tree = [
+    '...66..5.', '.5745554.', '465344332', '.34322232',
+    '233223121', '12111101.', '.00.0.0..'
   ];
-  const spray = [
-    '..142.1.', '.1654511', '15444341', '14324221', '01321101', '.100.0..'
+  const wide = [
+    '....55...', '.6654.44.', '543354332', '434323222',
+    '22322211.', '1211101..', '.0.0.0...'
   ];
-  const shoot = ['.142..', '154531', '143321', '022120', '.01.0.'];
-  const fork = [
-    'xx.....xx', 'xbx...xax', '.xax.xbxx', '..xbxcax.', '...xbay..',
-    '...xcax..', '...xbay..', '..xcbaax.', 'xbaaxxybx'
+  const sprays = [
+    ['..56....','.674354.','45344342','34232312','1221121.','.01001..'],
+    ['.66..54.','45435332','34323422','.3232121','..12111.','..00..0.'],
+    ['....66..','.554344.','46352342','43223331','2231211.','.1000.0.']
   ];
-  const apple = ['.4.', 'Ppd', 'rrd', '.d.'];
+  const root = [
+    'xx.....xx','xbx...xax','.xax.xbxx','..xbxcax.','...xcay..',
+    '...xbay..','...xcax..','..xcbayx.','xbyaxxybx'
+  ];
+  const leaf = ['..55..','.64343','432432','232231','12111.','.000..'];
+  const apple = ['.4.', 'Ppd', 'prd', '.d.'];
   const bud = ['pr', 'rd'];
-  const bunch = ['pr..', 'rd.p', '..rd'];
+  const twins = ['pr..', 'rd.P', '..rd'];
+  const wood = {x:'#211923', y:'#522d26', a:'#7f4325', b:'#c47734', c:'#f2ac4c'};
+  // Shady bramble leaves and rosy fruit differ from the lighter, warmer
+  // apple trees. Keep the hue and values in the game's forage family.
+  const appleRamps = [
+    '112423 17372c 25512d 497430 80a135 bbd044 f5e363 fff79e',
+    '112523 1f4029 33552c 5d7b32 93aa27 d2d642 f8e558 fff6a4',
+    '13272a 173c2d 225635 4b843a 8aae3e bfd44b e9e76b fff895'
+  ];
+  const brambleRamps = [
+    '10252a 163e35 21533a 397539 63a047 9bbb45 d1d55b f3e779',
+    '112630 123c35 175738 347945 63a046 96c647 d9df63 fcef84',
+    '10282a 153a32 23583a 477b35 75a741 a1cb42 d5de57 f6ee7c'
+  ];
+  const ripe = {d:'#771d22',r:'#d22b16',p:'#ff6331',P:'#ffcf69'};
+  const wild = {d:'#7c1934',r:'#c92543',p:'#ff5464',P:'#ffa56e'};
 
-  // Mix a few fixed, hard palette steps. The low thickets catch a cooler
-  // reflected light than the warm, yellow-green crowns over them.
-  function swatches(ap, bush, variant) {
-    const mix = (a, b, t) => {
-      const rgb = [1, 3, 5].map(i => Math.round((1 - t) * parseInt(a.slice(i, i + 2), 16)
-        + t * parseInt(b.slice(i, i + 2), 16)));
-      return 'rgb(' + rgb.join(',') + ')';
-    };
-    const L = ap.leaf, shade = bush ? ap.teal[0] : L[1];
-    const sun = mix(ap.grass[4], ap.bloom[2], 0.42 + 0.16 * (variant % 3));
-    return {
-      0: mix(ap.ink[0], L[0], 0.52), 1: mix(L[0], shade, 0.24),
-      2: mix(shade, L[0], 0.36), 3: mix(L[3], shade, 0.24),
-      4: mix(L[4], ap.thatch[3], bush ? 0.17 : 0.24),
-      5: sun, 6: mix(ap.bloom[2], ap.bone[2], 0.28),
-      x: ap.ink[0], y: ap.wood[0], a: ap.hide[1], b: ap.hide[3], c: ap.skin[2],
-      d: mix(ap.berry[0], ap.red[0], 0.35), r: '#ca2931',
-      p: '#fc6542', P: mix(ap.berry[2], ap.skin[3], 0.55)
-    };
-  }
-
-  function finish(source, key, index, ap) {
-    const bush = key === 'berry-s', big = key === 'orchard-l';
-    if (!(bush || big || key === 'orchard-s')) return source;
-    const w = source.width, h = source.height, mx = w >> 1;
-    const id = index >> 1, flip = !!(index & 1);
-    const c = document.createElement('canvas');
-    c.width = w; c.height = h;
-    c._cfName = source._cfName; c._cfFlip = source._cfFlip;
-    const g = c.getContext('2d'), palette = swatches(ap, bush, id);
-    // Mirror the branching, never the sunlight.
-    function stamp(rows, x, y, light = 0) {
-      if (flip) x = w - x - rows[0].length;
-      for (let j = 0; j < rows.length; j++) {
-        const row = rows[j];
-        for (let i = 0; i < row.length; i++) {
-          const k = row[i];
-          if (k === '.') continue;
-          const tone = light && k >= '2' && k <= '6' ? Math.min(6, +k + light) : k;
-          g.fillStyle = palette[tone];
-          g.fillRect(x + i, y + j, 1, 1);
-        }
+  function finish(source, key, index) {
+    const bush=key==='berry-s', big=key==='orchard-l';
+    if (!(bush || big || key==='orchard-s')) return source;
+    const w=source.width,h=source.height,mx=w>>1, id=index>>1, flip=index&1;
+    const c=document.createElement('canvas');
+    c.width=w; c.height=h; c._cfName=source._cfName; c._cfFlip=source._cfFlip;
+    const g=c.getContext('2d');
+    const colors=(bush?brambleRamps:appleRamps)[id%3].split(' ').map(s=>'#'+s);
+    const palette={...colors,...wood,...(bush?wild:ripe)};
+    // Reflect the branch positions only. Each fruit keeps its lit face
+    // pointing to the north-west, even on a reflected bough.
+    function stamp(rows,x,y,tone=0) {
+      if(flip)x=w-x-rows[0].length;
+      for(let j=0;j<rows.length;j++)for(let i=0;i<rows[j].length;i++){
+        const a=rows[j][i];
+        if(a==='.')continue;
+        const b=+a>=2 ? Math.max(1,Math.min(7,+a+tone)) : a;
+        g.fillStyle=palette[b];
+        g.fillRect(x+i,y+j,1,1);
       }
     }
-    if (big) {
-      const base = h - 8, high = id % 3, off = id % 2;
-      stamp(fork, mx - 4, h - 9);
-      stamp(bough, mx - 5, base - 6, -2);
-      stamp(bough, 0, base - 7 - off, -1);
-      stamp(bough, w - 9, base - 7, -2);
-      stamp(bough, 1, 2 + high);
-      stamp(bough, w - 10, 3 + off, -1);
-      stamp(bough, mx - 5 + high, 0);
-      stamp(spray, 0, base - 7 - off, flip ? -1 : 0);
-      stamp(spray, w - 8, base - 7 + off, flip ? 0 : -1);
-      stamp(spray, mx - 4 + off, base - 8);
-      stamp(spray, 2 + off, 1 + high, 1);
-      stamp(shoot, mx - 1 + high, off, 1);
-      stamp(shoot, mx - 3 + off, base - 5, -2);
-      stamp(apple, mx - 3 + high, 3 + off);
-      stamp(apple, 2 + off, 4 + high);
-      stamp(apple, w - 6 - off, 4 + (id % 3));
-      stamp(apple, mx - 2 + off, base - 5);
-      stamp(bud, w - 5, base - 4 + off);
-      if (high !== 2) stamp(bud, 3, base - 4);
+    if(big) {
+      const left=id%3, right=(id>>1)%3, top=id%4-1;
+      const low=h-14;
+      stamp(root,mx-4,h-9);
+      stamp(wide,w-9,low,-2); stamp(tree,0,low-1,-1);
+      stamp(tree,mx-4,low+1,-2);
+      stamp(tree,w-10,2+right,flip?0:-1);
+      stamp(left===2?wide:tree,1,2+left,flip?-1:0);
+      stamp(tree,mx-5+top,0);
+      stamp(sprays[right],w-8,low-1,flip?0:-1);
+      stamp(sprays[left],0,low-2,flip?-1:0);
+      stamp(wide,mx-5+right,low-3,0);
+      stamp(leaf,mx-4+top,1,1);
+      stamp(apple,mx-4+top,2);
+      stamp(apple,w-6,3+right);
+      stamp(apple,2,low-1+left);
+      stamp(apple,mx-1,low+right-1);
+      if(id%3!==1)stamp(bud,w-5,low+2);
+      if(id%4===0)stamp(bud,6+top,low+3);
     } else if (bush) {
-      const offset = 2 + id % 3;
-      stamp(spray, offset, 0);
-      stamp(spray, 0, h - 7, flip ? -1 : 0);
-      stamp(spray, w - 8, h - 7, flip ? 0 : -1);
-      stamp(shoot, w - 6, h - 5, -2);
-      stamp(shoot, 1, h - 5, -2);
-      stamp(shoot, offset + 1, h - 6, -1);
-      stamp(bud, offset + 1, 2 + (id % 2));
-      stamp(bunch, 2, h - 4);
-      stamp(bud, w - 5 + (id & 1), h - 6);
-      if (id % 3 === 1) stamp(bud, w - 6, h - 3);
+      const high=id%3, wing=id%2, off=(id%5)+1;
+      stamp(sprays[high],off,0);
+      stamp(sprays[(id+1)%3],0,h-7+wing,flip?-1:0);
+      stamp(sprays[(id+2)%3],w-8,h-7+(1-wing),flip?0:-1);
+      stamp(leaf,4,h-6,-1);
+      stamp(bud,off+2,1+wing);
+      stamp(twins,2+wing,h-4);
+      stamp(bud,w-4-wing,h-6+high);
+      if(high===2)stamp(bud,7,h-4);
     } else {
-      stamp(['x...x', '.xbax', '.xba.', '.xca.', 'xaybx'], mx - 2, h - 5);
-      stamp(spray, 1, 0);
-      stamp(shoot, w - 6, h - 8, -1);
-      stamp(shoot, 0, h - 8);
-      stamp(bud, 3 + id % 3, 1);
-      stamp(bud, 1 + (id & 1), h - 6);
-      stamp(bud, w - 4, h - 7 + (id & 1));
+      stamp(['x...x','.xbax','.xba.','.xca.','xaybx'],mx-2,h-5);
+      stamp(sprays[id%3],1,0);
+      stamp(leaf,w-6,h-9,-1);
+      stamp(leaf,0,h-9);
+      stamp(bud,3+id%3,1);
+      stamp(bud,1+(id&1),h-6);
+      if(id%3!==1)stamp(bud,w-4,h-7+(id&1));
     }
     return c;
   }
@@ -133,16 +124,16 @@ const FruitArt = (() => {
       place(22 + jitter(4), 14 - turn);
       place(13 + jitter(6), 25 + drift);
       if (core || r() < (level ? .57 : .25)) place(24 + jitter(3), 26 - drift);
-      if (core && r() < .35) place(15 + jitter(4), 18 + jitter(4));
-      if (core && r() < .47) place(8 + jitter(3), 30 + jitter(2));
+      if (core && r() < .24) place(15 + jitter(4), 18 + jitter(4));
+      if (core && r() < .28) place(8 + jitter(3), 30 + jitter(2));
     } else {
       // A mature fruit tree and its younger neighbours. The harvest pose
       // follows the tile's original even/odd key regardless of the layout.
-      const x = 14 + jitter(5), up = jitter(4);
+      const x = 13 + jitter(1), up = jitter(1);
       place(x, 26 + up, true);
-      place(25 + jitter(3), 17 - up + jitter(2));
-      if (r() < (level ? .64 : .25)) place(24 + jitter(3), 28 + jitter(3));
-      if (level && (up > 0 || core)) place(6 + jitter(2), 11 + jitter(2));
+      place(26 + jitter(1), 15 - up + jitter(1));
+      if (r() < (level ? .64 : .25)) place(26 + jitter(1), 28 + jitter(1));
+      if (level && up > 0) place(6 + jitter(1), 11 + jitter(1));
     }
     if (!pieces.length) return false;
     pieces.sort((a, b) => a.foot - b.foot);
@@ -166,7 +157,7 @@ const FruitArt = (() => {
       }
       p.f(cx - w + 1, foot - 2, w * 2, 2, ART.STYLE.SHADOW);
       p.f(cx - w + 3, foot, w * 2 - 3, 1, ART.STYLE.SHADOW);
-      for (let i = 0; i < (core ? 4 : 2); i++) {
+      for (let i = 0; i < (core ? 2 : 1); i++) {
         const tx = cx + jitter(w), ty = foot + jitter(3);
         p.f(tx, ty - 1, 3, 1, ap.leaf[0]);
         p.f(tx - 1, ty - 2, 1, 1, ap.leaf[4]);

@@ -1838,7 +1838,7 @@ const R = {
     if (this._oreCarries(x, y, terr))
       return { pile: 1, wx: x * TL + (TL >> 1) + ((h >>> 5) % 5) - 2,
                wy: y * TL + 24 + ((h >>> 11) % (TL - 24)),
-               stone: slabs[(h >>> 3) % slabs.length] };
+               stone: MineralArt.pile(slabs, h) };
     /* …AND EVERY OTHER DEPOSIT TILE CARRIES LOOSE STONE (the same report as
        9c, one iteration on, with a photograph: a villager swinging a pick at
        bare meadow — "it's not clear that it's chopping stone"). The sprinkle
@@ -8842,7 +8842,7 @@ const R = {
      lattice slot names (`pv`, forest v3), or the old position hash for an
      item laid before v3 (a snag's tree read through an older layout) */
   treePic(t) {
-    return Assets.treePiece(t.kind, t.tier || t.pickRr, t.pv != null ? t.pv : (t.wx * 73856093 ^ t.wy * 19349663) >>> 0);
+    return HearthTrees.paint(Assets.treePiece(t.kind, t.tier || t.pickRr, t.pv != null ? t.pv : (t.wx * 73856093 ^ t.wy * 19349663) >>> 0), t);
   },
   _treeArt(t) {
     const rev = Assets.treesRev, k = LAND.TREE_MUTE;
@@ -9052,7 +9052,8 @@ const R = {
         if (t.wy <= bwy) continue;
         const art = this._treeArt(t);
         if (!art) continue;
-        if (this._artAlpha(art, Math.floor(px) - (t.wx - (art.width >> 1)), Math.floor(py) - (t.wy - art.height))) { best = { x, y }; bwy = t.wy; }
+        // Crown variations are visual only. Orders use the catalogue mask.
+        if (this._artAlpha(art._cfHit || art, Math.floor(px) - (t.wx - (art.width >> 1)), Math.floor(py) - (t.wy - art.height))) { best = { x, y }; bwy = t.wy; }
       }
     }
     return best;
