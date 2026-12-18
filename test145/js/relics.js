@@ -24,10 +24,14 @@
    mountain strip (Relics.drawUpper, from R.draw), so anyone standing NORTH
    of the footprint is behind it and anyone on it or south of it in front.
 
-   PURELY ADDITIVE, BY CONSTRUCTION. Placement only READS the map; nothing
-   here writes a tile, blocks a path, claims buildability or touches fog
-   logic. Tile data is bit-identical with relics on and off (pinned). If no
-   valid site exists, no relic is placed and the map is never re-rolled.
+   WALLED GROUND, WRITING NO TILE. Placement only READS the map (but the
+   Twin Kings' and the mountain aqueduct's raised rock); a relic's land
+   tiles are walled through the block grid (Relics.solidTiles, build 275),
+   like a building's, never through the terrain — but its `walk` tiles, the
+   Lost City's streets and the Gate of Kings' passage — and it is seated
+   only where its walls cut no ground off (`_cuts`). Tile data is
+   bit-identical with relics on and off (pinned). If no valid site exists,
+   no relic is placed and the map is never re-rolled.
 
    DISCOVERY fires the first time the player's own fog reveal uncovers any
    footprint tile (G.updateVisibility calls checkDiscovery). The reward is
@@ -66,13 +70,17 @@ const Relics = {
        chart  r                         the land round it charted (the view from it)
        vision 'rival'                   the rival's hall and town seen, once
      `res` (the first good) is kept for older readers. Flavor is the panel's
-     text — plain, a little haunted, and it never says who built these. */
+     text (operator, build 275: "more mysterious, interesting and exciting…
+     a little mythology… that may or may not be correct"): what stands
+     there, a legend told as hearsay (the hill folk say, the old songs say —
+     never the narrator's own claim of who built it), and last what the find
+     truly holds, so the story never promises what the grant does not give. */
   DEFS: {
     /* ---------------- BIG ---------------- */
     aqueduct: { key: 'aqueduct', tier: 'big', name: 'The Broken Aqueduct', land: null, res: 'stone', w: 7, h: 2,
       base: 'span', forms: ['aqueductm', 'aqueducte'],
       give: { res: { stone: [300, 450] } },
-      flavor: 'A long arcade of dressed stone strides across the water, finer than any mason alive could shape, its piers standing in the stream. Its middle spans have fallen into the current, and their stones still show under the water. The channel along its top is dry now and grown over with grass.' },
+      flavor: 'A long arcade of dressed stone strides across the water on legs of pale rock, finer than any mason alive could cut. Its middle spans lie broken in the current, and fish swim through the arches of what fell. The shepherds say it once carried a river through the sky to a city of a thousand fountains, until the river grew proud and the sky let it fall. Whatever the truth, the stones are the best your masons have ever been given.' },
     /* ITS OTHER FORM: the same find, cut out of a mountain range (operator,
        build 245: "the aqueduct needs to be attached to a mountain too
        otherwise how does the water get up there… butted up against other
@@ -85,20 +93,20 @@ const Relics = {
     aqueductm: { key: 'aqueductm', tier: 'big', form: 'aqueduct', name: 'The Broken Aqueduct', land: null, res: 'stone', w: 8, h: 2,
       base: 'grass', raise: { back: 3, cols: [0, 4] }, solid: true, backTo: { t: 10, rows: 3, bonus: 1.2 },
       give: { res: { stone: [300, 450] } },
-      flavor: 'A tunnel bored into the mountain, and out of it an arcade of dressed stone, finer than any mason alive could shape. Water still runs out of the rock along its channel, patiently, and spills off the broken end to a city that is no longer anywhere.' },
+      flavor: 'Out of the living mountain runs a tunnel no pick of yours could bore, and out of the tunnel an arcade of dressed stone, striding off toward nothing. Water still runs from the dark along its channel and spills from the broken end in a white thread. The old ones say a king bargained with the mountain for its blood, to fill the baths of a city now lost, and the mountain still keeps its side of the bargain. The fallen stones are yours to carry home.' },
     // …and the same, the range to its east (its picture the first one mirrored)
     aqueducte: { key: 'aqueducte', tier: 'big', form: 'aqueduct', name: 'The Broken Aqueduct', land: null, res: 'stone', w: 8, h: 2,
       base: 'grass', raise: { back: 3, cols: [4, 8] }, solid: true, backTo: { t: 10, rows: 3, bonus: 1.2 },
       give: { res: { stone: [300, 450] } },
-      flavor: 'A tunnel bored into the mountain, and out of it an arcade of dressed stone, finer than any mason alive could shape. Water still runs out of the rock along its channel, patiently, and spills off the broken end to a city that is no longer anywhere.' },
+      flavor: 'Out of the living mountain runs a tunnel no pick of yours could bore, and out of the tunnel an arcade of dressed stone, striding off toward nothing. Water still runs from the dark along its channel and spills from the broken end in a white thread. The old ones say a king bargained with the mountain for its blood, to fill the baths of a city now lost, and the mountain still keeps its side of the bargain. The fallen stones are yours to carry home.' },
     fallen: { key: 'fallen', tier: 'big', name: 'The Fallen Colossus', land: null, res: 'stone', w: 6, h: 3,
       base: 'grass',
       give: { res: { stone: [220, 320], gold: [50, 90] } },
-      flavor: 'Two stone legs still stand on their pedestal, broken at the knee. The crowned head lies in the turf a spear-throw away, staring at the sky. Whoever it watched over, it is not watching now.' },
+      flavor: 'Two stone legs still stand on their pedestal, snapped at the knee and taller than any roof. The crowned head lies a spear-throw away, its open eyes on the sky. Travellers’ tales say it held up the sky over a whole kingdom, and when its people forgot its name, it let go. Some swear it turns its head in the night. Among the shards about its feet, old offerings of gold still glint.' },
     sentinels: { key: 'sentinels', tier: 'big', name: 'The Twin Kings', land: null, res: 'gold', w: 5, h: 2,
       base: 'grass', raise: { back: 4 }, backTo: { t: 10, rows: 4, bonus: 1.2 },
       give: { units: [{ kind: 'elite', n: 3 }] },
-      flavor: 'A lone mountain, and two kings carved out of its face, each as tall as a tower, one with a hand raised in warning. Three warriors camp at their feet and have for years, keeping a watch nobody asked of them. They will keep it for you now.' },
+      flavor: 'Two kings stare out of the mountain’s face, each as tall as a tower, one with a hand raised in warning. The hill folk will not say their names, only that they were brothers who swore to guard the pass until the world ended, and were turned to stone to keep the oath. Three warriors in old bronze camp at their feet and have for longer than they remember, keeping a watch nobody asked of them. They will keep it for you now.' },
     /* THE CITY'S STREETS ARE WALKED (operator, build 245: "the major east
        west street, and the bottom portion of the north south street, would
        be cool if villagers and military units could walk those roads… the
@@ -116,115 +124,127 @@ const Relics = {
       fronts: [{ art: 1152, x0: 494, y0: 634, x1: 674, y1: 808, foot: 803,
         cut: [[555, 808], [555, 712], [562, 703], [574, 699], [595, 699], [607, 703], [614, 712], [614, 808]] }],
       give: { units: [{ kind: 'villager', n: 4 }], res: { stone: [150, 250] } },
-      flavor: 'Streets, walls, a temple with half its dome. Trees grow in the houses and the fountain is full of leaves. A few families live among the ruins, gleaning, and they come gladly to a hall with a fire in it.' },
+      flavor: 'Streets of fitted stone, walls still standing shoulder-high, a temple with half its dome open to the rain. Trees grow out of the houses and the fountain in the square is full of leaves. Some say the whole city walked away in a single night and left its supper on the tables. A few families glean among the ruins and swear they hear bells under the ground on still evenings. They come gladly to a hall with a fire in it, and bring what stone they can carry.' },
     amphitheater: { key: 'amphitheater', tier: 'big', name: 'The Silent Arena', land: null, res: 'stone', w: 7, h: 3,
       base: 'grass',
       give: { units: [{ kind: 'axeman', n: 4 }] },
-      flavor: 'Tier upon tier of stone seats round a floor of grass. Whatever was fought here drew a crowd of thousands. Four fighters train on the sand still, for no one, and they would rather fight for someone.' },
+      flavor: 'Tier on tier of stone seats rise round a floor of trampled grass, room for a whole people to watch and roar. The seats are silent now, but the echo is not: a whisper on the sand is heard on the highest row. They say the champions who died here were never let go, and fight again at every new moon for a crowd of ghosts. Four living fighters still train on the sand for no one, and they would rather fight for someone.' },
     acropolis: { key: 'acropolis', tier: 'big', name: 'The Fallen Acropolis', land: null, res: 'food', w: 6, h: 3,
       base: 'grass',
       give: { bless: { id: 'golden_age', days: 20 }, res: { food: [150, 250] } },
-      flavor: 'A temple of white columns on its stepped hill, its roof long gone and olive trees growing in the hall. Stand among the columns and something of the old plenty seems to come back with you.' },
+      flavor: 'A temple of white columns crowns its stepped hill, its roof long fallen and olive trees growing in its hall. The old songs say a goddess of plenty lived here, and the land for three days around never knew hunger while her fire burned. Stand among the columns at dusk and the air smells of bread and honey. Something of the old plenty follows you home: for a season, everything your people touch seems to flourish.' },
     starcircle: { key: 'starcircle', tier: 'big', name: 'The Great Henge', land: null, res: 'gold', w: 5, h: 4,
       base: 'grass', wish: { ts: [3, 10], r: 4 },
       give: { res: { gold: [80, 130] } },
-      flavor: 'A ring of standing stones, each the height of three men, older than the hills’ own names. On the longest day the shadows still fall exactly where they were meant to. Your seers learn to read the sky from it.' },
+      flavor: 'A ring of standing stones, each the height of three men, older than the names of the hills. Nobody knows how they were dragged here; the tales say giants danced in a ring and the dawn caught them and turned them to stone. On the longest day the sun still rises exactly through the gap in the east. Your seers learn to read the sky from it, and will see the sun’s darkening coming. Gold lies buried at the foot of the tallest stone.' },
     dragonbones: { key: 'dragonbones', tier: 'big', name: 'The Dragon’s Grave', land: null, res: 'gold', w: 7, h: 3,
       base: 'grass',
       give: { res: { gold: [150, 240] } },
-      flavor: 'A skull the size of a house, a spine that runs off into the grass, ribs that arch higher than a roof. The ground under it is still black. What it slept on was never carried away.' },
+      flavor: 'A skull the size of a house, a spine that runs off into the grass, ribs that arch higher than any roof. The ground beneath it is still black, and nothing grows inside the ribs. The old wives say it was the last of the fire-worms, brought down by a hero whose name was burned out of every song. Whatever it was, it died on its bed, and dragons sleep on gold. What it slept on was never carried away.' },
     leviathan: { key: 'leviathan', tier: 'big', name: 'The Leviathan Fall', land: null, res: 'food', w: 6, h: 2,
       base: 'grass', need: { ts: [2], r: 1 },
       give: { res: { food: [320, 480] } },
-      flavor: 'A whale’s ribs arch out of the sand, bleached and picked clean, tall as a raised hall. The sea gave this up long before your people came, and the shallows round it teem with the fish that fed on it.' },
-    kingsgate: { key: 'kingsgate', tier: 'big', name: 'The Gate of Kings', land: null, res: 'stone', w: 6, h: 2,
+      flavor: 'A whale’s ribs arch out of the sand, bleached and picked clean, taller than a raised hall. The fisher folk say it is no whale but the old sea-king himself, who came ashore to court a mortal woman and could not find the water again. The shallows round it still teem with the fish that fed on him, and the sea seems glad to give: your people come home with their arms full.' },
+    /* THE GATE IS WALKED THROUGH (operator, build 275: "for this one in
+       particular, you should be able to walk under the arch and have the
+       perspective accurate like it is with other arches"): the picture is
+       padded half a tile each side (7x2) so the arch's passage stands on one
+       column's middle; that column is open ground, the rest walled. A man
+       north of the gate's foot has its front laid back over him, the
+       passage cut out of it, so under the arch he is seen through the
+       opening and behind the gate only through it (`fronts`, the Lost
+       City's rule). */
+    kingsgate: { key: 'kingsgate', tier: 'big', name: 'The Gate of Kings', land: null, res: 'stone', w: 7, h: 2,
       base: 'grass',
+      walk: [[3, 0], [3, 1]],
+      fronts: [{ art: 896, x0: 256, y0: 120, x1: 640, y1: 562, foot: 556,
+        cut: [[400, 562], [400, 360], [408, 338], [422, 322], [442, 312], [464, 309], [486, 312], [506, 322], [520, 338], [528, 360], [528, 562]] }],
       give: { bless: { id: 'master_builders', charges: 3 }, res: { stone: [120, 200] } },
-      flavor: 'Two towers and the broken arch between them, a gate to a city that is gone. Its stones were laid by masters. Your masons walk home from it with their heads full of how it was done.' },
+      flavor: 'Two towers and the broken arch between them, a gate to a city that is no longer anywhere. Stone kings stand in its niches, one crowned, one headless, and the old road still runs straight through it, north to nowhere. Some say any army that marches under the arch comes home victorious; others, that it never comes home at all. The stones were laid by masters, and your masons walk home from it with their heads full of how it was done.' },
 
     /* ---------------- MEDIUM ---------------- */
     lonetower: { key: 'lonetower', tier: 'medium', name: 'The Lone Tower', land: null, res: 'stone', w: 2, h: 2,
       base: 'grass', wish: { ts: [3, 10], r: 3 },
       give: { chart: 14, res: { stone: [80, 140] } },
-      flavor: 'A round tower, roofless, its stair spiraling up to open sky. From the top a watcher can see three days’ walk in any direction — and now your scouts have.' },
+      flavor: 'A round tower stands alone on the rise, roofless, its stair spiralling up to open sky, and nobody remembers a wall or a town around it. The herders say a queen was shut in it for a hundred years to watch for a ship that never came, and that from the top you can see three days’ walk in every direction. They are right about the view. Your scouts climb it and come down with the land around it drawn on their minds.' },
     ghostharbor: { key: 'ghostharbor', tier: 'medium', name: 'The Ghost Harbor', land: null, res: 'wood', w: 4, h: 2,
       base: 'shore', boatNear: 3,
       give: { boat: 'transport', res: { wood: [150, 250] } },
-      flavor: 'A stone breakwater curves out into the water, the mooring rings still set fast. One boat lies sound in the old boathouse, as if someone meant to come back for it.' },
+      flavor: 'A stone breakwater curls out into the water, its mooring rings still set fast, and the boathouse beyond it stands open to the tide. At dawn, the fishermen say, you can hear oars where no boat is, and a ferryman calling across the water. One boat lies sound in the old boathouse, dry and tarred, as if someone meant to come back for it. Nobody has. It is yours, with the good timber of the boathouse.' },
     drowned: { key: 'drowned', tier: 'medium', name: 'The Drowned Village', land: null, res: 'wood', w: 3, h: 2,
       base: 'water', shoreBeside: true, boatNear: 2,
       give: { boat: 'fishboat', res: { wood: [150, 240] } },
-      flavor: 'Rows of black pilings break the surface in lines too straight for nature. One roof ridge still shows above the water. Nobody left in a hurry — the doors were shut, and one boat was left tied up.' },
+      flavor: 'Rows of black pilings break the surface in lines too straight for nature, and one roof ridge still shows above the water. The tale goes that the village turned a stranger away from its fires one night, and by morning the lake had risen over every hearth. Nobody left in a hurry: the doors were shut, and one boat was left tied up as if its owner would be back for the evening catch. Your people take it, and the sound timber with it.' },
     burnedhall: { key: 'burnedhall', tier: 'medium', name: 'The Burned Hall', land: null, res: 'wood', w: 3, h: 3,
       base: 'grass',
       give: { units: [{ kind: 'villager', n: 2 }] },
-      flavor: 'A great house, reduced to a ring of charred posts round a hearthstone swept clean by the wind. Two of the people who lived here never left. They are glad of a new fire.' },
+      flavor: 'A great house, burned down to a ring of charred posts around a hearthstone the wind has swept clean. It burned in a single night, the story goes, when its lord broke a vow sworn on that very hearth. Two of the people who lived here never left, keeping the cold stone as if the fire might come back by itself. They are glad of a new fire, and they come home with you.' },
     buriedking: { key: 'buriedking', tier: 'medium', name: 'The Buried King', land: null, res: 'stone', w: 3, h: 2,
       base: 'grass',
       give: { res: { stone: [140, 220], gold: [30, 60] } },
-      flavor: 'A marble king rises from the earth to his chest, one arm lifted, as if he were climbing out of his grave. The earth has had him for an age. The face is calm.' },
+      flavor: 'A marble king rises from the earth to his chest, one arm lifted, as if he were climbing out of his grave. The earth has had him for an age, yet every spring he seems to stand a finger higher. The gravediggers’ tale says he is not buried, only waiting, and that when his hand is free his kingdom will rise with him. For now the marble around him is fine and plentiful, and a little gold glints at his shoulders.' },
     springtemple: { key: 'springtemple', tier: 'medium', name: 'The Temple of the Spring', land: null, res: 'food', w: 3, h: 3,
       base: 'grass',
       give: { bless: { id: 'harvest_festival', days: 12 }, res: { food: [80, 140] } },
-      flavor: 'A ring of slender columns round a spring that has never once run dry. Flowers grow in the cracks of its floor. Those who drink from it go home and find the fields kinder.' },
+      flavor: 'A ring of slender columns circles a spring that has never once run dry, not in the worst summer anyone remembers, and flowers grow from the cracks of its floor in every season. The midwives say a river spirit lives in the water and blesses every hand that drinks from it. Those who drink go home and find the fields kinder: for a while, every harvest seems to swell.' },
     barrow: { key: 'barrow', tier: 'medium', name: 'The Barrow of Kings', land: null, res: 'gold', w: 3, h: 2,
       base: 'grass',
       give: { units: [{ kind: 'defender', n: 3 }], res: { gold: [20, 40] } },
-      flavor: 'A long grassy mound with a doorway of great stones. The bronze laid in with its kings was too good to leave in the dark: three of your people come out armed with it.' },
+      flavor: 'A long grassy mound with a doorway of great stones, its passage running deep into the hill. Inside, kings lie in a row with their spears across their chests, and the air smells of cold bronze. The tales warn that the dead keep what is theirs, but the bronze laid in with them was too good to leave in the dark. Three of your people come out armed with it, a few gold rings in their pouches, and nothing follows them. Yet.' },
     cyclopean: { key: 'cyclopean', tier: 'medium', name: 'The Cyclopean Wall', land: null, res: 'stone', w: 4, h: 2,
       base: 'grass', wish: { ts: [10], r: 3 },
       give: { res: { stone: [280, 380] } },
-      flavor: 'A wall runs over the ground, every block larger than a house, fitted without mortar so closely a knife finds no seam. Two stone lions guard a gate that leads nowhere.' },
+      flavor: 'A wall runs across the land, every block larger than a house, fitted without mortar so closely a knife finds no seam, and two stone lions guard a gate that leads nowhere. No people of this age could lift a single block; the herders say one-eyed giants raised it in a night to fence in their cattle. Whoever built it built for forever, and the blocks that have fallen are a quarry’s worth for your masons.' },
     trackway: { key: 'trackway', tier: 'medium', name: 'The Bog Trackway', land: null, res: 'gold', w: 4, h: 1,
       base: 'grass', need: { ts: [2], r: 2 },
       give: { res: { gold: [60, 100] } },
-      flavor: 'A timber road runs dead level across the mire, its joinery still tight. Beside it lie the offerings paid for safe crossing: shields, cups, a bronze cauldron. None of them were ever collected.' },
+      flavor: 'A road of split oak runs dead level across the mire, its joinery still tight after untold years in the black water. Beside it lie the offerings paid for a safe crossing: shields, cups, a bronze cauldron, a necklace of amber. The bog, they say, takes one traveller in ten for its own, and the offerings were to buy back the other nine. None of them were ever collected. Gold is gold, and the bog has had its due.' },
     fold: { key: 'fold', tier: 'medium', name: 'The Shepherd King’s Fold', land: null, res: 'food', w: 3, h: 2,
       base: 'grass',
       give: { herd: { kind: 'cow', n: 5 } },
-      flavor: 'A great fold of dry stone, a carved ram on its gatepost. The wild cattle of the hills still come down to it at dusk, as if someone will be there to count them.' },
+      flavor: 'A great fold of dry stone, a carved ram on its gatepost, big enough to pen a whole tribe’s herds. The shepherd king who built it, the tale goes, could call any beast by its secret name. The wild cattle of the hills still come down to it at dusk as if he were there to count them, and a herd stands about the fold now, waiting for someone to.' },
 
     /* ---------------- SMALL ---------------- */
     milestone: { key: 'milestone', tier: 'small', name: 'The Old Milestone', land: null, res: 'stone', w: 1, h: 1,
       base: 'grass',
       give: { chart: 10 },
-      flavor: 'A carved stone post on a road that is no longer there. Its letters count the miles to a city whose name nobody can read. Its arrows still point true: your scouts follow them and see far.' },
+      flavor: 'A carved stone post on a road that is no longer there. Its letters count the miles to a city whose name nobody can read, though some claim the last line says ‘every road leads home’. Its arrows still point true: your scouts follow them a little way and come back having seen far.' },
     shrine: { key: 'shrine', tier: 'small', name: 'The Wayside Shrine', land: null, res: 'food', w: 1, h: 1,
       base: 'grass',
       give: { res: { food: [100, 170] } },
-      flavor: 'A little stone shrine to a goddess with a sheaf in her arms. Someone still leaves offerings here — fresh bread, every time. Nobody has ever seen who.' },
+      flavor: 'A little stone shrine to a goddess with a sheaf of grain in her arms. Someone still leaves offerings on its step, fresh bread and milk, every time anyone looks. Nobody has ever seen who. Take what lies on the altar and leave a word of thanks, and it will feed your people for days.' },
     hoard: { key: 'hoard', tier: 'small', name: 'The Buried Hoard', land: null, res: 'gold', w: 1, h: 1,
       base: 'grass',
       give: { res: { gold: [50, 90] } },
-      flavor: 'A cracked clay urn, turned up by roots, spilling coins with a stranger’s face on them. Buried in a hurry by someone who meant to come back.' },
+      flavor: 'A cracked clay urn, turned up by roots, spilling coins with a stranger’s face on them. The face is the same on every coin, and the old folk say it belongs to a king who buried his treasure to hide it from his own sons. He meant to come back for it. Nobody came back.' },
     sword: { key: 'sword', tier: 'small', name: 'The Sword in the Stone', land: null, res: 'gold', w: 1, h: 1,
       base: 'grass',
       give: { units: [{ kind: 'elite', n: 1 }] },
-      flavor: 'A sword driven to the hilt into a block of stone, bright as the day it was forged. Many tried it. The one who drew it walks home beside you, sword in hand.' },
+      flavor: 'A sword driven to the hilt into a block of stone, bright as the day it was forged and untouched by rust. Many have tried it, and the stone still keeps their fingermarks. The tale says it comes free only for someone who does not need it. One of your people drew it without thinking, and now walks home beside you, sword in hand.' },
     menhir: { key: 'menhir', tier: 'small', name: 'The Carved Menhir', land: null, res: 'stone', w: 1, h: 1,
       base: 'grass',
       give: { bless: { id: 'quick_hands', days: 6 }, res: { stone: [60, 100] } },
-      flavor: 'A single standing stone, three times a man’s height, covered in spirals that seem to turn if you watch them. Those who touch it go home and work as if they had twice the hands.' },
+      flavor: 'A single standing stone, three times a man’s height, covered in spirals that seem to turn if you watch them too long. The tale says a smith-god raised it to mark the place he first struck fire. Those who lay their hands on it go home restless and strong, and for a few days each works as if they had twice the hands.' },
     stonehead: { key: 'stonehead', tier: 'small', name: 'The Stone Head', land: null, res: 'stone', w: 2, h: 1,
       base: 'grass',
       give: { res: { stone: [120, 180] } },
-      flavor: 'A great carved head, sunk to the chin in the turf, a helmeted face with blank eyes. The rest of the statue is somewhere underneath.' },
+      flavor: 'A great carved head, sunk to the chin in the turf, a helmeted face with blank eyes that seem to follow you. The rest of the statue is somewhere underneath, the children say, standing in the dark with its arms crossed, waiting to be asked a question. Your people dig a little round the chin and come home with good stone, and no answer.' },
     well: { key: 'well', tier: 'small', name: 'The Old Well', land: null, res: 'food', w: 1, h: 1,
       base: 'grass',
       give: { units: [{ kind: 'villager', n: 1 }], res: { food: [60, 100] } },
-      flavor: 'A mossy stone well with a rotted bucket, the water still sweet. A girl was drawing from it when your people came. She has nowhere else to be.' },
+      flavor: 'A mossy stone well with a rotted bucket, its water still cold and sweet. The tale says a wish dropped into it is always granted, but only the wish you did not know you had. A girl was drawing from it when your people came, though no house stands for miles. She has nowhere else to be, and comes home with you carrying a full bucket.' },
     chariot: { key: 'chariot', tier: 'small', name: 'The Bronze Chariot', land: null, res: 'gold', w: 2, h: 1,
       base: 'grass',
       give: { units: [{ kind: 'rider', n: 2 }] },
-      flavor: 'A war chariot of bronze, green with age, overturned where it fell. The horses that pulled it are bones; their wild descendants graze nearby, and two of them let themselves be ridden.' },
+      flavor: 'A war chariot of bronze, green with age, overturned where it fell, one wheel still turned to the sky. Its driver, the songs say, raced the sun from one end of the sky to the other and lost. The horses that pulled it are bones, but their wild children graze nearby, and two of them let themselves be ridden.' },
     cairn: { key: 'cairn', tier: 'small', name: 'The Hunter’s Cairn', land: null, res: 'food', w: 1, h: 1,
       base: 'grass',
       give: { herd: { kind: 'deer', n: 4 } },
-      flavor: 'A heap of stones crowned with antlers, the old hunters’ thanks to the herds. The deer still come to it. Tread softly and you will find them.' },
+      flavor: 'A heap of stones crowned with antlers, the old hunters’ thanks to the herds. The tale says every antler on it was given by a stag who chose to die so a hungry tribe could live. The deer still come here to graze, without fear. Tread softly and you will find them close by.' },
     tripod: { key: 'tripod', tier: 'small', name: 'The Oracle’s Tripod', land: null, res: 'gold', w: 1, h: 1,
       base: 'grass',
       give: { vision: 'rival' },
-      flavor: 'A bronze tripod over a crack in the earth, breathing a thin smoke. Look into it and you see a hall that is not yours, its people at their work, as clear as day.' },
+      flavor: 'A bronze tripod stands over a crack in the earth, breathing a thin, sweet smoke. The old priestesses sat here and answered kings in riddles. Look into the smoke and you see a hall that is not yours, its people at their work, as clear as day. Whether the smoke tells the truth about anything else, nobody can say.' },
   },
 
   // the map's relics, the main one first
@@ -300,20 +320,75 @@ const Relics = {
     for (let i = 0; i < open.length; i++) if (open[i] && !open[(i + open.length - 1) % open.length]) runs++;
     return runs === 1;
   },
-  /* A SOLID RELIC IS WALLED GROUND (`solid`, its `walk` tiles left open):
-     Bld.rebuildBlock lays code 4 on the rest, so nobody walks through the
-     Lost City's houses or the aqueduct's piers and nothing is built there.
-     Keyed on where the relics lie, so asked per tile it costs a lookup. */
+  /* DOES A WALLED RELIC HERE CUT THE MAP? The walkable land is labelled
+     (4-connected: the pathfinder never cuts a corner) with the footprint as
+     the terrain has it and again with its walled tiles taken out; it cuts if
+     the walkable tiles round it fall into more pieces than they were in, or
+     a walk tile inside (a street, a passage) is left with no way out. */
+  _cuts(def, x, y, terr) {
+    const W = CFG.W, H = CFG.H, idx = MapGen.idx;
+    const open = new Set((def.walk || []).map(([a, b]) => a + ',' + b));
+    const wall = (a, b) => a >= x && a < x + def.w && b >= y && b < y + def.h && !open.has((a - x) + ',' + (b - y));
+    const label = (walled) => {
+      const L = new Int32Array(W * H);
+      let n = 0;
+      for (let j = 0; j < W * H; j++) {
+        if (L[j]) continue;
+        const a0 = j % W, b0 = (j / W) | 0;
+        if (!MapGen.onBoard(a0, b0) || !this._walkT(terr[j]) || (walled && wall(a0, b0))) continue;
+        n++; L[j] = n;
+        const st = [j];
+        while (st.length) {
+          const k = st.pop(), a = k % W, b = (k / W) | 0;
+          for (const [da, db] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const na = a + da, nb = b + db;
+            if (!MapGen.onBoard(na, nb)) continue;
+            const m = nb * W + na;
+            if (L[m] || !this._walkT(terr[m]) || (walled && wall(na, nb))) continue;
+            L[m] = n; st.push(m);
+          }
+        }
+      }
+      return L;
+    };
+    const before = label(false), after = label(true);
+    const ring = [];
+    for (let dy = -1; dy <= def.h; dy++) for (let dx = -1; dx <= def.w; dx++) {
+      if (dx >= 0 && dx < def.w && dy >= 0 && dy < def.h) continue;
+      const a = x + dx, b = y + dy;
+      if (MapGen.onBoard(a, b) && before[idx(a, b)]) ring.push(idx(a, b));
+    }
+    const nb = new Set(ring.map(i => before[i])).size, na = new Set(ring.map(i => after[i])).size;
+    if (na > nb) return true;
+    const out = new Set(ring.map(i => after[i]));
+    for (const [a, b] of def.walk || []) {
+      const i = idx(x + a, y + b);
+      if (after[i] && !out.has(after[i])) return true;
+    }
+    return false;
+  },
+  /* EVERY RELIC IS WALLED GROUND (operator, build 275: "you should have to
+     work around these structures like all the other buildings. You shouldn't
+     be able to walk on top of them"): its land tiles but its `walk` ones (the
+     Lost City's streets, the Gate of Kings' passage) take Bld.rebuildBlock's
+     code 4, so nobody walks over it and nothing is built there; its water
+     stays water (a hull's road is decided before buildings). `solid: false`
+     would let one be walked again. Keyed on where the relics lie, so asked
+     per tile it costs a lookup. */
+  isSolid(d) { return !!d && d.solid !== false; },
   solidTiles() {
     const key = [S.relic, S.relic2].map(r => r ? r.key + '@' + r.x + ',' + r.y : '-').join('|');
     if (this._solidKey === key && this._solidS) return this._solidS;
     const set = new Set();
     for (const r of [S.relic, S.relic2]) {
       const d = r && this.DEFS[r.key];
-      if (!d || !d.solid) continue;
+      if (!this.isSolid(d)) continue;
       const open = new Set((d.walk || []).map(([a, b]) => a + ',' + b));
-      for (let dy = 0; dy < r.h; dy++) for (let dx = 0; dx < r.w; dx++)
-        if (!open.has(dx + ',' + dy) && MapGen.inB(r.x + dx, r.y + dy)) set.add(MapGen.idx(r.x + dx, r.y + dy));
+      for (let dy = 0; dy < r.h; dy++) for (let dx = 0; dx < r.w; dx++) {
+        if (open.has(dx + ',' + dy) || !MapGen.inB(r.x + dx, r.y + dy)) continue;
+        const i = MapGen.idx(r.x + dx, r.y + dy), v = S.map.terrain[i];
+        if (v !== T.WATER && v !== T.MOAT) set.add(i);
+      }
     }
     this._solidKey = key; this._solidS = set;
     return set;
@@ -444,8 +519,8 @@ const Relics = {
       const want = def.base === 'water' || (def.base === 'shore' && dy === def.h - 1) ? T.WATER : T.GRASS;
       if (terr[idx(x + dx, y + dy)] !== want) return -1;
     }
-    // a relic that raises its own mountain, or stands solid, never cuts the map in two
-    if ((def.raise || def.solid) && !this._ringArc(x, y, def.w, def.h, terr)) return -1;
+    // a relic that raises its own mountain never cuts the map in two (the solid rest: `_cuts`, last)
+    if (def.raise && !this._ringArc(x, y, def.w, def.h, terr)) return -1;
     /* a monument cut into a mountain's face wants the mountain at its back:
        `backTo` scores every tile of it in the rows behind (and with `n`,
        demands that many). The Twin Kings' picture is its own cliff, so they
@@ -509,6 +584,8 @@ const Relics = {
       }
       if (open < all * 0.62) return -1;
     }
+    // a walled relic never cuts the map in two (asked last: it floods the board where the ring cannot vouch)
+    if (!def.raise && this.isSolid(def) && !this._ringArc(x, y, def.w, def.h, terr) && this._cuts(def, x, y, terr)) return -1;
     let s = Math.min(Math.hypot(cx - P0.x, cy - P0.y), Math.hypot(cx - A0.x, cy - A0.y)) * 0.1;
     if (def.wish && within(def.wish.ts, def.wish.r)) s += 10;
     s += backS;
@@ -783,7 +860,7 @@ const Relics = {
     starcircle: { rubble: 0.5 },
     dragonbones: { soil: 'char', rubble: 0.2, bones: 1 },
     leviathan: { soil: 'sand', rubble: 0, bones: 1 },
-    kingsgate: { extra: 'roads', rubble: 1.2, battle: 1, roads: [[0.5, 1, 0, 1, 0.34]] },
+    kingsgate: { extra: 'roads', rubble: 1.2, battle: 1, roads: [[0.5, 1, 0, 1, 0.34], [0.5, 0.6, 0, -1, 0.3]] },
     lonetower: { rubble: 1 },
     ghostharbor: { rubble: 0.8, shore: 1 },
     burnedhall: { soil: 'char', rubble: 0.4 },
