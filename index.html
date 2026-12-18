@@ -705,14 +705,17 @@
   /* a bonus the spot would earn (a homestead, a road) reads in the panels' gold */
   #placeWhy.boon { border-color: #c8a050; color: var(--gold); }
   /* BEFORE THE GHOST IS PARKED the ✗ stands in a fixed row at the foot of the
-     map, clear of the Build tab under it (the collapsed bar is 10px plus half
-     the home-indicator inset, the tab 22px over it), with one line on how to
-     place beside it (UI._placeDomSync's `pre`, tests/placement.mjs) — never
-     riding the ghost, so a tap meant for the ground can never land on it.
-     The line lets taps through to the map, as the chip does. */
+     map, ABOVE the BUILD button under it (the medallion stands 12px plus half
+     the home-indicator inset up and is 79px tall; "▴ Panel" in its place is
+     44), with one line on how to place beside it (UI._placeDomSync's `pre`,
+     tests/placement.mjs) — never riding the ghost, so a tap meant for the
+     ground can never land on it, and never laid over the BUILD button (build
+     271 — the operator, with a phone shot of the ✗ and its line across the
+     medallion: "getting an overlay of cancelling a build on top of the Build
+     button is bad"). The line lets taps through to the map, as the chip does. */
   #placeBtns.pre {
-    top: auto; left: calc(env(safe-area-inset-left, 0px) + 8px);
-    bottom: calc(var(--safe-bot) / 2 + 40px);
+    top: auto; left: calc(env(safe-area-inset-left, 0px) + 10px);
+    bottom: calc(var(--safe-bot) / 2 + 101px);
     gap: 8px; align-items: center;
   }
   #placeHow {
@@ -2605,64 +2608,64 @@
 
 </div>
 
-<script src="js/feedback.js?v=270"></script>
-<script src="js/config.js?v=270"></script>
-<script src="js/audio.js?v=270"></script>
-<script src="js/config.supabase.js?v=270"></script>
-<script src="js/vendor/supabase.js?v=270"></script>
-<script src="js/backend.js?v=270"></script>
-<script src="js/competition.js?v=270"></script>
-<script src="js/score.js?v=270"></script>
-<script src="js/cards.js?v=270"></script>
-<script src="js/deck.js?v=270"></script>
-<script src="js/artstyle.js?v=270"></script>
-<script src="js/sprites.js?v=270"></script>
-<script src="js/formations.js?v=270"></script>
-<script src="js/relics.js?v=270"></script>
-<script src="js/crags.js?v=270"></script>
-<script src="js/assets.js?v=270"></script>
-<script src="js/dev.js?v=270"></script>
-<script src="js/map.js?v=270"></script>
-<script src="js/tiers-rock.js?v=270"></script>
-<script src="js/tiers.js?v=270"></script>
-<script src="js/buildings.js?v=270"></script>
-<script src="js/units.js?v=270"></script>
-<script src="js/combat.js?v=270"></script>
-<script src="js/ai.js?v=270"></script>
-<script src="js/render.js?v=270"></script>
-<script src="js/battlefx.js?v=270"></script>
-<script src="js/goldfx.js?v=270"></script>
-<script src="js/footing.js?v=270"></script>
-<script src="js/ruins.js?v=270"></script>
-<script src="js/roads.js?v=270"></script>
-<script src="js/beasts.js?v=270"></script>
-<script src="js/defeatart.js?v=270"></script>
-<script src="js/victoryart.js?v=270"></script>
-<script src="js/ui.js?v=270"></script>
-<script src="js/feel.js?v=270"></script>
-<script src="js/lookout.js?v=270"></script>
-<script src="js/screens.js?v=270"></script>
-<script src="js/patchnotes.js?v=270"></script>
-<script src="js/settings.js?v=270"></script>
-<script src="js/board.js?v=270"></script>
-<script src="js/pages.js?v=270"></script>
-<script src="js/titlescreen.js?v=270"></script>
-<script src="js/scenario-maps.js?v=270"></script>
-<script src="js/scenarios.js?v=270"></script>
-<script src="js/prologue.js?v=270"></script>
-<script src="js/deckfx.js?v=270"></script>
-<script src="js/deckfx-town.js?v=270"></script>
-<script src="js/deckfx-army.js?v=270"></script>
-<script src="js/deckfx-growth.js?v=270"></script>
-<script src="js/deckfx-rival.js?v=270"></script>
-<script src="js/deckui.js?v=270"></script>
-<script src="js/deckscreens.js?v=270"></script>
-<script src="js/gold.js?v=270"></script>
-<script src="js/store.js?v=270"></script>
-<script src="js/cardintro.js?v=270"></script>
-<script src="js/game.js?v=270"></script>
-<script src="js/terrain-core.js?v=270"></script>
-<script src="js/terrain.js?v=270"></script>
-<script src="js/terrain-v5.js?v=270"></script>
+<script src="js/feedback.js?v=271"></script>
+<script src="js/config.js?v=271"></script>
+<script src="js/audio.js?v=271"></script>
+<script src="js/config.supabase.js?v=271"></script>
+<script src="js/vendor/supabase.js?v=271"></script>
+<script src="js/backend.js?v=271"></script>
+<script src="js/competition.js?v=271"></script>
+<script src="js/score.js?v=271"></script>
+<script src="js/cards.js?v=271"></script>
+<script src="js/deck.js?v=271"></script>
+<script src="js/artstyle.js?v=271"></script>
+<script src="js/sprites.js?v=271"></script>
+<script src="js/formations.js?v=271"></script>
+<script src="js/relics.js?v=271"></script>
+<script src="js/crags.js?v=271"></script>
+<script src="js/assets.js?v=271"></script>
+<script src="js/dev.js?v=271"></script>
+<script src="js/map.js?v=271"></script>
+<script src="js/tiers-rock.js?v=271"></script>
+<script src="js/tiers.js?v=271"></script>
+<script src="js/buildings.js?v=271"></script>
+<script src="js/units.js?v=271"></script>
+<script src="js/combat.js?v=271"></script>
+<script src="js/ai.js?v=271"></script>
+<script src="js/render.js?v=271"></script>
+<script src="js/battlefx.js?v=271"></script>
+<script src="js/goldfx.js?v=271"></script>
+<script src="js/footing.js?v=271"></script>
+<script src="js/ruins.js?v=271"></script>
+<script src="js/roads.js?v=271"></script>
+<script src="js/beasts.js?v=271"></script>
+<script src="js/defeatart.js?v=271"></script>
+<script src="js/victoryart.js?v=271"></script>
+<script src="js/ui.js?v=271"></script>
+<script src="js/feel.js?v=271"></script>
+<script src="js/lookout.js?v=271"></script>
+<script src="js/screens.js?v=271"></script>
+<script src="js/patchnotes.js?v=271"></script>
+<script src="js/settings.js?v=271"></script>
+<script src="js/board.js?v=271"></script>
+<script src="js/pages.js?v=271"></script>
+<script src="js/titlescreen.js?v=271"></script>
+<script src="js/scenario-maps.js?v=271"></script>
+<script src="js/scenarios.js?v=271"></script>
+<script src="js/prologue.js?v=271"></script>
+<script src="js/deckfx.js?v=271"></script>
+<script src="js/deckfx-town.js?v=271"></script>
+<script src="js/deckfx-army.js?v=271"></script>
+<script src="js/deckfx-growth.js?v=271"></script>
+<script src="js/deckfx-rival.js?v=271"></script>
+<script src="js/deckui.js?v=271"></script>
+<script src="js/deckscreens.js?v=271"></script>
+<script src="js/gold.js?v=271"></script>
+<script src="js/store.js?v=271"></script>
+<script src="js/cardintro.js?v=271"></script>
+<script src="js/game.js?v=271"></script>
+<script src="js/terrain-core.js?v=271"></script>
+<script src="js/terrain.js?v=271"></script>
+<script src="js/terrain-v5.js?v=271"></script>
 </body>
 </html>

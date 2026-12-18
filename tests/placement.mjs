@@ -486,6 +486,25 @@ const out = await p.evaluate(() => {
       // build 256: the parked ghost builds on a tap (ONE TAP PLACEMENT), and the row says so
       !!how && onTop(how) && /drag/i.test(how.textContent) && /tap it/i.test(how.textContent),
       how ? `"${how.textContent}" shown ${shown(how)} on top ${onTop(how)}` : 'no instruction');
+    // build 271: the row stands ABOVE the BUILD button, never laid over it
+    // (the operator's phone shot: the ✗ and its line across the medallion).
+    // onTop() above cannot see it — the row's layer is over the bar's — so the
+    // rects are compared, with the bar in both states the row can stand over:
+    // the BUILD medallion, and "▴ Panel" in its place.
+    const bar = $('bottombar'), tog = $('bmToggle');
+    const overlaps = (a, b) => a.right > b.left + 0.5 && a.left < b.right - 0.5 && a.bottom > b.top + 0.5 && a.top < b.bottom - 0.5;
+    const clearOf = () => {
+      const t = tog.getBoundingClientRect(), rn = no.getBoundingClientRect(), rh = how.getBoundingClientRect();
+      return { state: bar.dataset.bm, shown: shown(tog) && t.height > 30, hit: overlaps(rn, t) || overlaps(rh, t),
+        gap: Math.round(t.top - Math.max(rn.bottom, rh.bottom)) };
+    };
+    const atClosed = clearOf();
+    const bm0 = bar.dataset.bm; bar.dataset.bm = 'panelmin';
+    const atMin = clearOf();
+    bar.dataset.bm = bm0;
+    ck('andTheRowNeverLiesOverTheBuildButton',
+      atClosed.state === 'closed' && atClosed.shown && !atClosed.hit && atClosed.gap >= 4 && atMin.shown && !atMin.hit,
+      'closed ' + JSON.stringify(atClosed) + ' panelmin ' + JSON.stringify(atMin));
     // the row is FIXED: it never rides the ghost, and it is never over the
     // ground round it (a tap meant for the ground must land on the ground)
     const TL = CFG.TILE, foot = gh => {

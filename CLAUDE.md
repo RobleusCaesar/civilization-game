@@ -9680,9 +9680,14 @@ why, the ✓'s toast, worked-ground's keyword checks). The chip, clipped at
 own refusal alone (code `'ground'` whose why is its `whyGround`), so the
 burnt wood's ash keeps its own words. **THE WAY OUT SHOWS FROM ARMING**:
 until the ghost is parked `#placeBtns` wears `.pre`, the ✗ alone in a FIXED
-row at the map's foot above the Build tab (CSS-placed with the safe-area
+row at the map's foot ABOVE the BUILD button (CSS-placed with the safe-area
 insets, no layout read), beside `UI.PLACE_HOW` (`#placeHow`, which lets taps
-through like the chip). It never rides the ghost — a real tap 20px under an
+through like the chip). It is never laid over the BUILD medallion or "▴
+Panel" in its place (build 271 — the operator, with a phone shot of the ✗
+and its line across the medallion: "getting an overlay of cancelling a build
+on top of the Build button is bad"; the row's layer is over the bar's, so
+`onTop` could not see it and the check compares the rects,
+`andTheRowNeverLiesOverTheBuildButton`). It never rides the ghost — a real tap 20px under an
 unparked ghost still jumps it, and that is pinned — and it stands aside
 during a drag (a release over the ✗'s spot parks the ghost and placement
 stays armed: §17's click tripwire, real mouse input) or with the build menu
