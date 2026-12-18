@@ -28,12 +28,14 @@ const CFG = {
      and so does ?biome=v4 on one device (?biome=auto undoes it). */
   TERRAIN: { V4: true, V5: true },
   /* THE TERRACES (js/tiers.js, tests/terraces.mjs): a founded world steps in two or three
-     flat tiers joined by short cliffs and ramps. EXPERIMENTAL — off for the live game
-     (ON false) and on for the test page (TEST true); ?tiers=1 / ?tiers=0 choose for one
-     device (remembered in neo-tiers until ?tiers=auto). A world keeps the elevation it
-     was founded with (S.map.elev, in every save); turning this off only changes the
-     NEXT world. */
-  TIERS: { ON: false, TEST: true },
+     flat tiers joined by short cliffs and ramps. ON for the live game since build 277
+     (operator: "Turn on terraces in the live game") and for the test page (TEST);
+     an automated browser founds flat worlds unless it asks (Tiers.state), so the
+     contracts' fixed worlds stay fixed; ?tiers=1 / ?tiers=0 choose for one device
+     (remembered in neo-tiers until ?tiers=auto). A world keeps the elevation it was
+     founded with (S.map.elev, in every save); turning this off only changes the NEXT
+     world. */
+  TIERS: { ON: true, TEST: true },
   // THE GROUND UNDER A BUILDING (js/footing.js): a cast shadow under every building, a trodden yard
   // round the workplaces, a hedge round the homes and towers. A picture only; false (or ?footing=0) stands it down.
   FOOTING: { ON: true },

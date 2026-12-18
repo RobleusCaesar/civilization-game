@@ -10890,8 +10890,11 @@ plateaus in the lower section of screen … only 30% of the time and with much c
 rules … Good with mountains, great for cliff side water (which would mean ships can't
 disembark there), good for some hidden Forrest alcoves … the ramps … more like a
 mountain pass … If we do put plateaus in the bottom of the map I think it should come
-up half way on the villager"). **WHO HAS THEM**: nobody in the live game
-(`CFG.TIERS.ON` false); the test page (`Backend.testSlot`, `TEST` true); any page with
+up half way on the villager"). **WHO HAS THEM**: every player since build 277
+(`CFG.TIERS.ON` true — operator: "Turn on terraces in the live game"), but an
+AUTOMATED browser (`navigator.webdriver`, the journey's rule) founds flat worlds
+unless it asks, so the contracts' fixed seeds keep their worlds (the smoothness
+gate asks, `?tiers=1`, and plays what ships); the test page (`Backend.testSlot`, `TEST` true); any page with
 `?tiers=1` (remembered in `neo-tiers`, `?tiers=0` off, `?tiers=auto` forgets;
 `?tiers=all` skips the roll, for tests and the bench); never the journey's authored
 worlds, never `__CLASSIC_WORLDS`. **ABOUT A THIRD OF WORLDS**: a seeded roll

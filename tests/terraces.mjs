@@ -1,7 +1,8 @@
 /* THE TERRACES CONTRACT (js/tiers.js) — the land steps in large flat tiers,
    joined by short impassable cliffs and walkable ramps.
 
-     1. WHO: off on the live game (CFG.TIERS.ON false), on for this device with
+     1. WHO: on in the live game since build 277 (CFG.TIERS.ON) for a person's
+        browser, flat for an automated one unless it asks; on for this device with
         ?tiers=1 (and off again with ?tiers=0, remembered until ?tiers=auto), on
         for the test page. A flat world is the world it always was.
      2. THE MODEL: S.map.elev is one Uint8Array of tiers 0..3, deterministic from
@@ -67,6 +68,24 @@ async function page(q) {
 
 /* ---- 1. who gets them ---- */
 {
+  // a person's browser: the live game founds terraced worlds (build 277)
+  const ctx = await b.newContext({ viewport: { width: 430, height: 880 } });
+  await ctx.addInitScript(() => { try { Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false, configurable: true }); } catch (e) {} });
+  const p = await ctx.newPage();
+  p.on('pageerror', e => errs.push(String(e)));
+  await p.goto('file://' + root + '/index.html?prologue=0');
+  await p.waitForFunction(() => window.Screens && Screens.current === 'title', null, { timeout: 60000 });
+  const r = await p.evaluate(() => {
+    const on = Tiers.on(), cfg = CFG.TIERS.ON, bot = navigator.webdriver;
+    CFG.W = CFG.H = CFG.SIZES.large;
+    let vis = 0;
+    for (let s = 0; s < 6; s++) { const g = MapGen.generate('terr-live-' + s, 'moderate'); if (g.elev && g.terrain.some(v => v === T.CLIFF || v === T.RAMP)) vis++; }
+    return { on, cfg, bot, vis };
+  });
+  ck('theLiveGameIsTerraced', r.on === true && r.cfg === true && r.bot === false && r.vis >= 5, JSON.stringify(r));
+  await ctx.close();
+}
+{
   const { p, ctx } = await page('');
   const r = await p.evaluate(() => {
     const on = Tiers.on(), cfg = CFG.TIERS.ON;
@@ -75,7 +94,8 @@ async function page(q) {
     let cr = 0; for (const v of g.terrain) if (v === T.CLIFF || v === T.RAMP) cr++;
     return { on, cfg, elev: !!g.elev, cr };
   });
-  ck('theLiveGameIsFlat', r.on === false && r.cfg === false && !r.elev && r.cr === 0, JSON.stringify(r));
+  // an automated browser founds the flat world its seed always made, unless it asks
+  ck('butAnAutomatedBrowserIsFlatUnlessItAsks', r.on === false && r.cfg === true && !r.elev && r.cr === 0, JSON.stringify(r));
   await ctx.close();
 }
 {

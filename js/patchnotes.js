@@ -22,6 +22,17 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 277, date: '2026-12-18', title: 'High ground',
+    items: [
+      'New worlds now rise in plateaus and hills, with rock walls you must walk around and grassy slopes you can climb.',
+      'Some coasts end in sea cliffs, where boats cannot land.',
+      'Units and buildings on high ground see a little farther, and climbing a slope is slower than walking on flat ground.',
+      'Plateaus can hold small rocky peaks, stone, trees or berries, and the dry ones grow hardy, windswept woods.',
+      'Nothing can be built on a slope or a cliff, and sappers cannot dig on the high ground.',
+      'Games you have already started keep their land as it was, and the first three journey games are unchanged.',
+    ],
+  },
+  {
     build: 276, date: '2026-12-18', title: 'Smoother armies and ancient ruins',
     items: [
       'Big armies marching beside or through the woods no longer stutter.',

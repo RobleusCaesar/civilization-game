@@ -303,7 +303,8 @@ const session = async (pw, base, which) => {
       const p = await ctx.newPage(); errs(p);
       const cdp = await ctx.newCDPSession(p);
       step('worlds: boot to title');
-      await p.goto(base + 'index.html?prologue=0', { waitUntil: 'domcontentloaded', timeout: PLAY.T.boot });
+      await p.goto(base + 'index.html?prologue=0&tiers=1', {   // the terraces players get (an automated browser is flat unless it asks); build 207 ignores it
+       waitUntil: 'domcontentloaded', timeout: PLAY.T.boot });
       await p.waitForFunction(() => window.Screens && Screens.current === 'title' && !document.getElementById('splash') && window.Assets && Assets.ready, null, { timeout: PLAY.T.boot, polling: 100 });
       await p.waitForTimeout(1500);
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: PLAY.throttle });

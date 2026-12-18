@@ -236,8 +236,11 @@ const Tiers = {
   },
   /* WHO GETS THEM. ?tiers=1 / ?tiers=0 choose for this device (remembered until
      ?tiers=auto), ?tiers=all terraces EVERY world that can take them (a tester's
-     link); otherwise a test page does and the live game does not (CFG.TIERS.ON /
-     TEST). Read when a world is FOUNDED: a loaded world keeps the elevation its
+     link); otherwise the live game does (CFG.TIERS.ON, build 277) and so does a test
+     page (TEST). AN AUTOMATED BROWSER ASKS (navigator.webdriver, the journey's rule):
+     off the test page it founds flat worlds unless a link above chose, so every
+     contract that measures a fixed seed's world measures the world it was written
+     against. Read when a world is FOUNDED: a loaded world keeps the elevation its
      save carries, whatever this says. */
   state() {
     let q = null, st = null;
@@ -251,7 +254,9 @@ const Tiers = {
     if (st === '1') return 'on';
     if (st === '0') return 'off';
     const C = (typeof CFG !== 'undefined' && CFG.TIERS) || {};
-    if (C.ON) return 'on';
+    let bot = false;
+    try { bot = !!navigator.webdriver; } catch (e) {}
+    if (C.ON && !bot) return 'on';
     return C.TEST && typeof Backend !== 'undefined' && Backend.testSlot && Backend.testSlot() ? 'on' : 'off';
   },
   on() { return this.state() !== 'off'; },
