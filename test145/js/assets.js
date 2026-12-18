@@ -1188,21 +1188,29 @@ const Assets = {
     } catch (e) { /* tainted on file:// — the raw piece stands */ }
     return c;
   },
+  // The catalogue arrives one piece at a time. Finish each named original
+  // only once, including its mirror. Leave raw art available for inspection.
+  _finished: new WeakMap(),
+  _resourceArt(c, key, index) {
+    if (!c._cfName) return c;   // retain the dev workbench's stone override
+    const hit = this._finished.get(c);
+    if (hit) return hit;
+    const painter = key === 'gold-l' || key.startsWith('stone-') ? MineralArt : FruitArt;
+    const a = painter.finish(c, key, index, ART.PALETTE);
+    this._finished.set(c, a);
+    return a;
+  },
   _remute() {
     const k = (typeof LAND !== 'undefined' && typeof LAND.TREE_MUTE === 'number') ? LAND.TREE_MUTE : 0;
     const ramps = this._muteRamps();
     this._treesMuted = {};
     for (const key of Object.keys(this.trees)) {
-      /* STONE IS NOT MUTED. The mute exists to drag GENERATED FOLIAGE onto
-         the world ramps, and its family test calls a pixel grey only when it
-         is near-neutral AND light (C < 0.032, L > 0.42). A slab’s dark
-         outline is near-neutral but nowhere near light, so it fell through
-         to the warm ramp and came back BROWN — which is the raised-lip the
-         referee kept seeing under the deposits. The slabs are drawn against
-         the mountain master and are already on the world’s rock, so they
-         ship exactly as authored. */
-      if (key.startsWith('stone-')) { this._treesMuted[key] = this.trees[key].slice(); continue; }
-      /* …NOR IS THE TALL WOOD (dome-*, 2026-12). Its pieces were drawn ON the
+      // Painted directly on the world ramps, including the fruit highlights.
+      if (/^(stone|gold|berry|orchard)-/.test(key)) {
+        this._treesMuted[key] = this.trees[key].map((c, i) => this._resourceArt(c, key, i));
+        continue;
+      }
+      /* THE TALL WOOD IS NOT MUTED (dome-*, 2026-12). Its pieces were drawn ON the
          world's forest palette (the leaf ramp and its two darker and two
          lighter steps, the wood and ink of the trunks), so they need no
          dragging onto it — and the mute's family test calls a near-black
@@ -1218,105 +1226,10 @@ const Assets = {
       this._treesMuted[key] = this.trees[key].map((c, i) => {
         const m = this._muteCanvas(c, k, ramps);
         m._cfName = c._cfName; m._cfFlip = c._cfFlip;     // the piece's name survives the mute
-        // FRUIT IS FAT AND BRIGHT (the referee's live report, and the same
-        // lesson the procedural orchard learned once already): the 2:1
-        // downscale left one-pixel fruit and the mute sank it to the ramp's
-        // darkest crimson — invisible at play zoom, so the fertile ground
-        // read as plain trees. Repaint the fruit after the mute.
-        if (key.startsWith('orchard-') || key.startsWith('berry-'))
-          this._fruitPass(m, key, i);
         return m;
       });
     }
     this._muteK = k; this._muteRev = this.treesRev;
-  },
-  /* find what fruit survived, fatten every cluster to a 2x2 with a lit
-     corner, and guarantee a minimum count by planting more on the crown —
-     deterministic per piece, so recomposes and repaints always agree. */
-  _fruitPass(c, key, idx) {
-    const AP = ART.PALETTE;
-    const body = AP.berry[1], lit = AP.berry[2];
-    const g = c.getContext('2d');
-    let d;
-    try { d = g.getImageData(0, 0, c.width, c.height); } catch (e) { return; }
-    const W = c.width, H = c.height, px = d.data;
-    /* TRUE CRIMSON ONLY (the referee's red-trunk report): warm trunk bark
-       also keeps red above green, but never this far — without the green
-       cap the old rule matched brown bark and studded orchard trunks with
-       fat fruit. Real fruit reds hold green under 60% of red. */
-    const reddish = o => px[o + 3] > 0 && px[o] > px[o + 1] + 20 && px[o] > px[o + 2] + 10 &&
-      px[o + 1] < px[o] * 0.6;
-    const greenish = o => px[o + 3] > 0 && px[o + 1] > px[o] + 10 && px[o + 1] > px[o + 2] + 10;
-    const hex = s => [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
-    /* TRUNK SCRUB (orchard pieces): red below the crown line is not fruit —
-       it is generator noise on the trunk, and the mute keeps it red. Repaint
-       each such pixel with its commonest clean neighbour so the trunk reads
-       bark again; the crown-line rule matches the top-up planter's own. */
-    if (key.startsWith('orchard-')) {
-      const line = (H * 0.72) | 0;
-      const marked = [], mark = new Uint8Array(W * H);
-      for (let y = line; y < H; y++) for (let x = 0; x < W; x++) {
-        const o = (y * W + x) * 4;
-        if (reddish(o)) { marked.push([x, y]); mark[y * W + x] = 1; }
-      }
-      const woodC = hex(AP.wood[2]);
-      for (const [x, y] of marked) {
-        const tally = {};
-        for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
-          if (!ox && !oy) continue;
-          const nx = x + ox, ny = y + oy;
-          if (nx < 0 || ny < 0 || nx >= W || ny >= H || mark[ny * W + nx]) continue;
-          const o = (ny * W + nx) * 4;
-          if (!px[o + 3] || reddish(o)) continue;
-          const k2 = px[o] + ',' + px[o + 1] + ',' + px[o + 2];
-          tally[k2] = (tally[k2] || 0) + 1;
-        }
-        const top = Object.entries(tally).sort((a, b2) => b2[1] - a[1])[0];
-        const col = top ? top[0].split(',').map(Number) : woodC;
-        const o = (y * W + x) * 4;
-        px[o] = col[0]; px[o + 1] = col[1]; px[o + 2] = col[2];
-      }
-    }
-    // clusters of surviving fruit (any reddish pixel not adjacent to an
-    // already-claimed one), plus the crown pixels fruit could sit on
-    const spots = [], crown = [];
-    const claimed = new Uint8Array(W * H);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      const o = (y * W + x) * 4;
-      if (greenish(o)) crown.push(y * W + x);
-      if (!reddish(o) || claimed[y * W + x]) continue;
-      spots.push([x, y]);
-      for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
-        const nx = x + ox, ny = y + oy;
-        if (nx >= 0 && ny >= 0 && nx < W && ny < H) claimed[ny * W + nx] = 1;
-      }
-    }
-    // …topped up from the crown to the piece's minimum, spaced apart
-    const want = key.startsWith('orchard-l') ? 5 : 3;
-    let h = (Math.imul(idx + 3, 0x9E3779B1) ^ key.length * 2654435761) >>> 0;
-    const rnd = () => { h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); return (h >>> 0) / 4294967296; };
-    let guard = 0;
-    while (spots.length < want && crown.length && guard++ < 60) {
-      const k2 = crown[(rnd() * crown.length) | 0];
-      const x = k2 % W, y = (k2 / W) | 0;
-      if (y > H * 0.68) continue;                        // fruit hangs in the crown, not the trunk
-                                                         // (under the scrub line even after the 2x2 fatten)
-      if (spots.some(s => Math.abs(s[0] - x) + Math.abs(s[1] - y) < 4)) continue;
-      spots.push([x, y]);
-    }
-    const put = (x, y, w2, col) => { for (let oy = 0; oy < w2; oy++) for (let ox = 0; ox < w2; ox++) {
-      const nx = x + ox, ny = y + oy;
-      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-      const o = (ny * W + nx) * 4;
-      if (!px[o + 3]) continue;                          // fruit never floats off the silhouette
-      px[o] = col[0]; px[o + 1] = col[1]; px[o + 2] = col[2];
-    } };
-    const bodyC = hex(body), litC = hex(lit);
-    for (const [x, y] of spots) {
-      put(x - 1, y - 1, 2, bodyC);
-      put(x - 1, y - 1, 1, litC);                        // the lit corner sells the sphere
-    }
-    g.putImageData(d, 0, 0);
   },
   /* THE THREE STAGES OF A WORKED DEPOSIT. The catalog ships six rocks at
      three degrees of breakage — whole, cracked, smashed apart by the pick —

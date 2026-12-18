@@ -1199,6 +1199,7 @@ const R = {
     if (typeof Bld !== 'undefined' && Bld.at && Bld.at(x, y)) return;
     if (t === T.GRASS && G.wearLevel(x, y) >= 2) return;   // nothing lies long on a trodden path
     const clump = this.landClump(x, y);
+    if (t === T.GRASS && (!window.Assets || !Assets.hasTerrainArt(t))) MeadowArt.scatter(g, this, x, y, terr, clump);
     if (clump < LAND.DECAL_GATE) return;              // the empty ground between patches
     const lush = (clump - LAND.DECAL_GATE) / (1 - LAND.DECAL_GATE);
 
@@ -2550,6 +2551,8 @@ const R = {
       ell(wx + Math.round(W * 0.07), wy + Math.min(2, 4 - ry + 2), rx, ry, LAND.TREE_SHADE, true);
     }
     ell(wx + 1, wy + 1, Math.min(12, (root >> 1) + 2), 2, LAND.TREE_SHADE_CORE, false);
+    if (!t.snag && t.kind !== 'snag' && t.kind !== 'wither' && t.kind !== 'krumm')
+      MeadowArt.roots(g, wx, wy, W, rnd);
   },
   // one tree, stone or snag of the stream — the bake's, the repaint's and the
   // occlusion's (R.occludeByTrees) one drawing, so the three agree pixel for pixel

@@ -449,10 +449,10 @@ const Sprites = {
     Sprites.terrain[T.STUMPS] = buildStumpTiles();
     // …and every other catalog-fed canvas: the fertile gradient (orchard
     // trees and berry bushes through fertPiece) and the gold seam
-    Sprites.terrain[T.FERTILE] = fertSet(17, 0, 6);
-    Sprites.terrainMed[T.FERTILE] = fertSet(311, 1, 6);
-    Sprites.terrainFull[T.FERTILE] = fertSet(577, 2, 6);
-    Sprites.terrain[T.GOLDORE] = [goldTile()];
+    Sprites.terrain[T.FERTILE] = fertSet(17, 0, 12);
+    Sprites.terrainMed[T.FERTILE] = fertSet(311, 1, 12);
+    Sprites.terrainFull[T.FERTILE] = fertSet(577, 2, 12);
+    Sprites.terrain[T.GOLDORE] = Array.from({ length: 12 }, (_, v) => goldTile(v));
   };
 
   // Water — the hero. [0] = shallow (near land, lighter), [1] = deep interior.
@@ -964,6 +964,7 @@ const Sprites = {
     return false;
   }
   function orchardTile(p, seed, level) {
+    if (FruitArt.tile(p, 'orchard', seed, level, AP)) return;
     const f = p.f, r = ART.rng(seed + 5);          // transparent floor — render paints the grass ground
     level = level || 0;
     const fruitTree = (cx, cy, s2) => {
@@ -1011,6 +1012,7 @@ const Sprites = {
     f(13, 27, 2, 1, AP.berry[1]); f(27, 12, 2, 1, AP.berry[1]);     // windfall fruit
   }
   function berryTile(p, seed, level) {
+    if (FruitArt.tile(p, 'berry', seed, level, AP)) return;
     const f = p.f, r = ART.rng(seed + 7);          // transparent floor — render paints the grass ground
     level = level || 0;
     /* THE BUSH SPEAKS THE CANOPY'S AND THE ORE'S LANGUAGE (a reported
@@ -1294,7 +1296,7 @@ const Sprites = {
      Authored on a TRANSPARENT floor like every other resource node: render.js
      paints the grass under it (GROUND_GRAIN). */
   const QUARTZ = ['#6a6a63', '#8c8b80', '#a8a79a', '#c2c1b3', '#dcdbcc', '#f2f1e4'];
-  const goldTile = () => tile(p => {
+  const goldTile = (variant = 0) => tile(p => {
     /* THE SEAM. With the gold catalog installed (assets/terrain/trees/
        gold-l-*.png — the referee's dark-host-bright-vein pick), one
        authored deposit anchors the tile with a small procedural quartz
@@ -1305,9 +1307,9 @@ const Sprites = {
     const f = p.f;
     const A = (typeof Assets !== 'undefined' && Assets._muted) ? Assets._muted('gold-l') : null;
     if (A && A.length) {
-      const art = A[613 % A.length];
+      const art = A[(variant * 2 + (variant % 3 === 0 ? 1 : 0)) % A.length];
       p.g.drawImage(art, 15 - (art.width >> 1), 25 - art.height);
-      Sprites.oreBoulder(f, 26, 23, 4, null, 617, true);
+      MineralArt.quartz(f, 26, 23, AP);
       return;
     }
     Sprites.oreBoulder(f, 13, 15, 9, null, 613, true);
