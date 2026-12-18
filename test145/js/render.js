@@ -5866,7 +5866,9 @@ const R = {
            window onto the grass between them. The top is never torn: that is
            the summit, and a piece that needed one torn was refused at load. */
         const tear = Math.max(2, Math.min(TEARMAX, Math.round(Math.min(pc.w, pc.h) * 0.17)));
-        const bad = q.p.kind === 'fill' ? fillCut : banned, allow = q.p.kind === 'fill' ? MTN.CUT_ALLOW_FILL : MTN.CUT_ALLOW_BAN;
+        // The outer hills need the same support under their ragged feet
+        // as the fill. A steep face can overhang north, never across a pass.
+        const bad = q.p.kind === 'fill' ? fillCut : (x,y) => banned(x,y) || !honest(x,y), allow = q.p.kind === 'fill' ? MTN.CUT_ALLOW_FILL : MTN.CUT_ALLOW_BAN;
         const cutAway = new Uint8Array(pc.w * pc.h), tileCut = new Map();
         let anyCut = false;
         const cutAt = (wx, wy) => {
@@ -6023,6 +6025,7 @@ const R = {
        which is why this is built BEFORE the wood is stamped: the strips are
        shared canvases, and composited after the stamp the contract measured
        tree crowns south of a fill piece as rock standing on the meadow. */
+    const apron = HighlandArt.range(strips, bx0, by0, cw, ch, terrK);
     for (const st of rockStrips) g.drawImage(st.c, st.x - bx0, st.y - by0);
     /* THE WOOD IN FRONT. Trees standing south of a piece's foot are nearer
        the camera than it is, so they draw over it; trees behind stay hidden.
@@ -6045,7 +6048,7 @@ const R = {
         g2.restore();
       }
     }
-    return { c, x: bx0, y: by0, cover, kind: 'chain', box: r.box, strips, hits };
+    return { c, x: bx0, y: by0, cover, kind: 'chain', box: r.box, strips, hits, apron };
   },
 
   drawMtnRegion(r) {
@@ -17891,6 +17894,7 @@ const R = {
     // above the ground, below everything that moves or stands
     if (window.Relics) Relics.draw(g);
     // …and a crag on the high ground lays its shadow on the ground here (js/crags.js; the rock itself stands in the unit pass)
+    if (!this._mtnDirty) HighlandArt.ground(g, this._mtnArt, this.viewTiles());
     if (window.Crags && Crags.drawGround) Crags.drawGround(g);
     // …and a gold seam the clan can see winks now and then (build 212)
     this.drawSeamGlints(g);
