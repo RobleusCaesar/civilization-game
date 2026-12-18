@@ -22,6 +22,18 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 276, date: '2026-12-18', title: 'Smoother armies and ancient ruins',
+    items: [
+      'Big armies marching beside or through the woods no longer stutter.',
+      'A first visit downloads far less before and during play, which helps older phones and slow connections.',
+      'The edge of the fog now fades softly instead of in squares.',
+      'Ancient relics are solid ruins you walk around, like buildings. You can still walk the streets of the Lost City and pass under the arch of the Gate of Kings.',
+      'Every relic has a new legend to read when you find it.',
+      'Games open with the build menu and the map folded away, so the world comes first. Tap Build or the map button to bring them back.',
+      'While you set out a building, the cancel button no longer covers the Build button.',
+    ],
+  },
+  {
     build: 259, date: '2026-12-08', title: 'Ground worth building on',
     items: [
       'Berry bushes and fruit trees picked bare now leave rounded patches of worked earth in the meadow, instead of square brown tiles.',

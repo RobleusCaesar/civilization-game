@@ -1712,19 +1712,6 @@ const Assets = {
     this._dyePx = d.data;                              // setUnitFrames reads each frame's runs from it
     return c;
   },
-  /* the strip's pixels, read once on the CPU scratch (an undyed strip: the
-     wild, the bands) — for the frames' opaque runs (R.runsOf), so no frame
-     is ever read back from its own canvas while the world is drawn */
-  _stripPx(img) {
-    try {
-      const c = this._dyeScr || (this._dyeScr = document.createElement('canvas'));
-      if (c.width !== img.width || c.height !== img.height) { c.width = img.width; c.height = img.height; }
-      const g = c.getContext('2d', { willReadFrequently: true });
-      g.clearRect(0, 0, c.width, c.height);
-      g.drawImage(img, 0, 0);
-      return g.getImageData(0, 0, c.width, c.height).data;
-    } catch (e) { return null; }
-  },
   /* fetch one faction's tier art: NEUTRAL files on disk
      (unit-villager-l{tier}-{m|f}-{dir}-{pose}.png), installed under the
      faction's own key (villager-{p|a}-l{tier}-{m|f}) with the tunic ramp
@@ -2267,14 +2254,20 @@ const Assets = {
        cover he is drawn with never read a frame back from its canvas — a
        readback per new frame was a spike every time an army turned or
        struck (R.runsOf, R._layThrough) */
-    const px = this._dyePx || (typeof R !== 'undefined' && R.runsFrom ? this._stripPx(img) : null);
+    /* An UNDYED strip (a beast, a hull, a war band) is read only when one of
+       its frames is first laid under the wood, that frame alone (R.runsOf,
+       `_cfFrame`): read at install it doubled the cost of the background
+       tier's every beast and hull in the journey's first minute, for frames
+       most never stand behind a tree in */
+    const px = this._dyePx;
     this._dyePx = null;
-    const frames = [];
+    const frames = [], lazy = !px;
     for (let i = 0; i < n; i++) {
       const c = document.createElement('canvas');
       c.width = fh; c.height = fh;
       c.getContext('2d').drawImage(src, i * fh, 0, fh, fh, 0, 0, fh, fh);
       if (px && typeof R !== 'undefined' && R.runsFrom) c._cfRuns = R.runsFrom(px, img.width, i * fh, fh, fh);
+      else if (lazy) c._cfFrame = true;
       frames.push(c);
     }
     const ua = this.unitArt[kind] || (this.unitArt[kind] = { dirs: {} });

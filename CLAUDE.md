@@ -180,6 +180,39 @@ the reference's 0.188. **A pass asked per man or per building pays for
 everyone on screen**: build its question once a frame, never a tile scan per
 caller, and never a colour string per mark.
 
+**AN ARMY IN THE WOODS READS NO PIXEL, AND A FIRST VISIT FETCHES WHAT IT SHOWS**
+(build 276 — operator: "When I play, especially with higher number of units /
+armies, I see them stutter when i'm sending them into the wilds to explore or
+fight … my buddy's phone was freezing"). Measured on a founded world at 4x CPU:
+the tall wood laid back over every man behind it (`R.occludeByTrees`) was ~45%
+of the frame's script with an army out, each man composited through two scratch
+canvases and a `destination-in`, and every new frame of his read back from its
+canvas the first time (`_artAlpha`). Three rules came out of it. **A FRAME KNOWS
+ITS OPAQUE PIXELS**: `R.runsFrom` / `runsOf` keep a frame's opaque row runs on
+the canvas (`_cfRuns`); a dyed strip's frames take them at install from the one
+read the dye already makes (`Assets._dyePx`), an undyed frame (a beast, a hull, a
+war band — `_cfFrame`) is read once, alone, the first time it stands behind a
+tree (reading every undyed strip at install doubled the background tier's cost
+in the journey's first minute), and `_artAlpha` asks the runs first. **THE WOOD
+IS LAID THROUGH A CLIP, NOT A COMPOSITE** (`_layThrough`): 30 soldiers behind a
+wood, R.draw p50 24-32 → 9-10 ms (none behind a tree: 5-6), the picture changed
+on 134 edge pixels of 2,244, and a march's frame script p50 22.9 → 13.9 ms.
+**A GROUND EDIT REUSES WHAT DID NOT MOVE** (`TerrainX.buildFields`' `_fKeep`): a
+field whose mask is byte for byte the last one keeps its distance transform
+(the woods, the rock, the moat, the sea, the wet, the shore's rock share, the
+water bodies), and the rebuild waits one frame after the repaint (`_pendWait`),
+so a felled tree's repaint and its fields never land in one frame; terrain-v4.mjs
+holds an edit equal to a rebuild. **THE OLD END SCENES' GALLERY IS NOT FETCHED
+WHILE THE DECK IS ON** (`Assets.startEndgameArt`): `DeckScreens.takeEnd` takes
+every ending then, and the gallery was 38-51 MB of pictures nobody would see,
+started 30 s into every game. Measured on a first visit at 4x CPU, 12 Mbps: the
+journey's first 40 s of play installs strips at main's cost (1.07 s against
+0.56-1.0 s), its frames p50 100 ms / p95 183 against main's 100-117 / 167-217.
+Known and left: about 1,100 requests on a first visit (~150 of them filename
+probes that 404 — the art-by-filename rule), a razed building's repaint
+(~38 ms + ~66 ms of fields at 4x), and the frame canvases themselves (~140 MB
+once a big world's armies are all on the map).
+
 ## Tap & selection contract — DO NOT re-break
 
 Tap accuracy has regressed multiple times when nearby code changed. It is now
@@ -11890,9 +11923,10 @@ every unit, `R.occludeBldByTrees` after every building): the wood is in the
 terrain cache, which draws before every unit, so a man north of a tree would
 be painted over its crown. After each unit, every tree (a snag, a burning
 tree) whose FOOT lies south of his and whose picture reaches him is laid back
-over him THROUGH HIS OWN PICTURE (`_layThrough`: the trees laid in the
-stream's order onto a scratch at device pixels, then `destination-in` with his
-frame and the shadow at his feet), so his ring, his bar and a tower standing
+over him THROUGH HIS OWN PICTURE (`_layThrough`: since build 276 a clip path of
+his frame's opaque row runs, `R.runsOf`, cut at the canvas's device pixels with
+the shadow at his feet, the trees laid inside it in the stream's order; the old
+scratch and `destination-in` is the stand-in for a frame that cannot be read), so his ring, his bar and a tower standing
 in front of the tree keep every pixel (a whole-box clip painted the crowns
 over the ring; tall-wood's probe sees it). A man mostly hidden (`TREE_HIDE`
 0.5 of his frame's opaque pixels, sampled on a 6x9 grid, under an opaque tree

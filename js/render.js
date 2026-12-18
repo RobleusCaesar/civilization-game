@@ -9093,7 +9093,8 @@ const R = {
   },
   _artAlpha(c, x, y) {
     if (x < 0 || y < 0 || x >= c.width || y >= c.height) return false;
-    const rr = c._cfRuns;
+    // a unit's frame shares the one read the wood's relay makes of it (runsOf)
+    const rr = c._cfRuns || (c._cfFrame && c._cfRuns === undefined ? this.runsOf(c) : null);
     if (rr) {                                          // a frame installed with its runs: no read at all
       const xs = rr.xs, o1 = rr.off[y + 1];
       for (let k = rr.off[y]; k < o1; k += 2) { if (x < xs[k]) return false; if (x < xs[k + 1]) return true; }
