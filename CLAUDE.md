@@ -405,7 +405,7 @@ node tests/homestead.mjs     # a house broadside-on to a farm bonds the two: +10
 node tests/origin-cards.mjs  # the 26-card draft: ten strategy-openers plant real buildings; every boon reads through a named hook; 64-grid motifs
 node tests/telemetry.mjs     # the board reports the SITE alone (https, shipped hosts, never ?dev=) and only a world somebody PLAYED; a closed tab is one provisional abandon, the real ending wins; every row names its build, every ending its errors (0 for a clean game) — the RUN's tally, never reset by the title's demo world or a refused load; a Continue is the same run (no second run_start), and quitting to the title is a walk-away
 node tests/analytics.mjs     # the dashboard on a REAL PostgreSQL (all migrations in order, 0010 twice): one game one result, rates of what they say, your own play left out retroactively, the doors locked, the release comparison, the inbox; the page against the real functions, and Send to Claude never writes a bare @claude; the journey kept out of the headline (0022); three views one at a time (Full game, Onboarding, Inbox), the daily chart's y axis and hover, every table folded under More detail, a one-line summary a section, Export the view as a CSV (never a player's email or name, a formula kept as text)
-node tests/desktop-layout.mjs # the world fills the window at every zoom (R.minZoom), a run opens at its own zoom, the desktop bars fill the width, the top bar is ONE row and a panel puts four actions on a row; the phone untouched
+node tests/desktop-layout.mjs # the world fills the window at every zoom (R.minZoom), a run opens at its own zoom with the build menu and the map folded (a Resume keeps them), the desktop bars fill the width, the top bar is ONE row and a panel puts four actions on a row; the phone untouched
 node tests/moderate-dials.mjs # the retention pass's balance: Moderate's raid cadence / early army / harassment / first wave, a starving chief spends its gold, spare hands scale with the town, the Wonder's price, no massif at a seat's door
 node tests/island-maps.mjs   # the sea is never bulldozed: land-OR-sea reachability, dock-capable coasts on a shared ocean, the island viability floor, per-seat resources+gold
 node tests/amphibious.mjs    # the rival fights across the sea: the sea-only read, TIDEWRACK outranking land plans, the crossing end to end in the real sim, stranded hulls sail home, the coast answers a seen sail
@@ -8057,6 +8057,16 @@ there stood over the bar's wood (prologue
 `andItsRingWasNeverDrawnWhereATapCannotLand`). The BUILD button stays at the
 bottom LEFT, as the mockup has it; the research note (a right thumb reaches
 the bottom right) was weighed and the mockup kept.
+
+**A WORLD OPENS ON THE WORLD** (`Screens._enterNow`'s `firstOpen`;
+tests/desktop-layout.mjs `aWorldOpensWithTheMenuAndTheMapFolded` — operator,
+build 274: "start new games with the build menu hidden, and the map hidden.
+It's too much when you launch the game"): a world this page opens for the
+first time — a new game, a Continue, a Load, a journey game — opens with the
+build menu folded to its BUILD button and the map folded to the top bar's map
+button (`UI.setMenuCollapsed(true, true)`, `UI.setMiniCollapsed(true)`;
+nothing selected or armed is touched). A Resume from the pause menu keeps
+whatever the player had (`Screens._opened` already holds that world).
 
 **THE SMALL THINGS SIMPLY WORK** (`js/feel.js`, `Feel`, tests/feel.mjs —
 operator, build 211: "find 10 things in the game that you could improve,

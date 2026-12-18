@@ -243,6 +243,55 @@ async function boot(vp) {
   await p.close();
 }
 
+// ---- 2b. A WORLD OPENS ON THE WORLD (build 274 — operator: "start new games
+// with the build menu hidden, and the map hidden. It's too much when you
+// launch the game"): a world opened for the first time comes in with the
+// build menu folded to its BUILD button and the map folded; a Resume from the
+// pause menu keeps what the player had open ----
+{
+  const { p, errs } = await boot({ width: 390, height: 844 });
+  const r = await p.evaluate(async () => {
+    const state = () => ({
+      bm: document.getElementById('bottombar').dataset.bm,
+      mini: !UI.miniCollapsed && document.getElementById('miniWrap').style.display !== 'none',
+      map: document.getElementById('mapBtn').getAttribute('aria-pressed'),
+    });
+    const enter = async () => {
+      Screens.enterGame();
+      // the press waits for the ground under its view (GROUND_MAX_MS at most), and
+      // a second world is entered from the playing screen, so wait on the entry itself
+      for (const t = performance.now() + Screens.GROUND_MAX_MS + 8000; (Screens._entering || Screens.current !== 'playing') && performance.now() < t;) await new Promise(r => setTimeout(r, 20));
+      return Screens.current === 'playing' && !Screens._entering;
+    };
+    const out = {};
+    G.newGame('layout-open', 'moderate', 'medium'); Screens._demo = false;
+    // whatever the last game left open
+    UI.setMenuCollapsed(false); UI.setMiniCollapsed(false);
+    out.before = state();
+    out.entered = await enter();
+    out.fresh = state();
+    // the player opens both, pauses and resumes: nothing is folded for them
+    UI.setMenuCollapsed(false); UI.setMiniCollapsed(false);
+    Screens.show('paused');
+    out.resumed = await enter();
+    out.resume = state();
+    // a second world in the same page opens folded again
+    G.newGame('layout-open-2', 'moderate', 'medium'); Screens._demo = false;
+    out.entered2 = await enter();
+    out.second = state();
+    return out;
+  });
+  ck('aWorldOpensWithTheMenuAndTheMapFolded', r.entered && r.before.bm === 'open' && r.before.mini &&
+    r.fresh.bm === 'closed' && !r.fresh.mini && r.fresh.map === 'false',
+    `before ${JSON.stringify(r.before)}, opened ${JSON.stringify(r.fresh)}`);
+  ck('butAResumeKeepsWhatThePlayerHadOpen', r.resumed && r.resume.bm === 'open' && r.resume.mini,
+    JSON.stringify(r.resume));
+  ck('andTheNextWorldOpensFoldedAgain', r.entered2 && r.second.bm === 'closed' && !r.second.mini,
+    JSON.stringify(r.second));
+  ck('anOpeningThrewNothing', errs.length === 0, errs.slice(0, 2).join(' | '));
+  await p.close();
+}
+
 /* ---- 3. A PHONE'S CONTROLS HIT AT 44 PX, AND LOOK IT (PX-14; build 214) ----
    Every gather, build or station order folds the build menu by design, and
    the way back was a tab 22px tall at the bottom-left: a tap 12-16px above
