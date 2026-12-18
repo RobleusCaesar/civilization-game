@@ -7068,6 +7068,26 @@ const R = {
     const v = this.viewTiles(), cx = (v.x0 + v.x1) / 2, cy = (v.y0 + v.y1) / 2;
     list.sort((a, b) => ((a[0] - cx) ** 2 + (a[1] - cy) ** 2) - ((b[0] - cx) ** 2 + (b[1] - cy) ** 2));
     this._tierQ = (this._tierQ || []).concat(list);
+    this._tierT0 = performance.now(); this._tierLast = 0;
+  },
+  /* THE OPENING IS LEFT TO THE OPENING (the gate's frame time while a world opens): the queued
+     terraces wait TIER_WAIT_MS, then go one every TIER_PACE_MS — and a queued tile the view comes
+     to is painted at once, two a frame at most, so a pan never meets a cliff still unpainted */
+  TIER_WAIT_MS: 6000,
+  TIER_PACE_MS: 150,
+  _tickTiers() {
+    const q = this._tierQ; if (!q || !q.length) { this._tierQ = null; return false; }
+    const now = performance.now(), v = this.viewTiles();
+    let n = 0;
+    for (let i = 0; i < q.length && n < 2; i++) {
+      const x = q[i][0], y = q[i][1];
+      if (x >= v.x0 - 1 && x <= v.x1 + 1 && y >= v.y0 - 1 && y <= v.y1 + 1) { this.drawTilesAt(q.splice(i--, 1), true, true); n++; }
+    }
+    if (!n && q.length && now - (this._tierT0 || 0) >= this.TIER_WAIT_MS && now - (this._tierLast || 0) >= this.TIER_PACE_MS) {
+      this.drawTilesAt([q.shift()], true, true); this._tierLast = now;
+    }
+    if (!q.length) this._tierQ = null;
+    return !!this._tierQ;
   },
   _drainTiers() {
     const q = this._tierQ;
@@ -7187,11 +7207,8 @@ const R = {
     const t0 = performance.now();
     let more = !!this._repaintQ;
     while (more && performance.now() - t0 < budgetMs) more = this._drainRepaint(LAND.REPAINT_CHUNK);
-    // the terraces a sliced bake left for later: one square at least, then as many as the budget allows
-    if (this._tierQ && !this._repaintQ) {
-      let n = 0;
-      while (this._tierQ && (n++ === 0 || performance.now() - t0 < budgetMs)) this._drainTiers();
-    }
+    // the terraces a sliced bake left for later: paced, and at once where the view comes to them
+    if (this._tierQ && !this._repaintQ) this._tickTiers();
     return more || !!this._tierQ;
   },
   flushRepaint() {

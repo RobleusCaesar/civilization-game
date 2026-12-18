@@ -10900,8 +10900,10 @@ terraces in view get painted first, the rest outside the field of view are paint
 second"): a SLICED bake (`R.tickBake`, a founded world's, behind the plaque) paints a
 cliff tile (busy, two levels in it) only inside the opening view and `DEFER_M` (2)
 tiles round it (`Tiers.deferFrom` / `deferDone`); the rest wait in `R._tierQ`, nearest
-the view first (`R.queueTiers`), and `tickRepaint` paints them after the world opens,
-at least one a frame, each its own square (`drawTilesAt(list, true, boxOnly)`: the
+the view first (`R.queueTiers`), and `tickRepaint` paints them after the world opens
+(`R._tickTiers`: none for `TIER_WAIT_MS` (6 s — the gate's opening window is the
+first 5), then one every `TIER_PACE_MS` (150), and a queued tile the view comes to at
+once, two a frame at most), each its own square (`drawTilesAt(list, true, boxOnly)`: the
 tile's square reset, everything within a tile of it laid again — nothing on the map
 changed, so no V4 edit is marked). The drained cache equals a full rebake pixel for
 pixel; a synchronous `rebuildTerrain` paints everything and drops the queue; the test page (`Backend.testSlot`, `TEST` true); any page with
