@@ -383,7 +383,7 @@ node tests/build-queue.mjs     # Send builder with nobody free queues the works 
 node tests/build-cancel.mjs    # works can be called off until they finish — everything paid comes back, clean ground, every hand freed; the order's own button BECOMES the call-off (upgrades, sites, the wall works, a span's reinforcing); every panel two buttons to a row, none full width unless alone
 node tests/board-post.mjs      # every victory goes on the world board — the name box is on the scene, leaving still posts, the cloud gets a second chance, file:// never touches the cloud; a card-assisted win asks a board not asked yet and goes up marked
 node tests/worked-ground.mjs   # a station stands only on ground its own resource was taken out of
-node tests/spent-ground.mjs    # picked-bare soil is the round scars of its bushes, never a square, and the repaint is the rebake; a tap on spent ground (or a killing ground while its remains lie) says what it is and offers its station on that tile, a unit in hand still takes an order; one clan stake a patch its station could stand on now; the hover says the same
+node tests/spent-ground.mjs    # picked-bare soil is the round scars of its bushes, never a square, and the repaint is the rebake; a tap on spent ground (or a killing ground while its remains lie) says what it is and offers its station on that tile, a unit in hand still takes an order; nothing is planted on it (no stake or flag); the hover says the same
 node tests/footprint.mjs       # the primary works stand on 2×2; old saves keep the ground they were raised on
 node tests/art-pipeline.mjs    # PNG art lands by FILENAME alone; one anchoring rule; ?dev=1 preview = the shipping path
 node tests/placement.mjs       # ONE placement truth (canPlace codes); ghost+confirm flow (a tap on the parked ghost builds, a drag moves it); the seal clamp; AI parity
@@ -9363,7 +9363,7 @@ matter**: spent is spent, and what the tile happened to hold is not the
 question. An ordinary building (a hut, a barracks) is untouched by any of this.
 
 **SPENT GROUND IS A PATCH THAT SAYS WHAT MAY STAND ON IT** (`R.spentSoil` /
-`_spentDiscs` / `SPENT`, `R.claimStakes` / `drawClaimStakes` / `STAKE`,
+`_spentDiscs` / `SPENT`,
 `Bld.groundUse` / `stationFor` / `GROUND_WORDS`, `UI.selectGround` /
 `groundOffer` / `groundBuild`, `Feel._groundInfo`; tests/spent-ground.mjs —
 operator, build 259, on game 1's picked bushes: "Spent berry / orchard plots
@@ -9404,15 +9404,14 @@ it later and offers nothing; ground in another tribe's yard says
 `canPlace`'s why. A unit in hand still takes the tap as an order (tap rule 2).
 `Bld.groundUse` is the one answer — the station read off the stations' own
 `onWorked` / `onHunted`, the words from `GROUND_WORDS` — and the hover note
-reads it too. **ONE STAKE A PATCH**: on each 4-connected patch of remembered
-spent ground whose station the player could raise now (`groundOffer`) and
-none of that station stands beside it yet, one wooden peg with a strip of the
-clan's dye stirring in the wind, on the patch's tile nearest its middle that
-the station may stand on — the work site's own stake, "ours to build on".
-Found off `seenTerrain` and `explored`, kept `STAKE.MS` (900 ms) or until
-`Bld._blockGen` moves, drawn in the ground pass after the footings (clipped to
-the board), still under reduced motion; none for a station not yet taught,
-none for a killing ground (its carcass is its mark). A picture only.
+reads it too. **NOTHING IS PLANTED ON IT** (build 272 — the operator, with a
+phone shot of the claim stake beside a felled stand: "the flag on resources
+that have been cleared is not needed. Remove that little design feature
+please"): the one wooden peg with a strip of the clan's dye that build 259
+drove into each buildable patch (`R.claimStakes` / `drawClaimStakes`) is
+gone; the tap and the hover say what the ground is for. spent-ground's
+`nothingIsPlantedOnSpentGround` draws the frame with every station offered
+and with none and holds them equal (the old stake read 270 pixels apart).
 
 **The hunting ground** (same test): the lodge is the one station whose ground is
 not terrain at all, so it is REMEMBERED — `G.noteHunt(x, y)` stamps the tile

@@ -31,14 +31,14 @@
                                says why and offers nothing.
      A UNIT IN HAND STILL     the tap contract's rule 2: a villager in hand
        TAKES AN ORDER         walks there.
-     ONE STAKE A PATCH        each patch where its station could stand now,
-                               with none of it standing there yet, wears one
-                               stake of the clan's dye (R.claimStakes); none
-                               for a station not yet taught.
+     NOTHING IS PLANTED ON IT  no stake or flag stands on spent ground (build
+                               272 — the operator: "the flag on resources that
+                               have been cleared is not needed"); the tap and
+                               the hover say what it is for.
      THE MOUSE READS IT TOO   the hover note says what the panel says.
 
-   Run after touching: R.spentSoil / _spentDiscs / SPENT / floorAt /
-   claimStakes / drawClaimStakes, Bld.groundUse / stationFor / GROUND_WORDS,
+   Run after touching: R.spentSoil / _spentDiscs / SPENT / floorAt,
+   Bld.groundUse / stationFor / GROUND_WORDS,
    UI.selectGround / groundOffer / groundBuild / handleTap's last branch,
    Feel._groundInfo.
 
@@ -219,16 +219,14 @@ const out = await p.evaluate(() => {
     UI.deselect();
   }
   {
-    // a station not yet taught says so and offers nothing; nor is its ground staked
+    // a station not yet taught says so and offers nothing
     const was = Scenarios.allows;
     Scenarios.allows = k => k !== 'quarry';
     try {
       UI.deselect(); tapAt(ox + 7, oy + 6);
       const t = panelText(), btn = document.querySelector('#panel [data-act="gbuild"]');
       ck('aStationNotYetTaughtSaysSoAndOffersNothing', !btn && /later in the journey/.test(t), t.slice(0, 160));
-      R._stakes = null;
-      ck('andItsGroundWearsNoStake', !R.claimStakes(true).some(s => s.key === 'quarry'), JSON.stringify(R.claimStakes()));
-    } finally { Scenarios.allows = was; R._stakes = null; UI.deselect(); }
+    } finally { Scenarios.allows = was; UI.deselect(); }
   }
   {
     // another tribe's yard: said, and nothing offered
@@ -246,33 +244,31 @@ const out = await p.evaluate(() => {
     setT(x, y, keep);
   }
 
-  /* ---- 3. ONE STAKE A PATCH ---- */
+  /* ---- 3. NOTHING IS PLANTED ON IT (build 272) ----
+     The claim stake stood on each patch whose station could be raised now, so
+     whether the station can be raised is what would put one there. The frame
+     over the arena's felled grove and broken rock is drawn twice at a frozen
+     clock, once with every station offered and once with none: nothing may
+     differ. (Build 259-271's stake drew 270 pixels between the two.) */
   {
-    R._stakes = null;
-    const inArena = s => s.x >= ox && s.x < ox + AW && s.y >= oy && s.y < oy + AH;
-    // the farm now stands on the stand: its patch is spoken for; the felled grove and the broken rock are not
-    let st = R.claimStakes(true).filter(inArena);
-    const keys = st.map(s => s.key).sort();
-    ck('eachPatchItsStationCouldStandOnWearsOneStake', keys.join() === 'lumber,quarry', JSON.stringify(st));
-    // a second patch of picked soil, apart from the farm: one stake more
-    setT(ox + 7, oy + 1, T.BARREN); R.drawTileAt(ox + 7, oy + 1);
-    R._stakes = null; st = R.claimStakes(true).filter(inArena);
-    ck('andAPatchWhoseStationStandsBesideItWearsNone', st.filter(s => s.key === 'farm').length === 1 && st.some(s => s.key === 'farm' && s.x === ox + 7 && s.y === oy + 1), JSON.stringify(st));
-    // the stake is drawn where it stands, and nowhere else
-    const s0 = st.find(s => s.key === 'quarry');
+    const s0 = { x: ox + 7, y: oy + 6 };
     R.cam.z = 1.5; R.centerOn(s0.x + 0.5, s0.y + 0.5);
     const c = document.getElementById('c'), g2 = c.getContext('2d');
-    const nw = performance.now; performance.now = () => 5e6;
+    const nw = performance.now, offer = UI.groundOffer;
+    performance.now = () => 5e6;
     let a, b2;
-    try { R.draw(0); a = g2.getImageData(0, 0, c.width, c.height).data; const real = R.drawClaimStakes; R.drawClaimStakes = () => {}; try { R.draw(0); } finally { R.drawClaimStakes = real; } b2 = g2.getImageData(0, 0, c.width, c.height).data; }
-    finally { performance.now = nw; }
-    let n = 0, far = 0; const dpr = c.width / c.clientWidth, z = R.cam.z;
-    const at = R.claimStakes().map(s => ({ x: ((s.x + 0.5) * TL - R.cam.x) * z * dpr, y: ((s.y + 0.5) * TL - R.cam.y) * z * dpr }));
-    for (let k = 0; k < a.length; k += 4) if (a[k] !== b2[k] || a[k + 1] !== b2[k + 1] || a[k + 2] !== b2[k + 2]) {
-      n++; const px = (k / 4) % c.width, py = ((k / 4) / c.width) | 0;
-      if (!at.some(q => Math.abs(px - q.x) <= TL * z * dpr && Math.abs(py - q.y) <= TL * z * dpr)) far++;
-    }
-    ck('andTheStakeIsDrawnOnItsPatchAndNowhereElse', n > 30 && far === 0, `${n} pixels drawn, ${far} away from its tile`);
+    // (the old painter kept its list for a while: forget it before each frame,
+    // or both frames wear the first one's stakes and the probe sees nothing)
+    const fresh = () => { R._stakes = null; R._stakeJob = null; R._stakeAt = -1e9; };
+    try {
+      UI.groundOffer = () => ({ ok: true });
+      fresh(); R.draw(0); R.draw(0); a = g2.getImageData(0, 0, c.width, c.height).data;
+      UI.groundOffer = () => ({ ok: false, why: 'no' });
+      fresh(); R.draw(0); R.draw(0); b2 = g2.getImageData(0, 0, c.width, c.height).data;
+    } finally { performance.now = nw; UI.groundOffer = offer; fresh(); }
+    let n = 0;
+    for (let k = 0; k < a.length; k += 4) if (a[k] !== b2[k] || a[k + 1] !== b2[k + 1] || a[k + 2] !== b2[k + 2]) n++;
+    ck('nothingIsPlantedOnSpentGround', n === 0 && typeof R.drawClaimStakes === 'undefined' && typeof R.claimStakes === 'undefined', `${n} pixels differ; stake painter ${typeof R.drawClaimStakes}`);
   }
 
   /* ---- 4. THE MOUSE READS IT TOO ---- */
