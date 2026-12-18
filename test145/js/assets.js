@@ -830,7 +830,7 @@ const Assets = {
   BROAD: { dome: 1, wide: 1, tall: 1, lobed: 1, lean: 1, birch: 1, oak: 1, round: 1 },
   NEEDLE: { conifer: 1, fir: 1 },
   trees: {}, treesRev: 0,
-  treeUrl(style, size, letter) { return (/^(dome|conifer|wide|tall|lobed|lean|birch|fir|bush|fern|fernd|sapling|bloom|fallen|shroom|dead|rock|snag|krumm|wither|juniper|thorn|dryg)$/.test(style) ? 'test145/' : '') + this.TREES_DIR + style + '-' + size + '-' + letter + '.png?v=' + (CFG.ART_V || 1); },
+  treeUrl(style, size, letter) { return (/^(dome|conifer|wide|tall|lobed|lean|birch|fir|bush|fern|fernd|sapling|bloom|fallen|shroom|dead|rock|snag|krumm|wither|juniper|thorn|dryg)$/.test(style) ? 'test145/' : '') + this.TREES_DIR + style + '-' + size + '-' + letter + '.png?v=' + (this.UNDER[style] ? '275w6' : CFG.ART_V || 1); },
   _tryTrees() {
     for (const style of this.TREE_STYLES) for (const size of (this.TREE_SIZES[style] || ['s']))
       this._tryTreePiece(style, size, 0);
@@ -1084,6 +1084,7 @@ const Assets = {
       // WHICH PIECE this is and whether it is the mirror: the dry summer burns
       // every tree as ITSELF (R.drawBurningWood reads 'burn-' + _cfName)
       if (letter) { c._cfName = key + '-' + letter; c._cfFlip = flip; }
+      if (letter && typeof HearthTrees !== 'undefined') HearthTrees.keepFootprint(c);
       const g = c.getContext('2d');
       g.imageSmoothingEnabled = false;
       if (flip) { g.translate(img.width, 0); g.scale(-1, 1); }

@@ -10058,7 +10058,7 @@ const R = {
      killing ground is not a row of identical deer. Under it a small HARD
      contact shadow, cut in whole world pixels from the frame's own opaque
      extent (never a soft ellipse — every other mark on the ground is
-     drawn in hard steps), and on fresh meat a small dark stain; the bones
+     drawn in hard steps), and on fresh meat a red pool with a drying edge; the bones
      lie on bare ground. */
   _carcassFoot: new WeakMap(),
   carcassFoot(fr) {
@@ -10076,7 +10076,7 @@ const R = {
     this._carcassFoot.set(fr, m);
     return m;
   },
-  drawCarcass(g, c, art) {
+  drawCarcass(g, c, art, fall = null) {
     const TL = CFG.TILE, st = this.carcassStage(c), fr = Wildlife.has(c.kind) ? Wildlife.body(c,st) : art[st];
     if (!fr) return;
     const B = (Assets.UNIT_BOX && Assets.UNIT_BOX[c.kind]) || TL, F = fr.width, k = B / F;
@@ -10093,8 +10093,16 @@ const R = {
         if (w > 0) g.fillRect(Math.round(ex - w), Math.round(ey + dy), 2 * w, 1);
       }
     };
-    if (st < 2) ell(cx + (flip ? 2 : -2), cy + 1, rx * (st ? 0.7 : 0.85), ry * 1.3, st ? 'rgba(70,16,12,0.34)' : 'rgba(92,20,14,0.36)');
-    ell(cx, cy, rx, ry, 'rgba(18,14,8,0.30)');
+    // Lay the shadow first. The stain spreads beneath the falling body
+    // and remains tied to its actual foot, even when a bear rolls over.
+    const progress = fall ? Math.min(1, (fall.t - .32) / .35) : 1;
+    if (progress <= 0) return;
+    ell(cx, cy, rx, ry * .8, 'rgba(18,14,8,' + .24 * progress + ')');
+    if (st < 2 && Wildlife.has(c.kind) && (!window.BattleFX || (BattleFX.ON && !BattleFX.wetAt(c.x,c.y)))) {
+      const seed = Math.imul(Math.floor(c.x * 97), 31) ^ Math.floor(c.y * 113);
+      Wildlife.blood(g, c.kind, cx, cy, seed, st === 1, progress);
+    }
+    if (fall) return;
     if (flip) {
       g.save(); g.translate(x0 + B, y0); g.scale(-1, 1);
       g.drawImage(fr, 0, 0, B, B); g.restore();
@@ -18061,7 +18069,11 @@ const R = {
       for (const c of S.corpses) {
         if (!this.rememberedAt(MapGen.idx(c.x | 0, c.y | 0))) continue;
         // a beast still going over where it fell: the carcass waits for it (js/battlefx.js)
-        if (window.BattleFX && BattleFX.falls.length && BattleFX.falling(c.x, c.y)) continue;
+        const fall = window.BattleFX && BattleFX.falls.length && BattleFX.fallAt(c.x, c.y);
+        if (fall) {
+          if (Wildlife.has(c.kind) && fall.t > .32) this.drawCarcass(g, c, null, fall);
+          continue;
+        }
         // the drawn carcass (W12) when its strip has landed; the procedural
         // one cut from the cast is the fallback
         const art = window.Assets && Assets.carcass && Assets.carcass[c.kind];

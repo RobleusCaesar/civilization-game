@@ -388,8 +388,9 @@ const BattleFX = {
   // a death the world takes back (a villager the Woadkin carry off is no body)
   forget(id) { this.bodies = this.bodies.filter(b => b.seed !== id); },
   // a wild fall still playing over this spot: the carcass waits for it
-  falling(x, y) {
-    for (const f of this.falls) if (Math.abs(f.x - x) < 0.01 && Math.abs(f.y - y) < 0.01) return true;
+  falling(x, y) { return !!this.fallAt(x, y); },
+  fallAt(x, y) {
+    for (const f of this.falls) if (Math.abs(f.x - x) < 0.01 && Math.abs(f.y - y) < 0.01) return f;
     return false;
   },
   /* the procedural fall for a kind with no `die` strip: cut from its own
@@ -625,7 +626,7 @@ const BattleFX = {
         if (!this.seen(at.x, at.y) || this.wetAt(at.x, at.y) || this.onBld(at.x, at.y)) continue;
         if (this.stains.length >= this.STAIN_MAX) this.stains.shift();
         this.stains.push({ x: at.x + (this.hash(b.seed, 1) - 0.5) * 0.06, y: at.y, pool: true, r: 0.13 + this.hash(b.seed, 2) * 0.04,
-          t: 0, life: this.BODY_S + this.BODY_FADE_S + 5, seed: b.seed });
+          t: 0, life: this.BODY_S + this.BODY_FADE_S + 5, seed: b.seed, kind: b.kind });
       }
     }
     kill(this.stains, this.STAIN_S);
@@ -760,6 +761,12 @@ const BattleFX = {
         const fade = s.t > life - 3 ? Math.max(0, (life - s.t) / 3) : 1;
         if (s.pool) {
           const grow = Math.min(1, s.t / 1.6);
+          // Tamed and raiding beasts use this temporary body path.
+          if (s.kind && Wildlife.has(s.kind)) {
+            g.globalAlpha = fade;
+            Wildlife.blood(g, s.kind, s.x * TL, s.y * TL, s.seed, false, Math.min(1,s.t/.58));
+            continue;
+          }
           const img = this.poolArt(s.seed);
           const w = img.width / 2 * (s.r / 0.2) * (0.45 + 0.55 * grow), h = img.height / 2 * (s.r / 0.2) * (0.45 + 0.55 * grow);
           g.globalAlpha = 0.78 * fade;

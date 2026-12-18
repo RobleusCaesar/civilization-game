@@ -308,5 +308,70 @@ const Wildlife = (() => {
     const m=remains.get(c), k=(Math.floor(c.x*47)+Math.floor(c.y*31))>>>0;
     return frame(c.kind,m?.face||dirs[k%8],m?.v??k%3,['fresh','picked','bones'][stage],0);
   }
-  return {has,frame,sheet,current,fall,remember,body};
+  // A small stepped pool with an uneven leading edge and a couple of
+  // detached drops. Only the fresh surface catches the light.
+  const pools = [
+    [
+      '      11111',
+      '  111122222111',
+      ' 123333222232211  2',
+      ' 1344433332333321',
+      '  123333333343321',
+      '   1112344543211',
+      ' 2    1233321   32',
+      '       11112'
+    ], [
+      '        11111',
+      '   111112322211',
+      '  123333322233321',
+      '  1344333333343321',
+      '   123332233355321',
+      ' 1234454321112321',
+      '  1233321     1  2',
+      '    111    32'
+    ], [
+      '    1111',
+      '  1122321111    2',
+      '  12333323332111',
+      ' 1234433332333321',
+      '  123333323344321',
+      '  12454332332111',
+      '   123321  21   32',
+      ' 3   11'
+    ]
+  ];
+  const stains = new Map();
+  const spreadWidths = { bear:23, cow:18, boar:16, wolf:14, deer:16 };
+  function blood(g, kind, x, y, seed, dry, growth=1) {
+    if (growth <= 0) return;
+    const v = (seed >>> 0) % 6;
+    const key = v + (dry ? 6 : 0);
+    let mark = stains.get(key);
+    if (!mark) {
+      const shades = dry
+        ? [null,'#411a20','#5f1c1c','#752323','#892e24','#96412b']
+        : [null,'#511421','#80141c','#ab1820','#c72c2b','#fa7154'];
+      mark = document.createElement('canvas');
+      mark.width = 20; mark.height = 8;
+      const ctx = mark.getContext('2d');
+      pools[v % 3].forEach((row, j) => {
+        for (let i=0; i<row.length; i++) {
+          if (row[i] === ' ') continue;
+          ctx.fillStyle = shades[row[i]];
+          ctx.fillRect(v < 3 ? i : 19 - i, j, 1, 1);
+        }
+      });
+      stains.set(key, mark);
+    }
+    const spread = (.23 + .77 * ease(growth)) * (dry ? .82 : 1);
+    const w = round(spreadWidths[kind] * spread);
+    const h = round((kind==='bear' ? 10 : 8) * spread);
+    const dx = v < 3 ? -1 : 1;
+    g.save();
+    g.imageSmoothingEnabled = false;
+    g.globalAlpha *= (dry ? .82 : .98) * min(1, growth * 3);
+    g.drawImage(mark, round(x + dx * w * .1 - w / 2), round(y - h * .50), w, h);
+    g.restore();
+  }
+  return {has,frame,sheet,current,fall,remember,body,blood};
 })();
