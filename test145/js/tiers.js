@@ -2596,9 +2596,24 @@ const Tiers = {
     return out.length ? out : null;
   },
   _cragBack(arr, sw) { if (sw) for (const j of sw) arr[j] = T.MOUNTAIN; },
+  /* THE TERRACES IN VIEW FIRST (build 277, R.tickBake): while a sliced bake runs, a cliff tile (a busy
+     tile with two levels in it) outside `_defer` — the opening view and DEFER_M tiles round it — is left
+     for later; deferDone hands the list to R.queueTiers. Its own tone-only neighbours still paint. */
+  DEFER_M: 2,
+  deferFrom(v) {
+    const M = this.DEFER_M;
+    this._defer = { x0: Math.floor(v.x0) - M, y0: Math.floor(v.y0) - M, x1: Math.ceil(v.x1) + M, y1: Math.ceil(v.y1) + M };
+    this._later = [];
+  },
+  deferDone() { const L = this._later; this._defer = null; this._later = null; return L; },
   paint(g, tx, ty) {
     if (!S || !S.map || !S.map.tiered || !S.map.elev) return;
     if (!MapGen.onBoard(tx, ty)) return;
+    const d = this._defer;
+    if (d && (tx < d.x0 || tx > d.x1 || ty < d.y0 || ty > d.y1)) {
+      const pp = this._prep(), code = pp && pp.need[ty * CFG.W + tx];
+      if (code && pp.busy[ty * CFG.W + tx] && (code >> 4) !== (code & 15)) { this._later.push([tx, ty]); return; }
+    }
     const arr = S.map.seenTerrain || S.map.terrain, sw = this._cragSwap(arr);
     try { this._paint(g, tx, ty); } finally { this._cragBack(arr, sw); }
   },

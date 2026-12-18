@@ -6976,6 +6976,8 @@ const R = {
     this._bake = null; this._bakeDue = false;    // a full bake supersedes any plan
     this.holdBake = false;                       // …and any hold: this world is baked now
     this._repaintQ = null;                       // …and any queued repaint tail with it
+    this._tierQ = null;                          // …and every terrace, painted in place now
+    if (typeof Tiers !== 'undefined' && Tiers.deferDone) Tiers.deferDone();
     for (const step of this._bakeSteps()) step();
   },
   /* THE BENCH'S RE-DERIVE (js/dev.js, the ?dev=1 Land bench — LAND_REFRESH.md
@@ -7016,6 +7018,14 @@ const R = {
     if (!this._bake) {
       if (!this._bakeDue || this.holdBake) return false;
       this._bakeDue = false;
+      /* (build 277) THE TERRACES IN VIEW FIRST (operator, on the smoothness gate's hold: "Very few
+         terraces appear in the first screen, can you restructure the load so only terraces in view
+         get painted first, the rest outside the field of view are painted second"): a sliced bake —
+         a founded world's, behind the plaque — paints only the cliff tiles round the opening view
+         (Tiers.deferFrom); the rest wait in R._tierQ and are painted after the world opens, nearest
+         the view first, a few a frame (tickRepaint), each its own square through the exact repaint */
+      this._tierQ = null;
+      if (typeof Tiers !== 'undefined' && Tiers.deferFrom && S && S.map && S.map.tiered) Tiers.deferFrom(this.viewTiles());
       this._bake = { steps: this._bakeSteps(), i: 0 };
     }
     const b = this._bake, t0 = performance.now();
@@ -7023,8 +7033,47 @@ const R = {
       b.steps[b.i++]();
       if (performance.now() - t0 >= budgetMs) break;
     }
-    if (b.i >= b.steps.length) { this._bake = null; return false; }
+    if (b.i >= b.steps.length) {
+      this._bake = null;
+      const later = typeof Tiers !== 'undefined' && Tiers.deferDone ? Tiers.deferDone() : null;
+      if (later && later.length) this.queueTiers(later);
+      return false;
+    }
     return true;
+  },
+  // the cliff tiles a sliced bake left for later, nearest the view first
+  queueTiers(list) {
+    const v = this.viewTiles(), cx = (v.x0 + v.x1) / 2, cy = (v.y0 + v.y1) / 2;
+    list.sort((a, b) => ((a[0] - cx) ** 2 + (a[1] - cy) ** 2) - ((b[0] - cx) ** 2 + (b[1] - cy) ** 2));
+    this._tierQ = (this._tierQ || []).concat(list);
+    this._tierT0 = performance.now(); this._tierLast = 0;
+  },
+  /* THE OPENING IS LEFT TO THE OPENING (the gate's frame time while a world opens): the queued
+     terraces wait TIER_WAIT_MS, then go one every TIER_PACE_MS — and a queued tile the view comes
+     to is painted at once, two a frame at most, so a pan never meets a cliff still unpainted */
+  TIER_WAIT_MS: 6000,
+  TIER_PACE_MS: 150,
+  _tickTiers() {
+    const q = this._tierQ; if (!q || !q.length) { this._tierQ = null; return false; }
+    const now = performance.now(), v = this.viewTiles();
+    let n = 0;
+    for (let i = 0; i < q.length && n < 2; i++) {
+      const x = q[i][0], y = q[i][1];
+      if (x >= v.x0 - 1 && x <= v.x1 + 1 && y >= v.y0 - 1 && y <= v.y1 + 1) { this.drawTilesAt(q.splice(i--, 1), true, true); n++; }
+    }
+    if (!n && q.length && now - (this._tierT0 || 0) >= this.TIER_WAIT_MS && now - (this._tierLast || 0) >= this.TIER_PACE_MS) {
+      this.drawTilesAt([q.shift()], true, true); this._tierLast = now;
+    }
+    if (!q.length) this._tierQ = null;
+    return !!this._tierQ;
+  },
+  _drainTiers() {
+    const q = this._tierQ;
+    if (!q || !q.length) { this._tierQ = null; return false; }
+    const t = q.shift();
+    if (!q.length) this._tierQ = null;
+    this.drawTilesAt([t], true, true);      // its own square: the ground under it never changed
+    return !!this._tierQ;
   },
 
   /* REPAINT A TILE AND ITS RING, GROUND FIRST THEN DECALS. A tile's own look
@@ -7131,19 +7180,23 @@ const R = {
     return !!this._repaintQ;
   },
   tickRepaint(budgetMs) {
-    if (!this._repaintQ || this._groundHold) return false;   // (a falling hall's ground waits — R.groundHeld)
+    if ((!this._repaintQ && !this._tierQ) || this._groundHold) return false;   // (a falling hall's ground waits — R.groundHeld)
+    if (!this.terrainCache) return false;
     const t0 = performance.now();
-    let more = true;
+    let more = !!this._repaintQ;
     while (more && performance.now() - t0 < budgetMs) more = this._drainRepaint(LAND.REPAINT_CHUNK);
-    return more;
+    // the terraces a sliced bake left for later: paced, and at once where the view comes to them
+    if (this._tierQ && !this._repaintQ) this._tickTiers();
+    return more || !!this._tierQ;
   },
   flushRepaint() {
     // drained in the SAME slices the live path uses, so what the contract
     // measures is what the player actually gets
     while (this._drainRepaint(LAND.REPAINT_CHUNK)) { /* to the last tile */ }
+    while (this._drainTiers()) { /* to the last terrace */ }
   },
 
-  drawTilesAt(list, isTail) {
+  drawTilesAt(list, isTail, boxOnly) {
     if (!this.terrainCache || !list || !list.length) return;
     const moved = this.waterDirty();
     const movedH = this.hillsDirty();        // a quarried knot repaints whole
@@ -7176,7 +7229,9 @@ const R = {
     const W = CFG.W, ground = new Set(), deco = new Set();
     for (const [x, y] of list) {
       // …one ring further NORTH where a tall wood stands within two (groundNorth)
-      const GR = this.groundRing(x, y, terr), DR = GR + 1, GN = this.groundNorth(x, y, terr);
+      /* boxOnly (a terrace a sliced bake left for later, R._drainTiers): nothing on the map changed, so
+         only the tile's own square is reset, and what reaches into it from a tile round it is laid again */
+      const GR = boxOnly ? 0 : this.groundRing(x, y, terr), DR = GR + 1, GN = boxOnly ? 0 : this.groundNorth(x, y, terr);
       for (let oy = -DR - GN; oy <= DR; oy++) for (let ox = -DR; ox <= DR; ox++) {
         const nx = x + ox, ny = y + oy;
         if (!MapGen.inB(nx, ny)) continue;
@@ -7526,6 +7581,8 @@ const R = {
     this._gSel = new Map(); this._gSelB = new Map();             // …nor a ring's snap (R.GRING: reused ids start afresh)
     if (window.GoldFX && GoldFX.forget) GoldFX.forget();         // …nor a pop waiting to be drawn (js/goldfx.js)
     this._repaintQ = null;                                       // …nor a half-drained repaint tail
+    this._tierQ = null;                                          // …nor a terrace left for later
+    if (typeof Tiers !== 'undefined' && Tiers.deferDone) Tiers.deferDone();
     // pre-render the full terrain layer once — or mark it due, when the
     // caller has somewhere better to spend the wait (see deferBake)
     this._bakeDue = false; this.holdBake = false;   // a founding starts unheld; Screens holds it when it waits for art
@@ -8922,6 +8979,53 @@ const R = {
       g.save(); g.beginPath(); g.rect(x0, y0, x1 - x0, y1 - y0); g.clip(); lay(g); g.restore();
       return true;
     }
+    /* THROUGH A CLIP SHAPED LIKE HIM (build 276 — the operator: "especially
+       with higher number of units / armies, I see them stutter"). The scratch
+       below cost two scratch canvases, a mask and three canvas-to-canvas
+       copies a man, every frame: with thirty soldiers beside a wood the world
+       pass measured 24-27 ms on a 4x-slowed phone, 5.8 with the wood not laid
+       over them at all. His frame's opaque pixels are row runs (R.runsOf,
+       found when the strip is installed — Assets.setUnitFrames — or once by
+       a read here), and each run becomes a rect in DEVICE pixels, its edges
+       rounded as nearest-neighbour sampling rounds them, so the clip is
+       pixel-aligned and lays the trees exactly where the destination-in mask
+       did; the shadow at his feet is the same ellipse. The trees are then
+       laid on the world itself, inside that clip: 8.1-8.7 ms. A picture that
+       cannot be read (a page from disk without file access) keeps the
+       scratch. */
+    const img = mask.img, rr = img && this.runsOf(img);
+    if (rr) {
+      const a = m.a, d = m.d, e = m.e, f = m.f, cw = g.canvas.width, ch = g.canvas.height;
+      const bx0 = Math.max(0, Math.round(a * x0 + e)), bx1 = Math.min(cw, Math.round(a * x1 + e));
+      const by0 = Math.max(0, Math.round(d * y0 + f)), by1 = Math.min(ch, Math.round(d * y1 + f));
+      if (bx1 <= bx0 || by1 <= by0) return false;
+      const P = new Path2D(), sx = mask.w / rr.w, sy = mask.h / rr.h, off = rr.off, xs = rr.xs;
+      let any = false;
+      for (let y = 0; y < rr.h; y++) {
+        const o0 = off[y], o1 = off[y + 1];
+        if (o0 === o1) continue;
+        const ry0 = Math.round(d * (mask.y + y * sy) + f), ry1 = Math.round(d * (mask.y + (y + 1) * sy) + f);
+        if (ry1 <= ry0 || ry1 <= by0 || ry0 >= by1) continue;
+        for (let k = o0; k < o1; k += 2) {
+          const rx0 = Math.round(a * (mask.x + xs[k] * sx) + e), rx1 = Math.round(a * (mask.x + xs[k + 1] * sx) + e);
+          if (rx1 > rx0) { P.rect(rx0, ry0, rx1 - rx0, ry1 - ry0); any = true; }
+        }
+      }
+      const sh = mask.shadow;
+      if (sh) {
+        const cx = a * sh.x + e, cy = d * sh.y + f, rx = Math.abs(a) * sh.rx, ry = Math.abs(d) * sh.ry;
+        if (rx > 0 && ry > 0) { P.moveTo(cx + rx, cy); P.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); any = true; }
+      }
+      if (!any) return false;
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.beginPath(); g.rect(bx0, by0, bx1 - bx0, by1 - by0); g.clip();
+      g.clip(P);
+      g.setTransform(m);
+      lay(g);
+      g.restore();
+      return true;
+    }
     const cw = g.canvas.width, ch = g.canvas.height;
     const dx0 = Math.max(0, Math.floor(Math.min(m.a * x0, m.a * x1) + m.e)), dx1 = Math.min(cw, Math.ceil(Math.max(m.a * x0, m.a * x1) + m.e));
     const dy0 = Math.max(0, Math.floor(Math.min(m.d * y0, m.d * y1) + m.f)), dy1 = Math.min(ch, Math.ceil(Math.max(m.d * y0, m.d * y1) + m.f));
@@ -8988,8 +9092,49 @@ const R = {
      Asked by the taps (UI.treeTap), the hover and the cursor (js/feel.js);
      a picture's own pixels, as R.unitHit is for a man. */
   _alphaMask: new WeakMap(),
+  /* A PICTURE'S OPAQUE PIXELS AS ROW RUNS (build 276): {w, h, off, xs} —
+     row y's runs are xs[off[y] .. off[y+1]) in [x0, x1) pairs, alpha > 127
+     (_artAlpha's own threshold). A unit frame carries its runs from its
+     install (Assets.setUnitFrames reads the strip once, on a CPU scratch);
+     anything else is read once here. Null where it cannot be read. */
+  runsFrom(d, stride, x0, w, h) {
+    const off = new Uint16Array(h + 1), tmp = [];
+    for (let y = 0; y < h; y++) {
+      off[y] = tmp.length;
+      const row = (y * stride + x0) * 4 + 3;
+      let x = 0;
+      while (x < w) {
+        while (x < w && d[row + x * 4] <= 127) x++;
+        if (x >= w) break;
+        const s = x;
+        while (x < w && d[row + x * 4] > 127) x++;
+        tmp.push(s, x);
+      }
+    }
+    off[h] = tmp.length;
+    return { w, h, off, xs: Int16Array.from(tmp) };
+  },
+  runsOf(img) {
+    if (!img || !img.width || !img.height) return null;
+    if (img._cfRuns !== undefined) return img._cfRuns;
+    let r = null;
+    try {
+      let c = img;
+      if (!img.getContext) { c = document.createElement('canvas'); c.width = img.width; c.height = img.height; c.getContext('2d').drawImage(img, 0, 0); }
+      r = this.runsFrom(c.getContext('2d').getImageData(0, 0, img.width, img.height).data, img.width, 0, img.width, img.height);
+    } catch (e) { r = null; }                         // tainted (a page from disk)
+    try { img._cfRuns = r; } catch (e) {}
+    return r;
+  },
   _artAlpha(c, x, y) {
     if (x < 0 || y < 0 || x >= c.width || y >= c.height) return false;
+    // a unit's frame shares the one read the wood's relay makes of it (runsOf)
+    const rr = c._cfRuns || (c._cfFrame && c._cfRuns === undefined ? this.runsOf(c) : null);
+    if (rr) {                                          // a frame installed with its runs: no read at all
+      const xs = rr.xs, o1 = rr.off[y + 1];
+      for (let k = rr.off[y]; k < o1; k += 2) { if (x < xs[k]) return false; if (x < xs[k + 1]) return true; }
+      return false;
+    }
     let m = this._alphaMask.get(c);
     if (m === undefined) {
       m = null;
@@ -9221,10 +9366,26 @@ const R = {
      back: the rect is copied to a scratch and its alpha raised to the eighth power by laying it on itself three times
      with destination-in (a translucent pixel gone, 0.5 → 0.004; an opaque one untouched). A flat world lays the rect
      as ever, byte for byte. The 9-argument draw: the V4 hook lays its ground only under a whole-cache draw. */
+  _washUnder(sx, sy, sw, sh) {
+    const m = S.map, el = m.elev; if (!el) return false;
+    const pp = typeof Tiers !== 'undefined' && Tiers._prep ? Tiers._prep() : null;
+    const TL = CFG.TILE, W = CFG.W, H = CFG.H, terr = m.seenTerrain || m.terrain;
+    const x0 = Math.max(0, Math.floor(sx / TL)), y0 = Math.max(0, Math.floor(sy / TL));
+    const x1 = Math.min(W - 1, Math.floor((sx + sw - 1) / TL)), y1 = Math.min(H - 1, Math.floor((sy + sh - 1) / TL));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const i = y * W + x;
+      if (el[i] || terr[i] === T.MOUNTAIN || (pp && pp.busy && pp.busy[i])) return true;
+    }
+    return false;
+  },
   relayCache(g, sx, sy, sw, sh) {
     const C = this.terrainCache;
     if (!C || sw <= 0 || sh <= 0) return;
-    if (!(S && S.map && S.map.tiered)) { g.drawImage(C, sx, sy, sw, sh, sx, sy, sw, sh); return; }
+    /* (build 277) only where the terraces' wash lies: on the low ground's open tiles (elevation 0, no
+       cliff near — Tiers._prep's busy tiles) the cache holds nothing of a tier, so it is laid straight
+       back as on a flat world. The relay (five copies of the rect) for every gatherer in view on every
+       terraced world was the smoothness gate's +0.1 ms a frame */
+    if (!(S && S.map && S.map.tiered) || !this._washUnder(sx, sy, sw, sh)) { g.drawImage(C, sx, sy, sw, sh, sx, sy, sw, sh); return; }
     let s = this._relayC;
     if (!s) { s = this._relayC = document.createElement('canvas'); s.width = s.height = 1; this._relayG = s.getContext('2d'); }
     if (s.width < sw || s.height < sh) { s.width = Math.max(s.width, sw); s.height = Math.max(s.height, sh); }
@@ -12232,6 +12393,10 @@ const R = {
       hot: live && st.phase === 'down' ? Math.max(0, 1 - st.t / D.DOWN_S) : 0,
       smoke: D ? D.SMOKE : 1,
     });
+    if (live && Deck.ironShower) {
+      const hit = st.phase === 'down';
+      Deck.ironShower(g, this.cardStarPath(sky), hit ? st.t : st.t / D.FALL_S, hit, this.cam.z * this.dpr);
+    }
     this.cardStarFlash(g, dt, sky);
     if (!live && !sky.trail.length && !sky.shed.length && !sky.debris.length && !sky.smoke.length && sky.flashT == null &&
         !(sky.burnT != null && sky.burnT < this.CARD_STAR.burnS) &&
@@ -16726,7 +16891,8 @@ const R = {
       }
       if (!sited) face = this.AWAY_TO_FRONT[face] || face;
     }
-    const d = ua.dirs[face] || ua.dirs.s;
+    let stripFace = ua.dirs[face] ? face : 's';
+    let d = ua.dirs[stripFace];
     if (!d) return null;
     // the sheet's own pose first; a missing pose borrows sensibly
     // (fight falls to walk — motion — and gather-ish poses to idle)
@@ -16734,6 +16900,20 @@ const R = {
     // a boar's head-down tusk thrust is the same body as its charge)
     let fr = d[pose] || (pose === 'fight' && d.charge) ||
       ((pose === 'fight' || pose === 'charge') ? d.walk : d.idle) || d.walk || d.idle || null;
+    // The shipped lancer and trebuchet art leads its file labels by one
+    // and three octants. Use the actual strip's strike timing, but leave
+    // world heading, hit masks and external sheets on their original keys.
+    if (!raw && fr && fr._shipped && (u.kind === 'lancer' || u.kind === 'trebuchet')) {
+      const offset = u.kind === 'lancer' ? 1 : 3;
+      const source = this.FACE8[(this.FACE8.indexOf(face) + 8 - offset) % 8];
+      const bank = ua.dirs[source];
+      const action = fr === d.walk ? 'walk' : fr === d.idle ? 'idle' : pose;
+      if (bank && bank[action] && bank[action]._shipped) {
+        stripFace = source;
+        d = bank;
+        fr = bank[action];
+      }
+    }
     /* A HULL ON FIRE SAILS ON FIRE (build 167, the operator: "design the
        sprites for fighting and being attacked (fires), and sinking"): a
        warship that has lost HULL_BURN_AT of its timbers shows its own
@@ -16753,7 +16933,7 @@ const R = {
     if (fr && fr === d[pose] && (pose === 'fight' || pose === 'guard') &&
         window.BattleFX && BattleFX.pickStrike) {
       // the facing the strips really came from (a missing facing borrows the south's)
-      const ps = BattleFX.pickStrike(u, d, fr, pose, ua.dirs[face] ? face : 's', this._sheetKey);
+      const ps = BattleFX.pickStrike(u, d, fr, pose, stripFace, this._sheetKey);
       if (ps && ps.fr) { fr = ps.fr; this._strikeK = ps.k; this._strikeWind = !!ps.wind; }
     }
     this._sheetPose = (fr && fr === d.idle) ? 'idle' : pose;   // what actually resolved (for the idle tempo)

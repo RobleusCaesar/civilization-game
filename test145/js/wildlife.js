@@ -58,7 +58,9 @@ const Wildlife = (() => {
     const lunge=attack*(bear?4:2.2);
     const base=blend(H+(bear?1.8:deer?.7:1.2)+bounce-run*weight,W*.87+1,drop)+flop*1.25;
     const inked=F*F;
-    depth.fill(-999,0,inked);rgb.fill(0,0,inked);
+    // The outline samples one row below the last pixel. Clear that row
+    // too so a preceding 96px bear cannot leave ink under a 64px animal.
+    depth.fill(-999,0,inked);rgb.fill(0,0,inked+F);
     // Ray/ellipsoid front intersection in the projected local basis.
     // Each part gets six hand-picked tones with tiny broken highlight bands.
     function part(a,b,h,rx,ry,rz,ramp,light=0){

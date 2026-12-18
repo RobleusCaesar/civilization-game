@@ -39,6 +39,21 @@
    only the atlas manifest is gone. */
 
 const Assets = {
+  // The preview has a fixed set of optional artwork. In the workbench
+  // (or a loose file checkout), keep discovering drop-ins by filename.
+  // tests/village-art.mjs checks these limits against both art roots.
+  probeArt: typeof location === 'undefined' || location.protocol === 'file:' ||
+    /[?&](dev|probeArt)=1(?:&|$)/.test(location.search),
+  treeCounts: {
+    'dome-xs': 5, 'dome-s': 5, 'dome-l': 5, 'dome-xl': 3,
+    'conifer-xs': 3, 'conifer-s': 3, 'conifer-l': 4, 'conifer-xl': 4,
+    'wide-l': 3, 'tall-l': 3, 'lobed-l': 2, 'lean-l': 2, 'birch-l': 3, 'fir-l': 2,
+    'orchard-s': 12, 'orchard-l': 12, 'berry-s': 12, 'stone-s': 6, 'stone-l': 12, 'gold-l': 12,
+    'snag-l': 4, 'krumm-l': 4, 'wither-l': 4, 'juniper-s': 4, 'thorn-s': 4, 'dryg-s': 4,
+    'bush-s': 3, 'fern-s': 2, 'fernd-s': 3, 'sapling-s': 3, 'bloom-s': 3,
+    'fallen-s': 4, 'shroom-s': 5, 'dead-s': 2, 'rock-s': 4,
+  },
+  mountainCounts: { peak: 16, hill: 11, saddle: 0, roll: 0, foot: 0 },
   ready: false,      // init has kicked off (loads resolve in the background)
   loaded: {},        // slot key -> true where an image replaced procedural art
   failed: [],        // kept for diagnostics symmetry (a missing PNG is EXPECTED, never recorded)
@@ -122,6 +137,7 @@ const Assets = {
   campPropUrl(tribe, i) { return this.ART_DIR + this.campPropName(tribe, i) + '?v=' + (CFG.ART_V || 1); },
   campProps: {},               // tribe -> { [1..4]: img }
   _tryLoadCampProp(tribe, i) {
+    if (!this.probeArt) { this.art[this.campPropSlotKey(tribe, i)] = null; return; }
     const img = new Image();
     const k = this.campPropSlotKey(tribe, i);
     img.onload = () => {
@@ -167,7 +183,7 @@ const Assets = {
     const k = this.wonderSlotKey(key);
     img.onload = async () => {
       let meta = null;
-      if (location.protocol !== 'file:') try {
+      if (this.probeArt && location.protocol !== 'file:') try {
         const r = await fetch(this.ART_DIR + k + '.json?v=' + (CFG.ART_V || 1));
         if (r.ok) meta = await r.json();
       } catch (e) { /* no sidecar — defaults */ }
@@ -253,7 +269,7 @@ const Assets = {
   },
   // the canonical filename — ALWAYS lowercase; Pages serves case-sensitively
   originName(motif) { return 'origin-' + String(motif).toLowerCase() + '.png'; },
-  originUrl(motif) { return this.ORIGIN_DIR + this.originName(motif) + '?v=' + (CFG.ART_V || 1); },
+  originUrl(motif) { return (motif === 'bond' ? 'test145/' : '') + this.ORIGIN_DIR + this.originName(motif) + '?v=' + (CFG.ART_V || 1); },
   _origin: {},          // motif -> 'loading' | 'ok' | 'fail' (asked-for icons only)
   originState(motif) { return this._origin[motif]; },
   wantOrigins(motifs) {
@@ -319,7 +335,11 @@ const Assets = {
     if (n > this.ENDGAME_MAX) { if (onEnd) onEnd(); return; }
     const img = new Image();
     img.onload = () => { this.setEndgameArt(outcome, mode, img); this._tryEndgame(outcome, mode, n + 1, onEnd); };
-    img.onerror = () => { if (onEnd) onEnd(); /* no more pictures in this bucket — the ones already found still stand */ };
+    img.onerror = () => {
+      // The shipped hard defeat gallery starts at 2.png.
+      if (outcome === 'loss' && mode === 'hard' && n === 1) this._tryEndgame(outcome, mode, 2, onEnd);
+      else if (onEnd) onEnd();
+    };
     try { img.fetchPriority = 'low'; } catch (e) {}
     img.src = this.endgameUrl(outcome, mode, n);
   },
@@ -501,6 +521,7 @@ const Assets = {
   fishArt: [],                    // [variant] -> [frame canvases…]
   fishUrl(n) { return this.FISH_DIR + 'fish-' + n + '.png?v=' + (CFG.ART_V || 1); },
   _tryFish(n) {
+    if (!this.probeArt && n > 2) return;
     if (n > this.FISH_MAX) return;
     const img = new Image();
     img.onload = () => { if (this.setFishArt(n, img)) this._tryFish(n + 1); };
@@ -876,6 +897,7 @@ const Assets = {
   mtnKitUrl(kind, letter) { return this.MTN_KIT_DIR + kind + '-' + letter + '.png?v=' + (CFG.ART_V || 1); },
   _tryMtnKit() { for (const kind of this.MTN_KIT_KINDS) this._tryMtnPiece(kind, 0); },
   _tryMtnPiece(kind, li) {
+    if (!this.probeArt && li >= this.mountainCounts[kind]) return;
     if (li >= 16) return;                         // letters a..p; the cascade stops at the first 404
     const img = new Image();
     const stem = kind + '-' + String.fromCharCode(97 + li);
@@ -1048,6 +1070,7 @@ const Assets = {
   mtnKitReady() { return !!(this.mtnKit.peak && this.mtnKit.peak.length); },
 
   _tryTreePiece(style, size, li) {
+    if (!this.probeArt && li >= this.treeCounts[style + '-' + size]) return;
     if (li >= 18) return;                         // letters a..r, the cascade stops at the first 404
     const img = new Image();
     this.pendingTrees++;
@@ -1624,6 +1647,7 @@ const Assets = {
     catch (e) { return null; }                         // tainted (file://) — the frames keep the key colours
     this._swapTunic(d.data, tunic);
     g.putImageData(d, 0, 0);
+    this._dyePx = d.data;                              // setUnitFrames reads each frame's runs from it
     return c;
   },
   /* fetch one faction's tier art: NEUTRAL files on disk
@@ -1859,6 +1883,7 @@ const Assets = {
      (a retry), not at its tail. */
   _stripLive: {},
   _stripLoad(key, dir, pose, url, tunic, late, retry, front) {
+    if (!this.probeArt && key === 'cow' && pose === 'idle') return;
     const a = this.unitArt[key];
     if (a && a.dirs[dir] && a.dirs[dir][pose]) return;
     const id = key + '|' + dir + '|' + pose, live = this._stripLive[id];
@@ -2160,12 +2185,28 @@ const Assets = {
     // villager variants bake their faction's tunic at install — once,
     // here, and never again (the recolor-exactly-once rule) — on the whole
     // strip before it is cut, so the dye costs one read, not one per frame
+    this._dyePx = null;
     const src = (tunic && this._dyeStrip(img, tunic)) || img;
-    const frames = [];
+    /* EACH FRAME KNOWS ITS OPAQUE PIXELS (build 276): its row runs, from the
+       one read of the strip the dye already made (or one read of an undyed
+       strip on the CPU scratch), so the tall wood laid over a man and the
+       cover he is drawn with never read a frame back from its canvas — a
+       readback per new frame was a spike every time an army turned or
+       struck (R.runsOf, R._layThrough) */
+    /* An UNDYED strip (a beast, a hull, a war band) is read only when one of
+       its frames is first laid under the wood, that frame alone (R.runsOf,
+       `_cfFrame`): read at install it doubled the cost of the background
+       tier's every beast and hull in the journey's first minute, for frames
+       most never stand behind a tree in */
+    const px = this._dyePx;
+    this._dyePx = null;
+    const frames = [], lazy = !px;
     for (let i = 0; i < n; i++) {
       const c = document.createElement('canvas');
       c.width = fh; c.height = fh;
       c.getContext('2d').drawImage(src, i * fh, 0, fh, fh, 0, 0, fh, fh);
+      if (px && typeof R !== 'undefined' && R.runsFrom) c._cfRuns = R.runsFrom(px, img.width, i * fh, fh, fh);
+      else if (lazy) c._cfFrame = true;
       frames.push(c);
     }
     const ua = this.unitArt[kind] || (this.unitArt[kind] = { dirs: {} });
@@ -2352,6 +2393,7 @@ const Assets = {
     return out;
   },
   _tryStage(owner, n) {
+    if (!this.probeArt && /^dock-l/.test(owner)) return; // shore-specific DockWorks art
     const m = String(owner).match(/^(.*)-l(\d+)$/);
     if (!m) return;
     const img = new Image();
@@ -2734,9 +2776,12 @@ const Assets = {
        trees and the mountain kit, then the buildings, then everything else
        the bake composes with; the wild beasts (the LATE tier) only once the
        world's art has settled, so they never stand in front of it. */
-    for (const k of Object.keys(T)) if (T[k] !== T.CLIFF && T[k] !== T.RAMP) this._tryTerrain(T[k], 1);   // the terraces draw themselves (js/tiers.js)
-    for (const tName of this.COVER_CATALOG)
-      for (const slot of this.COVER_SLOTS) this._tryCover(tName, slot, 1);
+    // TerrainX and the procedural sward provide all the ground in this build.
+    if (this.probeArt) {
+      for (const k of Object.keys(T)) if (T[k] !== T.CLIFF && T[k] !== T.RAMP) this._tryTerrain(T[k], 1);
+      for (const tName of this.COVER_CATALOG)
+        for (const slot of this.COVER_SLOTS) this._tryCover(tName, slot, 1);
+    }
     this._tryFish(1);
     this._tryWaterFx();
     this._tryTrees();
@@ -2786,8 +2831,10 @@ const Assets = {
      behind it. A run that ends before the gallery is in still gets
      whichever pictures had arrived (endgameImgs). Idempotent. */
   _galleryStarted: false,
+  // Deck games draw their own rewards. Skip the unused victory and defeat galleries.
   startEndgameArt() {
     if (this._galleryStarted) return;
+    if (window.Deck && typeof Deck.on === 'function' && Deck.on()) return;
     this._galleryStarted = true;
     const buckets = [];
     for (const outcome of this.ENDGAME_OUTCOMES) for (const mode of this.endgameModes()) buckets.push([outcome, mode]);
@@ -2828,13 +2875,14 @@ const Assets = {
   },
 
   _tryLoad(id, lv) {
+    if (!this.probeArt && id === 'dock') { this.art[this.slotKey(id, lv)] = null; return; }
     const img = new Image();
     img.onload = async () => {
       // the sidecar is fetched only for art that actually exists — and only
       // over http(s): on file:// the Fetch API rejects the scheme outright
       // (and logs a console error per attempt), so defaults apply there
       let meta = null;
-      if (location.protocol !== 'file:') try {
+      if (this.probeArt && location.protocol !== 'file:') try {
         const r = await fetch(this.ART_DIR + this.slotKey(id, lv) + '.json?v=' + (CFG.ART_V || 1));
         if (r.ok) meta = await r.json();
       } catch (e) { /* no sidecar — defaults */ }

@@ -230,6 +230,13 @@ const HearthTrees = (() => {
       const i=(y*w+x)*4;
       if(!a[i+3]&&(a[i+3-w*4]||a[i-1]))dot(x,y,0);
     }
+    // A narrow young spruce shows just the heartwood and two root tips
+    // below the skirt. The taller pines keep their full root flare.
+    if (pine && w <= 21 && h <= 29) {
+      const from = (h-1)*w*4;
+      a.fill(0, from);
+      for (let dx=-2; dx<=2; dx++) dot(mx+dx, h-1, [0,4,3,1,0][dx+2], 7);
+    }
     g.putImageData(img,0,0);
     return c;
   }
