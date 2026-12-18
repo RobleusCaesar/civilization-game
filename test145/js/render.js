@@ -6608,132 +6608,11 @@ const R = {
       out.push({ x: (x + 1) * N + (this._ewH(x, y, 53) - 0.5) * 8, y: (y + 1) * N + (this._ewH(x, y, 54) - 0.5) * 8, r: 11 + this._ewH(x, y, 55) * 4 });
     return out;
   },
-  /* THE CLAIM STAKE (build 259 — the operator: "We may also want to give a
-     slight nod visually that they're buildable"). On each patch of spent
-     ground — a picked stand, a felled grove, broken rock — where the player
-     could raise its station NOW (UI.groundOffer: the station taught, its
-     hall's storey, the ground not another tribe's yard) and none of that
-     station stands at the patch yet, one wooden peg is driven in with a strip
-     of the clan's own dye tied to it, stirring in the wind. In-world, it is
-     the marker a clan drives into ground it means to work — the work site's
-     own stakes — so it reads as "ours to build on", and a tap on the patch
-     says what (UI.selectGround). One a patch, on its tile nearest the
-     patch's middle that the station may stand on. The patches are found off
-     the player's MEMORY of the ground (seenTerrain, explored) and kept for
-     STAKE.MS or until the block grid moves; a picture only — no S write, no
-     RNG, clipped to the board with the building pass, still under reduced
-     motion. A killing ground's carcass is its own mark. */
-  STAKE: { MS: 900, MAX_TRY: 4, BUDGET: 0.4 },
-  _stakes: null, _stakeAt: -1e9, _stakeGen: -1, _stakeS: null, _stakeJob: null,
-  /* the stakes as last worked out — the scan is a job stepped a sliver a frame
-     (_stakeTick, STAKE.BUDGET ms): on a well-worked map it is a few ms of
-     flooding and placement checks, which in one frame is a hitch on a phone.
-     `sync` (the contract) runs a fresh one to the end and answers it. */
-  claimStakes(sync) {
-    if (sync) {
-      const job = this._stakeSteps(); let r;
-      do { r = job.next(); } while (!r.done);
-      this._stakes = r.value; this._stakeS = S; this._stakeGen = Bld._blockGen; this._stakeAt = performance.now(); this._stakeJob = null;
-    }
-    return (this._stakeS === S && this._stakes) || [];
-  },
-  _stakeTick() {
-    const now = performance.now();
-    if (this._stakeS !== S) { this._stakeS = S; this._stakes = null; this._stakeJob = null; this._stakeAt = -1e9; }
-    if (!this._stakeJob) {
-      if (this._stakes && now - this._stakeAt < this.STAKE.MS && this._stakeGen === Bld._blockGen) return;
-      this._stakeAt = now; this._stakeGen = Bld._blockGen; this._stakeJob = this._stakeSteps();
-    }
-    const end = now + this.STAKE.BUDGET;
-    try {
-      do { const r = this._stakeJob.next(); if (r.done) { this._stakes = r.value; this._stakeJob = null; break; } } while (performance.now() < end);
-    } catch (e) { this._stakeJob = null; this._stakes = this._stakes || []; }
-  },
-  *_stakeSteps() {
-    const out = [];
-    try {
-      if (!S || !S.map || !S.map.explored || typeof UI === 'undefined' || !UI.groundOffer || !Bld.stationFor) return out;
-      const W = CFG.W, H = CFG.H, terr = S.map.seenTerrain || S.map.terrain, ex = S.map.explored;
-      const seen = new Uint8Array(W * H), q = [], ok = {};
-      for (let i = 0; i < W * H; i++) {
-        if (i % (W * 16) === 0 && i) yield;                          // a slice of the board at a time
-        const t = terr[i];
-        if (seen[i] || !ex[i] || (t !== T.BARREN && t !== T.STUMPS && t !== T.PEBBLES)) continue;
-        const key = Bld.stationFor(t);
-        if (!key) continue;
-        // the patch: its spent tiles, 4-connected, all of one kind and remembered
-        const tiles = []; q.length = 0; q.push(i); seen[i] = 1;
-        while (q.length) {
-          const k = q.pop(), x = k % W, y = (k / W) | 0; tiles.push(k);
-          for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-            const nx = x + ox, ny = y + oy;
-            if (!MapGen.onBoard(nx, ny)) continue;
-            const nk = ny * W + nx;
-            if (!seen[nk] && ex[nk] && terr[nk] === t) { seen[nk] = 1; q.push(nk); }
-          }
-        }
-        if (ok[key] === false) continue;                             // not taught yet: no patch of its kind is staked
-        // the station already at the patch: no stake (it has said its piece)
-        let has = false;
-        for (const k of tiles) {
-          const x = k % W, y = (k / W) | 0;
-          for (let oy = -1; oy <= 1 && !has; oy++) for (let ox = -1; ox <= 1 && !has; ox++) {
-            const b = Bld.at(x + ox, y + oy);
-            if (b && b.owner === 'P' && b.key === key) has = true;
-          }
-          if (has) break;
-        }
-        if (has) continue;
-        let cx = 0, cy = 0;
-        for (const k of tiles) { cx += k % W; cy += (k / W) | 0; }
-        cx /= tiles.length; cy /= tiles.length;
-        tiles.sort((a, b) => Math.hypot(a % W - cx, ((a / W) | 0) - cy) - Math.hypot(b % W - cx, ((b / W) | 0) - cy) || a - b);
-        for (let n = 0; n < tiles.length && n < this.STAKE.MAX_TRY; n++) {
-          const x = tiles[n] % W, y = (tiles[n] / W) | 0;
-          if (Bld.at(x, y)) continue;
-          const off = UI.groundOffer(key, x, y);
-          if (off.later) { ok[key] = false; break; }
-          if (!off.ok) { yield; continue; }
-          out.push({ x, y, key, h: this._ewH(x, y, 61) });
-          break;
-        }
-        yield;
-      }
-    } catch (e) { /* a stake is a courtesy, never a fault */ }
-    return out;
-  },
-  drawClaimStakes(g, vx0, vy0, vx1, vy1) {
-    this._stakeTick();
-    const list = this.claimStakes();
-    if (!list.length) return;
-    const TL = CFG.TILE, AP = ART.PALETTE;
-    const dye = (Sprites.tunicCol || {})[G.tunicOf ? G.tunicOf('P') : ''] || { body: '#3f6d99', accent: '#2c4e70' };
-    let still = this._stakeStill;
-    if (still == null) { try { still = this._stakeStill = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { still = this._stakeStill = false; } }
-    const t = performance.now() / 1000;
-    const f = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
-    for (const st of list) {
-      if (st.x < vx0 - 1 || st.x > vx1 + 1 || st.y < vy0 - 1 || st.y > vy1 + 1) continue;
-      // the peg: its foot a little below the tile's middle, off to one side by the tile's own hash
-      const px = Math.round(st.x * TL + 11 + st.h * 9), foot = Math.round(st.y * TL + 21);
-      const top = foot - 13;
-      f(px - 1, foot, 5, 1, 'rgba(14,10,4,0.32)');                       // its shadow on the ground
-      f(px + 2, foot - 1, 2, 1, 'rgba(14,10,4,0.22)');
-      f(px, top, 2, 13, AP.ink[1]);                                     // the peg, inked
-      f(px, top + 1, 1, 11, AP.wood[3]);                                // lit west face
-      f(px + 1, top + 1, 1, 11, AP.wood[1]);                            // shaded east face
-      f(px, top, 2, 1, AP.wood[4]);                                     // the cut top
-      f(px - 1, foot - 1, 1, 1, AP.soil[0]); f(px + 2, foot - 1, 1, 1, AP.soil[1]);   // driven into the earth
-      // the strip of dye tied below the top, stirring east in the wind (rows wave in turn)
-      for (let r = 0; r < 4; r++) {
-        const wv = still ? 0 : Math.round(Math.sin(t * 4.2 + st.h * 6.283 + r * 0.85) * 1.1);
-        const len = 5 + wv - (r === 3 ? 1 : 0), dy = r === 3 && wv > 0 ? 1 : 0;
-        f(px + 2, top + 2 + r + dy, len, 1, r === 0 ? dye.accent : dye.body);
-        f(px + 2 + len - 1, top + 2 + r + dy, 1, 1, dye.accent);
-      }
-      f(px + 2, top + 2, 1, 4, AP.ink[1]);                              // the knot at the peg
-    }
-  },
+  /* THE CLAIM STAKE IS GONE (build 272 — the operator, with a phone shot of
+     the peg and its strip of dye beside a felled stand: "the flag on
+     resources that have been cleared is not needed. Remove that little design
+     feature please"). Spent ground says what may stand on it by a tap
+     (UI.selectGround) and the hover note; nothing is planted on it. */
   spentSoil(g, x, y, at) {
     const TL = CFG.TILE, AP = ART.PALETTE, N = TL, bx = x * TL, by = y * TL, C = this.SPENT;
     // every scar that can reach this tile: its own and its spent neighbours'
@@ -18297,8 +18176,6 @@ const R = {
     if (window.Roads && Roads.draw) Roads.draw(g);
     // THE GROUND UNDER A BUILDING (js/footing.js): every building's shadow and yard, before any building
     if (window.Footing && Footing.ground) Footing.ground(g, blds);
-    // a clan's stake on spent ground a station could stand on now (R.drawClaimStakes)
-    this.drawClaimStakes(g, cvx0, cvy0, cvx1, cvy1);
     // the journey's ring round a plain tile (a bush, a tree, a stone): on the ground, behind what grows there
     if (gGuide) for (const r of gGuide.tiles) this.drawGRingTile(g, r, gNow);
     // an order's mark on open ground or a worked tile, behind what grows there (js/feel.js)
