@@ -410,7 +410,7 @@ node tests/moderate-dials.mjs # the retention pass's balance: Moderate's raid ca
 node tests/island-maps.mjs   # the sea is never bulldozed: land-OR-sea reachability, dock-capable coasts on a shared ocean, the island viability floor, per-seat resources+gold
 node tests/amphibious.mjs    # the rival fights across the sea: the sea-only read, TIDEWRACK outranking land plans, the crossing end to end in the real sim, stranded hulls sail home, the coast answers a seen sail
 node tests/tribe-traits.mjs  # each people keeps its home ground (sea=coast, wolf=carved forest alcove, flint=stone, woad=meadow, broken=gold) and its one habit: wolf pack tactics, flint brutes, the Broken's deserter toll, the Woadkin painting, Sea Folk longboat sorties end to end
-node tests/relics.mjs        # the wilderness relics: thirty, ten big, ten medium, ten small, each drawn at its true size on disk; the Twin Kings raise their footprint to mountain (never cutting the map) and the kit leaves them the rock, the aqueduct stands across water or is cut out of a range (a form, never a thirty-first relic), the Lost City's streets are walked and its houses are walls, a man in its south gate walks under the arch; their land painted a slice a frame; a large board hides a big and a small, the smallest one medium; tile data bit-identical on/off but the Kings' raised footprint, seed-deterministic placement with manners, discovery grants once and rides the save, every kind of find pays what it says (goods, people, a herd, a boat, a blessing, a chart, a vision) on one draw (none on a card's roll), the AI stays blind, art asked for only the relics a world hides, 404 art falls back to the placeholder
+node tests/relics.mjs        # the wilderness relics: thirty, ten big, ten medium, ten small, each drawn at its true size on disk; every one walled ground (its land, never its water) but the Lost City's streets and the Gate of Kings' passage, a man under the gate's arch drawn under it, no walled relic cutting off any ground a hand could walk to; the Twin Kings raise their footprint to mountain (never cutting the map) and the kit leaves them the rock, the aqueduct stands across water or is cut out of a range (a form, never a thirty-first relic), the Lost City's streets are walked and its houses are walls, a man in its south gate walks under the arch; their land painted a slice a frame; a large board hides a big and a small, the smallest one medium; tile data bit-identical on/off but the Kings' raised footprint, seed-deterministic placement with manners, discovery grants once and rides the save, every kind of find pays what it says (goods, people, a herd, a boat, a blessing, a chart, a vision) on one draw (none on a card's roll), the AI stays blind, art asked for only the relics a world hides, 404 art falls back to the placeholder
 node tests/variants.mjs      # 16 landform variants: classic byte-identical, every combo×size playable+symmetric, difficulty leans the size, a pinned seed founds that world once, saves carry the world's name
 node tests/animal-art.mjs    # character-class art path: 8-way facing from real displacement (WeakMap, never in a save), strip sheets slice+set playback, per-lookup fallback to the procedural cast; each animal strip holds ITS OWN view (front/rear narrow, profiles wide)
 node tests/archer-art.mjs    # archer line plumbing: military sheet keys {kind}-{p|a}-{tunic} recolored at install, no kind in the boot probe, ranged fight pose vs buildings at reach, deterministic miss overshoot, capped fire-arrow ground strikes
@@ -3212,6 +3212,38 @@ gate's foot, clipped to his picture (`Relics.occlude`, from `R.draw` beside
 `occludeByForts`) — behind the gate his waist and up show over its wall, in
 the passage his legs show in the opening under the lintel. Redraw the city
 and re-measure `fronts` and `walk`.
+
+**EVERY RELIC IS WALLED GROUND; THE GATE OF KINGS IS WALKED THROUGH, AND
+EVERY RELIC HAS ITS LEGEND** (`Relics.isSolid` / `solidTiles` / `_cuts`,
+the kingsgate def's `walk` and `fronts`; tests/relics.mjs — operator, build
+275: "There is one ancient artifact I want you to be able to walk through
+the streets, but otherwise you should have to work around these structures
+like all the other buildings… for this one in particular, you should be able
+to walk under the arch and have the perspective accurate… make them more
+mysterious, interesting and exciting… a little mythology… that may or may
+not be correct"). A relic's LAND tiles take the block grid's code 4 like a
+building's (never its water: a hull's road is decided before buildings), but
+its `walk` tiles: the Lost City's streets and the Gate of Kings' one-column
+passage (`solid: false` would open a relic again). A unit an older save left
+standing on one is slid off by the ground-truth rescue. **SEATED WHERE IT
+CUTS NOTHING OFF**: `_ringArc` vouches cheaply; where it cannot, `_cuts`
+labels the walkable land (4-connected, the pathfinder's own rule) with the
+footprint and without its walls and refuses a site whose ring falls into more
+pieces, or whose streets have no way out; the Twin Kings' raised rock keeps
+the ring rule alone. Every world still hides its relics (40 of 40 measured),
+four in forty deal a different one, placement ~1 ms dearer. **THE GATE** is
+7x2 now: its picture (`relic-7x2-kingsgate-a.png`) is the old one padded
+half a tile each side, so the arch's opening stands on column 3's middle;
+that column is open ground, a road runs north out of the arch as well as
+south, and `fronts` lays the gate's front back over a man whose feet are
+north of its foot (556 of the 633-row picture), its passage cut out
+(`cut`): seen through the arch from behind, under the arch in it, in front
+of it on the rubble. An older save's 6x2 gate takes the new footprint where
+it lay. **THE LORE**: each relic's `flavor` says what stands there, then a
+legend as hearsay ("the hill folk say", "the old songs say" — never the
+narrator's own claim of who built it), then what the find truly holds; 266
+to 456 characters, and the panel on a 390px phone stands 222px tall with the
+longest.
 
 **THE VOTE OFFER IS RETIRED** (build 176 — operator: "146 players saw it, 1
 voted. Remove it"). `js/vote.js`, its tag, `CFG.CARDS.VOTE`, both hooks

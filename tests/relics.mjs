@@ -158,16 +158,21 @@ const out = await p.evaluate(() => {
     S.ai.knownB[MapGen.idx(ptc.x, ptc.y)] = { key: 'tc', level: ptc.level, owner: 'P', x: ptc.x, y: ptc.y, seen: S.day };
     S.ai.posture = 'PUSH';
     const read = AI.assess();
+    /* a relic is walled ground now (build 275), so the AI walks round it as it
+       walks round a house: its ground differs by the relic's own walls and
+       nothing else — no ground beyond them is lost to it */
+    Bld._block = null;
+    const walls = new Set(Relics.solidTiles());
     const reachWith = AI.aiLandReach().slice();
     const ctxWith = JSON.stringify(AI.probeAssault(read));
     const saved = S.relic, saved2 = S.relic2;
-    S.relic = null; S.relic2 = null;
+    S.relic = null; S.relic2 = null; Bld._block = null;
     const reachWithout = AI.aiLandReach().slice();
     const ctxWithout = JSON.stringify(AI.probeAssault(read));
-    S.relic = saved; S.relic2 = saved2;
-    let same = reachWith.length === reachWithout.length;
-    for (let i = 0; same && i < reachWith.length; i++) if (reachWith[i] !== reachWithout[i]) same = false;
-    ck('theAisGroundIsUnchanged', same, 'land reach byte-identical with and without');
+    S.relic = saved; S.relic2 = saved2; Bld._block = null;
+    let same = reachWith.length === reachWithout.length, off = 0;
+    for (let i = 0; same && i < reachWith.length; i++) if (reachWith[i] !== reachWithout[i]) { if (walls.has(i)) off++; else same = false; }
+    ck('theAisGroundIsUnchanged', same, 'land reach the same but the relic\'s own ' + off + ' walled tiles');
     ck('theAisWarReadIsUnchanged', ctxWith === ctxWithout, '');
   }
 
@@ -180,6 +185,21 @@ const out = await p.evaluate(() => {
       G.newGame('rs' + i, i % 2 ? 'hard' : 'moderate', i % 3 ? 'large' : 'xlarge');
       if (!S.relic) { none++; continue; }
       placed++;
+      /* NO WALLED RELIC CUTS THE MAP (build 275): every tile a hand could walk
+         to from the hall's doorstep with the relics gone, it still can, but
+         the relics' own walls */
+      {
+        const walls = new Set(Relics.solidTiles());
+        const doors = Units.homeSteps ? Units.homeSteps('P') : [{ x: S.map.spawns.player.x, y: S.map.spawns.player.y + 2 }];
+        Bld._block = null;
+        const withR = Path.reachFrom(doors, false, 'P');
+        const sv = [S.relic, S.relic2]; S.relic = null; S.relic2 = null; Bld._block = null;
+        const without = Path.reachFrom(doors, false, 'P');
+        S.relic = sv[0]; S.relic2 = sv[1]; Bld._block = null;
+        const inR = (m, i) => m && (m.has ? m.has(i) : m[i]);
+        for (let k = 0; k < CFG.W * CFG.H; k++)
+          if (inR(without, k) && !inR(withR, k) && !walls.has(k)) { bad = bad || `rs${i} a relic cuts the map at ${k % CFG.W},${(k / CFG.W) | 0}`; break; }
+      }
       for (const r of [S.relic, S.relic2]) { if (!r) continue;
       keys[r.key] = (keys[r.key] || 0) + 1;
       const d = Relics.DEFS[r.key];
@@ -443,11 +463,13 @@ const out = await p.evaluate(() => {
         if (!o) walls++;
       }
       ck('theLostCitysStreetsAreWalkedAndItsHousesAreWalls', !wrong.length && walls === d.w * d.h - d.walk.length, wrong.join(' ') || walls + ' walled');
-      // the street runs west to east, and down through the south gate
-      const from = [{ x: spot.x - 1, y: spot.y + 1 }];
+      // the street runs west to east, and down through the south gate (asked from the
+      // street itself: a seat whose ring vouches for nothing is now one no wall of it cuts,
+      // so the ground just past its west end may be a wood)
+      const from = [{ x: spot.x, y: spot.y + 1 }];
       const reach = Path.reachFrom ? Path.reachFrom(from, false, 'P') : null;
       const has = (x, y) => reach && (reach.has ? reach.has(MapGen.idx(x, y)) : reach[MapGen.idx(x, y)]);
-      ck('andTheStreetRunsThroughTheSouthGate', !!reach && has(spot.x + d.w, spot.y + 1) && has(spot.x + 4, spot.y + d.h) && !has(spot.x + 1, spot.y + 3),
+      ck('andTheStreetRunsThroughTheSouthGate', !!reach && has(spot.x + d.w - 1, spot.y + 1) && has(spot.x + 4, spot.y + d.h - 1) && !has(spot.x + 1, spot.y + 3),
         reach ? '' : 'no reach flood');
     }
     /* ---- AND A MAN IN THE SOUTH GATE IS UNDER ITS ARCH ---- */
@@ -485,6 +507,63 @@ const out = await p.evaluate(() => {
     ck('andEachLayerIsCutToWhatItHolds', whole.under && whole.under.width < W && (!whole.front || whole.front.width < whole.under.width), whole.under && (whole.under.width + ' / ' + W));
     const t0 = performance.now(); for (let i = 0; i < 50; i++) Relics.ground(S.relic, v);
     ck('andAPaintedRelicCostsNothingAFrame', (performance.now() - t0) / 50 < 0.5, ((performance.now() - t0) / 50).toFixed(3) + ' ms');
+    /* ---- EVERY RELIC IS WALLED GROUND (operator, build 275: "you should have
+       to work around these structures like all the other buildings. You
+       shouldn't be able to walk on top of them") — its land tiles but its
+       streets, never its water ---- */
+    {
+      const wrong = [];
+      let seated = 0;
+      for (const def of Object.values(Relics.DEFS)) {
+        let sp = null;
+        for (const deep of [16, 10, 6, 2, 0]) { sp = Relics._site(def, mulberry32(5), deep, null); if (sp) break; }
+        if (!sp) continue;
+        seated++;
+        S.relic = { key: def.key, x: sp.x, y: sp.y, w: def.w, h: def.h, found: 0, amount: 0 }; S.relic2 = null;
+        Bld._block = null;
+        const open = new Set((def.walk || []).map(([a, b]) => a + ',' + b));
+        for (let dy = 0; dy < def.h; dy++) for (let dx = 0; dx < def.w; dx++) {
+          const x = sp.x + dx, y = sp.y + dy, t = S.map.terrain[MapGen.idx(x, y)];
+          if (t === T.WATER || t === T.MOAT) { if (Relics.solidAt(x, y)) wrong.push(def.key + ' water ' + dx + ',' + dy); continue; }
+          if (open.has(dx + ',' + dy)) { if (!Path.passable(x, y, 'P')) wrong.push(def.key + ' street ' + dx + ',' + dy); continue; }
+          if (Path.passable(x, y, 'P') || Path.passable(x, y, 'A') || Bld.tileFree(x, y)) wrong.push(def.key + ' ' + dx + ',' + dy);
+        }
+      }
+      ck('everyRelicIsWalledGroundButItsStreets', !wrong.length && seated >= 25, wrong.slice(0, 6).join('; ') || seated + ' kinds seated');
+    }
+    /* ---- THE GATE OF KINGS IS WALKED THROUGH ITS ARCH (build 275) ---- */
+    {
+      const gd = Relics.DEFS.kingsgate;
+      let sp = null;
+      for (const deep of [16, 10, 6, 2, 0]) { sp = Relics._site(gd, mulberry32(11), deep, null); if (sp) break; }
+      S.relic = { key: 'kingsgate', x: sp.x, y: sp.y, w: gd.w, h: gd.h, found: 1, amount: 0 }; S.relic2 = null;
+      Bld._block = null;
+      const row = dy => { let o = ''; for (let dx = 0; dx < gd.w; dx++) o += Path.passable(sp.x + dx, sp.y + dy, 'P') ? '.' : '#'; return o; };
+      const reach = Path.reachFrom([{ x: sp.x + 3, y: sp.y + 1 }], false, 'P');
+      const has = (x, y) => reach && (reach.has ? reach.has(MapGen.idx(x, y)) : reach[MapGen.idx(x, y)]);
+      ck('theGateOfKingsIsWalkedThroughItsArchAlone', row(0) === '###.###' && row(1) === '###.###' && has(sp.x + 3, sp.y),
+        row(0) + ' / ' + row(1));
+      Relics.wantArt();
+      for (let i = 0; i < 100 && !(Assets.relicArt.kingsgate && Assets.relicArt.kingsgate.width); i++) await new Promise(r => setTimeout(r, 100));
+      const gv = Relics._view(S.relic, true);
+      for (let dy = 0; dy < gd.h; dy++) for (let dx = 0; dx < gd.w; dx++) S.map.explored[MapGen.idx(sp.x + dx, sp.y + dy)] = 1;
+      const TL = CFG.TILE, c = document.createElement('canvas'); c.width = 600; c.height = 500;
+      const q = c.getContext('2d');
+      q.setTransform(1, 0, 0, 1, -sp.x * TL + 40, -(sp.y - 3) * TL); Relics.draw(q);
+      const man = dy => ({ x: sp.x + 3.5, y: sp.y + dy, kind: 'villager', owner: 'P' });
+      // under the arch (row 0), in front of it (the rubble of row 1, and south of it), and behind it
+      const under = Relics.occlude(q, man(0.5)), front = Relics.occlude(q, man(1.6)), south = Relics.occlude(q, man(2.5)), behind = Relics.occlude(q, man(-0.4));
+      const f = Relics._fr && Relics._fr[0];
+      let clear = false;
+      if (f) {
+        const fq = f.cv.getContext('2d');
+        // the passage is cut out of the front, its arch is not
+        const mid = fq.getImageData(f.cv.width * 0.54 | 0, f.cv.height - 20, 1, 1).data, wall = fq.getImageData(f.cv.width * 0.54 | 0, 150, 1, 1).data;
+        clear = mid[3] === 0 && wall[3] === 255;
+      }
+      ck('andAManUnderItsArchIsDrawnUnderIt', !!gv && under === 1 && behind === 1 && front === 0 && south === 0 && clear,
+        `under ${under} behind ${behind} front ${front} south ${south} passage clear ${clear}`);
+    }
     return { res, fails };
   });
   Object.assign(out.res, g.res); out.fails.push(...g.fails);
