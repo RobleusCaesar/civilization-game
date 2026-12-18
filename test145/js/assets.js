@@ -1526,7 +1526,7 @@ const Assets = {
     img.src = this.bridgeUrl(name);
     return null;
   },
-  relicUrl(key) { return this.RELIC_DIR + this.relicStem(key) + '.png?v=' + (CFG.ART_V || 1); },
+  relicUrl(key) { return (key === 'kingsgate' ? 'test145/' : '') + this.RELIC_DIR + this.relicStem(key) + '.png?v=' + (CFG.ART_V || 1); },
   /* asked only for the relics a world hides (Relics.wantArt, from
      Relics.place and G.loadJSON) — never at boot: thirty pictures, most of
      them several tiles of art, for one or two that a world can show. Late
