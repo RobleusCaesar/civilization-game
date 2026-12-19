@@ -696,14 +696,14 @@ const wetBoot = `Boot.force(); G.newGame('verify7','moderate','xlarge');
     // 3. FIVE SILHOUETTES, THREE RAMPS, and real value contrast in the mass
     const kinds = Sprites.ROCK_KINDS, pals = Sprites.STONE_PALS;
     const lum = (r,gg,bb) => 0.299*r + 0.587*gg + 0.114*bb;
-    let lo=999, hi=-1, n=0, sum=0;
+    let lo=999, hi=-1, n=0, sum=0, warm=0;
     // sparse stone is measured across the deposit's HEART — the same 7x7 the
     // outline walk uses — not on its one centre tile, which at a stone per
     // five-odd tiles is as often bare as not and read back as NaN
     for (let y=(by-3)*TL; y<(by+4)*TL; y++) for (let x=(bx-3)*TL; x<(bx+4)*TL; x++) {
       if (!isRock(x,y)) continue;
       const i=(y*px+x)*4, l=lum(on[i],on[i+1],on[i+2]);
-      if (l<lo) lo=l; if (l>hi) hi=l; sum+=l; n++;
+      if (l<lo) lo=l; if (l>hi) hi=l; sum+=l; n++; warm += on[i] - on[i+2];
     }
     const mask = (k) => {
       const st = Sprites.rockStamp(k, 10, 0, 1);
@@ -725,7 +725,7 @@ const wetBoot = `Boot.force(); G.newGame('verify7','moderate','xlarge');
     }
     // …and the MOUNTAIN rock, for the brightness comparison ore must win
     R.mtnStrips();                              // the layer builds lazily now
-    let mMean = null;
+    let mMean = null, mWarm = 0;
     /* THE ROCK THE PLAYER ACTUALLY SEES, over every mountain on the map.
        This used to prefer the procedural extrusion's composite and fall back
        to whichever drawn region came first — and since the extrusion is no
@@ -737,14 +737,15 @@ const wetBoot = `Boot.force(); G.newGame('verify7','moderate','xlarge');
         const dd2 = a.c.getContext('2d').getImageData(0, 0, a.c.width, a.c.height).data;
         for (let i = 0; i < dd2.length; i += 8) {
           if (dd2[i + 3] < 250) continue;
-          ms += lum(dd2[i], dd2[i + 1], dd2[i + 2]); mn++;
+          ms += lum(dd2[i], dd2[i + 1], dd2[i + 2]); mn++; mWarm += dd2[i] - dd2[i + 2];
         }
       }
-      if (mn) mMean = ms / mn;
+      if (mn) { mMean = ms / mn; mWarm /= mn; }
     }
     return { cover, longest, kinds, pals, pair, closest:+closest.toFixed(3),
              range:+(hi-lo).toFixed(1), mean:+(sum/n).toFixed(1),
              mMean: mMean == null ? null : +mMean.toFixed(1), at:[bx,by],
+             warm: +(warm/Math.max(1,n)).toFixed(1), mWarm: +mWarm.toFixed(1),
              slabMode: !!(Assets._muted && (Assets._muted('stone-l') || []).length) };`));
   const core = v.cover['3'] || v.cover['2'];
   /* SCATTERED STONE, NOT A PAVED SHEET. The boulder field packs its heart to
@@ -789,9 +790,17 @@ const wetBoot = `Boot.force(); G.newGame('verify7','moderate','xlarge');
      glance ore is told from mountain mainly by FORM (round boulders and a
      quarried facet against sharp dark crags), with brightness a supporting
      cue, and 15 keeps that cue from quietly disappearing. */
+  /* BUILD 278 (the design port, which the operator called "very strong"):
+     the ore was redrawn as cool slate-and-quartz stones and the mountain
+     kit in warm sandstone, so the deposit is now told from the rock by its
+     COLOUR as well as its form, at about the rock's own brightness (105 to
+     its 108). Either cue holds the check: lighter by 15 as before, or no
+     darker than the rock less 10 and colder by 25 or more (red less blue,
+     averaged: the ore reads blue-grey, the range tan). */
+  const oreCold = v.mMean != null && v.mean >= v.mMean - 10 && v.mWarm - v.warm >= 25;
   ck('andOreOutshinesTheMountainRock',
-    v.range >= 70 && v.mean >= 115 && (v.mMean == null || v.mean > v.mMean + 15),
-    'ore core mean ' + v.mean + ' (span ' + v.range + ') against mountain rock mean ' + v.mMean);
+    v.range >= 70 && ((v.mean >= 115 && (v.mMean == null || v.mean > v.mMean + 15)) || oreCold),
+    'ore core mean ' + v.mean + ' (span ' + v.range + ', warmth ' + v.warm + ') against mountain rock mean ' + v.mMean + ' (warmth ' + v.mWarm + ')');
   await p.close();
 }
 
@@ -1074,7 +1083,10 @@ const wetBoot = `Boot.force(); G.newGame('verify7','moderate','xlarge');
       return dark / Math.max(1, n); };
     return { deposits: hills.length, under: count(hills), ring: count(ring), shaded, mtn };`));
   const pc = (x) => (100 * x).toFixed(1) + '%';
-  ck('aDepositLiesOnTheMeadow', v.deposits > 10 && v.under < 0.08 && v.ring < 0.006,
+  /* (build 278: the design port's stones throw a contact shadow each and shed a few dark pebbles round the
+     deposit, 7.4-8.1% of the ground under it and 0.9% of the ring on this world between runs; the plinth this
+     check was written against read 14-24% and 1.2-1.7%) */
+  ck('aDepositLiesOnTheMeadow', v.deposits > 10 && v.under < 0.10 && v.ring < 0.011,
     v.deposits + ' deposit tiles: ' + pc(v.under) + ' of the ground under them and ' + pc(v.ring) +
     ' of the ring round them darkened by the deposit (before the ruling 14-24% and 1.2-1.7%)');
   ck('theBlockedCueRunsUnderMountainsNotOre', v.mtn > 5 && v.shaded.m === v.mtn && v.shaded.h === 0,

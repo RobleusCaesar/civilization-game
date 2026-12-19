@@ -3259,7 +3259,9 @@ const Tiers = {
     // easing out onto the low ground below
     // and every light of it fades out into the shoulders at the run's ends (no hard edge where the margin stops)
     const endF = inc.m > 0 ? Math.max(0, 1 - inc.m / Math.max(1, TIER.RAMP_MARGIN)) : 1;
-    HighlandArt.pass(q, inc, wx, wy, ov);
+    /* (build 278: the design port's worn track down the middle of a pass is left off. It was laid from each row's
+       own run, so it jumped where two rows of slope met — tests/terraces.mjs aSlopeIsOneSmoothSurface read 47 at the
+       tile edges against 17 inside them — and a path up a slope is what the operator ruled out at terraces v3) */
     if (fv) return this._slopeBits(q, inc, wx, wy, bay, P, put, s, lat, wR);
     const mid = bell * (s < 0.5 ? Math.min(1, s / 0.5 + 0.35) : 1) * endF;
     if (d === 1 || d === 3) ov(q, 40, 46, 16, TIER.RAMP_SHADE * mid);

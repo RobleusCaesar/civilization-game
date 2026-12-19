@@ -353,7 +353,13 @@ const C = await p.evaluate(() => {
   const r = { x: Math.round(cx - 160), y: Math.round(cy - 260), w: 320, h: 340 }, line = Math.round(cy - hy - 10 - r.y);
   const F = RG.frame(r), d = RG.diff(F, RG.bare(r));
   let up = 0, n = 0; for (let i = 0; i < d.length; i++) if (d[i] > 30) { n++; if (i < line * r.w) up++; }
-  return { up, n, tone: RG.tone(F, d, 30) };
+  /* its colour read on the band's own light, the pixels it makes REDDER than
+     the ground (build 278: on the design port's bright meadow the dark ink
+     under the band, 62% over yellow-green, reads olive-orange and passed the
+     tone's brightness floor; over the old darker grass it never did) */
+  const B = RG.bare(r), dr = new Uint16Array(d.length);
+  for (let i = 0; i < d.length; i++) if (F[i * 4] > B[i * 4] + 10) dr[i] = d[i];
+  return { up, n, tone: RG.tone(F, dr, 30) };
 });
 ck('aFoesRingIsRustAndThrowsNothing', C.n > 200 && C.up === 0 && (C.tone.hue <= 24 || C.tone.hue >= 350),
   `${C.n} ring px, ${C.up} above it 0.15 s after it is taken; its band's core: hue ${C.tone.hue}° (gold reads ${A.tone.hue}°)`);

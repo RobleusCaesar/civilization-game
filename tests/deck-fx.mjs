@@ -1085,10 +1085,14 @@ await p.evaluate(() => {
     // THE SEA on the hide: washed, and inked in wave dashes
     const ink = s.ink.getContext('2d').getImageData(0, 0, s.aw, s.ah).data, hide = s.art.getContext('2d').getImageData(0, 0, s.aw, s.ah).data;
     let waves = 0, wash = 0;
-    for (let y = 0; y < CFG.H; y++) for (let x = 25; x < 33; x++) for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
-      const i = ((s.M + y * 2 + dy) * s.aw + s.M + x * 2 + dx) * 4;
+    /* (build 278, the design port: the hide is drawn at s.U samples a tile, its
+       sea a cool teal wash and its waves short inked dashes; it was a pale wash
+       at two samples a tile) */
+    const U = s.U || 2;
+    for (let y = 0; y < CFG.H; y++) for (let x = 25; x < 33; x++) for (let dy = 0; dy < U; dy++) for (let dx = 0; dx < U; dx++) {
+      const i = ((s.M + y * U + dy) * s.aw + s.M + x * U + dx) * 4;
       if (ink[i + 3] && ink[i + 2] > ink[i] && ink[i + 2] > ink[i + 1] - 4) waves++;   // a cool ink on the water
-      if (hide[i] === 168 && hide[i + 1] === 156 && hide[i + 2] === 126) wash++;
+      if (hide[i + 3] === 255 && hide[i + 2] > hide[i] + 25 && hide[i + 1] > hide[i] + 25) wash++;   // the sea's cool wash, never the paper's warm
     }
     out.waves = waves; out.wash = wash;
     // THE VIEW GOES TO THE X, then the fog steps back from the hall outward

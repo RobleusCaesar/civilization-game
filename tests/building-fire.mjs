@@ -399,9 +399,10 @@ await p.waitForFunction(() => Object.values(__b).every(bb => {
     Ruins.note({ id: -5, key: 'house', owner: 'P', level: 3, x, y: 3, sz: 1, hp: 0, maxhp: 1 });
     const asked = Object.keys(Ruins._img), cls = Ruins.classOf({ key: 'house', level: 3, x, y: 3 });
     Ruins._img = Object.assign(keep, Ruins._img); S.ruins = saved;
-    return { asked, cls };
+    return { asked, cls, pin: Ruins.PIN.house[2].join('-') };
   });
-  ck('aFallingHouseAsksForItsOwnRuinAtOnce', v.cls === 'rubble' && v.asked.length === 1 && v.asked[0] === 'stonehouse-1', JSON.stringify(v));
+  // (the pinned name is the table's: build 278 pinned the redrawn houses' own ruins)
+  ck('aFallingHouseAsksForItsOwnRuinAtOnce', v.cls === 'rubble' && v.asked.length === 1 && v.asked[0] === v.pin && /^stonehouse-/.test(v.pin), JSON.stringify(v));
 }
 await p.evaluate(() => { for (const [c, v] of Ruins.PIN.house) Ruins.want(c, v); });
 await p.waitForFunction(() => Ruins.PIN.house.every(([c, v]) => Ruins.img(c, v)), null, { timeout: 30000 }).catch(() => {});

@@ -98,7 +98,10 @@ const out = await p.evaluate(() => {
     for (let j = 0; j < 3 * TL; j++) for (let i = 0; i < WW; i++) {
       if (!m[j * WW + i]) continue;
       const inside = i >= TL && i < 2 * TL && j >= TL && j < 2 * TL;
-      if (!inside) { outside++; continue; }
+      // a pixel the patch PAINTED off its tile (build 278: the design port's
+      // meadow tufts overhang their tile, and the tuft this tile grew as
+      // meadow leaves with its grass, which is no earth on the meadow beside)
+      if (!inside) { if (g1[(j * WW + i) * 4 + 3]) outside++; continue; }
       inTile++;
       if (i === TL || i === 2 * TL - 1 || j === TL || j === 2 * TL - 1) ring++;
     }

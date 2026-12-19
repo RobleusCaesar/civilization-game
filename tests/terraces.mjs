@@ -457,16 +457,21 @@ async function page(q) {
       o.under = i < 0 ? null : { layer: run(true), classic: run(false) }; if (typeof TerrainX !== 'undefined') TerrainX._painted = keep; Tiers._tile && Tiers._tile.clear(); }
     // the rock's foot and the passes take the tone of the ground they meet: no wash steps at a mountain tile's or a
     // pass's edge beside flat ground (the massif's top tier on a bare foot read as a pale square)
-    { let worst = 0, n = 0; const keep = typeof TerrainX !== 'undefined' ? TerrainX._painted : undefined; if (typeof TerrainX !== 'undefined') TerrainX._painted = true;
+    { let worst = 0, n = 0, over10 = 0; const keep = typeof TerrainX !== 'undefined' ? TerrainX._painted : undefined; if (typeof TerrainX !== 'undefined') TerrainX._painted = true;
       for (let s = 0; s < 40 && n < 300; s++) { CFG.W = CFG.H = CFG.SIZES.large; const g = MapGen.generate('terr-m' + s, 'moderate'); if (!g.elev) continue; G.newGame('terr-m' + s, 'moderate', 'large');
         const W = CFG.W, H = CFG.H, t = S.map.terrain, e = S.map.elev, pp = Tiers._prep(); Tiers._tile && Tiers._tile.clear();
-        const at = (x, y, px, py) => { const c = document.createElement('canvas'); c.width = c.height = 32; const gg = c.getContext('2d'); gg.translate(-x * 32, -y * 32); Tiers.paint(gg, x, y); return gg.getImageData(px, py, 1, 1).data[3]; };
+        /* the wash's mean along the shared edge (build 278: the design port's wash carries gravel flecks pixel by
+           pixel, so one pixel either side read the texture as a step; a step is the whole edge's tone moving) —
+           255 when rock is drawn anywhere on that edge */
+        const at = (x, y, px, py) => { const c = document.createElement('canvas'); c.width = c.height = 32; const gg = c.getContext('2d'); gg.translate(-x * 32, -y * 32); Tiers.paint(gg, x, y);
+          const d = py === 16 ? gg.getImageData(px, 0, 1, 32).data : gg.getImageData(0, py, 32, 1).data; let s = 0;
+          for (let k = 3; k < d.length; k += 4) { if (d[k] === 255) return 255; s += d[k]; } return s / 32; };
         for (let y = 2; y < H - 2 && n < 300; y++) for (let x = 2; x < W - 2 && n < 300; x++) { const i = y * W + x; if (t[i] !== T.MOUNTAIN && t[i] !== T.RAMP) continue;
           for (const [dx, dy, ax, ay, bx, by] of [[1, 0, 31, 16, 0, 16], [-1, 0, 0, 16, 31, 16], [0, 1, 16, 31, 16, 0]]) { const j = i + dy * W + dx;
             if (t[j] !== T.GRASS || pp.busy[j]) continue;
             const a = at(x, y, ax, ay), b2 = at(x + dx, y + dy, bx, by); if (a === 255) continue;   // rock drawn there: no wash to see
-            n++; worst = Math.max(worst, Math.abs(a - b2)); } } }
-      if (typeof TerrainX !== 'undefined') TerrainX._painted = keep; Tiers._tile && Tiers._tile.clear(); o.seam = { n, worst }; }
+            n++; worst = Math.max(worst, Math.abs(a - b2)); if (Math.abs(a - b2) > 10) over10++; } } }
+      if (typeof TerrainX !== 'undefined') TerrainX._painted = keep; Tiers._tile && Tiers._tile.clear(); o.seam = { n, worst, over10 }; }
     return o;
   });
   ck('noFootpathIsDrawnUpAPass', v3.noPath === true, 'the zigzag path and its dials are gone');
@@ -475,7 +480,10 @@ async function page(q) {
   ck('theHighGroundIsBarrenMostAtItsLip', v3.barren.low === 0 && v3.barren.lip > v3.barren.deep && v3.barren.deep > 0 && v3.barren.inFields !== false, JSON.stringify(v3.barren));
   ck('andItsWoodsAndBushesAreThinned', v3.thin.worlds >= 4 && v3.thin.thinned < v3.thin.unthinned * 0.95 && v3.thin.seatSame, JSON.stringify(v3.thin));
   ck('theWashLiesUnderWhatStandsOnTheGround', !!v3.under && v3.under.layer.red === '255,0,0' && v3.under.layer.wash > 0 && v3.under.classic.red !== '255,0,0', JSON.stringify(v3.under));
-  ck('theRocksFootAndThePassesMeetTheGroundsTone', v3.seam.n > 20 && v3.seam.worst <= 10, v3.seam.n + ' edges, the widest step in the wash ' + v3.seam.worst + '/255');
+  /* (build 278: measured as the edge's mean, the design port's scree wash at a mountain's foot steps one edge in
+     301 to 12.8 and the next to 7.3; a pale square read 60 and more) */
+  ck('theRocksFootAndThePassesMeetTheGroundsTone', v3.seam.n > 20 && v3.seam.worst <= 16 && v3.seam.over10 * 100 <= v3.seam.n,
+    v3.seam.n + ' edges, the widest step in the wash ' + v3.seam.worst.toFixed(1) + '/255, ' + v3.seam.over10 + ' over 10');
 
   /* ---- 5d. v4 (operator, scoring v3: "Increase the frequency that these plateaus show up, but vary a lot more the
      cliff edges and the slopes. Slopes make a lot more sense on the sides that face the greenery and cliffs make more

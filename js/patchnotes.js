@@ -22,6 +22,16 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 278, date: '2026-12-19', title: 'A warmer village',
+    items: [
+      'The whole village has been redrawn: homes, halls, yards, farms, camps, walls and docks, from the first stakes to the ruins they leave.',
+      'Windows glow with firelight as the day ends.',
+      'Meadows, woods, berry bushes, stone and mountains wear new, sunlit art, and the wild animals are drawn in more detail.',
+      'The top bar and the menus wear carved wooden pictures.',
+      'A first visit downloads fewer files, and busy coasts cost less to draw, so big towns stay smooth.',
+    ],
+  },
+  {
     build: 277, date: '2026-12-18', title: 'High ground',
     items: [
       'New worlds now rise in plateaus and hills, with rock walls you must walk around and grassy slopes you can climb.',

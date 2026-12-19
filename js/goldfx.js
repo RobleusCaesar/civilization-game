@@ -277,6 +277,30 @@ const GoldFX = {
      right, every sheenS s — laid on its own pixels alone (the picture's
      alpha, cut in a scratch at the device's pixels) */
   _sh: null,
+  /* a picture's SOLID pixels alone (alpha at least half), made once a picture:
+     building art may carry a soft contact shadow at its foot (build 278's
+     redrawn town), and a sheen laid through that would light the meadow
+     under it. A picture that cannot be read (a page from disk) is its own */
+  _solidOf: new WeakMap(),
+  _solid(img) {
+    let c = this._solidOf.get(img);
+    if (c) return c;
+    c = img;
+    try {
+      const w = img.width, h = img.height;
+      if (w > 0 && h > 0 && w * h <= 1048576) {
+        const k = document.createElement('canvas'); k.width = w; k.height = h;
+        const x = k.getContext('2d', { willReadFrequently: true });
+        x.drawImage(img, 0, 0);
+        const im = x.getImageData(0, 0, w, h), d = im.data;
+        let soft = 0;
+        for (let i = 3; i < d.length; i += 4) { const v = d[i]; if (v && v < 255) { soft++; d[i] = v >= 128 ? 255 : 0; } }
+        if (soft) { x.putImageData(im, 0, 0); c = k; }
+      }
+    } catch (e) { c = img; }
+    this._solidOf.set(img, c);
+    return c;
+  },
   sheen(g, pic, t, a, seed) {
     const C = this.C;
     const ph = (((t + (seed % 97) * 0.173) % C.sheenS) + C.sheenS) % C.sheenS / C.sheenRun;
@@ -292,7 +316,7 @@ const GoldFX = {
     x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
     x.clearRect(0, 0, cw, ch);
     x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
-    x.drawImage(pic.img, ox, oy, W, H);
+    x.drawImage(this._solid(pic.img), ox, oy, W, H);
     x.globalCompositeOperation = 'source-in';
     // the band's middle runs from past the lower left corner to past the upper right
     const e = ph * ph * (3 - 2 * ph), d = Math.hypot(W, H), ux = W / d, uy = -H / d;

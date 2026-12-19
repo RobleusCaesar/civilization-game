@@ -165,7 +165,12 @@ const size = await p.evaluate((ids) => {
      the ground, so its trunk shows a few rows at most: it stands on a trunk
      under a third of its width at the ground, and its top fifth is a point
      no wider than half of it (the broadleaf's top fifth is three quarters) */
-  const stump = ps.filter(([, v]) => v.needle ? !(v.foot * 3 <= v.crown && v.top * 2 <= v.crown) : !(v.trunk * 4 <= v.crown));
+  /* BUILD 278 (the design port): the redrawn trees stand on trunks that
+     flare into their roots at the ground, so the narrowest low row of a
+     grown broadleaf is 28-31% of its crown (was under 25%), and the young
+     spruce's foot spreads to 44% of it with a rounder top (56%). Still a
+     crown on a trunk, never a bush or a stump: a third, a half, three fifths */
+  const stump = ps.filter(([, v]) => v.needle ? !(v.foot * 2 <= v.crown && v.top * 5 <= v.crown * 3) : !(v.trunk * 3 <= v.crown));
   ck('andIsACrownOnATrunk', !stump.length, stump.map(([k, v]) => `${k} trunk ${v.trunk} foot ${v.foot} top ${v.top} crown ${v.crown}`).join('; ') || 'every piece');
 }
 

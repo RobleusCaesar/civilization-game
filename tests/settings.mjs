@@ -594,9 +594,14 @@ const open = async (opts) => {
       }
       for (const el of root.querySelectorAll('*')) {
         for (const pse of [null, '::before', '::after']) {
-          const bi = getComputedStyle(el, pse).backgroundImage;
+          const cst = getComputedStyle(el, pse), bi = cst.backgroundImage;
           const m = bi && /url\("?([^")]+)"?\)/.exec(bi);
           if (!m || /\.svg(\?|$)|^data:image\/svg/.test(m[1])) continue;
+          /* a MATERIAL, not a picture (build 278, the design port's carved walnut,
+             js/hearth-hud.js): a texture tiled at its own size is pixel art by
+             ruling, never one picture stretched over the card */
+          const bs = cst.backgroundSize.split(',').pop().trim(), br = cst.backgroundRepeat.split(',').pop().trim();
+          if (/^data:image\/png/.test(m[1]) && /auto/.test(bs) && !/no-repeat/.test(br)) continue;
           const n = await natOf(m[1]), rc = el.getBoundingClientRect();
           if (n) out.push({ tab: t.k, name: 'bg ' + m[1].split('/').pop().split('?')[0], scene: false, w: rc.width, h: rc.height, nw: n[0], nh: n[1] });
         }

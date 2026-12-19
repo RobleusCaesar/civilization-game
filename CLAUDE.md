@@ -7826,6 +7826,52 @@ domain has no AAAA records, and with GitHub Pages' AAAA records at the
 registrar a phone would reach Pages from its own address rather than a shared
 one (check the DNS first; nothing in the repo can see it).
 
+**THE VILLAGE AS THE DESIGN SPRINT DREW IT** (build 278 — PR #2, `art/classic-village`,
+ported from the test page onto build 277: operator, "the design upgrades and new
+sprites, etc. are all very strong … performance really seems to struggle … match
+as closely to our current baseline quality"). 464 pictures redrawn under their
+old names (`CFG.ART_V` 81) and new painters: `js/meadow-art.js`,
+`hearth-trees.js`, `fruit-art.js`, `mineral-art.js` (the ore as hand-placed
+slate and quartz stones), `highland-art.js` (the range, the terraces' wash
+`HighlandArt.mantle`), `wild-ambient.js`, `wildlife.js` (the beasts' frames
+drawn in code), `dock-works.js`, `hearth-light.js` (windows lit at dusk) and
+`hearth-hud.js` (the bar's goods as 32px carved pictures, data URLs, and the
+`--walnut` 320×64 pixel plank tiled behind the HUD and the settings cards);
+hearth.css is inlined in index.html. **OPTIONAL ART IS NOT PROBED ON THE SITE**
+(`Assets.probeArt`: only on a page from disk, `?dev=1` or `?probeArt=1`): the
+catalog's own counts (`treeCounts`, `mountainCounts`, the fish, the stages)
+say what exists, so a first visit no longer asks for ~150 files that 404 —
+**THE SMALL EXCEPTION TO ART BY FILENAME**: a picture added under a counted
+name must raise its count, and tests/village-art.mjs holds every count to the
+files on disk (and that nothing uncounted is shipped). **WHAT THE PORT COST,
+AND WHAT TOOK IT BACK** (the smoothness gate held the first port: the world
+pass 0.177 → 0.238 ms, +31%): the shore's swash foam, a third of a town
+draw on both builds, is ONE `Path2D` per strength of foam kept for a twelfth
+of a second (`TerrainX._swC`, same pixels within a step); the ambient stamps
+are one canvas each (an atlas re-uploaded on every stamp); the wild's frames
+are kept by use (an LRU of 1536, at most 3 built a draw, 20 idle frames).
+**THE ART'S SOFT EDGES**: the redrawn buildings carry a soft contact shadow
+in their own alpha (main's never did), so the guide's sheen is laid through
+the picture's SOLID pixels alone (`GoldFX._solid`, made once a picture; a page
+from disk lays the picture as it is). **THE FIRES FOLLOW THE NEW HOUSES**:
+every fire still (`assets/masters/fire/`) is its strip's frame 0 again, and a
+house's fall is cut where its charred walls stand, flames gone to ash, onto
+ruins made from that last frame (`ruin-timber-3`, `ruin-timber-4`,
+`ruin-stonehouse-2`, pinned by `Ruins.PIN.house`). **LEFT OFF**: the sprint's
+worn track down a slope (`HighlandArt.pass`) — laid per row of slope, it
+jumped at every row's edge (terraces' smooth-surface check, 47 against 17),
+and a path up a slope is what terraces v3 ruled out. **CHECKS MOVED WITH THE
+ART, EACH SAYING WHY** (none past what it guards): the ore is told from the
+range by COLOUR now (land.mjs: as bright as the rock less 10 and colder by
+25, or lighter by 15 as before), a deposit's ring darkens 1.1% at most, a
+broadleaf's trunk a third of its crown and a young spruce's foot a half
+(tall-wood), the foe ring's hue read on its own light (ground-ring), spent
+ground counts what it PAINTS off its tile (spent-ground: the meadow's tuft
+leaves with the grass), the terraces' wash compared by an edge's mean (its
+gravel flecks are pixel texture), the bar's goods may be data URLs
+(prologue), a tiled pixel material is no chrome (settings), the sea read on
+the redrawn map (deck-fx).
+
 **THE TEST BUILD** (`Backend.testSlot`, tests/telemetry.mjs): a build the
 operator plays before it ships goes up as a TEST PAGE beside the live game,
 and since build 146 there is ONE, at a URL that never changes:
