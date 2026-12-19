@@ -204,6 +204,16 @@ const ck = (n, ok, i) => { res[n] = (ok ? 'PASS' : 'FAIL') + (i ? ' — ' + i : 
   const v = await p.evaluate(new Function(boot + `
     const runs=[]; for(let k=0;k<5;k++){const t=performance.now();R.rebuildTerrain();runs.push(performance.now()-t);}
     runs.sort((a,b)=>a-b);
+    /* THE FRAMES ARE TIMED ONCE THE NEW WORLD'S OWN JOBS ARE DONE (build 278): a world's first
+       frames also measure its footings (3 ms a frame, a step up to ~8) and paint its relics' land
+       (4 ms a frame), and where their biggest steps landed decided the second-worst of 40 — build
+       277 read 11.6-18.5 here over six pages and the design port 12.6-31.6, the same spread (CI:
+       16.4-18.7 on the port). Those jobs have their own checks (tests/footing.mjs, relics.mjs);
+       this one asks whether the BAKE stays out of the frame loop, so both queues are drained
+       first and the bake's own deferred raster paid (a 1x1 read of each layer, as the edit check
+       below does). A bake left IN the frame loop still lands in every frame timed here. */
+    for (let k=0;k<600 && ((typeof Footing!=='undefined' && (Footing._q.length || Footing._job)) || (typeof Relics!=='undefined' && Relics._jobs && Object.keys(Relics._jobs).length));k++){ if (typeof Footing!=='undefined' && Footing.flush) Footing.flush(); G.frame(performance.now()); }
+    for (const c of [R.terrainCache, R.shoreLayer]) if (c && c.getContext) c.getContext('2d').getImageData(0,0,1,1);
     const ft=[]; for(let k=0;k<40;k++){const t=performance.now();G.frame(performance.now());ft.push(performance.now()-t);}
     ft.sort((a,b)=>a-b);
     /* edits in batches of 20 through the real path, each batch followed by
