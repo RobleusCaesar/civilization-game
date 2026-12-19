@@ -33,12 +33,21 @@ const Wildlife = (() => {
   const frames=new Map(), memory=new WeakMap(), remains=new WeakMap();
   const depth=new Float32Array(96*96), rgb=new Int32Array(depth.length);
   const has=k=>Object.hasOwn(sizes,k);
-  function frame(kind,face,v,pose,n=0,dye='',from=null){
+  const BUDGET=3, budget={d:-1,n:0};
+  function frame(kind,face,v,pose,n=0,dye='',from=null,soft=false){
     // Continue the exact stride or grazing pose into the first part of a fall.
     // Leave unique transition frames out of the shared walk and idle cache.
     const carry=from && n<8;
     const key=[kind,face,v,pose,n,dye].join('/');
-    let cached=!carry&&frames.get(key); if(cached) return cached;
+    let cached=!carry&&frames.get(key);
+    // LEAST RECENTLY USED, NEVER FIRST IN: evicted in insertion order, three
+    // grazing beasts turning through their facings rebuilt ~2,800 frames a
+    // minute, every one of them still in use.
+    if(cached){frames.delete(key);frames.set(key,cached);return cached;}
+    // AT MOST A FEW NEW FRAMES A DRAW: a herd coming into view asks for a
+    // frame for every beast at once; the strip keeps showing the frame it
+    // showed last (Wildlife's strip getter) until its own is built.
+    if(!carry&&soft){const d=typeof R!=='undefined'?R._drawN:0;if(d!==budget.d){budget.d=d;budget.n=0;}if(budget.n>=BUDGET)return null;budget.n++;}
     const bear=kind==='bear',cow=kind==='cow',wolf=kind==='wolf',deer=kind==='deer',hog=kind==='boar';
     const [H,A,W,D,paw,fore,high,skull,cheek,nose]=sizes[kind];
     const coat=coats[kind][v]||coats[kind][0], belly=cow&&v!==1?white:ivory;
@@ -246,7 +255,9 @@ const Wildlife = (() => {
     }
     g.putImageData(im,0,0);
     if(carry)return canvas;
-    if(frames.size>=1024)frames.delete(frames.keys().next().value);
+    // 1,536 frames (~25 MB of 64px canvases): a minute of beasts in view
+    // with the camera roaming is ~1,400 first-time frames at 20 idle frames
+    if(frames.size>=1536)frames.delete(frames.keys().next().value);
     frames.set(key,canvas);return canvas;
   }
   // A direction and coat own their own lazy strips. Keep just the sampled
@@ -258,7 +269,11 @@ const Wildlife = (() => {
     seq._wild=true;
     for(let i=0;i<count;i++){
       const n=i*16/count;
-      Object.defineProperty(seq,i,{get(){return frame(kind,face,v,pose,n,dye)}});
+      Object.defineProperty(seq,i,{get(){
+        const c=frame(kind,face,v,pose,n,dye,null,!!seq._last);
+        if(c){seq._last=c;return c;}
+        return seq._last;
+      }});
     }
     return bank[slot]=seq;
   }
@@ -287,7 +302,9 @@ const Wildlife = (() => {
     // the existing hit and the next action can take over immediately.
     const lead=pose==='fight'&&u.strife&&Combat.STRIFE_LEAD[u.kind];
     const fps=lead&&Sprites.animFpsStrike[u.kind];
-    const count=fps?Math.round(lead*fps/.61):pose==='idle'?40:16;
+    // 20 idle frames, not 40: the idle bob is under a pixel, and 40 put
+    // twice the frames through the cache for no difference on screen
+    const count=fps?Math.round(lead*fps/.61):pose==='idle'?20:16;
     const period=pose==='fight'?(u.kind==='bear'?1.23:u.kind==='wolf'?.5:.57):pose==='eat'?1.33:3.3+.29*v;
     m.index=fps?Math.floor(tick*fps)%count:Math.floor((move?m.phase:(tick/period)%1)*count);
     m.pose=pose;m.n=m.index*16/count;

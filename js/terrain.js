@@ -604,20 +604,47 @@
       const SM = 4 + 2.2 + 0.01, ga = g.globalAlpha;
       /* one colour, its strength the alpha: a string per mark ('rgba(…,0.12)')
          had the canvas parse a colour for every mark on screen, which was most
-         of the living water's time in a frame (the smoothness gate) */
+         of the living water's time in a frame (the smoothness gate). And ONE
+         FILL A STRENGTH (the design port's gate): five fillRects a mark were a
+         third of the town's whole frame, the canvas recording ~350 of them a
+         draw. The marks are gathered by their strength (the same hundredths
+         the alpha always took) and each strength is one path of the same
+         half-pixel squares: one colour laid at several strengths composites
+         the same in any order, so the picture is the old one (a square that
+         rounds onto a cell already laid at its strength goes in a second path,
+         laid twice as it always was). */
       g.fillStyle = 'rgb(222,236,230)';
-      for (const [X0, Y0, a] of list.length ? list : []) {
-        const W_ = a.swash;
-        for (let i = 0; i < W_.length; i += 5) {
-          const px_ = W_[i], py_ = W_[i + 1];
-          if (px_ < vx0 - SM || px_ > vx1 + SM || py_ < vy0 - SM || py_ > vy1 + SM) continue;
-          const ph = (Math.sin(t * 0.8 + W_[i + 4]) + 1) / 2; if (ph < 0.35) continue;
-          const off = (1 - ph) * 2.2, nx = W_[i + 2], ny = W_[i + 3], tx = -ny, ty = nx, cx_ = W_[i] + nx * off, cy_ = W_[i + 1] + ny * off;
-          if (cx_ < vx0 - 4 || cx_ > vx1 + 4 || cy_ < vy0 - 4 || cy_ > vy1 + 4) continue;
-          g.globalAlpha = ga * +((ph - 0.35) / 0.65 * 0.34).toFixed(2);
-          for (let s_ = -2; s_ <= 2; s_++) { const bow = (s_ * s_) * 0.12; g.fillRect(Math.round((cx_ + tx * s_ * 0.5 - nx * bow) * 2) / 2, Math.round((cy_ + ty * s_ * 0.5 - ny * bow) * 2) / 2, 0.5, 0.5); }
+      /* …AND THE PATHS ARE KEPT A TWELFTH OF A SECOND: a mark slides under a
+         pixel a second and its strength a hundredth or two in that time, so
+         its paths are made again only when that clock ticks, the chunks in
+         view change or the view leaves the box they were made for (the view
+         and MG_ px round it) — the frames between lay the kept paths alone */
+      const qt = Math.floor(t * 12), MG_ = 48, sc = this._swC;
+      const same = sc && sc.qt === qt && sc.list.length === list.length && sc.list.every((e, i) => e === list[i][2]) &&
+        sc.x0 <= vx0 - SM && sc.y0 <= vy0 - SM && sc.x1 >= vx1 + SM && sc.y1 >= vy1 + SM;
+      if (!same) {
+        const x0 = vx0 - SM - MG_, y0 = vy0 - SM - MG_, x1 = vx1 + SM + MG_, y1 = vy1 + SM + MG_, tq = qt / 12, paths = [], cells = [];
+        for (const [X0, Y0, a] of list) {
+          const W_ = a.swash;
+          for (let i = 0; i < W_.length; i += 5) {
+            const px_ = W_[i], py_ = W_[i + 1];
+            if (px_ < x0 || px_ > x1 || py_ < y0 || py_ > y1) continue;
+            const ph = (Math.sin(tq * 0.8 + W_[i + 4]) + 1) / 2; if (ph < 0.35) continue;
+            const k = Math.round((ph - 0.35) / 0.65 * 34); if (k <= 0) continue;
+            const off = (1 - ph) * 2.2, nx = W_[i + 2], ny = W_[i + 3], tx = -ny, ty = nx, cx_ = W_[i] + nx * off, cy_ = W_[i + 1] + ny * off;
+            const Ls = paths[k] || (paths[k] = []), seen = cells[k] || (cells[k] = new Map());
+            for (let s_ = -2; s_ <= 2; s_++) {
+              const bow = (s_ * s_) * 0.12, qx = Math.round((cx_ + tx * s_ * 0.5 - nx * bow) * 2), qy = Math.round((cy_ + ty * s_ * 0.5 - ny * bow) * 2);
+              // a square laid on a cell twice was laid twice (the old fillRects): its second goes in a path of its own
+              const key = qx * 65536 + qy, n = seen.get(key) || 0; seen.set(key, n + 1);
+              (Ls[n] || (Ls[n] = new Path2D())).rect(qx / 2, qy / 2, 0.5, 0.5);
+            }
+          }
         }
+        this._swC = { qt, x0, y0, x1, y1, list: list.map(e => e[2]), paths };
       }
+      const paths = this._swC.paths;
+      for (let k = 1; k < paths.length; k++) { const Ls = paths[k]; if (!Ls) continue; g.globalAlpha = ga * k / 100; for (const P of Ls) g.fill(P); }
       g.globalAlpha = ga;
     },
 

@@ -18030,8 +18030,10 @@ const R = {
     this.cam.x += sh.x; this.cam.y += sh.y;
     try { return this._draw(dt); } finally { this.cam.x -= sh.x; this.cam.y -= sh.y; }
   },
+  _drawN: 0,                                  // a count of world draws (Wildlife paces its new frames by it)
   _draw(dt) {
     if (!S) return;
+    this._drawN++;
     this._hallNow = performance.now() / 1000;   // one clock a frame for the hall's fire (R.hallFirePic)
     /* A DUE BAKE IS PAID IN FULL BEFORE THE WORLD IS PLAYED, and only then.
        On a shell screen — the draft, which is where founding a run leaves it
