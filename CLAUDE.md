@@ -7872,6 +7872,19 @@ gravel flecks are pixel texture), the bar's goods may be data URLs
 (prologue), a tiled pixel material is no chrome (settings), the sea read on
 the redrawn map (deck-fx).
 
+**FOUR BUILDINGS KEEP THEIR BUILD 277 PICTURES** (build 279 — operator: "I like the previous
+designs for the town center, barracks and archery range and horse stable. Can you roll back…
+all three levels… construction sprites, and destruction sprites. Leave everything else alone"):
+the Town Center, Barracks, Archery Range and Horse Stable wear build 277's art at every level —
+`assets/buildings/{tc,barracks,range,stable}-l{1,2,3}.png` and their `-b1..-b3` raising stages,
+their fire strips in `assets/fire/` (the hall's fall and ruin too) and their fire stills in
+`assets/masters/fire/` — restored byte for byte from `9fa6ee3`. The sprint had redrawn them at
+the same sizes, so no anchor, fire table, footing or smoke anchor moved. They carry no dusk
+lights (`HearthLight`'s table has no entry for them: the lights were placed on the sprint's
+windows, and the old pictures have none there — the old Barracks level 1 is an open pen). The
+build menu still shows each on the painted island the sprint gave every card. Do not bring the
+sprint's versions of these four back without a ruling; their files are in PR #2 (`ee64355`).
+
 **THE TEST BUILD** (`Backend.testSlot`, tests/telemetry.mjs): a build the
 operator plays before it ships goes up as a TEST PAGE beside the live game,
 and since build 146 there is ONE, at a URL that never changes:
