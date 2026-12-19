@@ -47,7 +47,9 @@ const Wildlife = (() => {
     // AT MOST A FEW NEW FRAMES A DRAW: a herd coming into view asks for a
     // frame for every beast at once; the strip keeps showing the frame it
     // showed last (Wildlife's strip getter) until its own is built.
-    if(!carry&&soft){const d=typeof R!=='undefined'?R._drawN:0;if(d!==budget.d){budget.d=d;budget.n=0;}if(budget.n>=BUDGET)return null;budget.n++;}
+    // (only inside a world draw: a sprite asked for anywhere else — a tap, a
+    // portrait, a test — is built when asked)
+    if(!carry&&soft&&typeof R!=='undefined'&&R._drawing){const d=R._drawN;if(d!==budget.d){budget.d=d;budget.n=0;}if(budget.n>=BUDGET)return null;budget.n++;}
     const bear=kind==='bear',cow=kind==='cow',wolf=kind==='wolf',deer=kind==='deer',hog=kind==='boar';
     const [H,A,W,D,paw,fore,high,skull,cheek,nose]=sizes[kind];
     const coat=coats[kind][v]||coats[kind][0], belly=cow&&v!==1?white:ivory;
@@ -313,10 +315,18 @@ const Wildlife = (() => {
   function current(u,seq){
     return seq[memory.get(u).index];
   }
+  /* THE FALL IS BUILT AS IT IS SHOWN (build 278): its eleven frames are
+     carried on from the beast's own stride and never cached, and built all
+     at once on the blow that killed it they cost 11-40 ms on a slow phone,
+     on every wolf or deer that died in a fight. Each is made the first time
+     the fall reaches it, from the pose the beast died in (kept here). */
   function fall(u,img){
     const m=memory.get(u),seq=[img];
     if(!m)return BattleFX.fallSheet(img,'c');
-    for(let n=1;n<12;n++)seq.push(frame(u.kind,m.face,m.v,'die',n,m.dye,m));
+    const at={...m},made=[img];
+    for(let n=1;n<12;n++)Object.defineProperty(seq,n,{enumerable:true,get(){
+      return made[n]||(made[n]=frame(u.kind,at.face,at.v,'die',n,at.dye,at));
+    }});
     return seq;
   }
   function remember(u,c){

@@ -18026,11 +18026,15 @@ const R = {
      input reads the same camera between frames that it always did. */
   draw(dt) {
     const sh = this.shakeOffset(dt);
-    if (!sh || (!sh.x && !sh.y)) return this._draw(dt);
-    this.cam.x += sh.x; this.cam.y += sh.y;
-    try { return this._draw(dt); } finally { this.cam.x -= sh.x; this.cam.y -= sh.y; }
+    this._drawing = true;
+    try {
+      if (!sh || (!sh.x && !sh.y)) return this._draw(dt);
+      this.cam.x += sh.x; this.cam.y += sh.y;
+      try { return this._draw(dt); } finally { this.cam.x -= sh.x; this.cam.y -= sh.y; }
+    } finally { this._drawing = false; }
   },
   _drawN: 0,                                  // a count of world draws (Wildlife paces its new frames by it)
+  _drawing: false,                            // inside a world draw: only there does Wildlife hold new frames back
   _draw(dt) {
     if (!S) return;
     this._drawN++;
