@@ -182,6 +182,11 @@
   .bars .tr.worst em{color:var(--red)}
   .bars .bv{text-align:right;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap;font-size:12.5px}
   .bars .bv b{color:var(--ink);font-weight:650}
+  .bars .bv .chip{padding:2px 9px;margin-left:6px;vertical-align:1px}
+  /* whose wins they are: one block a player, the biggest first; the gold ones hold half */
+  .bars .tr.who{display:flex;gap:2px}
+  .bars .tr.who i{position:static;flex:none;border-radius:2px;background:var(--gold)}
+  .bars .tr.who i.rest{background:var(--green);opacity:.55} .bars .tr.who i.more{background:var(--grey);opacity:.45}
   /* a phone gives each bar its label on a line of its own, so no name is cut short */
   @media (max-width:600px){.bars{grid-template-columns:minmax(0,1fr) auto;gap:3px 8px}.bars .bl{grid-column:1/-1;max-width:none;margin-top:5px}
     .bars .bl span{white-space:normal}.bars .bv{font-size:11.5px}}
@@ -310,6 +315,7 @@
       <option value="90">Last 90 days</option>
       <option value="all">All time</option>
       <option value="custom">Custom…</option>
+      <optgroup label="Since an update" id="fSince"></optgroup>
     </select></label>
     <span id="custom"><label>From<input type="date" id="fFrom"></label><label>To<input type="date" id="fTo"></label></span>
     <label class="f-game">Difficulty<select id="fMode"><option value="">All</option></select></label>
@@ -409,6 +415,24 @@
       </details>
     </section>
 
+    <section class="sec" data-view="game" id="secPlayers">
+      <div class="sh"><img class="si px" src="assets/ui/hud/res-pop.png" alt=""><h2>Balance by player</h2></div>
+      <p class="take" id="takePlayers" data-fill="players"></p>
+      <div class="grid2">
+        <div><div class="sub2" style="margin-top:0">A player's first game: how many win it</div><div class="bars" id="plFirst" data-fill="players"></div></div>
+        <div><div class="sub2" style="margin-top:0">As players finish more games</div><div class="bars" id="plRanks" data-fill="players"></div></div>
+      </div>
+      <div class="sub2">Whose wins they are</div>
+      <div class="bars" id="plWho" data-fill="players"></div>
+      <div class="note" style="margin-top:8px">Each block is one player's wins, the biggest first. The gold blocks together hold half of that difficulty's wins; grey is everyone past the fifth.</div>
+      <details class="more"><summary>More detail</summary>
+        <p class="how">The win rates above count games, so one player with twenty wins counts twenty times. Here each player counts once. "First game" is a player's first full game ever (the journey aside), for players whose first came in this period. "As players finish more games" splits the finished games by which one it was for its player: their 1st, their 2nd to 5th, their 6th or later, counted over their whole history. "Each player once" is the average of the players' own win rates. The minute rule does not apply here. Needs migration 0023.</p>
+        <div class="wrap"><table id="tPlFirst" data-fill="players"></table></div>
+        <div class="wrap"><table id="tPlRanks" data-fill="players"></table></div>
+        <div class="wrap"><table id="tPlModes" data-fill="players"></table></div>
+      </details>
+    </section>
+
     <section class="sec" data-view="game" id="secGold">
       <div class="sh"><img class="si px" src="assets/ui/gold/purse.png" alt=""><h2>Gold and the store</h2></div>
       <p class="take" id="takeGold" data-fill="gold"></p>
@@ -417,6 +441,9 @@
         <div><div class="sub2">Where the gold came from</div><div class="bars" id="goldFrom" data-fill="gold"></div></div>
         <div><div class="sub2">Cards bought most</div><div class="bars" id="goldTop" data-fill="gold"></div></div>
       </div>
+      <div class="sub2">Who spent it</div>
+      <div class="bars" id="goldWho" data-fill="buyers"></div>
+      <div class="note" id="goldWhoNote" style="margin-top:8px" data-fill="buyers"></div>
       <details class="more"><summary>More detail</summary>
         <p class="how">The gold finished games paid (one gold for every 200 points, 10 at the least and 150 at the most; the journey's games 40, 50 and 60, 150 in all), by outcome and difficulty, with the median and the 90th percentile and how many grants hit the cap or the floor; what the store sold, by tier and by card; the purses of everyone who earned or spent in the period; and players who bought for the first time in the period beside players who earned but never bought, played again within a week (counted once that week has passed). Needs migration 0019.</p>
         <div class="wrap"><table id="tGoldEarned" data-fill="gold"></table></div>
@@ -424,6 +451,7 @@
         <div class="note" id="goldNote" style="margin:8px 0" data-fill="gold"></div>
         <div class="wrap"><table id="tGoldCards" data-fill="gold"></table></div>
         <div class="wrap"><table id="tGoldAgain" data-fill="gold"></table></div>
+        <div class="wrap"><table id="tGoldWho" data-fill="buyers"></table></div>
       </details>
     </section>
 
@@ -452,11 +480,11 @@
         <div><div class="sub2">Player by player</div><div class="bars" id="proLadder" data-fill="pro"></div></div>
         <div><div class="sub2">Played again within a week, by first game</div><div class="bars" id="proAgainBars" data-fill="pro"></div></div>
       </div>
-      <div class="sub2"><img class="px" src="assets/ui/mira/mira-concerned.png" alt="" style="width:20px;height:20px;vertical-align:-5px;margin-right:4px">Mira's hardest lines: where the most stopped</div>
+      <div class="sub2"><img class="px" src="assets/ui/mira/mira-concerned.png" alt="" style="width:20px;height:20px;vertical-align:-5px;margin-right:4px">Mira's hardest lines: what she asked for that the most never did</div>
       <div class="bars lines" id="proWorst" data-fill="pro"></div>
       <div class="note" id="proNote" style="margin-top:10px" data-fill="pro"></div>
       <details class="more"><summary>More detail</summary>
-        <p class="how">A new device plays three guided games before the full game opens: The First Fire, The Growing Clan and The Reckoning. Each game's starts, how many finished and how fast a win came; the journey player by player (a rung counts only players who won the one before); every line the guide (Mira) showed, how many games got past it, how long it took and how often the hand had to point; and players whose first game was the journey beside everyone else's first game, played again within a week (counted once that week has passed). Its games are counted here alone: the Full game numbers leave them out. Needs migration 0018.</p>
+        <p class="how">A new device plays three guided games before the full game opens: The First Fire, The Growing Clan and The Reckoning. Each game's starts, how many finished and how fast a win came; the journey player by player (a rung counts only players who won the one before); every line the guide (Mira) showed: an action line asks the player to do something, and how many games did it, how long it took and how often the hand had to point stand beside it; an info line asks nothing and moves on by itself, so it has no "done" and is never the hardest line; a line of an older version of the game is marked and left out of the hardest lines too; and players whose first game was the journey beside everyone else's first game, played again within a week (counted once that week has passed). Its games are counted here alone: the Full game numbers leave them out. Needs migration 0018.</p>
         <div class="wrap"><table id="tProGames" data-fill="pro"></table></div>
         <div class="wrap"><table id="tProJourney" data-fill="pro"></table></div>
         <div class="wrap"><table id="tProBeats" data-fill="pro"></table></div>
@@ -532,7 +560,7 @@ let DRAFTS = {};
    must never paint over a newer filter); a Lock moves the epoch, so nothing
    still in flight can paint the last session back. */
 let EPOCH = 0;
-const SEQ = { dash: 0, cmp: 0, inbox: 0, mine: 0, traffic: 0, fmin: 0, pro: 0, gold: 0 };
+const SEQ = { dash: 0, cmp: 0, inbox: 0, mine: 0, traffic: 0, fmin: 0, pro: 0, gold: 0, players: 0, buyers: 0 };
 const live = (sec, my, ep) => my === SEQ[sec] && ep === EPOCH;
 // the operator's own days: the daily chart is bucketed in this time zone
 const TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; } })();
@@ -705,6 +733,7 @@ function range() {
       to: $('fTo').value ? new Date($('fTo').value + 'T23:59:59.999').toISOString() : null };
   }
   if (p === 'all') return { from: null, to: null };
+  if (/^b\d+$/.test(p)) { const r = releaseOf(p.slice(1)); return { from: r ? r.at : null, to: null }; }
   return { from: new Date(Date.now() - (+p) * 86400000).toISOString(), to: null };
 }
 function filters() {
@@ -827,6 +856,8 @@ const RESULT = [
   ['left', 'Closed the game mid-run', '#7d7462'], ['open', 'No signal yet', '#3f382b'],
 ];
 
+const KPI_JOURNEY = $('kpiJourney').textContent;
+const KPI_MIXED = 'The journey\'s guided games are still in these numbers, and they are won by design, so the win rate and the finished rate read too high. Paste supabase/migrations/0022_headline_no_prologue.sql in Supabase to take them out.';
 function render(d) {
   DATA = d;
   const H = d.headline || {}, X = d.hidden || {}, RB = H.robust || {};
@@ -855,6 +886,11 @@ function render(d) {
       rateTile('Hit an error', 'r', H.err_games || 0, H.err_n || 0,
         num(H.err_games) + ' of ' + num(H.err_n) + ' games caught an error', 'counted from build 107 on', RB.err, ICON.bug),
     ]);
+    /* a journey game among the difficulties, with no filter naming one, means
+       the database still counts the guided games in the headline */
+    const mixed = !$('fMode').value && (Array.isArray(d.by_mode) ? d.by_mode : []).some(r => r && /^prologue_/.test(String(r.mode)));
+    $('kpiJourney').classList.toggle('err', mixed);
+    $('kpiJourney').textContent = mixed ? KPI_MIXED : KPI_JOURNEY;
     const total = H.games || 0;
     $('split').innerHTML = total ? RESULT.map(([k, label, c]) => {
       const w = 100 * (H[k] || 0) / total;
@@ -1132,6 +1168,17 @@ function fillReleases() {
   const first = list.find(r => r.known) || list[0];
   sel.value = keep && list.some(r => String(r.build) === keep) ? keep : (first ? String(first.build) : '');
 }
+/* THE PERIOD CAN START AT AN UPDATE: a thirty-day window straddles a change to
+   the game and mixes two versions of it in every number (the old first game's
+   lines stood beside the new one's for weeks). The noted releases with a known
+   moment, the newest first; the choice is kept. */
+function fillSince() {
+  const sel = $('fPeriod'), keep = sel.value;
+  $('fSince').innerHTML = releases().filter(r => r.known).slice(0, 10)
+    .map(r => `<option value="b${r.build}">${esc('Since build ' + r.build + ' · ' + r.title + ' · ' + when(r.at))}</option>`).join('');
+  sel.value = keep;
+  if (sel.value !== keep) sel.value = '30';
+}
 async function loadCompare() {
   const my = ++SEQ.cmp, ep = EPOCH, tok = TOKEN;
   const rel = releaseOf($('cRel').value);
@@ -1320,6 +1367,32 @@ async function loadFirstMinute() {
 const PRO_GAME = { 1: 'The First Fire', 2: 'The Growing Clan', 3: 'The Reckoning' };
 const PRO_ICON = { 1: 'assets/ui/guide/campfire.png', 2: 'assets/ui/guide/hall.png', 3: 'assets/ui/guide/arms.png' };
 const PRO_CHOICE = { journey: 'Continue the journey', random: 'A random world', retry: 'Try again', open: 'Your own world', menu: 'Menu', named: 'Named their chief', other: 'Other' };
+/* MIRA'S LINES, ACTION OR INFO (operator: "The summary currently calls 'bond'
+   the hardest line because 100% 'stopped' there — but bond, newcomer,
+   stations, hallnext, roadboost, welcome and similar are info/celebration
+   lines that need no action"). An INFO line asks nothing: it stands for a few
+   seconds and moves on by itself (the scout's plays itself out), so nobody can
+   be stuck on one; before build 256 it sent no "done" row at all and read as
+   0%. It gets no done rate and is never a hardest line. `ask` and `info` are
+   today's lines of each game (tests/analytics.mjs holds them to
+   js/prologue.js); any other id is a line of an older version of that game,
+   which nobody meets any more: marked, and left out of the hardest lines. */
+const PRO_LINES = {
+  1: { ask: ['open', 'wood', 'stone', 'house', 'train', 'feed', 'grow', 'raise'], info: [] },
+  2: { ask: ['lumber', 'rally', 'train2', 'quarry', 'road', 'farm', 'hunt', 'lodge', 'map', 'mapjump', 'maphome', 'mapfold', 'deck', 'barracks', 'range',
+    'tower', 'man', 'wall', 'wall2', 'wall3', 'mend', 'gate', 'opengate', 'dock', 'fishboat', 'fish', 'transport', 'board', 'sail', 'claim', 'islestone', 'greyed', 'grow', 'raise'],
+    info: ['welcome', 'islet', 'nature', 'nature2', 'cards', 'danger', 'scout'] },
+  3: { ask: ['barracks2', 'rankup', 'workshop', 'trade', 'stable', 'riders', 'range2', 'longbow', 'catapult', 'sapper', 'bridge', 'warcamp', 'legion', 'champs', 'join',
+    'group', 'save', 'banner', 'march', 'sally', 'heal', 'siege', 'strike', 'yard', 'hall'], info: ['arrive', 'plan', 'barracks2told', 'range2told'] },
+};
+// info lines the guide no longer says, for the periods that still hold them
+const PRO_OLD_INFO = ['bond', 'newcomer', 'stations', 'hallnext', 'roadboost'];
+function lineKind(b) {
+  const L = own(PRO_LINES, b.game) || { ask: [], info: [] }, id = String(b.beat);
+  if (L.info.includes(id)) return { info: true, old: false };
+  if (L.ask.includes(id)) return { info: false, old: false };
+  return { info: PRO_OLD_INFO.includes(id), old: true };
+}
 function proMins(s) { return s == null ? '—' : (s < 600 ? (s / 60).toFixed(1) : Math.round(s / 60)) + ' min'; }
 async function loadPrologue() {
   const my = ++SEQ.pro, ep = EPOCH, tok = TOKEN;
@@ -1358,20 +1431,27 @@ async function loadPrologue() {
     const row = (label, icon, c) => { c = c || {}; const p = ratio(c.again || 0, c.n || 0); return { label, icon, p: p || 0, cls: (c.n || 0) < FEW ? 'y thin' : '', inner: p == null ? 'too early' : pct(p), value: `${num(c.again || 0)} of ${num(c.n || 0)}` }; };
     bars($('proAgainBars'), (A.prologue || A.before) ? [row('The journey first', ICON.mira, A.prologue), row('Anything else first', ICON.fire, A.before)] : [], 'No first games recorded.');
   });
-  const BEATS = (Array.isArray(D.funnel) ? D.funnel : []).filter(b => b && (b.shown || b.done));
+  /* a game's LAST line ends the game: doing it is winning, and before build
+     256 it sent no row of its own, so it is done at least as often as the
+     game was won (never more often than it was shown) */
+  const LAST = { 1: 'raise', 2: 'raise', 3: 'hall' };
+  const BEATS = (Array.isArray(D.funnel) ? D.funnel : []).filter(b => b && (b.shown || b.done)).map(b => {
+    const g = own(LAST, b.game) === b.beat ? G.find(x => +x.game === +b.game) : null;
+    return Object.assign({}, b, lineKind(b), g ? { done: Math.max(b.done || 0, Math.min(b.shown || 0, g.won || 0)) } : null);
+  });
   part($('proWorst'), () => {
-    const enough = BEATS.filter(b => (b.shown || 0) >= 5), pool = enough.length ? enough : BEATS;
+    const asked = BEATS.filter(b => !b.info && !b.old), enough = asked.filter(b => (b.shown || 0) >= 5), pool = enough.length ? enough : asked;
     const hard = pool.slice().sort((a, b) => (ratio(a.done || 0, a.shown || 0) || 0) - (ratio(b.done || 0, b.shown || 0) || 0) || (b.shown || 0) - (a.shown || 0)).slice(0, 5);
     bars($('proWorst'), hard.map(b => { const p = ratio(b.done || 0, b.shown || 0), stop = p == null ? null : 100 - p;
       return { label: `${own(PRO_GAME, b.game) ? 'Game ' + b.game + ' · ' : ''}${b.beat}`, p: stop || 0, cls: (b.shown || 0) < FEW ? 'r thin' : 'r',
-      inner: stop == null ? '—' : pct(stop) + ' stopped here', value: `${num(b.done || 0)} of ${num(b.shown || 0)} · ${esc(secs(b.median_ms_to_done))}${b.done ? ' · hand ' + esc(pct(ratio(b.handed || 0, b.done))) : ''}`,
+      inner: stop == null ? '—' : pct(stop) + ' never did it', value: `${num(b.done || 0)} of ${num(b.shown || 0)} · ${esc(secs(b.median_ms_to_done))}${b.done ? ' · hand ' + esc(pct(ratio(b.handed || 0, b.done))) : ''}`,
       title: `${own(PRO_GAME, b.game) || 'Game'} — "${b.beat}": shown ${num(b.shown || 0)}, done ${num(b.done || 0)}, median ${secs(b.median_ms_to_done)} to do it, the hand pointed in ${pct(ratio(b.handed || 0, b.done || 0))}` }; }),
-      'No line of the guide\'s was shown in this period.');
+      'No line that asks for something was shown in this period.');
     const h = hard[0], p = h ? ratio(h.done || 0, h.shown || 0) : null;
     takeIn('takePro', !base ? 'Nobody began the journey in this period.'
       : `${bold(pct(ratio(J.won3 || 0, base)))} of players who began the journey finished it (${num(J.won3 || 0)} of ${num(base)}).` +
         (worstRung > 0 && rungLost > 0 ? ` The most are lost here: ${bold(num(rungLost))} players who ${esc(RUNGS[worstRung - 1][2])} (${bold(pct(ratio(rungLost, RUNGS[worstRung - 1][1] || 0)))}) never ${esc(RUNGS[worstRung][2])}.` : '') +
-        (h && p != null && p < 100 ? ` Mira's hardest line is "${esc(h.beat)}" in game ${esc(h.game)}: ${bold(pct(100 - p))} stopped there.` : '') +
+        (h && p != null && p < 100 ? ` Mira's hardest line is "${esc(h.beat)}" in game ${esc(h.game)}: ${bold(pct(100 - p))} of the ${num(h.shown || 0)} games that saw it never did it.` : '') +
         (base < FEW ? ' <span class="muted">Few players so far: read it as a hint.</span>' : ''));
   });
   part($('tProGames'), () => {
@@ -1385,8 +1465,11 @@ async function loadPrologue() {
       'Nobody began the journey in this period.');
   });
   part($('tProBeats'), () => {
-    table($('tProBeats'), ['Game · the guide\'s line', 'Shown', 'Done', 'Median time to do it', 'Needed the hand'],
-      BEATS.map(b => [(b.game || '?') + ' · ' + b.beat, num(b.shown), rate(b.done || 0, b.shown || 0), secs(b.median_ms_to_done), rate(b.handed || 0, b.done || 0)]),
+    // today's lines in their order, then what an older version of the game said
+    table($('tProBeats'), ['Game · the guide\'s line', 'Kind', 'Shown', 'Done', 'Median time to do it', 'Needed the hand'],
+      BEATS.filter(b => !b.old).concat(BEATS.filter(b => b.old)).map(b => [(b.game || '?') + ' · ' + b.beat, (b.info ? 'Info' : 'Action') + (b.old ? ' · older version' : ''), num(b.shown)]
+        .concat(b.info ? [{ html: '<span class="muted">moves on by itself</span>' }, '—', '—']
+          : [rate(b.done || 0, b.shown || 0), secs(b.median_ms_to_done), rate(b.handed || 0, b.done || 0)])),
       'No line of the guide\'s was shown in this period.');
   });
   part($('tProAgain'), () => {
@@ -1395,7 +1478,117 @@ async function loadPrologue() {
       [row('The journey (The First Fire)', A.prologue), row('Anything else', A.before)], 'No first games recorded.');
     const S2 = D.skips || {}, C = (Array.isArray(D.choices) ? D.choices : []).filter(c => c && c.n);
     const ch = C.map(c => `${PRO_GAME[c.game] || 'Game ' + c.game}: ${PRO_CHOICE[c.choice] || c.choice} ${num(c.n)}`).join(' · ');
-    $('proNote').textContent = `Skipped the journey: ${num(S2.title || 0)} from the title, ${num(S2.game || 0)} from inside a game.` + (ch ? ' End screens — ' + ch + '.' : '');
+    const older = BEATS.filter(b => b.old && b.shown);
+    $('proNote').textContent = (older.length ? `This period also holds games of an older version of the journey (${plural(older.length, 'line')} nobody meets any more). To read the current one alone, pick "Since build …" as the period. ` : '') + `Skipped the journey: ${num(S2.title || 0)} from the title, ${num(S2.game || 0)} from inside a game.` + (ch ? ' End screens — ' + ch + '.' : '');
+  });
+}
+
+/* BALANCE BY PLAYER (migration 0023's analytics_players). A win rate over games
+   belongs to whoever plays the most; here each player counts once, and each
+   difficulty's wins are drawn as the players who hold them. */
+const RANKS = [['1', 'Their 1st'], ['2-5', '2nd to 5th'], ['6+', '6th or later']];
+async function loadPlayers() {
+  const my = ++SEQ.players, ep = EPOCH, tok = TOKEN;
+  const f = filters();
+  const r = await rpc('analytics_players', { p_token: tok, p_from: f.p_from, p_to: f.p_to, p_device: f.p_device, p_everyone: f.p_everyone });
+  if (!live('players', my, ep)) return;
+  if (badToken(r)) { lock('That passphrase was not accepted.'); return; }
+  if (!answered(r)) {
+    const why = missing(r) ? 'This section needs migration 0023 (supabase/migrations/0023_balance_by_player.sql).' : couldNot(r);
+    for (const id of ['tPlFirst', 'tPlRanks', 'tPlModes']) table($(id), [], [], why);
+    for (const id of ['plFirst', 'plRanks', 'plWho']) sayIn($(id), why);
+    takeIn('takePlayers', '');
+    return;
+  }
+  const D = r.data || {}, ORDER = ['calm', 'moderate', 'hard'], at = m => { const i = ORDER.indexOf(m); return i < 0 ? 9 : i; };
+  // the difficulty filter keeps its own rows; with none, the ranks read every difficulty together
+  const list = (x, mode) => (Array.isArray(x) ? x : []).filter(v => v && (!f.p_mode || v[mode || 'mode'] === f.p_mode)).sort((a, b) => at(a.mode) - at(b.mode));
+  const FIRST = list(D.first), MODES = list(D.modes);
+  const RK = (Array.isArray(D.ranks) ? D.ranks : []).filter(v => v && v.games);
+  const ofRank = mode => RANKS.map(([k, label]) => ({ k, label, r: RK.find(v => v.mode === mode && v.bucket === k) }));
+  part($('plFirst'), () => {
+    bars($('plFirst'), FIRST.map(v => { const dec = (v.won || 0) + (v.lost || 0), p = ratio(v.won || 0, dec), few = dec < FEW;
+      return { label: modeName(v.mode), icon: own(MODE_ICON, v.mode), p: p || 0, cls: few ? 'g thin' : 'g', inner: p == null ? 'none finished' : pct(p) + (few ? ' · few' : ''),
+        value: `<b>${num(v.won || 0)}</b> won of ${num(dec)} · ${plural(v.players || 0, 'player')}`,
+        title: `${plural(v.players || 0, 'player')} began here; ${num(dec)} finished that first game` }; }), 'No player\'s first full game came in this period.');
+  });
+  part($('plRanks'), () => {
+    bars($('plRanks'), ofRank(f.p_mode || 'all').filter(x => x.r).map(({ label, r: v }) => { const p = ratio(v.won || 0, v.games || 0), few = (v.players || 0) < 10 || (v.games || 0) < FEW;
+      return { label, p: p || 0, cls: few ? 'g thin' : 'g', inner: pct(p) + (few ? ' · few' : ''),
+        value: `<b>${num(v.won || 0)}</b> won of ${num(v.games)} · ${plural(v.players || 0, 'player')}`, title: `Each player once: ${pct(v.avg)}` }; }), 'No game finished in this period.');
+  });
+  part($('plWho'), () => {
+    const rows = MODES.filter(v => v.won);
+    $('plWho').innerHTML = !rows.length ? '<div class="muted">No game was won in this period.</div>' : rows.map(v => {
+      const top = (Array.isArray(v.top) ? v.top : []).filter(t => t && t.won), shown = sum(top, t => t.won), more = Math.max(0, (v.won || 0) - shown);
+      const w = n => Math.max(0, Math.min(100, 100 * n / v.won)).toFixed(2);
+      const tip = `${modeName(v.mode)}: ${plural(v.won, 'win')} by ${plural(v.winners || 0, 'player')} (${top.map(t => num(t.won)).join(', ')}${more ? ', ' + num(more) + ' by the rest' : ''}); ${plural(v.half || 0, 'player')} hold half of them`;
+      return `<div class="bl" title="${esc(tip)}">${img(own(MODE_ICON, v.mode))}<span>${esc(modeName(v.mode))}</span></div>` +
+        `<div class="tr who" title="${esc(tip)}">${top.map((t, i) => `<i class="${i < (v.half || 0) ? '' : 'rest'}" style="width:calc(${w(t.won)}% - 2px)"></i>`).join('')}` +
+        `${more ? `<i class="more" style="width:calc(${w(more)}% - 2px)"></i>` : ''}</div>` +
+        `<div class="bv"><b>${num(v.won)}</b> ${v.won === 1 ? 'win' : 'wins'} by ${plural(v.winners || 0, 'player')}</div>`;
+    }).join('');
+  });
+  part($('takePlayers'), () => {
+    const said = FIRST.filter(v => (v.won || 0) + (v.lost || 0) > 0).map(v => `${bold(modeName(v.mode) + ' ' + pct(ratio(v.won || 0, (v.won || 0) + (v.lost || 0))))}` +
+      ` (${num(v.won || 0)} of ${num((v.won || 0) + (v.lost || 0))})`);
+    // the difficulty whose wins fewest players hold, for its size
+    const tight = MODES.filter(v => (v.won || 0) >= 4).sort((a, b) => (a.half || 0) - (b.half || 0) || (b.won || 0) - (a.won || 0))[0];
+    const one = RK.find(v => v.mode === (f.p_mode || 'all') && v.bucket === '1'), six = RK.find(v => v.mode === (f.p_mode || 'all') && v.bucket === '6+');
+    takeIn('takePlayers', !MODES.length && !FIRST.length ? 'No full game in this period yet.'
+      : (said.length ? 'Won in a player\'s first game: ' + said.join(' · ') + '. ' : 'No player has finished a first game in this period. ') +
+        (one && six ? `Players win ${bold(pct(ratio(one.won || 0, one.games)))} of the first games they finish and ${bold(pct(ratio(six.won || 0, six.games)))} from their sixth on. ` : '') +
+        (tight ? `${bold(plural(tight.half || 0, 'player'))} ${tight.half === 1 ? 'holds' : 'hold'} half of ${esc(modeName(tight.mode))}'s ${num(tight.won)} wins.` : ''));
+  });
+  part($('tPlFirst'), () => {
+    table($('tPlFirst'), ['A player\'s first full game', 'Players', 'Finished it', 'Won it'], FIRST.map(v => { const dec = (v.won || 0) + (v.lost || 0);
+      return [modeName(v.mode), num(v.players), rate(dec, v.players || 0), rate(v.won || 0, dec)]; }), 'No player\'s first full game came in this period.');
+  });
+  part($('tPlRanks'), () => {
+    const modes = (f.p_mode ? [f.p_mode] : ['all'].concat([...new Set(RK.map(v => v.mode))].filter(m => m !== 'all').sort((a, b) => at(a) - at(b))));
+    table($('tPlRanks'), ['Finished games', 'Games', 'Players', 'Win rate of the games', 'Each player once'],
+      [].concat(...modes.map(m => ofRank(m).filter(x => x.r).map(({ label, r: v }) => [(m === 'all' ? 'Every difficulty' : modeName(m)) + ' · ' + label, num(v.games), num(v.players),
+        rate(v.won || 0, v.games || 0), avgOf(v.avg, v.players)]))), 'No game finished in this period.');
+  });
+  part($('tPlModes'), () => {
+    table($('tPlModes'), ['Difficulty', 'Win rate of the games', 'Players', 'Each player once', 'Players who won', 'Hold half the wins', 'Most by one player', 'Wins with a card', 'Median win'],
+      MODES.map(v => [modeName(v.mode), rate(v.won || 0, v.games || 0), num(v.players), avgOf(v.avg, v.players), num(v.winners), v.won ? plural(v.half || 0, 'player') : '—',
+        v.top && v.top[0] ? num(v.top[0].won) + ' of ' + num(v.won) : '—', rate(v.cards_wins || 0, v.won || 0), v.median_day == null ? '—' : 'day ' + num(Math.round(v.median_day))]),
+      'No game finished in this period.');
+  });
+}
+// an average over players, greyed when it rests on few of them
+const avgOf = (v, players) => (v == null ? '—' : { html: `<span class="${(players || 0) < 10 ? 'thin' : ''}">${esc(pct(v))}</span>` });
+
+/* WHO BUYS (migration 0023's analytics_buyers): every device that bought a card
+   in the period, the biggest spender first, yours and the testers' included,
+   so one of them can be told apart and marked */
+async function loadBuyers() {
+  const my = ++SEQ.buyers, ep = EPOCH, tok = TOKEN;
+  const f = filters(), me = deviceId();
+  const r = await rpc('analytics_buyers', { p_token: tok, p_from: f.p_from, p_to: f.p_to, p_limit: 10 });
+  if (!live('buyers', my, ep)) return;
+  if (badToken(r)) { lock('That passphrase was not accepted.'); return; }
+  if (!answered(r)) {
+    const why = missing(r) ? 'Who bought needs migration 0023 (supabase/migrations/0023_balance_by_player.sql).' : couldNot(r);
+    sayIn($('goldWho'), why); table($('tGoldWho'), [], [], why); $('goldWhoNote').textContent = '';
+    return;
+  }
+  const D = r.data || {}, all = +D.gold || 0;
+  const B = (Array.isArray(D.buyers) ? D.buyers : []).filter(b => b && b.purchases);
+  const tags = b => [b.id === me ? 'this device' : '', b.mine ? 'marked yours' : '', b.tester ? 'held the test deck' : '', b.on_marked_net ? 'on your network' : '', b.here ? 'on the network you are on now' : '', b.label || ''].filter(Boolean);
+  const btn = b => `<button class="chip${b.mine ? ' on' : ''}" data-mine-dev="${esc(b.id)}" data-on="${b.mine ? '0' : '1'}">${b.mine ? 'Mine ✓' : 'Mine?'}</button>`;
+  part($('goldWho'), () => {
+    bars($('goldWho'), B.slice(0, 5).map(b => ({ label: short(b.id) + (b.id === me ? ' (this one)' : ''), icon: ICON.purse, p: ratio(+b.gold || 0, all) || 0, cls: b.mine || b.tester || b.on_marked_net ? 'd' : '',
+      inner: pct(ratio(+b.gold || 0, all)), value: `<b>${num(b.gold)}</b> gold · ${plural(b.purchases, 'card')} ${btn(b)}`, title: tags(b).join(' · ') || 'Not marked as yours' })), 'Nobody bought a card in this period.');
+    const t = B[0], out = B.filter(b => b.mine || b.tester || b.on_marked_net).length;
+    $('goldWhoNote').textContent = !t ? '' : `${plural(D.players || 0, 'device')} bought ${plural(D.purchases || 0, 'card')} for ${num(all)} gold in this period, yours included; the biggest spent ${pct(ratio(+t.gold || 0, all))} of it` +
+      (tags(t).length ? ` (${tags(t).join(', ')})` : '') + `. ${out ? plural(out, 'buyer') + ' of these ' + (out === 1 ? 'is' : 'are') + ' already left out of the other numbers. ' : ''}If one is yours, press "Mine?" and all of its play leaves every number.`;
+  });
+  part($('tGoldWho'), () => {
+    table($('tGoldWho'), ['Who bought', 'Kind', 'Cards', 'Gold', 'First bought', 'Last bought', 'Games', 'Wins', 'First seen', 'Builds played', 'Notes'],
+      B.map(b => [short(b.id) + (b.id === me ? ' (this one)' : ''), b.device || '—', num(b.purchases), num(b.gold), when(b.first), when(b.last), num(b.games), num(b.wins), dayOf(b.seen) || '—',
+        b.build0 == null ? '—' : b.build0 === b.build1 ? num(b.build0) : num(b.build0) + '–' + num(b.build1), tags(b).join(' · ') || '—']), 'Nobody bought a card in this period.');
   });
 }
 
@@ -1900,8 +2093,8 @@ async function loadAll(verify) {
   return 'ok';
 }
 function others() {
-  part(null, fillReleases);
-  return Promise.allSettled([loadCompare(), loadFirstMinute(), loadPrologue(), loadGold(), loadTraffic(), loadInbox(), loadMine()]);
+  part(null, fillReleases); part(null, fillSince);
+  return Promise.allSettled([loadCompare(), loadPlayers(), loadFirstMinute(), loadPrologue(), loadGold(), loadBuyers(), loadTraffic(), loadInbox(), loadMine()]);
 }
 function enter(tok) {
   try { sessionStorage.setItem(KEY, tok); } catch (e) {}

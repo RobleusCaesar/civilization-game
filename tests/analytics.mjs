@@ -38,6 +38,14 @@
       and neither side of the release comparison; they are the Prologue
       section's, the errors still read them, and a player is new at their
       first FULL game (the hook scores it, "played again" wants another).
+   6g. THE BALANCE PLAYER BY PLAYER, AND WHO BUYS (0023): each player's first
+      full game, the finished games by which one of its player's life it was,
+      the players who hold a difficulty's wins and how few hold half, the
+      average of the players' own win rates; every buyer the biggest first,
+      yours and the testers' named, marked from the list and gone from the
+      balance; and on the page, Mira's lines marked action or info (held to
+      js/prologue.js), an info or an older line never the hardest, a period
+      that starts at an update, and a database without 0022 said so.
    7. THE PAGE, against the real functions (the RPCs answered by this
       database through a request bridge): the passphrase gate; the tiles are
       the database's numbers; the split bar adds up to the games; a missing
@@ -479,6 +487,8 @@ const make = (db) => { sql('create database ' + db + ';', { db: 'postgres' }); r
     `a stranger posting: ${(anonPost.error || 'allowed').split('\n')[0]}; reading the list: ${(peek.error || 'allowed').split('\n')[0]}`);
 }
 
+// a section's page half, run once section 7 has its browser and its bridge
+const LATER = [];
 /* ================= the fixture ================= */
 const PASS = 'a long test passphrase';
 const TOKEN = createHash('sha256').update('clanfire-analytics-v1:' + PASS).digest('hex');
@@ -659,7 +669,7 @@ const D30 = () => ({ p_token: TOKEN, p_from: new Date(Date.now() - 30 * 86400000
     ['analytics_whoami', { p_token: 'nope' }], ['analytics_mark_device', { p_token: 'nope', p_user_id: U('b'), p_mine: true }],
     ['analytics_mark_network', { p_token: 'nope', p_mine: true }], ['analytics_devices', { p_token: 'nope' }],
     ['analytics_feedback', { p_token: 'nope' }], ['analytics_feedback_set', { p_token: 'nope', p_id: 1, p_status: 'fixed' }],
-    ['analytics_traffic', { p_token: 'nope' }],
+    ['analytics_traffic', { p_token: 'nope' }], ['analytics_players', { p_token: 'nope' }], ['analytics_buyers', { p_token: 'nope' }],
   ];
   const open = DOORS.filter(([n, a]) => { const r = call(n, a); return !(r && r.ok === false && r.reason === 'bad_token'); }).map(d => d[0]);
   ck('everyDoorRefusesABadPassphrase', open.length === 0, open.join(', ') || DOORS.length + ' doors');
@@ -669,7 +679,7 @@ const D30 = () => ({ p_token: TOKEN, p_from: new Date(Date.now() - 30 * 86400000
   const asAnon = (q) => sql(`set role anon; ${q}`);
   const door = asAnon(`select public.analytics_dashboard(${lit(TOKEN)}) ->> 'ok';`);
   const helpers = ['analytics__games(null, null, null, null, false)', 'analytics__window(null, null, null, null, 0, false)', 'analytics__hidden()', 'analytics__net()', 'analytics__ok(\'x\')',
-    'analytics__journey(\'prologue_1\')', 'analytics__counted(\'calm\', null)']
+    'analytics__journey(\'prologue_1\')', 'analytics__counted(\'calm\', null)', 'analytics__lives(false)']
     .filter(h => !asAnon(`select public.${h};`).error);
   const tables = ['telemetry', 'feedback', 'analytics_excluded', 'analytics_excluded_nets', 'analytics_secret', 'analytics_config']
     .filter(t => { const r = asAnon(`select count(*) from public.${t};`); return !r.error && r.out !== '0'; });
@@ -1010,6 +1020,120 @@ const D30 = () => ({ p_token: TOKEN, p_from: new Date(Date.now() - 30 * 86400000
   sql(`delete from public.telemetry where user_id in ('${K(1)}', '${K(2)}');`);
 }
 
+/* ================= 6g. THE BALANCE PLAYER BY PLAYER, AND WHO BUYS (0023) =================
+   The operator: "Add a win-rate view that counts each player once: win rate
+   on a player's FIRST non-prologue game by difficulty, win rate by how many
+   games a player has finished (1st, 2nd–5th, 6th+), and the number of
+   distinct players behind each difficulty's wins … so a few grinders can't
+   hide in an average", and "One player bought 16 cards for 3,500 gold …
+   Confirm whether that device is mine or a tester's". Five players on their
+   own network, read as the difference from the fixture: a grinder of Hard
+   whose first game was long ago, a Hard newcomer who lost twice, one who
+   came through the journey, one whose first game was left open, and a
+   one-game winner. Its rows are taken out again. */
+{
+  const F23 = '0023_balance_by_player.sql';
+  const twice = files.includes(F23) ? sql(readFileSync(join(MIG, F23), 'utf8')) : { error: F23 + ' is missing' };
+  const bare = files.includes(F23) ? sql(readFileSync(join(MIG, F23), 'utf8'), { db: 'cf_bare' }) : { error: '' };
+  ck('theBalanceFileTwiceChangesNothingAndRefusesWithoutTheHeadlines', !twice.error && !!bare.error && /0022/.test(bare.error),
+    (twice.error || 'applied again cleanly').split('\n')[0] + '; on a bare project: ' + (bare.error || 'it applied').split('\n').find(l => /0022/.test(l) || /applied/.test(l)));
+  const K = n => '00000000-0000-0000-0000-0000000009' + String(n).padStart(2, '0');
+  const st = (u, run, mode, ago) => `('${u}', '${run}', 'run_start', ${lit(mode)}, 'mobile', now() - interval '${ago}')`;
+  const en = (u, run, mode, ago, outcome, day, props) => `('${u}', '${run}', 'run_end', ${lit(mode)}, now() - interval '${ago}' + interval '30 minutes', ${lit(outcome)}, ` +
+    `${lit(outcome === 'win' ? 'razed_rival_tc' : outcome === 'loss' ? 'tc_destroyed' : 'closed_tab')}, 1800, ${day}, ${lit(JSON.stringify(props || {}))})`;
+  const G = [
+    [K(1), 'g1o', 'calm', '60 days', 'win', 100], // the grinder's first game, long before the period
+    [K(1), 'g1a', 'hard', '20 days', 'win', 70], [K(1), 'g1b', 'hard', '19 days', 'win', 80], [K(1), 'g1c', 'hard', '18 days', 'loss', 60],
+    [K(1), 'g1d', 'hard', '17 days', 'win', 90], [K(1), 'g1e', 'hard', '16 days', 'win', 95], [K(1), 'g1f', 'hard', '15 days', 'win', 85],
+    [K(2), 'g2a', 'hard', '14 days', 'loss', 30], [K(2), 'g2b', 'hard', '13 days', 'loss', 110],
+    [K(3), 'g3p', 'prologue_1', '12 days', 'win', 20], [K(3), 'g3a', 'moderate', '11 days', 'win', 120],
+    [K(4), 'g4a', 'calm', '10 days', 'abandoned', 4], [K(4), 'g4b', 'calm', '9 days', 'loss', 50],
+    [K(5), 'g5a', 'hard', '8 days', 'win', 75, { cards_played: 2 }],
+  ];
+  const args = { p_token: TOKEN, p_from: new Date(Date.now() - 30 * 864e5).toISOString(), p_to: null, p_device: null, p_everyone: false };
+  const d0 = call('analytics_players', args), by0 = call('analytics_buyers', { p_token: TOKEN, p_from: args.p_from, p_to: null, p_limit: 10 });
+  const ld = sql(`insert into auth.users (id) values ${[1, 2, 3, 4, 5].map(n => `('${K(n)}')`).join(', ')} on conflict do nothing;
+    insert into public.profiles (id) select id from auth.users on conflict do nothing;
+    set request.headers = '{"x-forwarded-for": "203.0.113.90"}';
+    insert into public.telemetry (user_id, run_id, kind, mode, device, created_at) values ${G.map(g => st(g[0], g[1], g[2], g[3])).join(',\n')};
+    insert into public.telemetry (user_id, run_id, kind, mode, created_at, outcome, cause, seconds, day, props) values ${G.map(g => en(...g)).join(',\n')};
+    insert into public.gold_purchases (user_id, purchase_id, card_key, tier, price, balance_after, created_at)
+      select '${K(1)}', 'p' || i, 'golden_age', 'imperial', 200, 0, now() - interval '5 days' + i * interval '1 minute' from generate_series(1, 16) i;
+    insert into public.gold_purchases (user_id, purchase_id, card_key, tier, price, balance_after, created_at) values
+      ('${U('a')}', 'pa', 'war_band', 'bronze', 100, 0, now() - interval '4 days'), ('${K(5)}', 'old', 'war_band', 'bronze', 100, 0, now() - interval '50 days');`);
+  ck('theFivePlayersLoad', !ld.error && d0.ok === true && by0.ok === true, ld.error ? ld.error.split('\n')[0] : `${G.length} games, 18 purchases`);
+  const A = call('analytics_players', args);
+  // counts read as the difference from the fixture's own players
+  const pick = (d, list, f) => ((d[list] || []).find(f) || {});
+  const diff = (list, f, k) => (+pick(A, list, f)[k] || 0) - (+pick(d0, list, f)[k] || 0);
+  const first = m => ['players', 'won', 'lost'].map(k => diff('first', x => x.mode === m, k)).join('/');
+  ck('aPlayersFirstFullGameCountsOnceForThem', first('hard') === '2/1/1' && first('moderate') === '1/1/0' && first('calm') === '1/0/0',
+    `players/won/lost: Hard ${first('hard')} (the grinder's first was long ago), Moderate ${first('moderate')} (through the journey), Calm ${first('calm')} (left open)`);
+  const rank = b => ['games', 'won', 'players'].map(k => diff('ranks', x => x.mode === 'all' && x.bucket === b, k)).join('/');
+  ck('aFinishedGameIsRankedInItsPlayersWholeLife', rank('1') === '4/2/4' && rank('2-5') === '5/3/2' && rank('6+') === '2/2/1',
+    `games/won/players: 1st ${rank('1')}, 2nd to 5th ${rank('2-5')}, 6th on ${rank('6+')}`);
+  const H = pick(A, 'modes', x => x.mode === 'hard');
+  ck('aDifficultysWinsNameHowManyPlayersHoldThem', H.games === 9 && H.won === 6 && H.players === 3 && H.winners === 2 && H.half === 1 && JSON.stringify((H.top || []).map(t => t.won)) === '[5,1]',
+    `Hard: ${H.won} of ${H.games} won by ${H.winners} players, ${H.half} holding half, the wins ${JSON.stringify((H.top || []).map(t => t.won))}`);
+  ck('andEachPlayerOnceIsTheMeanOfTheirOwnRates', H.avg === 61.1 && H.cards_wins === 1 && H.median_day === 82.5,
+    `the mean of 83.3, 0 and 100 = ${H.avg} (the games together 66.7); ${H.cards_wins} win with a card; the median win on day ${H.median_day}`);
+  ck('andNoIdLeavesTheBalanceDoor', !/00000000-0000/.test(JSON.stringify(A)), 'no player id in the answer');
+  const by = call('analytics_buyers', { p_token: TOKEN, p_from: args.p_from, p_to: null, p_limit: 10 });
+  const b1 = (by.buyers || [])[0] || {}, ba = (by.buyers || []).find(x => x.id === U('a')) || {};
+  ck('theBiggestBuyerHeadsTheBuyers', by.ok === true && b1.id === K(1) && b1.purchases === 16 && b1.gold === 3200 && b1.games === 7 && b1.wins === 6 && b1.mine === false && b1.tester === false &&
+    by.purchases === 17 && by.gold === 3300, JSON.stringify({ first: { cards: b1.purchases, gold: b1.gold, games: b1.games, wins: b1.wins }, all: [by.purchases, by.gold] }));
+  ck('andATestersPurchaseIsListedAndNamed', ba.tester === true && ba.gold === 100, JSON.stringify({ tester: ba.tester, gold: ba.gold }));
+  // marking the biggest buyer takes its play out of the balance and keeps it on the list, marked
+  call('analytics_mark_device', { p_token: TOKEN, p_user_id: K(1), p_mine: true, p_label: null });
+  const A2 = call('analytics_players', args), H2 = pick(A2, 'modes', x => x.mode === 'hard'), by2 = call('analytics_buyers', { p_token: TOKEN, p_from: args.p_from, p_to: null, p_limit: 10 });
+  ck('markingABuyerMineTakesItsPlayOutOfTheBalance', H2.games === 3 && H2.won === 1 && H2.winners === 1 && ((by2.buyers || [])[0] || {}).mine === true,
+    `Hard ${H.won} of ${H.games} → ${H2.won} of ${H2.games}; the buyer still listed, marked ${((by2.buyers || [])[0] || {}).mine}`);
+  call('analytics_mark_device', { p_token: TOKEN, p_user_id: K(1), p_mine: false, p_label: null });
+
+  /* the page, on the same rows (section 7's bridge) */
+  LATER.push(async () => {
+    const again = sql(`set request.headers = '{"x-forwarded-for": "203.0.113.90"}';
+      insert into public.telemetry (user_id, run_id, kind, mode, device, created_at) values ${G.map(g => st(g[0], g[1], g[2], g[3])).join(',\n')};
+      insert into public.telemetry (user_id, run_id, kind, mode, created_at, outcome, cause, seconds, day, props) values ${G.map(g => en(...g)).join(',\n')};
+      insert into public.gold_purchases (user_id, purchase_id, card_key, tier, price, balance_after, created_at)
+        select '${K(1)}', 'p' || i, 'golden_age', 'imperial', 200, 0, now() - interval '5 days' + i * interval '1 minute' from generate_series(1, 16) i;`);
+    const { ctx, p, ctl } = await openPage();
+    await unlock(p, PASS);
+    await p.waitForFunction(() => document.querySelectorAll('#plWho .bv').length > 0 && document.querySelectorAll('#goldWho button').length > 0, null, { timeout: 15000 }).catch(() => {});
+    const want = call('analytics_players', args), wh = pick(want, 'modes', x => x.mode === 'hard');
+    const v = await p.evaluate(() => { const t = id => document.getElementById(id).textContent.replace(/\s+/g, ' ');
+      const rows = [...document.querySelectorAll('#plWho .bl')].map(e => ({ mode: e.textContent.trim(), blocks: e.nextElementSibling.querySelectorAll('i').length,
+        gold: e.nextElementSibling.querySelectorAll('i:not(.rest):not(.more)').length, val: e.nextElementSibling.nextElementSibling.textContent }));
+      return { take: t('takePlayers'), first: t('plFirst'), ranks: t('plRanks'), rows, modes: t('tPlModes'), who: t('goldWho'), note: t('goldWhoNote'), wide: document.documentElement.scrollWidth > document.documentElement.clientWidth }; });
+    const hr = v.rows.find(r => r.mode === 'Hard') || {};
+    ck('thePageShowsWhoseWinsTheyAre', !again.error && hr.gold === 1 && hr.blocks === 2 && /6 wins by 2 players/.test(hr.val) && /1 player holds half of Hard's 6 wins/.test(v.take) && !v.wide,
+      again.error ? again.error.split('\n')[0] : JSON.stringify({ hard: hr, take: v.take.slice(0, 260) }));
+    ck('andTheFirstGamesAndTheRanksBesideTheirCounts', /Hard/.test(v.first) && /1 won of 2 · 3 players/.test(v.first) && /6th or later/.test(v.ranks) && v.modes.includes(String(wh.avg.toFixed(1)) + '%'),
+      v.first.slice(0, 160) + ' | ' + v.ranks.slice(0, 160));
+    ck('andTheBiggestBuyerWithAButtonToMarkIt', /3,200 gold · 16 cards/.test(v.who) && /Mine\?/.test(v.who) && /97\.0% of it|100\.0% of it/.test(v.note), v.who.slice(0, 120) + ' | ' + v.note.slice(0, 200));
+    await p.evaluate(() => (document.querySelector('#goldWho button') || document.body).click());
+    await p.waitForFunction(() => /Mine ✓/.test(document.getElementById('goldWho').textContent) && !/6 wins by 2/.test(document.getElementById('plWho').textContent), null, { timeout: 15000 }).catch(() => {});
+    const m = await p.evaluate(() => ({ who: document.getElementById('goldWho').textContent, wins: document.getElementById('plWho').textContent }));
+    ck('andMarkingItThereTakesItOutOfTheBalance', /Mine ✓/.test(m.who) && /1 win by 1 player/.test(m.wins), m.wins.replace(/\s+/g, ' ').slice(0, 160));
+    // the difficulty filter keeps its own rows, and the ranks read that difficulty
+    call('analytics_mark_device', { p_token: TOKEN, p_user_id: K(1), p_mine: false, p_label: null });
+    await p.selectOption('#fMode', 'hard');
+    await p.waitForFunction(() => document.querySelectorAll('#plWho .bl').length === 1 && /Hard/.test(document.getElementById('plWho').textContent), null, { timeout: 15000 }).catch(() => {});
+    const f = await p.evaluate(() => [...document.querySelectorAll('#plFirst .bl, #plWho .bl')].map(e => e.textContent.trim()));
+    ck('theDifficultyFilterKeepsItsOwnRows', f.length === 2 && f.every(x => x === 'Hard'), JSON.stringify(f));
+    await ctx.close();
+    // a project without 0023: its sections say what they need, everything else loads
+    const o = await openPage({ missing: ['analytics_players', 'analytics_buyers'] });
+    await unlock(o.p, PASS);
+    await o.p.waitForFunction(() => /0023/.test(document.getElementById('plWho').textContent) && /0023/.test(document.getElementById('goldWho').textContent) && document.querySelectorAll('#kpis .tile').length === 8, null, { timeout: 15000 }).catch(() => {});
+    const n = await o.p.evaluate(() => ({ who: document.getElementById('plWho').textContent, buy: document.getElementById('goldWho').textContent, tiles: document.querySelectorAll('#kpis .tile').length, gold: document.getElementById('takeGold').textContent }));
+    ck('withoutTheBalanceFileItsSectionsSaySoAndTheRestLoads', /needs migration 0023/.test(n.who) && /needs migration 0023/.test(n.buy) && n.tiles === 8 && n.gold.length > 10, JSON.stringify(n).slice(0, 260));
+    await o.ctx.close();
+    sql(`delete from public.gold_purchases where user_id = '${K(1)}'; delete from public.telemetry where user_id in (${[1, 2, 3, 4, 5].map(i => `'${K(i)}'`).join(', ')});`);
+  });
+  sql(`delete from public.gold_purchases where user_id in ('${K(1)}', '${K(5)}', '${U('a')}'); delete from public.telemetry where user_id in (${[1, 2, 3, 4, 5].map(n => `'${K(n)}'`).join(', ')});`);
+}
+
 /* ================= 8. WHAT THE REVIEW OF BUILD 107 FOUND (the database) =================
    Each check here was red on the dashboard as first committed (76c70e8).
    Their rows live far back in time (240–260 days, and the comparison's
@@ -1047,7 +1171,7 @@ const UNHOSTILE = `delete from public.telemetry where user_id = '00000000-0000-0
   // ONE function per name: an overload makes PostgREST answer 300
   const dup = sql(`select string_agg(proname || ' x' || n, ', ') from (select proname, count(*) n from pg_proc p join pg_namespace s on s.oid = p.pronamespace
                    where s.nspname = 'public' and proname in ('analytics__games', 'analytics__window', 'analytics_dashboard', 'analytics_compare',
-                     'analytics_devices', 'analytics_feedback', 'analytics_feedback_set', 'analytics_whoami', 'analytics_mark_device', 'analytics_mark_network', 'analytics_traffic', 'analytics_first_minute', 'analytics_first_quick', 'analytics_prologue', 'grant_prologue', 'analytics__journey', 'analytics__counted')
+                     'analytics_devices', 'analytics_feedback', 'analytics_feedback_set', 'analytics_whoami', 'analytics_mark_device', 'analytics_mark_network', 'analytics_traffic', 'analytics_first_minute', 'analytics_first_quick', 'analytics_prologue', 'grant_prologue', 'analytics__journey', 'analytics__counted', 'analytics__lives', 'analytics_players', 'analytics_buyers')
                    group by proname having count(*) > 1) x;`).out;
   ck('andNoDoorIsLeftWithAnOverload', dup === '', dup || 'one function per name, after two applications');
 }
@@ -1408,6 +1532,61 @@ const unlock = async (p, pass) => {
   const f = await p.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
     cols: getComputedStyle(document.getElementById('kpis')).gridTemplateColumns.split(' ').length }));
   ck('itFitsAPhone', f.sw <= f.cw && f.cols === 2, JSON.stringify(f));
+  await ctx.close();
+}
+for (const f of LATER) await f();
+{
+  /* MIRA'S LINES, ACTION OR INFO: the page's lists are today's script, line for
+     line — a line with `auto`, or one that rings nothing, trains nothing and
+     builds nothing (the scout's), asks nothing of the player — and an info
+     line, or a line of an older version, is never the hardest */
+  const src = readFileSync(join(root, 'js/prologue.js'), 'utf8'), body = src.slice(src.indexOf('  SCRIPTS: {'));
+  const heads = [...body.matchAll(/^    (\d)\(\)\s*\{/gm)].map(m => [m[1], m.index]), script = {};
+  heads.forEach(([g, i], k) => {
+    const beats = body.slice(i, k + 1 < heads.length ? heads[k + 1][1] : body.indexOf('\n  },', i)).split(/\{ id: '/).slice(1)
+      .map(c => ({ id: c.slice(0, c.indexOf("'")), info: /\bauto:\s*\d/.test(c) || !/\b(ring|taps|key|unit):|\b(ring|taps)\(/.test(c) }));
+    script[g] = { ask: beats.filter(x => !x.info).map(x => x.id), info: beats.filter(x => x.info).map(x => x.id) };
+  });
+  const { ctx, p, ctl } = await openPage();
+  const row = (game, beat, shown, done, i) => ({ game, beat, i, shown, done, median_ms_to_done: 5000, hinted: 0, handed: Math.round(done / 2) });
+  const FUN = [row(1, 'open', 40, 38, 0), row(1, 'house', 38, 30, 3), row(1, 'raise', 30, 0, 7), row(1, 'bond', 35, 0, 6), row(1, 'newcomer', 34, 0, 8), row(1, 'lumber', 33, 3, 9),
+    row(1, 'hallnext', 20, 0, 15), row(2, 'welcome', 20, 0, 0), row(2, 'scout', 12, 0, 27), row(2, 'dock', 12, 8, 31)];
+  let bodies = [];
+  ctl.mutate = (name, sent, r) => {
+    if (name === 'analytics_dashboard') { bodies.push(sent); return Object.assign({}, r, { by_mode: (r.by_mode || []).concat(ctl.mixed ? [{ mode: 'prologue_1', games: 9, won: 9, lost: 0 }] : []) }); }
+    if (name !== 'analytics_prologue') return r;
+    return Object.assign({}, r, { games: [{ game: 1, started: 40, finished: 28, won: 28, median_win_seconds: 300 }, { game: 2, started: 20, finished: 5, won: 5, median_win_seconds: 700 }],
+      journey: { started1: 40, won1: 28, started2: 20, won2: 5, started3: 0, won3: 0 }, funnel: FUN });
+  };
+  ctl.mixed = true;
+  await unlock(p, PASS);
+  await p.waitForFunction(() => /bond/.test(document.getElementById('tProBeats').textContent), null, { timeout: 15000 }).catch(() => {});
+  const v = await p.evaluate(() => ({ lines: PRO_LINES, take: document.getElementById('takePro').textContent, worst: [...document.querySelectorAll('#proWorst .bl')].map(e => e.textContent.trim()),
+    rows: [...document.querySelectorAll('#tProBeats tr')].slice(1).map(r => [...r.cells].map(c => c.textContent)), note: document.getElementById('proNote').textContent,
+    mixed: document.getElementById('kpiJourney').textContent, red: document.getElementById('kpiJourney').classList.contains('err') }));
+  const say = g => JSON.stringify([(script[g] || {}).ask, (script[g] || {}).info]), has = g => JSON.stringify([(v.lines[g] || {}).ask, (v.lines[g] || {}).info]);
+  ck('thePageKnowsEveryLineOfTheScriptAndWhichAskNothing', [1, 2, 3].every(g => (script[g] || { ask: [] }).ask.length >= 8 && say(g) === has(g)),
+    [1, 2, 3].map(g => say(g) === has(g) ? `game ${g}: ${script[g].ask.length} action, ${script[g].info.length} info` : `game ${g}: script ${say(g)} page ${has(g)}`).join('; '));
+  ck('anInfoLineOrAnOldOneIsNeverTheHardest', /hardest line is "dock" in game 2: 33\.3% of the 12 games/.test(v.take) && v.worst.length === 4 && !v.worst.some(x => /bond|newcomer|hallnext|welcome|scout|lumber/.test(x)),
+    v.take.slice(0, 330) + ' | ' + v.worst.join(', '));
+  const r = id => v.rows.find(x => x[0] === id) || [];
+  ck('theTableMarksEachLineAndGivesAnInfoLineNoDoneRate', r('1 · bond')[1] === 'Info · older version' && /moves on by itself/.test(r('1 · bond')[3]) && r('2 · welcome')[1] === 'Info' && r('1 · lumber')[1] === 'Action · older version' &&
+    r('1 · house')[1] === 'Action' && /older version of the journey/.test(v.note), JSON.stringify([r('1 · bond'), r('2 · welcome'), r('1 · lumber'), r('1 · house')]));
+  ck('andAGamesLastLineIsDoneAsOftenAsTheGameWasWon', /93\.3% · 28 of 30/.test(r('1 · raise')[3] || ''), JSON.stringify(r('1 · raise')));
+  ck('aDatabaseStillCountingTheJourneyIsSaidInTheHeadline', v.red && /0022_headline_no_prologue/.test(v.mixed), v.mixed.slice(0, 150));
+  ctl.mixed = false;
+  await p.click('#apply');
+  await p.waitForFunction(() => !document.getElementById('kpiJourney').classList.contains('err'), null, { timeout: 15000 }).catch(() => {});
+  ck('andNotOnceItNoLongerDoes', await p.evaluate(() => /never here/.test(document.getElementById('kpiJourney').textContent)), 'the ordinary note is back');
+  // the period can start at an update: the ask carries that release's own moment, and the words name it
+  const since = await p.evaluate(() => [...document.querySelectorAll('#fSince option')].map(o => [o.value, o.text]));
+  bodies = [];
+  if (since.length) await p.selectOption('#fPeriod', since[0][0]);
+  await p.waitForFunction(() => document.querySelectorAll('#kpis .tile').length === 8, null, { timeout: 15000 }).catch(() => {});
+  await p.waitForTimeout(500);
+  const at = await p.evaluate(b => (releaseOf(b) || {}).at, (since[0] || [''])[0].slice(1)), kept = await p.evaluate(() => [document.getElementById('fPeriod').value, filterWords()]);
+  ck('thePeriodCanStartAtAnUpdate', since.length > 0 && bodies.length > 0 && bodies[0].p_from === at && bodies[0].p_to === null && kept[0] === since[0][0] && /Since build \d+/.test(kept[1]),
+    JSON.stringify({ options: since.length, first: since[0], asked: (bodies[0] || {}).p_from, at, words: kept[1] }));
   await ctx.close();
 }
 {
