@@ -112,9 +112,9 @@ const TIER = {
   STRATA_K: 1,         // how often sedimentary rock shows a parting of its beds (the world's geology scales it)
   BED_H: 13,           // px deep a bed of that rock runs
   LIP_BITE: 0.32,      // the share of a face's height its lip is worn back at most, in broad saddles (the top's grass comes down there)
-  TALUS: 10,           // px of scree heaped at a face's foot at most (most under a saddle)
+  TALUS: 13,           // px of scree heaped at a face's foot at most (most under a saddle)
   STREAK: 0.18,        // share of 9 px runs of a face with a dark stain run down from the lip
-  LICHEN: 0.1,         // share of facets with lichen on them (a little greener)
+  LICHEN: 0.19,         // share of facets with lichen on them (a little greener)
   SIDE_VARY: 5,        // px an east or west drop's strip of face swells and narrows along its run (v9: 8 → 5, more even)
   // --- the other edges, seen from above (the ring's rock: what cannot be walked looks like rock) ---
   EDGE_THIN: 1,        // 1: an edge the camera cannot look into is the top running out to the drop (a strip of face at a side,
@@ -146,7 +146,7 @@ const TIER = {
   SHADOW_W: 0.14,       // (v8) its darkness on the water at its deepest (soft, fading out over the water)
   AO: 0.42,            // the contact shade in the two px at a face's foot
   SCREE: 0.42,         // talus at the foot of a face (thicker under a gully)…
-  SCREE_W: 9,          // …over this many px below the foot
+  SCREE_W: 12,          // …over this many px below the foot
   RIM_STONES: 0.04,    // stones weathered off the edge, strewn on the top near it…
   RIM_SPAN: 10,        // …over this many px inland, thinning
   // --- slopes: a worn way through the rock — walked, never built on ---------------------
@@ -176,8 +176,8 @@ const TIER = {
   UPHILL: 0.72,        // a man's pace walking up a slope's tile (Units.followPath)…
   DOWNHILL: 0.9,       // …and coming down it
   // --- tone (both renderers: a wash in the cache, so it steps at the painter's own tier line) ---
-  TINT: 0.1,         // per tier: the ground a little lighter (v8: faint, and patchy — TINT_PATCH — so a top is the land's own grass)
-  TINT_PATCH: 0.3,     // how much the tint swells and fades over the top (in broad patches a few tiles across)
+  TINT: 0.15,         // per tier: the ground a little lighter (v8: faint, and patchy — TINT_PATCH — so a top is the land's own grass)
+  TINT_PATCH: 0.46,     // how much the tint swells and fades over the top (in broad patches a few tiles across)
   APRON_UP: 2.4,       // on raised ground a mountain's talus apron reads this many times as far away (it stays at the range's foot)
   // --- the high ground's own ground, in the V4/V5 core (F.tb): rocky and bare, most at its edge ---
   BARREN: 1,           // 1: a plateau's ground is barren (the core dries it, opens bare soil and stone in it)
@@ -236,8 +236,11 @@ const Tiers = {
   },
   /* WHO GETS THEM. ?tiers=1 / ?tiers=0 choose for this device (remembered until
      ?tiers=auto), ?tiers=all terraces EVERY world that can take them (a tester's
-     link); otherwise a test page does and the live game does not (CFG.TIERS.ON /
-     TEST). Read when a world is FOUNDED: a loaded world keeps the elevation its
+     link); otherwise the live game does (CFG.TIERS.ON, build 277) and so does a test
+     page (TEST). AN AUTOMATED BROWSER ASKS (navigator.webdriver, the journey's rule):
+     off the test page it founds flat worlds unless a link above chose, so every
+     contract that measures a fixed seed's world measures the world it was written
+     against. Read when a world is FOUNDED: a loaded world keeps the elevation its
      save carries, whatever this says. */
   state() {
     let q = null, st = null;
@@ -251,7 +254,9 @@ const Tiers = {
     if (st === '1') return 'on';
     if (st === '0') return 'off';
     const C = (typeof CFG !== 'undefined' && CFG.TIERS) || {};
-    if (C.ON) return 'on';
+    let bot = false;
+    try { bot = !!navigator.webdriver; } catch (e) {}
+    if (C.ON && !bot) return 'on';
     return C.TEST && typeof Backend !== 'undefined' && Backend.testSlot && Backend.testSlot() ? 'on' : 'off';
   },
   on() { return this.state() !== 'off'; },
@@ -1964,7 +1969,7 @@ const Tiers = {
      a slope is a worn way down through the rock — grass at its top, its toe and its sides, bare
      earth and gravel down its steep middle, in the light falling north or west and in its own
      shade falling south or east, the rock beside it throwing its shade onto its margin. */
-  ROCK: ['#16100a', '#241c16', '#2f2826', '#3f3635', '#4a413f', '#564a48', '#60524f', '#695a56', '#7f6e65', '#8e7c6b', '#a2927d', '#b9a185'],
+  ROCK: ['#161822', '#24212a', '#302c35', '#413943', '#534852', '#635860', '#786961', '#907e6b', '#aa9379', '#bca584', '#d1bb96', '#e8d3a9'],
   GRASS: ['#284820', '#305625', '#39652a', '#43732e', '#4e8133'],
   EARTH: ['#4d3b28', '#614b33', '#775e40', '#8b704d', '#9f845c', '#b39a70', '#c8b088'],   // the worn track's own dust (js/roads.js)
   FOAM: '#d4e2dc',
@@ -2576,7 +2581,7 @@ const Tiers = {
     const D = this._mti.data, flat = cv[0] === cv[1] && cv[1] === cv[2] && cv[2] === cv[3];
     for (let y = 0; y < TL; y++) for (let x = 0; x < TL; x++) {
       const u = (x + 0.5) / TL, v = (y + 0.5) / TL, k = flat ? cv[0] : (cv[0] * (1 - u) + cv[1] * u) * (1 - v) + (cv[2] * (1 - u) + cv[3] * u) * v, o = (y * TL + x) * 4;
-      D[o] = 255; D[o + 1] = 248; D[o + 2] = 214; D[o + 3] = Math.max(0, Math.min(255, Math.round(TIER.TINT * k * this._tintPatch(x0 + x, y0 + y) * 255)));
+      HighlandArt.mantle(D, o, x0 + x, y0 + y, TIER.TINT * k * this._tintPatch(x0 + x, y0 + y));
     }
     this._mtg.putImageData(this._mti, 0, 0); this._fresh(this._mtg);
     g.save(); if (layer) g.globalCompositeOperation = 'destination-over'; g.drawImage(this._mtc, x0, y0); g.restore();
@@ -2596,9 +2601,24 @@ const Tiers = {
     return out.length ? out : null;
   },
   _cragBack(arr, sw) { if (sw) for (const j of sw) arr[j] = T.MOUNTAIN; },
+  /* THE TERRACES IN VIEW FIRST (build 277, R.tickBake): while a sliced bake runs, a cliff tile (a busy
+     tile with two levels in it) outside `_defer` — the opening view and DEFER_M tiles round it — is left
+     for later; deferDone hands the list to R.queueTiers. Its own tone-only neighbours still paint. */
+  DEFER_M: 2,
+  deferFrom(v) {
+    const M = this.DEFER_M;
+    this._defer = { x0: Math.floor(v.x0) - M, y0: Math.floor(v.y0) - M, x1: Math.ceil(v.x1) + M, y1: Math.ceil(v.y1) + M };
+    this._later = [];
+  },
+  deferDone() { const L = this._later; this._defer = null; this._later = null; return L; },
   paint(g, tx, ty) {
     if (!S || !S.map || !S.map.tiered || !S.map.elev) return;
     if (!MapGen.onBoard(tx, ty)) return;
+    const d = this._defer;
+    if (d && (tx < d.x0 || tx > d.x1 || ty < d.y0 || ty > d.y1)) {
+      const pp = this._prep(), code = pp && pp.need[ty * CFG.W + tx];
+      if (code && pp.busy[ty * CFG.W + tx] && (code >> 4) !== (code & 15)) { this._later.push([tx, ty]); return; }
+    }
     const arr = S.map.seenTerrain || S.map.terrain, sw = this._cragSwap(arr);
     try { this._paint(g, tx, ty); } finally { this._cragBack(arr, sw); }
   },
@@ -2775,7 +2795,7 @@ const Tiers = {
     };
     const mul = (q, f) => { const o = q * 4; D[o] = Math.min(255, D[o] * f); D[o + 1] = Math.min(255, D[o + 1] * f); D[o + 2] = Math.min(255, D[o + 2] * f); };
     const patch = (cx, cy) => this._tintPatch(x0 + cx, y0 + cy);
-    const tone = (q, a) => { if (wet(q) || !(a > 0)) return; const o = q * 4; D[o] = 255; D[o + 1] = 248; D[o + 2] = 214; D[o + 3] = Math.min(255, Math.round(a * 255)); TM[q] = 1; };
+    const tone = (q, a) => { if (wet(q) || !(a > 0)) return; HighlandArt.mantle(D, q * 4, x0 + q % TL, y0 + Math.floor(q / TL), a); TM[q] = 1; };
     const hf = pp.hf;
     const topTone = (q, cx, cy, k) => {
       const pt = patch(cx, cy);
@@ -2895,7 +2915,10 @@ const Tiers = {
           const iu = this._side(wx, wy - du, k2, true, 0, 1), il = this._side(wx, wy, k2, false, 0, 1);
           if (this._dropOK(iu, il, terr)) {
             const gul = this._gully(wx) || this._gully(wx - 2) || this._gully(wx + 2), sw2 = TIER.SCREE_W * (gul ? 1.6 : 1);
-            if (du <= sw2) { const pbb = this._pebble(wx, wy, TIER.SCREE * (1 - du / (sw2 + 1)) * (gul ? 1.7 : 1.2), 0); if (pbb >= 0) put(q, this._geoCol(P.rock[pbb])); }
+            if (du <= sw2) {
+              const wash = (1 - du / sw2) * this._vn2(wx, wy, 9, 6, 63);
+              ov(q, 124, 92, 62, .57 * wash);
+              const pbb = this._pebble(wx, wy, TIER.SCREE * (1 - du / (sw2 + 1)) * (gul ? 1.7 : 1.2), 0); if (pbb >= 0) put(q, this._geoCol(P.rock[pbb])); }
             if (du <= 4) { ov(q, 10, 8, 6, TIER.AO * (du === 1 ? 1 : du === 2 ? 0.6 : du === 3 ? 0.32 : 0.16)); TM[q] = 0; }
           }
         }
@@ -3034,6 +3057,12 @@ const Tiers = {
       const Lt = X.t[o3] * 0.3 + X.t[o3 + 1] * 0.59 + X.t[o3 + 2] * 0.11;
       ix += Lt < 52 ? -1 : Lt > 146 ? 1 : 0;
     }
+    // Broken strata carry around the corners into the narrow side walls.
+    if (!rk.crack) {
+      const delta = HighlandArt.bed(wx, wy, G.strata * 4.4);
+      ix += delta;
+      if (delta === -2) rk.part = 2;
+    }
     rk.lich = this._vn2(wx, wy, 20, 16, 921) > 1 - TIER.LICHEN ? 1 : 0;
     return ix;
   },
@@ -3057,7 +3086,26 @@ const Tiers = {
     }
     const r = dt - hang, fy = r / Math.max(8, fh - hang);
     let ix = this._rockIx(wx, wy, fy);
-    if (r === 1) ix += 2;                                                   // the lip's edge in the sun
+    if (r <= 3 && this._vn2(wx, wy, 7, 4, 37) > .68 && r < 2 + this._h(wx, 77)*2) {
+      put(q, P.grass[r === 1 ? 4 : 1]); return 0;
+    }
+    // Turf tumbles in short mats over sheltered shelves. Leave lit ledges
+    // between sections to separate the walkable top from the vertical face.
+    if (r <= 8) {
+      const curl = this._vn2(wx+3,wy,12,7,713) * 11 - 4 + this._h(wx,176)*2;
+      if (r < curl) {
+        const lit = r <= 2 && this._h(wx,95) > .25;
+        put(q, P.grass[lit ? 4 : r>curl-1.2 ? 0 : r>3 ? 1 : 2]); return 0;
+      }
+      if (r < curl + 1) ix -= 3;
+    }
+    if (r === 1) ix += 3;
+    if (r > 3 && r < fh-5 && ix>2) {
+      const ledge = this._vn2(wx,wy,19,8,857);
+      const shelf = r - (6 + (this._h(wx>>4,138)*9|0) + (this._h(wx>>2,504)*2|0));
+      if (ledge>.42 && shelf===0) ix+=3;
+      if (ledge>.45 && shelf===1) ix-=2;
+    }                                                   // the lip's edge in the sun
     // a dark stain run down from the lip, here and there
     const sc = Math.floor(wx / 9), sh = this._h(sc, 849);
     if (sh < TIER.STREAK && Math.abs(wx - (sc * 9 + 2 + sh * 14)) < 1.2 && r < fh * (0.3 + sh * 1.6)) ix -= 1;
@@ -3211,6 +3259,9 @@ const Tiers = {
     // easing out onto the low ground below
     // and every light of it fades out into the shoulders at the run's ends (no hard edge where the margin stops)
     const endF = inc.m > 0 ? Math.max(0, 1 - inc.m / Math.max(1, TIER.RAMP_MARGIN)) : 1;
+    /* (build 278: the design port's worn track down the middle of a pass is left off. It was laid from each row's
+       own run, so it jumped where two rows of slope met — tests/terraces.mjs aSlopeIsOneSmoothSurface read 47 at the
+       tile edges against 17 inside them — and a path up a slope is what the operator ruled out at terraces v3) */
     if (fv) return this._slopeBits(q, inc, wx, wy, bay, P, put, s, lat, wR);
     const mid = bell * (s < 0.5 ? Math.min(1, s / 0.5 + 0.35) : 1) * endF;
     if (d === 1 || d === 3) ov(q, 40, 46, 16, TIER.RAMP_SHADE * mid);

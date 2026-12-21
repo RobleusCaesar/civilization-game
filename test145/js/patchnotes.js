@@ -22,6 +22,48 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 280, date: '2026-12-21', title: 'Hard is hard again',
+    items: [
+      'On Hard, the rival clan hires villagers faster and works its land harder, so its hall, walls and army keep pace with yours.',
+      'Its army can grow larger, and it keeps coming long after the first raids.',
+      'Four soldiers guard its hall from the first day, so an early rush has to be earned.',
+      'Calm and Moderate play as before.',
+    ],
+  },
+  {
+    build: 278, date: '2026-12-19', title: 'A warmer village',
+    items: [
+      'The whole village has been redrawn: homes, halls, yards, farms, camps, walls and docks, from the first stakes to the ruins they leave.',
+      'Windows glow with firelight as the day ends.',
+      'Meadows, woods, berry bushes, stone and mountains wear new, sunlit art, and the wild animals are drawn in more detail.',
+      'The top bar and the menus wear carved wooden pictures.',
+      'A first visit downloads fewer files, and busy coasts cost less to draw, so big towns stay smooth.',
+    ],
+  },
+  {
+    build: 277, date: '2026-12-18', title: 'High ground',
+    items: [
+      'New worlds now rise in plateaus and hills, with rock walls you must walk around and grassy slopes you can climb.',
+      'Some coasts end in sea cliffs, where boats cannot land.',
+      'Units and buildings on high ground see a little farther, and climbing a slope is slower than walking on flat ground.',
+      'Plateaus can hold small rocky peaks, stone, trees or berries, and the dry ones grow hardy, windswept woods.',
+      'Nothing can be built on a slope or a cliff, and sappers cannot dig on the high ground.',
+      'Games you have already started keep their land as it was, and the first three journey games are unchanged.',
+    ],
+  },
+  {
+    build: 276, date: '2026-12-18', title: 'Smoother armies and ancient ruins',
+    items: [
+      'Big armies marching beside or through the woods no longer stutter.',
+      'A first visit downloads far less before and during play, which helps older phones and slow connections.',
+      'The edge of the fog now fades softly instead of in squares.',
+      'Ancient relics are solid ruins you walk around, like buildings. You can still walk the streets of the Lost City and pass under the arch of the Gate of Kings.',
+      'Every relic has a new legend to read when you find it.',
+      'Games open with the build menu and the map folded away, so the world comes first. Tap Build or the map button to bring them back.',
+      'While you set out a building, the cancel button no longer covers the Build button.',
+    ],
+  },
+  {
     build: 259, date: '2026-12-08', title: 'Ground worth building on',
     items: [
       'Berry bushes and fruit trees picked bare now leave rounded patches of worked earth in the meadow, instead of square brown tiles.',

@@ -30,8 +30,12 @@ const Ruins = {
   /* A HOUSE FALLS ONTO ITS OWN RUIN (R.FIRE_ART, R.startFireFall): its fall's
      last frame is the ruin drawn from these, so the ruin is PINNED — the
      roundhouse leaves the burnt roundhouse, the timber house its charred
-     frame, the stone house its fallen walls — never mirrored */
-  PIN: { house: [['timber', 1], ['timber', 2], ['stonehouse', 1]],
+     frame, the stone house its fallen walls — never mirrored. Since the
+     design port (build 278) a house's are its redrawn self's: its fall stops
+     where the charred walls still stand and the flames die into ash, and that
+     last frame is the ruin (timber-3/-4, stonehouse-2, past the sets the
+     other buildings are dealt from) */
+  PIN: { house: [['timber', 3], ['timber', 4], ['stonehouse', 2]],
   /* A FIELD LEAVES ITS OWN BURNT FIELD (build 255): a farm is no hut, and its
      remains are that level's plot gone cold — black stubble and ash on the
      same ridges, the hedge or the wall charred — on the same canvas as the

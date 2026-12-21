@@ -3000,6 +3000,7 @@ const Units = {
            war of wolves never bloats the file. */
         if (S.corpses) {
           S.corpses.push({ x: u.x, y: u.y, kind: u.kind, day: S.day });
+          if (typeof Wildlife !== 'undefined') Wildlife.remember(u, S.corpses[S.corpses.length-1]);
           if (S.corpses.length > 80) S.corpses.shift();
         }
         const owner = (attacker && attacker.owner) || attackerOwner;

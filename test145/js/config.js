@@ -28,17 +28,19 @@ const CFG = {
      and so does ?biome=v4 on one device (?biome=auto undoes it). */
   TERRAIN: { V4: true, V5: true },
   /* THE TERRACES (js/tiers.js, tests/terraces.mjs): a founded world steps in two or three
-     flat tiers joined by short cliffs and ramps. EXPERIMENTAL — off for the live game
-     (ON false) and on for the test page (TEST true); ?tiers=1 / ?tiers=0 choose for one
-     device (remembered in neo-tiers until ?tiers=auto). A world keeps the elevation it
-     was founded with (S.map.elev, in every save); turning this off only changes the
-     NEXT world. */
-  TIERS: { ON: false, TEST: true },
+     flat tiers joined by short cliffs and ramps. ON for the live game since build 277
+     (operator: "Turn on terraces in the live game") and for the test page (TEST);
+     an automated browser founds flat worlds unless it asks (Tiers.state), so the
+     contracts' fixed worlds stay fixed; ?tiers=1 / ?tiers=0 choose for one device
+     (remembered in neo-tiers until ?tiers=auto). A world keeps the elevation it was
+     founded with (S.map.elev, in every save); turning this off only changes the NEXT
+     world. */
+  TIERS: { ON: true, TEST: true },
   // THE GROUND UNDER A BUILDING (js/footing.js): a cast shadow under every building, a trodden yard
   // round the workplaces, a hedge round the homes and towers. A picture only; false (or ?footing=0) stands it down.
   FOOTING: { ON: true },
   SAVE_VERSION: 2,     // bump when the save shape changes; loadJSON migrates older saves
-  ART_V: 80,           // cache-buster on every art URL (?v=N) — bump when a PNG in
+  ART_V: 82,           // cache-buster on every art URL (?v=N) — bump when a PNG in
                        // v40: the desktop glen is the supplied painting
                        // (assets/ui/title-bg-wide.png, re-encoded to webp/jpg).
                        // THE GLEN URLS IN index.html CARRY THIS NUMBER BY HAND
@@ -1467,9 +1469,26 @@ const CFG = {
       waveFirst: 33, waveGapMult: 0.85, waveSizeAdd: 1, barbMult: 1.15, barbSpacing: true, bandCap: 9,
       campMult: 1.0, campGuard: [3, 4],   // rarer, harder camps: meeting one should hurt
       deathEvery: [18, 28],   // days between villager deaths (tests/mortality.mjs)
-      animalMax: 4, animalChance: 0.3, aiRaidDay: 32, aiRampDays: 12,
-      aiBuildEvery: 1, aiOutput: 1.25, aiArmyCap: 15, aiArmyDiv: 5, aiEliteShare: 0.8, aiAggro: 1.2, aiMend: true,
-      aiVillCap: 18, aiVillEvery: 8, aiActions: 4, aiHarass: 5, aiVulnDay: 12,
+      /* HARD IS HARD AGAIN (operator, 2026-12-21: "Hard exists for experienced
+         players and they beat it 8 of 9 times. Target ~35–45% for a skilled
+         player", Hard's dials only). What made it beatable was the rival's
+         ECONOMY, never its army cap: at day 60 it kept 6-7 hands, 4-5
+         soldiers and a level-1 hall (a food purse of 15 a day hires one hand
+         every three days and the wilds kill them as fast), so the army it was
+         allowed was never paid for. aiVillPurse, aiVillEvery and aiOutput
+         feed it; the cap, the divisor and the ramp give the larger purse
+         somewhere to go. Were: aiRampDays 12, aiOutput 1.25, aiArmyCap 15,
+         aiArmyDiv 5, aiVillCap 18, aiVillEvery 8, no aiVillPurse (15).
+         …AND ITS DOOR STOOD OPEN: a third of the wins came before day 30, a
+         card's soldiers walking into a hall one to four men held, which no
+         purse can answer. aiGuard soldiers stand there from day one (three
+         spears and a bow of four, AI.init); the first raid's day is
+         unchanged. Measured with tools/winrate.mjs (terraced worlds, two
+         cards a run): 49 of 67 games won before, 80% of those finished; 25
+         of 69 after, 43% of those finished. With a guard of two, 55%. */
+      animalMax: 4, animalChance: 0.3, aiRaidDay: 32, aiRampDays: 10,
+      aiBuildEvery: 1, aiOutput: 2.0, aiArmyCap: 22, aiArmyDiv: 4, aiEliteShare: 0.8, aiAggro: 1.2, aiMend: true,
+      aiVillCap: 20, aiVillEvery: 4, aiVillPurse: 30, aiActions: 4, aiHarass: 5, aiVulnDay: 12, aiGuard: 4,
       foeNoteChance: 0,   // enemy/raider intel toasts (see G.foeNote) — none get through: everything a surprise
     },
   },

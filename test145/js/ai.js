@@ -144,7 +144,7 @@ const AI = {
     },
     // mode dials the chief reads with a default of its own (a mode may leave them out)
     optionalDials: ['aiOff', 'aiEarly', 'aiHarass', 'aiHarassLead', 'aiRaidCdMult', 'aiVulnDay', 'aiWonderDay', 'aiGather',
-      'aiActions', 'aiRampDays', 'aiVillEvery', 'aiVillCap'],
+      'aiActions', 'aiRampDays', 'aiVillEvery', 'aiVillCap', 'aiVillPurse', 'aiGuard'],
   },
 
   init(spawn, pk) {
@@ -168,6 +168,16 @@ const AI = {
       const spot = MapGen.findNear(spawn.x + 1, spawn.y + Bld.size('tc'), 4,
         (x, y) => Path.passable(x, y, 'A') && !Bld.at(x, y)) || { x: spawn.x, y: spawn.y + 2 };
       Units.spawn('villager', 'A', spot.x, spot.y);
+    }
+    /* A HALL THAT IS HELD (the mode's `aiGuard`, Hard's alone): soldiers at the
+       door from day one (every fourth a bow), so a card's war band cannot walk
+       in before the town has raised a yard. They are the tribe's own from
+       then on — fed, posted and marched like any it trains. */
+    const m = CFG.MODES[S.mode] || {}, guard = m.aiGuard || 0;
+    for (let i = 0; i < guard; i++) {
+      const kind = i % 4 === 3 ? 'archer' : 'defender';
+      const at = Bld.spawnSpotAt('A', kind, spawn.x, spawn.y + Bld.size('tc'));
+      if (at) Units.spawn(kind, 'A', at.x, at.y);
     }
   },
 
@@ -5951,7 +5961,8 @@ const AI = {
       // skim a little of each day's food into a hiring purse the army can't
       // eat — otherwise daily training drains the pot and the workforce never
       // grows (exactly the trap a sloppy human falls into)
-      const put = Math.min(ai.res.food, 15);
+      // (`aiVillPurse` a day: 15 pays for a hand about every third day)
+      const put = Math.min(ai.res.food, m.aiVillPurse || 15);
       ai.res.food -= put; ai.purse = (ai.purse || 0) + put;
       if (ai.purse >= 50) {
         /* NO HIRING INTO A KILL ZONE (a real day-156 save): the player left

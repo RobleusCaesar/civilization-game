@@ -46,14 +46,6 @@
   const inView = (v, x, y) => x >= v.x0 && x <= v.x1 && y >= v.y0 && y <= v.y1;
   const sfx = k => { try { if (typeof Sound !== 'undefined' && Sound.play) Sound.play(k); } catch (e) {} };
   const playing = () => window.Screens && Screens.current === 'playing';
-  // a ring made OF dots — never a stroked arc (the house's rule)
-  const ring = (g, cx, cy, r, n, sy, sz) => {
-    sz = sz || 2;
-    for (let k = 0; k < n; k++) {
-      const a = k / n * Math.PI * 2;
-      g.fillRect(snap(cx + Math.cos(a) * r), snap(cy + Math.sin(a) * r * (sy || 1)), sz, sz);
-    }
-  };
   // a tile disc of radius r about (cx, cy), on the board only
   const disc = (cx, cy, r) => {
     const out = [];
@@ -84,6 +76,52 @@
   const fxCall = (name, ...a) => { if (window.R && typeof R[name] === 'function') R[name](...a); };
   // a tongue of flame (R.fxFlame): `h` and `w` in world px, `a` its strength
   const flame = (g, x, y, h, w, t, seed, a) => { if (h >= 1) fxCall('fxFlame', g, x, y, h, w, t, seed, a == null ? 1 : a); };
+  // One little hearth for both signal fires. The front stones sit lower than
+  // the rear course. Lit faces point inward at the crossed oak kindling.
+  let hearth;
+  function fireBed(g, x, y) {
+    if (!hearth) {
+      hearth = Object.assign(document.createElement('canvas'), { width: 68, height: 34 });
+      const q = hearth.getContext('2d'), image = q.createImageData(68, 34);
+      const run = (x, y, w, h, color) => {
+        const c = parseInt(color.slice(1, 7), 16), alpha = color.length === 9 ? parseInt(color.slice(7), 16) : 255;
+        for (let v = y; v < y + h; v++) for (let u = x; u < x + w; u++) {
+          const i = (v * 68 + u) * 4;
+          image.data[i] = c >> 16; image.data[i + 1] = c >> 8 & 255;
+          image.data[i + 2] = c & 255; image.data[i + 3] = alpha;
+        }
+      };
+      const oval = (x, y, w, h, fill) => {
+        for (let j = -h; j <= h; j++) {
+          const r = Math.round(w * Math.sqrt(1 - (j / h) ** 2));
+          run(x - r, y + j, r * 2 + 1, 1, fill);
+        }
+      };
+      oval(34, 19, 32, 14, '#2215208c');
+      oval(34, 17, 29, 12, '#372327');
+      oval(34, 16, 20, 8, '#9d3920');
+      for (let i = 0; i < 12; i++) {
+        const a = i * Math.PI / 6, u = Math.round(34 + 25 * Math.cos(a)), v = Math.round(17 + 10 * Math.sin(a));
+        oval(u, v, 7, 5, '#33212a');
+        oval(u, v - 1, 6, 4, '#79645d');
+        oval(u - 1, v - 2, 5, 2, '#ad9075');
+        oval(u + Math.round(Math.cos(a) * -3), v - 2, 3, 1, '#fac677');
+      }
+      for (const d of [-1, 1]) {
+        for (let j = -16; j <= 16; j++) {
+          const u = 34 + j, v = 14 + Math.round(d * j * 0.4);
+          run(u, v - 3, 1, 9, '#391c19');
+          run(u, v - 2, 1, 5, '#8c4124');
+          run(u, v - 2, 1, 1, '#e79241');
+        }
+        oval(34 + d * 16, 21, 4, 4, '#391c19');
+        oval(34 + d * 16, 20, 3, 3, '#e6a453');
+        oval(34 + d * 16, 20, 2, 1, '#984620');
+      }
+      q.putImageData(image, 0, 0);
+    }
+    g.drawImage(hearth, x - 17, y - 8, 34, 17);
+  }
   // a war red, the pact's drum's own light
   const WAR_RED = { hue: '#c0301c', faint: '#a02816', ramp: ['#8e1c12', '#c8402a', '#f07a4a', '#ffc49a'], hot: '#ffe6d6' };
   // a rgba() string for a colour at an alpha
@@ -616,7 +654,7 @@
           // The catch is a burst of embers thrown out of the kindling — soft
           // beads of the fire's light (R.fxDot), each dying as it flies
           if (t < 0.45) for (let k = 0; k < 18; k++) {
-            const a = -Math.PI * (0.05 + 0.9 * rnd(k, 31)), v = 40 + rnd(k, 37) * 70, age = t - rnd(k, 41) * 0.08;
+            const a = Math.PI * (0.05 + 0.9 * rnd(k, 31)), v = 40 + rnd(k, 37) * 70, age = t - rnd(k, 41) * 0.08;
             if (age < 0) continue;
             const ex = x + Math.cos(a) * v * age, ey = y - 4 - Math.sin(a) * v * age + 120 * age * age;
             fxCall('fxDot', g, ex, Math.min(y + 2, ey), k % 3 ? 1 : 1.4, 1 - age / 0.45, age < 0.18 ? 'gold' : 'bronze');
@@ -624,7 +662,24 @@
           // the pillar: up in a breath, held, then settling to a watch fire
           const H = p < 0.12 ? 3.8 * ease(p / 0.12) : p < 0.5 ? 3.8 : 3.8 - 2.6 * ease((p - 0.5) / 0.5);
           const Wd = TL * (p < 0.5 ? 0.95 : 0.95 - 0.45 * ease((p - 0.5) / 0.5));
-          flame(g, x, y, H * TL, Wd, t, 1.7);
+          // A swift forked flare, with a second pair of tongues curling in
+          // on the column. They withdraw as the permanent watch fire takes over.
+          const lift = Math.sin(Math.PI * c01(p / 0.84));
+          if (lift > 0.02) {
+            for (const d of [-1, 1]) {
+              const bend = Math.sin(t * 8 + d * 1.7);
+              flame(g, x + d * Wd * (0.34 + bend * 0.08), y - 4,
+                H * TL * (0.53 + 0.16 * bend), Wd * 0.51, t * 1.31, d + 6.8, lift);
+            }
+          }
+          flame(g, x, y - 2, H * TL, Wd * 0.88, t, 1.7);
+          for (let i = 0; i < 10 && lift > 0.02; i++) {
+            const phase = (t * 0.95 + i * 0.1) % 1, angle = phase * 7 + (i % 2) * Math.PI;
+            const ex = x + Wd * (0.46 + phase * 0.31) * Math.cos(angle);
+            const ey = y - H * TL * phase + 5 * Math.sin(angle);
+            fxCall('fxDrop', g, ex, ey, -80 * Math.sin(angle), -125, 1.2,
+              i % 2 ? '#ffe795' : '#ffac42', lift * (1 - phase));
+          }
           // sparks thrown up off the pillar's head, each dying as it rises
           for (let k = 0; k < 30; k++) {
             const t0 = (k / 30) * 1.5, age = t - t0;
@@ -640,21 +695,12 @@
          their own phases, sparks going up and a thread of smoke above — and
          no light pooled on the ground round it */
       drawLive(g, e) {
-        const now = Deck.now(), TL = CFG.TILE, v = view(2), t = performance.now() / 1000, F = FIRE();
+        const now = Deck.now(), TL = CFG.TILE, v = view(2), t = performance.now() / 1000;
         for (const pt of e.pts || []) {
           if (!(pt.until > now) || !inView(v, pt.x, pt.y)) continue;
           const left = pt.until - now, k = left < 0.25 ? Math.max(0.25, left / 0.25) : 1;   // it gutters at the end
           const x = (pt.x + 0.5) * TL, y = (pt.y + 0.5) * TL + TL * 0.25, sd = pt.x * 0.7 + pt.y;
-          // the hearth stones, lit on their inner faces
-          for (let n = 0; n < 9; n++) {
-            const a = n / 9 * Math.PI * 2, sx = snap(x + Math.cos(a) * TL * 0.38), sy = snap(y + Math.sin(a) * TL * 0.17);
-            g.fillStyle = '#4a4740'; g.fillRect(sx - 2, sy - 2, 4, 4);
-            g.fillStyle = Math.sin(a) < 0 ? '#8a8272' : '#6a655a'; g.fillRect(sx - 2, sy - 2, 4, 2);
-          }
-          // the logs, crossed
-          g.fillStyle = '#3a2614';
-          for (let d = -6; d <= 6; d += 2) { g.fillRect(snap(x + d), snap(y - 2 + d * 0.3), 2, 4); g.fillRect(snap(x + d), snap(y - 2 - d * 0.3), 2, 4); }
-          g.fillStyle = '#6e4a26'; g.fillRect(snap(x - 6), snap(y - 4), 4, 2); g.fillRect(snap(x + 4), snap(y - 4), 4, 2);
+          fireBed(g, x, y);
           // embers in the bed, glowing on their own beats — soft beads of the
           // fire's light in the bed only, never laid over the ground
           for (let n = 0; n < 5; n++) fxCall('fxDot', g, x - 5 + n * 2.6, y - 1, 0.8, (0.5 + 0.5 * Math.sin(t * 7 + n * 2.1 + sd)) * k, n % 2 ? 'gold' : 'bronze');
@@ -866,68 +912,138 @@
       },
       // the hide's art: built once per play (render state on the show)
       _hideArt(s) {
-        const W = CFG.W, H = CFG.H, M = 8, aw = W * 2 + M * 2, ah = H * 2 + M * 2;
+        // Six samples along each tile. The paper, ink and fittings are baked once
+        // per cast. Only the two reveal crops and the drawing hand move.
+        const W = CFG.W, H = CFG.H, M = 24, U = 6, aw = W * U + M * 2, ah = H * U + M * 2;
         const art = document.createElement('canvas'); art.width = aw; art.height = ah;
         const ink = document.createElement('canvas'); ink.width = aw; ink.height = ah;
         const a = art.getContext('2d'), k = ink.getContext('2d');
-        // written pixel by pixel into ImageData (a 146px hide is 21k pixels —
-        // one putImageData, not 21k fillRects, at the moment the card lands)
-        const ai = a.createImageData(aw, ah), ad = ai.data, ki = k.createImageData(aw, ah), kd = ki.data;
-        const put = (d, x, y, c) => { if (x < 0 || y < 0 || x >= aw || y >= ah) return; const i = (y * aw + x) * 4; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255; };
-        const SKIN = [196, 161, 112], DARK = [168, 129, 78], PALE = [214, 183, 136], MID = [189, 152, 102], RIM = [140, 106, 62];
-        const CHAR = [42, 32, 22], WOOD = [78, 64, 38], ORE = [106, 86, 64], GOLD = [184, 134, 26], BORDER = [58, 44, 30];
-        const WASH = [168, 156, 126], WAVE = [64, 80, 88];   // the sea: a cool wash, its waves inked in dashes
-        // the hide: a warm skin, blotched, its edge torn
-        for (let y = 0; y < ah; y++) for (let x = 0; x < aw; x++) {
-          const e = Math.min(x, y, aw - 1 - x, ah - 1 - y), h = hash(x * 977 + y * 131);
-          if (e < 2 && h % 3 === 0) continue;
-          put(ad, x, y, e < 1 ? RIM : h % 17 === 0 ? DARK : h % 23 === 0 ? PALE : h % 7 === 0 ? MID : SKIN);
-        }
-        // a drawn border, with the hand's gaps
-        for (let x = 4; x < aw - 4; x++) if (hash(x * 31) % 9) { put(kd, x, 4, BORDER); put(kd, x, ah - 5, BORDER); }
-        for (let y = 4; y < ah - 4; y++) if (hash(y * 37) % 9) { put(kd, 4, y, BORDER); put(kd, aw - 5, y, BORDER); }
-        /* the world, in charcoal: the SEA washed and inked as waves (a dash
-           and its two shoulders, rows staggered — the minimap's blue shape,
-           read as water), the coast drawn, crags and woods marked */
-        const terr = S.map.seenTerrain, wet = t => t === T.WATER || t === T.MOAT;
-        const wave = (px, py) => {
-          const band = Math.floor(py / 4), ry = py % 4, cx = ((px + band * 3) % 7 + 7) % 7;
-          return (ry === 0 && (cx === 1 || cx === 2)) || (ry === 1 && (cx === 0 || cx === 3));
+        const ai = a.createImageData(aw, ah), ad = ai.data;
+        const edge = [131, 77, 41], terr = S.map.seenTerrain;
+        const wet = (x, y) => {
+          if (!MapGen.onBoard(x, y)) return false;
+          const t = terr[y * W + x];
+          return t === T.WATER || t === T.MOAT;
         };
+        // Deck.light never changes terrain memory. The chart can only paint
+        // remembered terrain, even after a road or a building has been placed.
+        for (let y = 0; y < ah; y++) for (let x = 0; x < aw; x++) {
+          const dx = Math.min(x, aw - 1 - x), dy = Math.min(y, ah - 1 - y);
+          const e = Math.min(dx, dy), r = hash(x * 977 + y * 131), i = (y * aw + x) * 4;
+          const tear = hash((x >> 2) + (y < ah / 2 ? 31 : 52)) % 3 + (r & 1);
+          if (e < tear) continue;
+          const tx = Math.floor((x - M) / U), ty = Math.floor((y - M) / U);
+          const n = (r % 17) - 8 + (hash((x >> 2) * 977 + (y >> 2) * 131) % 7) - 3;
+          if (wet(tx, ty)) {
+            ad[i] = 108 + n; ad[i + 1] = 149 + n; ad[i + 2] = 150 + n;
+          } else {
+            const shade = n - 2.9 * Math.max(0, 15 - e) - 1.8 * Math.max(0, 20 - dx) + 5 * Math.sin(y * 0.09 + x * 0.015);
+            ad[i] = 233 + shade; ad[i + 1] = 199 + shade; ad[i + 2] = 141 + shade;
+            if (e === tear) ad.set(edge, i);
+          }
+          ad[i + 3] = 255;
+        }
+        a.putImageData(ai, 0, 0);
+        const line = (x, y, w, h, col) => { k.fillStyle = col; k.fillRect(x, y, w, h); };
+        const shore = '#62402c', dark = '#432a21', gilt = '#ffdf8c', red = '#9d3323';
         for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
           if (!MapGen.onBoard(x, y)) continue;
-          const t = terr[y * W + x], ax = M + x * 2, ay = M + y * 2;
-          if (wet(t)) {
-            for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
-              put(ad, ax + dx, ay + dy, WASH);
-              if (wave(ax + dx, ay + dy)) put(kd, ax + dx, ay + dy, WAVE);
+          const t = terr[y * W + x], u = M + x * U, v = M + y * U, h = hash(x + y * W);
+          if (wet(x, y)) {
+            if (h % 8 === 0 && wet(x + 1, y)) {
+              line(u + 1, v + 3, 4, 1, '#456870'); line(u + 5, v + 4, 3, 1, '#467476');
+              line(u + 2, v + 2, 3, 1, '#c4dac3');
             }
-            continue;
+            for (const d of [-1, 1]) {
+              if (!wet(x + d, y)) {
+                const xx = u + (d === 1 ? U - 1 : 0);
+                line(xx, v, 1, U, shore); line(xx - d, v, 1, U, '#e4d6a8');
+              }
+              if (!wet(x, y + d)) {
+                const yy = v + (d === 1 ? U - 1 : 0);
+                line(u, yy, U, 1, shore); line(u, yy - d, U, 1, '#e4d6a8');
+              }
+            }
+          } else if (t === T.MOUNTAIN) {
+            // Linked ridges, changing height and slope with the tile. The
+            // snowy left face stays open where the shaded cut joins the next.
+            const height = 6 + h % 6, peak = u + 1 + (h >>> 8) % 4;
+            for (let n = 0; n <= height; n++) {
+              const d = Math.floor(n * (0.57 + (h % 4) * 0.055));
+              const y = v + 5 - height + n, x = peak - d;
+              const ridge = Math.floor(n * 0.14 + Math.sin(n + h % 7) * 0.66);
+              line(x, y, 2 * d + 1, 1, dark);
+              if (n <= 1) continue;
+              line(x + 1, y, Math.max(1, d + ridge), 1, n < 4 || (n < 6 && h % 3) ? '#fff0c8' : '#dcb276');
+              if (d - ridge > 1) line(peak + ridge + 1, y, d - ridge - 1, 1, n % 3 ? '#845536' : '#a26e47');
+              if (n >= height - 1) line(x + d, y, d, 1, '#ab7843');
+            }
+          } else if (t === T.FOREST && h % 3 !== 0) {
+            line(u + 2, v + 4, 1, 2, dark);
+            line(u, v + 3, 5, 2, '#394536'); line(u + 1, v + 1, 3, 3, '#4e613c');
+            line(u + 2, v, 1, 1, '#364734'); line(u + 1, v + 2, 1, 2, '#8a924b');
+          } else if (t === T.HILLS || t === T.GOLDORE) {
+            line(u + 1, v + 2, 4, 3, shore); line(u + 2, v + 1, 2, 1, shore);
+            line(u + 1, v + 2, 3, 2, t === T.GOLDORE ? '#e69320' : '#a69076');
+            line(u + 2, v + 2, 2, 1, gilt);
           }
-          for (const [ox, oy, px, py, pw, ph] of [[1, 0, 1, 0, 1, 2], [-1, 0, 0, 0, 1, 2], [0, 1, 0, 1, 2, 1], [0, -1, 0, 0, 2, 1]]) {
-            const nx = x + ox, ny = y + oy;
-            if (MapGen.inB(nx, ny) && wet(terr[ny * W + nx]))
-              for (let yy = 0; yy < ph; yy++) for (let xx = 0; xx < pw; xx++) put(kd, ax + px + xx, ay + py + yy, CHAR);
-          }
-          if (t === T.MOUNTAIN && (x + y) % 2 === 0) { put(kd, ax, ay + 1, CHAR); put(kd, ax + 1, ay, CHAR); }
-          else if (t === T.FOREST && (x * 3 + y) % 3 === 0) put(kd, ax, ay, WOOD);
-          else if (t === T.HILLS) put(kd, ax + 1, ay + 1, ORE);
-          else if (t === T.GOLDORE) { put(kd, ax, ay, GOLD); put(kd, ax + 1, ay, GOLD); put(kd, ax, ay + 1, GOLD); put(kd, ax + 1, ay + 1, GOLD); }
         }
-        // home: the player's own hall, a small square they will know
         const tc = Bld.tcOf('P');
         if (tc) {
-          const hx = M + tc.x * 2 - 1, hy = M + tc.y * 2 - 1;
-          for (let q = 0; q < 6; q++) { put(kd, hx + q, hy, CHAR); put(kd, hx + q, hy + 5, CHAR); put(kd, hx, hy + q, CHAR); put(kd, hx + 5, hy + q, CHAR); }
+          const x = M + tc.x * U, y = M + tc.y * U;
+          line(x, y + 3, 12, 10, dark); line(x + 1, y + 5, 10, 7, '#f9ddaa'); line(x + 4, y + 8, 4, 5, dark);
+          for (let d = 0; d < 8; d++) {
+            line(x + 5 - d, y + d - 3, 2 + d * 2, 1, dark);
+            if (d > 0 && d < 7) line(x + 6 - d, y + d - 3, 2 * d, 1, red);
+          }
         }
-        a.putImageData(ai, 0, 0); k.putImageData(ki, 0, 0);
-        s.art = art; s.ink = ink; s.aw = aw; s.ah = ah; s.M = M;
+        // A brass north needle in a pair of inked circles and a ruled border.
+        for (const d of [10, 13]) {
+          const c = d === 10 ? dark : '#a35833';
+          for (const x of [d, aw - d - 1]) line(x, d, 1, ah - d * 2, c);
+          for (const y of [d, ah - d - 1]) line(d, y, aw - d * 2, 1, c);
+        }
+        const cx = aw - M - 10, cy = M + 10;
+        for (let j = -21; j <= 21; j++) for (let i = -21; i <= 21; i++) {
+          const r = Math.hypot(i, j), ax = Math.abs(i), ay = Math.abs(j);
+          let color = r < 15 ? '#ebc58a' : r < 16 ? dark : r < 17 ? gilt : r < 18 ? dark : null;
+          if (ax + ay < 19 && Math.abs(ax - ay) < 2) color = shore;
+          if (ax + ay * 4 <= 21 || ay + ax * 4 <= 21) color = dark;
+          if (ax + ay * 4 <= 16) color = j < 0 ? gilt : '#935132';
+          if (ay + ax * 4 <= 16) color = j < 0 ? (i < 0 ? '#f96d43' : red) : (i < 0 ? dark : '#ae763e');
+          if (r < 3) color = r < 1.6 ? gilt : dark;
+          if (color) line(cx + i, cy + j, 1, 1, color);
+        }
+        // Inlaid oak rollers with raised ferrules and a carved end on each side.
+        const roller = document.createElement('canvas'); roller.width = 18; roller.height = ah + 26;
+        const q = roller.getContext('2d');
+        const oak = [dark, '#78401e', '#a76633', '#cd9046', '#ecba69', '#ce8944', '#9c5d31', '#713b20', dark];
+        for (let y = 0; y < roller.height; y++) {
+          const d = Math.min(y, roller.height - y - 1), w = d < 4 ? 2 + d * 2 : d < 8 || (d >= 15 && d < 18) ? 5 : d < 15 ? 9 : 6;
+          for (let x = -w; x < w; x++) {
+            const n = Math.floor((x + w) * 9 / (w * 2));
+            q.fillStyle = d === 0 || d === 8 || d === 14 || x === -w || x === w - 1 ? dark :
+              d < 15 ? (n <= 1 || n > 6 ? '#8a4a22' : n < 4 ? '#fff0b4' : '#e8a439') : oak[n];
+            q.fillRect(x + 9, y, 1, 1);
+          }
+        }
+        const quill = document.createElement('canvas'); quill.width = 13; quill.height = 38;
+        const nib = quill.getContext('2d');
+        nib.fillStyle = '#4d2923'; nib.fillRect(5, 10, 2, 28);
+        for (let j = 0; j < 30; j++) {
+          const w = Math.round(5 * Math.sin(Math.PI * j / 30));
+          if (!w || j === 10 || j === 19) continue;
+          nib.fillStyle = '#825332'; nib.fillRect(6 - w, j, w * 2 + 1, 1);
+          nib.fillStyle = '#fff3c7'; nib.fillRect(7 - w, j, w, 1);
+          nib.fillStyle = '#c9ac72'; nib.fillRect(8, j, Math.max(0, w - 2), 1);
+        }
+        Object.assign(s, { art, ink, aw, ah, M, U, roller, quill });
       },
       hide(g, s, p) {
         if (!s.art) this._hideArt(s);
         const B = this.BEAT, W = R.cv.width, H = R.cv.height, T = s.t, LIFT = B.LIFT;
-        const k = Math.max(2, Math.floor(Math.min(W * 0.84 / s.aw, H * 0.62 / s.ah)));
-        const dw = s.aw * k, dh = s.ah * k, x0 = Math.round((W - dw) / 2), y0 = Math.round(H * 0.46 - dh / 2);
+        const k = Math.min(W * 0.82 / s.aw, H * 0.62 / s.ah);
+        const dw = Math.round(s.aw * k), dh = Math.round(s.ah * k), x0 = Math.round((W - dw) / 2), y0 = Math.round(H * 0.46 - dh / 2);
         // it unrolls from the west — and ROLLS BACK UP into its west roll when it is done
         const roll = T < LIFT ? 0 : Math.min(1, (T - LIFT) / B.ROLL);
         if (roll >= 1) return;
@@ -945,29 +1061,26 @@
           // the charcoal draws itself, west to east, a nib glinting at its tip
           const dr = Math.min(un, Math.round(s.aw * ease((T - 0.53) / 1.6)));
           if (dr > 0) g.drawImage(s.ink, 0, 0, dr, s.ah, x0, y0, dr * k, dh);
-          // (the nib's glint is light — a smooth four-point spark at the
-          // device's own resolution; the hide and its charcoal stay pixel art)
-          if (dr > 0 && dr < s.aw - 2 && T < 2.2) fxCall('fxSpark', g, x0 + dr * k + k, y0 + (0.5 + 0.4 * Math.sin(T * 10.5)) * dh + k, 5.5, 1, 'white', { diag: true });
-          // a compass rose in the corner, inked as the drawing reaches it
-          if (dr > s.aw * 0.8) {
-            const qx = x0 + (s.aw - 14) * k, qy = y0 + 13 * k;
-            g.fillStyle = '#2a2016';
-            for (let d = -5; d <= 5; d++) { g.fillRect(qx + d * k, qy, k, k); g.fillRect(qx, qy + d * k, k, k); }
-            for (let d = -2; d <= 2; d++) { g.fillRect(qx + d * k, qy + d * k, k, k); g.fillRect(qx + d * k, qy - d * k, k, k); }
-            g.fillStyle = '#8e2e1e'; g.fillRect(qx - k, qy - 6 * k, k * 3, k * 2);   // north, in ochre
+          // The tip of an ivory feather follows the moving ink front.
+          if (dr > 0 && dr < s.aw - 2 && T < 2.2) {
+            const x = x0 + dr * k, y = y0 + (0.5 + 0.36 * Math.sin(T * 10.5)) * dh;
+            g.save(); g.translate(x, y); g.rotate(0.57 + 0.12 * Math.cos(T * 10.5)); g.scale(k, k);
+            g.drawImage(s.quill, -6, -38);
+            g.restore();
+            fxCall('fxDot', g, x, y, 1.8, 0.94, 'gold');
           }
           // the relic struck with an X in red ochre, and the walk to it dotted from home
           const r = S.relic, home = Bld.tcOf('P');
           if (s.relic && r && T > B.X) {
             const pop = 1 + 1.4 * (1 - ease((T - B.X) / 0.3));
-            const cx = x0 + (s.M + (r.x + r.w / 2) * 2) * k, cy = y0 + (s.M + (r.y + r.h / 2) * 2) * k, arm = Math.round(4 * pop) * k;
+            const cx = x0 + (s.M + (r.x + r.w / 2) * s.U) * k, cy = y0 + (s.M + (r.y + r.h / 2) * s.U) * k, arm = Math.round(10 * pop) * k;
             if (home) {
-              const hx = x0 + (s.M + Bld.cx(home) * 2) * k, hy = y0 + (s.M + Bld.cy(home) * 2) * k;
-              const L = Math.hypot(cx - hx, cy - hy), n = Math.max(2, Math.floor(L / (k * 3))), upto = Math.round(n * Math.min(1, (T - 2.13) / 0.3));
+              const hx = x0 + (s.M + Bld.cx(home) * s.U) * k, hy = y0 + (s.M + Bld.cy(home) * s.U) * k;
+              const L = Math.hypot(cx - hx, cy - hy), n = Math.max(2, Math.floor(L / (k * 7))), upto = Math.round(n * Math.min(1, (T - 2.13) / 0.3));
               g.fillStyle = '#8e2e1e';
               for (let i = 1; i < upto; i++) {
-                const q = i / n, wob = Math.sin(q * 9) * k * 2;
-                g.fillRect(Math.round((hx + (cx - hx) * q - (cy - hy) / L * wob) / k) * k, Math.round((hy + (cy - hy) * q + (cx - hx) / L * wob) / k) * k, k, k);
+                const q = i / n, wob = Math.sin(q * 9) * k * 6;
+                g.fillRect(Math.round((hx + (cx - hx) * q - (cy - hy) / L * wob) / k) * k, Math.round((hy + (cy - hy) * q + (cx - hx) / L * wob) / k) * k, k * 2, k * 2);
               }
             }
             g.fillStyle = '#8e2e1e';
@@ -982,11 +1095,8 @@
           g.restore();
         }
         // the rolls: one at the west edge, one riding the front as it opens and as it closes
-        for (const rx of [x0 - k * 2, x0 + un * k - k * 2]) {
-          g.fillStyle = '#6e5130'; g.fillRect(rx, y0 - k * 2, k * 4, dh + k * 4);
-          g.fillStyle = '#9a7646'; g.fillRect(rx + k, y0 - k * 2, k, dh + k * 4);
-          g.fillStyle = '#3a2814'; g.fillRect(rx + k * 3, y0 - k * 2, k, dh + k * 4);
-        }
+        for (const rx of [x0, x0 + un * k])
+          g.drawImage(s.roller, Math.round(rx - k * 9), Math.round(y0 - k * 13), Math.round(k * 18), Math.round(dh + k * 26));
         g.imageSmoothingEnabled = sm;
       },
     },
@@ -1123,8 +1233,15 @@
             // the thread from the eye: a string of soft gold beads (R.fxDot),
             // reaching out as the mark is made — never 2px cells
             if (q < 1) {
-              const L = Math.hypot(mx - ex, my - ey), steps = Math.max(2, Math.floor(L / 10));
-              for (let k = 1; k < steps; k++) if (k / steps < q * 1.6 && (k + i) % 2 === 0) fxCall('fxDot', g, ex + (mx - ex) * k / steps, ey + (my - ey) * k / steps, 0.9, 0.9 * (1 - q * 0.5), 'gold');
+              const tip = Math.min(1, q * 1.4);
+              const bow = Math.min(46, Math.hypot(mx - ex, my - ey) * 0.22);
+              for (let j = 0; j < 8; j++) {
+                const a = tip - j * 0.04;
+                if (a < 0) break;
+                const tx = ex + (mx - ex) * a, ty = ey + (my - ey) * a - bow * Math.sin(a * Math.PI);
+                fxCall('fxDot', g, tx, ty, 2.4 - 0.25 * j, (1 - j / 8) * (1 - q * 0.6), j ? 'gold' : 'white');
+              }
+              if (q > 0.62) fxCall('fxRing', g, mx, my, TL * (q - 0.6) * 2.1, 2 * (1 - q), 'gold', { squash: 0.63, css: 1.3 });
             }
             const fadeM = p > 0.9 ? c01(1 - (p - 0.9) / 0.1) : 1;
             // the building LIGHTS UP in its own colours as its brackets land,
@@ -1203,6 +1320,19 @@
           const gr = g.createRadialGradient(ix - ir * 0.2, y - ir * 0.25, 0, ix, y, ir * 0.8);
           gr.addColorStop(0, '#f4cc66'); gr.addColorStop(1, '#d8a838');
           g.fillStyle = gr; g.beginPath(); g.arc(ix, y, ir * 0.79, 0, Math.PI * 2); g.fill();
+          if (ir > 8) {
+            // Carved radial facets and an amber inner ring catch the light
+            // as the gaze crosses the town. The small unit tags stay simple.
+            g.lineWidth = ir * 0.042;
+            for (let n = 0; n < 32; n++) {
+              const a = Math.PI * n / 16 + look * 0.25, dx = Math.cos(a) * ir, dy = Math.sin(a) * ir;
+              g.strokeStyle = n % 2 ? '#9f5821' : '#ffec97';
+              g.beginPath(); g.moveTo(ix + dx * 0.48, y + dy * 0.48);
+              g.lineTo(ix + dx * (0.62 + rnd(n, 5) * 0.2), y + dy * (0.62 + rnd(n, 5) * 0.2)); g.stroke();
+            }
+            g.strokeStyle = '#5b321a'; g.lineWidth = 1.7;
+            g.beginPath(); g.arc(ix, y, ir * 0.84, 0, Math.PI * 2); g.stroke();
+          }
           g.fillStyle = '#120c08'; g.beginPath(); g.arc(ix, y, ir * 0.44, 0, Math.PI * 2); g.fill();
           if (hh > hw * 0.3) { g.fillStyle = '#fff6d8'; g.beginPath(); g.arc(ix - ir * 0.42, y - ir * 0.42, ir * 0.13, 0, Math.PI * 2); g.fill(); }
           g.restore();
@@ -1231,17 +1361,36 @@
           R.fxRays(g, 0, 0, { n: 12, r0: hw * 1.5, r1: hw * 1.5 + c * 5.5, a: 0.75 * open, tone: 'gold', dir: t * 0.2, w0: 1.2, w1: 2.4, t, seed: 3, vary: 0.4, fall: 1.2 });
           g.restore();
         }
-        this.almond(g, x, y, hw, hh, c * 4.6, look, 3.2);
-        // the lashes over the upper lid, curving out
-        if (open > 0.5) {
-          g.save();
-          g.strokeStyle = '#1b1410'; g.lineWidth = 2.2; g.lineCap = 'round';
-          for (let k = -3; k <= 3; k++) {
-            const u = k / 4.2, lx = x + u * hw, ly = y - hh * (1 - u * u) * 0.98;
-            g.beginPath(); g.moveTo(lx, ly - 1); g.lineTo(lx + u * c * 1.2, ly - c * 1.3 * (open - 0.4)); g.stroke();
+        // A lapis-and-gold eye suspended from an opening pair of wings.
+        // Each feather has a dark lower edge and a lit inner bevel.
+        g.save();
+        g.translate(x, y); g.globalAlpha *= open;
+        for (const d of [-1, 1]) {
+          g.save(); g.scale(d, 1);
+          for (let i = 0; i < 5; i++) {
+            const length = (37 - i * 3) * ease((open - i * 0.055) / 0.76);
+            const tip = 39 + length, yy = -4 + i * 3;
+            const h = yy + length * (0.19 * i - 0.58) + Math.sin(p * 8 + i * 0.5);
+            g.beginPath(); g.moveTo(33, yy - 4); g.quadraticCurveTo(55, yy - 5, tip, h);
+            g.quadraticCurveTo(tip - 4, h + 8, 41, yy + 6); g.closePath();
+            g.lineWidth = 3; g.strokeStyle = '#241723'; g.stroke();
+            g.fillStyle = i % 2 ? '#316064' : '#214149'; g.fill();
+            g.strokeStyle = i === 0 ? '#ffdf81' : '#c68637'; g.lineWidth = 1.2;
+            g.beginPath(); g.moveTo(36, yy - 4); g.quadraticCurveTo(55, yy - 5, tip, h); g.stroke();
           }
           g.restore();
         }
+        for (const d of [-1, 1]) {
+          g.beginPath(); g.moveTo(-hw - 2, 0); g.quadraticCurveTo(0, d * hh * 2.54, hw + 2, 0);
+          g.lineWidth = 5; g.strokeStyle = '#251824'; g.stroke();
+          g.lineWidth = 2.8; g.strokeStyle = d < 0 ? '#ffde86' : '#c58332'; g.stroke();
+          const cy = d * (hh * 1.23 + 1), r = d < 0 ? 6 : 4;
+          g.beginPath(); g.moveTo(0, cy - r * 1.25); g.lineTo(r, cy);
+          g.lineTo(0, cy + r * 1.25); g.lineTo(-r, cy); g.closePath();
+          g.fillStyle = '#4fc8be'; g.fill(); g.strokeStyle = '#53341e'; g.stroke();
+        }
+        g.restore();
+        this.almond(g, x, y, hw, hh, c * 4.6, look, 3.2);
       },
       /* THEIR PEOPLE, SEEN THROUGH THE FOG: every rival soul the tribe's own
          sight does not reach is drawn over the fog as ITSELF — its own sprite
@@ -1349,7 +1498,7 @@
          ringed in ink, a gold band lit from the upper left and ink again;
          blown up nearest-neighbour at a whole number. Until the art decodes
          the seal stands down and the words carry the stroke alone. */
-      SEAL: { cx: 70, cy: 86, r: 40, band: 4 },
+      SEAL: { cx: 70, cy: 86, r: 39, band: 8 },
       _seal: null, _sealImg: null,
       sealArt() {
         if (this._seal) return this._seal;
@@ -1380,7 +1529,12 @@
           const dx = x + 0.5 - R0, dy = y + 0.5 - R0, d = Math.hypot(dx, dy);
           if (d <= r || d > R0) continue;
           const k = d - r, lit = (-dx - dy) / (d * Math.SQRT2);
-          q.fillStyle = k <= 1 || k > band - 1 ? '#160e08' : lit > 0.35 ? F[3] : lit > -0.35 ? F[2] : '#8a5a1c';
+          const angle = Math.atan2(dy, dx);
+          const rivet = Math.cos(angle * 16) > 0.80 && k > 3 && k < 6;
+          const gold = lit > 0.44 ? F[3] : lit > -0.35 ? F[2] : '#a96322';
+          q.fillStyle = k < 1 || k > 7 ? '#24111a' : k < 2 || k > 6 ? gold :
+            rivet ? (k < 4.6 ? '#ffeeaa' : '#b87328') :
+            k < 3 || k > 5.6 ? '#70202a' : (lit > 0 ? '#c44028' : '#9b2d20');
           q.fillRect(x, y, 1, 1);
         }
         return (this._seal = c);
@@ -1453,8 +1607,32 @@
           // a whole number of device px a cell (never scaled to tell the
           // story), SLAMMED DOWN from above onto its place, the words under it
           const B = R.openBand ? R.openBand() : { y0: 0, y1: H };
-          const cell = Math.max(2, Math.floor(Math.min(W * 0.5, (B.y1 - B.y0) * 0.34) / N)), base = cell;
-          const D = N * cell, x0 = Math.round(W / 2 - D / 2), y0 = Math.round(foot - (1 - ease(Math.min(1, q))) * D * 0.4);
+          const cell = Math.max(2, Math.floor(Math.min(W * 0.51, (B.y1 - B.y0) * 0.34) / N)), base = cell;
+          const D = N * cell, x0 = Math.round(W / 2 - D / 2);
+          const bounce = q > 1 && q < 2.3 ? Math.sin((q - 1) / 1.3 * Math.PI) * 0.055 : 0;
+          const y0 = Math.round(foot - (1 - ease(q) + bounce) * D * 0.5);
+          // A pair of notched pennants spreads out on impact. Keep the clasp
+          // in the middle at its integer pixel scale throughout the motion.
+          if (q > 0.46) {
+            const open = ease((q - 0.46) * 0.86);
+            g.save(); g.translate(W / 2, y0 + D / 2); g.globalAlpha *= fade;
+            for (const sign of [-1, 1]) {
+              g.save(); g.scale(sign * cell, cell);
+              const r = 37 + Math.min(44, W / (cell * 2) - 40) * open, shift = Math.sin(q * 1.6) * (1 - open) * 7;
+              g.beginPath(); g.moveTo(27, -10); g.lineTo(r, -14 + shift);
+              g.lineTo(r - 8, shift); g.lineTo(r, 14 + shift); g.lineTo(27, 10); g.closePath();
+              g.strokeStyle = '#1f111a'; g.lineWidth = 2.5; g.stroke();
+              g.fillStyle = '#8e1c12'; g.fill(); g.clip();
+              g.fillStyle = '#b8301c'; g.fillRect(38, -12, r - 38, 10);
+              g.fillStyle = '#661522'; g.fillRect(38, -14, 11, 28);
+              g.fillStyle = '#da6540'; g.fillRect(49, -12, 2, 22);
+              g.fillStyle = '#eaad4d'; g.fillRect(38, -10, r - 38, 1); g.fillRect(38, 9, r - 38, 1);
+              g.strokeStyle = '#fed677'; g.lineWidth = 1.2;
+              g.beginPath(); g.moveTo(55, -5); g.lineTo(62, 0); g.lineTo(55, 5); g.lineTo(49, 0); g.closePath(); g.stroke();
+              g.restore();
+            }
+            g.restore();
+          }
           const sm = g.imageSmoothingEnabled; g.imageSmoothingEnabled = false;
           g.drawImage(art, x0, y0, D, D);
           g.imageSmoothingEnabled = sm;
@@ -1477,7 +1655,7 @@
       },
       /* A WAR BANNER OVER THE BAND THE PACT TURNED (the playtest: "all you
          get is a toast"): red cloth on a pole above the band's foremost soul
-         — the one nearest the band's middle — fluttering in three hard
+         — the one nearest the band's middle — fluttering in six hard
          frames, the pact's gold clasp sewn on it. Over ground in sight only
          (the fog is the fog); gone with the band. */
       bandOf(s) {
@@ -1494,20 +1672,22 @@
         if (!G.visibleAt(lead.x | 0, lead.y | 0)) return;
         const TL = CFG.TILE, img = R.unitSprite && R.unitSprite(lead), B = R.unitBox(lead), D = img ? R.frameBox(lead, img, B) : TL;
         const top = img ? R.frameTop(lead.y, B, D) : lead.y * TL - TL;
-        const x = snap(lead.x * TL), y = snap(top + D * 0.1), fr = ((s.t * 6) | 0) % 3, F = FIRE();
+        const x = snap(lead.x * TL), y = snap(top + D * 0.1), fr = ((s.t * 9) | 0) % 6, F = FIRE();
         const a = s.t < 0.3 ? s.t / 0.3 : Math.min(1, (this.TURN_S - s.t) / 1);
         g.globalAlpha = qa(a, 4);
         g.fillStyle = '#2a1a10'; g.fillRect(x - 1, y - 30, 2, 30);                 // the pole
         g.fillStyle = F[2]; g.fillRect(x - 2, y - 32, 4, 2);                       // its gold cap
-        const RED = ['#5a120c', '#8e1c12', '#b8301c'];
-        for (let row = 0; row < 14; row += 2) {                                    // the cloth, in hard rows
-          const w = 16 - (row > 10 ? (row - 10) * 2 : 0), wave = [0, 2, 0][(fr + (row >> 2)) % 3];
-          g.fillStyle = '#160e08'; g.fillRect(x + 1, y - 28 + row, w + 2 + wave, 2);
-          g.fillStyle = RED[row < 4 ? 2 : row < 10 ? 1 : 0]; g.fillRect(x + 1, y - 28 + row, w + wave, 2);
+        for (let i = 0; i < 20; i++) {
+          const wave = Math.sin(i * 0.32 - fr * Math.PI / 3);
+          const yy = y - 28 + Math.round(i * 0.12 * wave);
+          const h = 15 - Math.max(0, i - 13) * 2, t = yy + Math.floor((15 - h) / 2);
+          g.fillStyle = '#241621'; g.fillRect(x + i + 1, t - 1, 1, h + 2);
+          g.fillStyle = wave < -0.25 ? '#5a120c' : wave < 0.35 ? '#8e1c12' : '#b8301c';
+          g.fillRect(x + i + 1, t, 1, h);
+          g.fillStyle = '#cc7429'; g.fillRect(x + i + 1, t, 1, 1);
         }
-        // the clasp: two gold bars crossed over the cloth
-        g.fillStyle = F[3];
-        g.fillRect(x + 5, y - 23, 8, 2); g.fillRect(x + 7, y - 25, 2, 6); g.fillRect(x + 11, y - 25, 2, 6);
+        g.fillStyle = F[3]; g.fillRect(x + 5, y - 22, 8, 2);
+        g.fillRect(x + 6, y - 25, 2, 7); g.fillRect(x + 10, y - 24, 2, 7);
         g.globalAlpha = 1;
       },
       /* …AND ON THE MINIMAP (Deck.drawMini): a ping where the band marches —
@@ -1532,15 +1712,10 @@
       },
       // the signal fire beside the hall, and its column of red smoke
       smoke(g, s, p) {
-        const TL = CFG.TILE, x0 = (s.fx != null ? s.fx : s.x) * TL, y0 = (s.fy != null ? s.fy : s.y) * TL, T0 = s.t, F = FIRE();
+        const TL = CFG.TILE, x0 = (s.fx != null ? s.fx : s.x) * TL, y0 = (s.fy != null ? s.fy : s.y) * TL, T0 = s.t;
         const v = view(3);
         if (!inView(v, x0 / TL, y0 / TL)) return;
-        // a ring of stones and the logs, then the fire on them
-        g.fillStyle = '#5a554c';
-        ring(g, x0, y0 + 2, TL * 0.36, 9, 0.45, 4);
-        g.fillStyle = '#4a3220';
-        g.fillRect(snap(x0 - TL * 0.3), snap(y0 - 2), snap(TL * 0.6), 4);
-        g.fillRect(snap(x0 - 4), snap(y0 - TL * 0.12), 8, 4);
+        fireBed(g, x0, y0 + 2);
         const life = p < 0.08 ? ease(p / 0.08) : p < 0.85 ? 1 : 1 - (p - 0.85) / 0.15;
         if (life > 0) {
           flame(g, x0 - 5, y0, TL * 0.95 * life, TL * 0.36, T0, 3.3);
@@ -1631,16 +1806,56 @@
          different drawing and is not touched.) */
       RS: 12,
       CORONA: { hue: '#c8d2ea', faint: '#b4bfda', ramp: ['#8f9cc4', '#c4cfee', '#e8eeff', '#ffffff'], hot: '#ffffff' },
+      // Small sunspots and crater shadows, cached at 2x the usual disc size.
+      // The moon's markings follow the occluding body during first contact.
+      surface(moon) {
+        const key = moon ? '_moon' : '_sun';
+        if (this[key]) return this[key];
+        const c = document.createElement('canvas'); c.width = c.height = 384;
+        const q = c.getContext('2d');
+        q.translate(192, 192);
+        for (let i = 0; i < (moon ? 66 : 480); i++) {
+          const t = rnd(i, 61) * 6.283, d = Math.sqrt(rnd(i, 31)) * 190;
+          const x = d * Math.cos(t), y = d * Math.sin(t);
+          const radius = Math.min(190 - d, (moon ? 2 : 4) + rnd(i, 89) ** 4 * (moon ? 27 : 14));
+          if (radius < 1) continue;
+          const edge = Math.max(0.26, Math.sqrt(1 - (d / 192) ** 2));
+          q.save(); q.translate(x, y); q.rotate(t); q.scale(edge, 1);
+          q.beginPath(); q.arc(0, 0, radius, 0, 2 * Math.PI);
+          q.fillStyle = moon ? 'rgba(8,5,21,.28)' : i % 2 ? 'rgba(255,119,12,.09)' : 'rgba(255,255,202,.24)';
+          q.fill();
+          if (moon) {
+            q.strokeStyle = 'rgba(152,157,200,.14)'; q.lineWidth = 2.3;
+            q.beginPath(); q.arc(0, 0, radius, 0.39 - t, 2.4 - t); q.stroke();
+          }
+          q.restore();
+        }
+        return (this[key] = c);
+      },
       sunDraw(g, cx, cy, k, off, total, blaze, now, a) {
         if (!(a > 0.01) || !R.fxGlow || !R.fxRays || !R.fxRing) return;
         const RS = this.RS * k, TAU = Math.PI * 2;
         if (!total) {
           // a day sun: its light, eight short rays turning, the disc
           R.fxGlow(g, cx, cy, RS * 2, 0.7 * a, 'gold', { soft: 2.4 });
-          R.fxRays(g, cx, cy, { n: 8, r0: RS * 1.12, r1: RS * 1.66, a: 0.95 * a, tone: 'gold', dir: now * 0.2, w0: k * 0.9, w1: k * 0.35, t: now, seed: 5, vary: 0.35, fall: 1.1 });
+          // A row of fine looping prominences lifts from the edge of the
+          // disc. Their roots stay fixed and their tips curl into the corona.
+          g.save(); g.translate(cx, cy); g.lineCap = 'round';
+          for (let i = 0; i < 27; i++) {
+            const q = rnd(i, 107), h = RS * (1.11 + q ** 3 * 0.32 + 0.06 * Math.sin(now * 3 + i));
+            g.save(); g.rotate(TAU * rnd(i, 209) + now * 0.043);
+            g.beginPath(); g.moveTo(0.98 * RS, -0.12 * RS);
+            g.bezierCurveTo(h, -0.24 * RS, h + RS * 0.08, RS * (0.01 - 0.27 * q), RS * 0.98, 0.09 * RS);
+            g.strokeStyle = rgba('255,114,19', 0.52 * a); g.lineWidth = k * (0.48 + q * 0.43); g.stroke();
+            g.strokeStyle = rgba('255,236,143', 0.82 * a); g.lineWidth = k * 0.17; g.stroke();
+            g.restore();
+          }
+          g.restore();
           const gr = g.createRadialGradient(cx - RS * 0.22, cy - RS * 0.22, 0, cx, cy, RS * 1.08);
           for (const [u, c] of [[0, '#fff7da'], [0.42, '#ffe590'], [0.78, '#ffd35a'], [0.92, '#f7b43e'], [1, '#e8942a']]) gr.addColorStop(u, R._fxC(c, a));
-          g.save(); g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, RS * 1.08, 0, TAU); g.fill(); g.restore();
+          g.save(); g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, RS * 1.08, 0, TAU); g.fill();
+          g.globalAlpha *= a; g.imageSmoothingEnabled = true;
+          g.drawImage(this.surface(false), cx - RS, cy - RS, RS * 2, RS * 2); g.restore();
         } else {
           // the corona round the black disc: streamers, a gold blaze, a pearly ring, a breath of light
           const br = 0.78 + 0.22 * Math.sin(now * 1.7);
@@ -1656,6 +1871,8 @@
         const mg = g.createRadialGradient(mx - RS * 0.35, cy - RS * 0.35, RS * 0.1, mx, cy, RS);
         for (const [u, c] of [[0, '#2a2640'], [0.75, '#1d1a2b'], [1, '#141120']]) mg.addColorStop(u, R._fxC(c, a));
         g.fillStyle = mg; g.beginPath(); g.arc(mx, cy, RS, 0, TAU); g.fill();
+        g.globalAlpha *= a; g.imageSmoothingEnabled = true;
+        g.drawImage(this.surface(true), mx - RS, cy - RS, RS * 2, RS * 2);
         g.restore();
       },
       /* where the great sun stands for the act: under the toasts and the
@@ -1779,8 +1996,24 @@
           if (T > 1.86 && T < 2.3 && R.fxRays) {
             const q = (T - 1.86) / 0.44, bx = ccx - 13 * k, by = ccy, maxR = 22 * k, grow = ease(Math.min(1, q * 2.2)) * (1 - q);
             R.fxGlow(g, bx, by, k * (6 + 7 * (1 - q)), 1 - q * 0.6, 'white', { soft: 1.6, core: 0.35 });
-            R.fxRays(g, bx, by, { n: 16, r0: k * 2.5, r1: k * 2.5 + maxR * grow, a: 1 - q * 0.5, tone: 'white', dir: 0.2, w0: k * 0.75, w1: k * 0.2, t: now, seed: 23, vary: 0.45, fall: 1.1 });
-            R.fxSpark(g, bx, by, (8 + 10 * (1 - q)) * k / (R.dpr || 1), 1 - q * 0.5, 'white', { diag: true });
+            // The last crescent breaks into a chain of pearls. No star-shaped
+            // flash obscures the silhouette at totality.
+            g.save(); g.lineCap = 'round';
+            const wheel = ccx - 12.25 * k;
+            for (let i = -2; i <= 2; i++) {
+              const t = i * 0.16, amp = 1 - 0.28 * Math.abs(i);
+              const px = wheel + (1 - Math.cos(t)) * 12.25 * k;
+              const py = by + Math.sin(t) * 12.25 * k;
+              fxCall('fxDot', g, px, py, (1 + 7 * grow) * amp, 1 - q, 'white');
+            }
+            const w = maxR * grow;
+            const beam = g.createLinearGradient(wheel - w, by, wheel + w * 0.55, by);
+            beam.addColorStop(0, 'rgba(255,211,126,0)');
+            beam.addColorStop(0.64, rgba('255,254,232', 1 - q));
+            beam.addColorStop(1, 'rgba(255,211,126,0)');
+            g.strokeStyle = beam; g.lineWidth = k * 0.54;
+            g.beginPath(); g.moveTo(wheel - w, by); g.lineTo(wheel + w * 0.55, by); g.stroke();
+            g.restore();
           }
           if (total && T < 4.4 && R.actTitle) {
             const a = Math.min(1, (T - tot) / 0.4) * Math.min(1, (4.4 - T) / 0.6);
@@ -2179,8 +2412,50 @@
             framed.add(k);
             if (Deck.view.holds('kraken')) Deck.view.aim('kraken', b.ac.bx, b.ac.by, Deck.view.zoomFor(this.KZ.art, this.KZ.fill), 0.55, 3.4);
           }
+          const ac = b.ac;
+          if (inView(v, ac.bx, ac.by) && (G.visibleAt(ac.bx | 0, ac.by | 0) || G.visibleAt(ac.x | 0, ac.y | 0))) {
+            if (ac.phase === 'rise' || ac.phase === 'strike') onWater(() => this.maelstrom(g, ac));
+          }
           if (R.drawKrakenAct) R.drawKrakenAct(g, dt, b.ac, { held: b.held, card: true });
           else if (R.drawKraken) R.drawKraken(g, b.ac);
+        }
+      },
+      maelstrom(g, ac) {
+        const C = CFG.KRAKEN, TL = CFG.TILE;
+        const rise = ac.phase === 'rise', t = rise ? ac.t : C.rise + ac.t;
+        const slam = t - C.rise - C.slam;
+        const strength = ease(t * 4) * (1 - c01((slam + 0.15) * 1.7));
+        if (strength <= 0) return;
+        const cx = ac.bx * TL, cy = ac.by * TL + (window.Beasts ? Beasts.KRAKEN.waterline : TL);
+        g.save();
+        g.translate(cx, cy); g.scale(1, 0.45);
+        const pressure = g.createRadialGradient(0, 0, 0, 0, 0, 5 * TL);
+        pressure.addColorStop(0, rgba('1,9,31', 0.88 * strength));
+        pressure.addColorStop(0.53, rgba('2,25,60', 0.54 * strength));
+        pressure.addColorStop(0.72, rgba('27,172,193', 0.33 * strength));
+        pressure.addColorStop(1, 'rgba(23,147,178,0)');
+        g.fillStyle = pressure; g.beginPath(); g.arc(0, 0, 5 * TL, 0, Math.PI * 2); g.fill();
+        g.lineCap = 'round';
+        for (let i = 0; i < 14; i++) {
+          const angle = t * 2 + i * Math.PI / 7, r = (3.6 + 1.15 * rnd(i, 241)) * TL;
+          g.save(); g.rotate(angle); g.beginPath(); g.moveTo(r, 0);
+          g.bezierCurveTo(r, r * 0.37, r * 0.65, r * 0.64, r * 0.22, r * 0.56);
+          g.strokeStyle = rgba('37,181,197', strength * 0.3); g.lineWidth = 3.4; g.stroke();
+          g.strokeStyle = rgba('176,245,250', strength * (0.21 + 0.45 * rnd(i, 56)));
+          g.lineWidth = i % 3 === 0 ? 1.4 : 0.75; g.stroke();
+          g.restore();
+        }
+        g.restore();
+        if (!rise || ac.t < 0.15) return;
+        const q = (ac.t - 0.15) / (C.rise - 0.15);
+        for (let i = 0; i < 28; i++) {
+          const f = q - 0.46 * rnd(i, 82);
+          if (f < 0 || f >= 0.54) continue;
+          const side = i % 2 ? 1 : -1, vx = side * (42 + 81 * rnd(i, 209)), vy = -64 - 107 * rnd(i, 301);
+          const x = cx + side * (1.2 + 1.6 * rnd(i, 4)) * TL + vx * f;
+          const y = cy + 18 * Math.cos(i * 4) + vy * f + 250 * f * f;
+          fxCall('fxDrop', g, x, y, vx, vy + 500 * f, 1.1 + rnd(i, 907),
+            i % 3 ? '#d3faff' : '#75d6e9', Math.sin(f * Math.PI / 0.54));
         }
       },
       // the blow lands: heard and felt ONCE (render state on the act), and
@@ -2192,7 +2467,7 @@
         if (late < 0.3 && R.krakenSlam) R.krakenSlam(x, y);
       },
       /* AN ARM OF THE DEEP, drawn along a spine of points {x, y, r} from the
-         water to the tip, at a `cell` pixel grid (2 in the world, ~8 device
+         water to the tip, at a `cell` pixel grid (2 in the world, ~4 device
          px in the sky), in the beast's own colours (the kraken art: a dark
          violet hide, a mauve underside): an ink outline, the hide, a lit
          ridge and a wet glint along the top, the underside down the inner
@@ -2290,19 +2565,19 @@
           fxCall('fxChunk', g, bx + Math.cos(an) * rr, by + Math.sin(an) * rr * 0.5 - TL * 0.5 * Math.sin(q * Math.PI), 1.8 + rnd(c.id, k + 20) * 1.4, q * 9 + k, k % 3 ? '#c9b48a' : '#8e7a58', 1 - q, c.id + k);
         }
       },
-      /* THE HEAD that rises in the sky moment: a colossal mantle in coarse
+      /* THE HEAD that rises in the sky moment: a colossal mantle in shaded
          cells, lit from the upper left, mottled, its brow heavy over two
          sockets — built ONCE per play (render state on the show) as a small
          canvas, one pixel a cell, and blown up nearest-neighbour. The eyes
          are drawn live over it (they open). */
       HEAD: { w: 66, h: 44 },
       _headArt(s) {
-        const { w, h } = this.HEAD, K = this.KR;
+        const w = this.HEAD.w * 3, h = this.HEAD.h * 3, K = this.KR;
         const c = document.createElement('canvas'); c.width = w; c.height = h;
         const q = c.getContext('2d'), im = q.createImageData(w, h), d = im.data;
         const rgb = hx => [parseInt(hx.slice(1, 3), 16), parseInt(hx.slice(3, 5), 16), parseInt(hx.slice(5, 7), 16)];
         const P = { ink: rgb(K.ink), deep: rgb('#1c1426'), hide: rgb(K.hide), ridge: rgb(K.ridge), lit: rgb(K.lit), glint: rgb(K.glint) };
-        const cx = w / 2, cy = h + 2, rx = w / 2 - 1, ry = h + 1;
+        const cx = w / 2, cy = h + 6, rx = w / 2 - 3, ry = h + 3;
         const inside = (x, y) => { const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry; return nx * nx + ny * ny <= 1; };
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
           if (!inside(x, y)) continue;
@@ -2311,24 +2586,25 @@
           const light = -nx * 0.55 - ny * 0.9 + (hash(x * 131 + y * 977) % 100) / 900;
           let col = edge ? P.ink : light > 0.86 ? P.lit : light > 0.62 ? P.ridge : light > 0.3 ? P.hide : P.deep;
           // mottling: dark blotches in clusters, a few pale scars on the lit crown
-          const m = hash(((x >> 1) * 53) ^ ((y >> 1) * 197));
+          const m = hash((Math.floor(x / 5) * 53) ^ (Math.floor(y / 4) * 197));
           if (!edge && m % 11 === 0) col = P.deep;
           if (!edge && light > 0.7 && hash(x * 7 + y * 31) % 37 === 0) col = P.glint;
           const i = (y * w + x) * 4; d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255;
         }
         // the brow ridges over the two sockets, and the sockets themselves
         for (const ex of [-1, 1]) {
-          const ox = Math.round(cx + ex * 12), oy = 22;
-          for (let k = -6; k <= 6; k++) {
-            const bx = ox + k, by = oy - 5 - Math.round(2.2 * Math.cos(k / 6 * Math.PI / 2)) + (ex * k > 0 ? 1 : 0);
-            for (const [yy, col] of [[by, P.lit], [by + 1, P.ink]]) {
-              if (bx < 0 || bx >= w || yy < 0 || yy >= h) continue;
-              const i = (yy * w + bx) * 4; d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255;
-            }
+          const ox = Math.round(cx + ex * 36), oy = 66;
+          const set = (x, y, color) => {
+            const i = (y * w + x) * 4;
+            d[i] = color[0]; d[i + 1] = color[1]; d[i + 2] = color[2]; d[i + 3] = 255;
+          };
+          for (let k = -23; k <= 23; k++) {
+            const bx = ox + k, by = oy - 9 - Math.round(7 * Math.cos(k / 24 * Math.PI / 2)) - Math.round(k * ex * 0.23);
+            for (let n = -5; n <= 3; n++) set(bx, by + n, n < -3 ? P.ridge : n < -1 ? P.lit : n < 1 ? P.deep : P.ink);
           }
-          for (let yy = oy - 3; yy <= oy + 3; yy++) for (let xx = ox - 5; xx <= ox + 5; xx++) {
-            if (((xx - ox) / 5.5) ** 2 + ((yy - oy) / 3.4) ** 2 > 1) continue;
-            const i = (yy * w + xx) * 4; d[i] = P.ink[0]; d[i + 1] = P.ink[1]; d[i + 2] = P.ink[2]; d[i + 3] = 255;
+          for (let j = -12; j <= 12; j++) for (let i = -18; i <= 18; i++) {
+            const r = (i / 18) ** 2 + (j / 12) ** 2;
+            if (r <= 1) set(ox + i, oy + j, r > 0.83 && j > 0 ? P.ridge : P.ink);
           }
         }
         q.putImageData(im, 0, 0);
@@ -2337,12 +2613,13 @@
       // an eye in its socket, `open` 0..1, at cell px; the slit pupil watches
       eye(g, x, y, cell, open, look, T) {
         if (open <= 0) return;
-        const hw = 4, hh = Math.max(1, Math.round(2.6 * open));
+        const hw = 13, hh = Math.max(1, Math.round(8 * open)), step = cell / 3;
         for (let yy = -hh; yy <= hh; yy++) for (let xx = -hw; xx <= hw; xx++) {
           if ((xx / (hw + 0.5)) ** 2 + (yy / (hh + 0.5)) ** 2 > 1) continue;
-          const d = Math.abs(xx - look);
-          g.fillStyle = d < 0.6 && Math.abs(yy) <= hh ? '#120a08' : d < 1.6 ? '#ffd86a' : Math.abs(yy) === hh ? '#a8561a' : '#f2a32a';
-          g.fillRect(x + xx * cell, y + yy * cell, cell, cell);
+          const d = Math.abs(xx - look * 3), slit = 3 - Math.abs(yy) * 0.34;
+          g.fillStyle = d < slit ? '#160e1a' : d < slit + 2 ? '#fff1a3' :
+            Math.abs(yy) > hh - 2 ? '#a74b29' : d > 8 ? '#de7226' : '#ffb333';
+          g.fillRect(x + Math.floor(xx * step), y + Math.floor(yy * step), Math.ceil(step), Math.ceil(step));
         }
         // the glow breathing round the socket — the eye's own light, smooth
         // (R.fxGlow / fxRing, its hue tied to it), never a ring of added dots
@@ -2407,10 +2684,10 @@
         return A && A.rise && A.strike ? A : null;
       },
       /* THE PROCEDURAL KRAKEN — the sky's stand-in while the strips travel:
-         a mantle in coarse cells, two eyes, four arms on spines. */
+         a mantle with carved ridges, two eyes, four arms on spines. */
       skyOld(g, s, T, W, H, mn) {
           // under the sea line nothing of the world shows — the HUD stands there
-          const cell = Math.max(4, Math.round(mn / 110));
+          const cell = Math.max(2, Math.round(mn / 205));
           // THE ARMS: up 0.35..1.45, held swaying, down 2.6..3.45 — the two
           // behind the head first, the two before it after
           const up = T < 0.35 ? 0 : T < 1.45 ? ease((T - 0.35) / 1.1) : T < 2.6 ? 1 : 1 - ease((T - 2.6) / 0.85);
