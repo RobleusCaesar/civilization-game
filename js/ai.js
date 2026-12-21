@@ -144,7 +144,7 @@ const AI = {
     },
     // mode dials the chief reads with a default of its own (a mode may leave them out)
     optionalDials: ['aiOff', 'aiEarly', 'aiHarass', 'aiHarassLead', 'aiRaidCdMult', 'aiVulnDay', 'aiWonderDay', 'aiGather',
-      'aiActions', 'aiRampDays', 'aiVillEvery', 'aiVillCap'],
+      'aiActions', 'aiRampDays', 'aiVillEvery', 'aiVillCap', 'aiVillPurse'],
   },
 
   init(spawn, pk) {
@@ -5951,7 +5951,8 @@ const AI = {
       // skim a little of each day's food into a hiring purse the army can't
       // eat — otherwise daily training drains the pot and the workforce never
       // grows (exactly the trap a sloppy human falls into)
-      const put = Math.min(ai.res.food, 15);
+      // (`aiVillPurse` a day: 15 pays for a hand about every third day)
+      const put = Math.min(ai.res.food, m.aiVillPurse || 15);
       ai.res.food -= put; ai.purse = (ai.purse || 0) + put;
       if (ai.purse >= 50) {
         /* NO HIRING INTO A KILL ZONE (a real day-156 save): the player left

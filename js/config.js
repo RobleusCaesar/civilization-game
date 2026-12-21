@@ -1469,9 +1469,22 @@ const CFG = {
       waveFirst: 33, waveGapMult: 0.85, waveSizeAdd: 1, barbMult: 1.15, barbSpacing: true, bandCap: 9,
       campMult: 1.0, campGuard: [3, 4],   // rarer, harder camps: meeting one should hurt
       deathEvery: [18, 28],   // days between villager deaths (tests/mortality.mjs)
-      animalMax: 4, animalChance: 0.3, aiRaidDay: 32, aiRampDays: 12,
-      aiBuildEvery: 1, aiOutput: 1.25, aiArmyCap: 15, aiArmyDiv: 5, aiEliteShare: 0.8, aiAggro: 1.2, aiMend: true,
-      aiVillCap: 18, aiVillEvery: 8, aiActions: 4, aiHarass: 5, aiVulnDay: 12,
+      /* HARD IS HARD AGAIN (operator, 2026-12-21: "Hard exists for experienced
+         players and they beat it 8 of 9 times. Target ~35–45% for a skilled
+         player", Hard's dials only). What made it beatable was the rival's
+         ECONOMY, never its army cap: at day 60 it kept 6-7 hands, 4-5
+         soldiers and a level-1 hall (a food purse of 15 a day hires one hand
+         every three days and the wilds kill them as fast), so the army it was
+         allowed was never paid for. aiVillPurse, aiVillEvery and aiOutput
+         feed it; the cap, the divisor and the ramp give the larger purse
+         somewhere to go. Were: aiRampDays 12, aiOutput 1.25, aiArmyCap 15,
+         aiArmyDiv 5, aiVillCap 18, aiVillEvery 8, no aiVillPurse (15).
+         Measured with tools/winrate.mjs on seeds the dials were not tuned on,
+         two cards a run: 17 of 26 won before, 12 of 27 after; with no card 4
+         of 10 before, 0 of 11 after — which is why it goes no further. */
+      animalMax: 4, animalChance: 0.3, aiRaidDay: 32, aiRampDays: 10,
+      aiBuildEvery: 1, aiOutput: 2.0, aiArmyCap: 22, aiArmyDiv: 4, aiEliteShare: 0.8, aiAggro: 1.2, aiMend: true,
+      aiVillCap: 20, aiVillEvery: 4, aiVillPurse: 30, aiActions: 4, aiHarass: 5, aiVulnDay: 12,
       foeNoteChance: 0,   // enemy/raider intel toasts (see G.foeNote) — none get through: everything a surprise
     },
   },

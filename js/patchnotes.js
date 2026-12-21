@@ -22,6 +22,14 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 280, date: '2026-12-21', title: 'Hard is hard again',
+    items: [
+      'On Hard, the rival clan hires villagers faster and works its land harder, so its hall, walls and army keep pace with yours.',
+      'Its army can grow larger, and it keeps coming long after the first raids.',
+      'Calm and Moderate play as before.',
+    ],
+  },
+  {
     build: 278, date: '2026-12-19', title: 'A warmer village',
     items: [
       'The whole village has been redrawn: homes, halls, yards, farms, camps, walls and docks, from the first stakes to the ruins they leave.',

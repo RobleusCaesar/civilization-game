@@ -25,6 +25,8 @@
    5. THE WONDER IS PRICED FOR A REAL ECONOMY: 6,000 food / 6,000 wood /
       4,000 stone / 1,500 gold — stone, the finite one, the smallest bill —
       and the rival's bill (aiCostFrac) is unchanged in absolute wood.
+   9. HARD'S RIVAL IS FED, AND ONLY HARD'S: its purse, hiring and output are
+      raised (2026-12-21); Calm's and Moderate's rows are what they were.
    6. THE HIGHLANDS DOORSTEP IS MEASURED, not clamped — the seat-clearance
       idea was withdrawn for breaking a start-resource guarantee (see there).
 
@@ -240,6 +242,27 @@ const out = await p.evaluate(() => {
       'moderate ' + M.moderate.aiRampDays + ' vs hard ' + M.hard.aiRampDays);
     ck('andCalmNoLongerInheritsHardsVulnerabilityFloor', M.calm.aiVulnDay > M.moderate.aiVulnDay,
       'calm ' + M.calm.aiVulnDay + ', moderate ' + M.moderate.aiVulnDay + ', hard ' + M.hard.aiVulnDay);
+  }
+
+  // ---- 9. HARD'S RIVAL IS FED, AND ONLY HARD'S ----
+  /* The operator (2026-12-21): "RAISE HARD NOW … tune Hard's dials only —
+     Calm and Moderate untouched." Hard's rival never paid for the army it was
+     allowed (a level-1 hall and 4-5 soldiers at day 60); its purse, its
+     hiring and its output are raised. Calm's and Moderate's rows are pinned
+     to what they were, and the purse is read live, in each mode. */
+  {
+    const M = CFG.MODES, row = m => ['aiRampDays', 'aiOutput', 'aiArmyCap', 'aiArmyDiv', 'aiVillCap', 'aiVillEvery', 'aiVillPurse'].map(k => M[m][k] == null ? '-' : M[m][k]).join('/');
+    ck('hardsRivalEconomyIsFed', M.hard.aiOutput === 2 && M.hard.aiVillPurse === 30 && M.hard.aiVillEvery === 4 && M.hard.aiArmyCap === 22, row('hard'));
+    ck('andCalmsAndModeratesAreUntouched', row('calm') === '12/1/5/14/12/11/-' && row('moderate') === '18/1/10/8/15/10/-', 'calm ' + row('calm') + ', moderate ' + row('moderate'));
+    const purse = mode => {
+      fresh('hd-purse', mode);
+      const ai = S.ai; ai.purse = 0; ai.res.food = 400; ai.goal = null; ai.convert = null; S.day = 40;
+      for (const b of S.buildings) if (b.owner === 'A') b.queue = [];
+      AI.daily();
+      return ai.purse % 50;
+    };
+    const got = ['calm', 'moderate', 'hard'].map(purse);
+    ck('theHiringPurseIsTheModesOwn', got.join() === '15,15,30', 'put by on one day with food to spare: calm ' + got[0] + ', moderate ' + got[1] + ', hard ' + got[2]);
   }
 
   return { res, fails };
