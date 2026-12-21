@@ -7897,6 +7897,8 @@ into the coat's own canvas. **When an opening slows, trace what the plaque is wa
 the bake, the ground, by the clock) before making anything faster**: halving the painters alone
 moved the wait by nothing.
 
+**A WIDE WINDOW OPENS WITH MORE HANDS** (build 280, `TerrainX.OPEN_HANDS` / `_hands` / `_letGo`; tests/terrain-v4.mjs §12 — found on the gate's own desktop recording of a new device: the journey opened on flat green and blue squares for some eight seconds, on the live build as on this one). A desktop's opening view is about twenty ground chunks where a phone's is six to twelve, a chunk costs a core most of a second, and one or two workers had painted six when `GROUND_MAX_MS` gave up waiting. While a world OPENS, a window 900 px wide or more with a mouse has up to four workers, a core left for the game; the moment its view is all real ground the extra ones are let go, each only between chunks, and the world is played with the one or two it always had. Measured on a 4-core sandbox: stand-in ground drawn for 6.8-8.4 s → 4.3-4.5, 1,700-2,400 draws of it → 285. A phone keeps its own number (memory, and its main thread is busy installing). **The smoothness gate plays a phone's window, so nothing there sees a desktop's opening**: look at a wide window by hand when the opening changes.
+
 **FOUR BUILDINGS KEEP THEIR BUILD 277 PICTURES** (build 279 — operator: "I like the previous
 designs for the town center, barracks and archery range and horse stable. Can you roll back…
 all three levels… construction sprites, and destruction sprites. Leave everything else alone"):

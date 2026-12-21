@@ -219,13 +219,32 @@
     world() { return { seed: this.seed, W: CFG.W, H: CFG.H, T: this.Tcodes(), terr: Uint8Array.from(this.terr()), sdf: this.sdf, sw: this.sw, sh: this.sh, F: this.F, blds: this.blds, shade: this.shade, shW: this.shW, shH: this.shH }; },
 
     // ---- workers -------------------------------------------------------------------------
+    /* A WIDE WINDOW OPENS WITH MORE HANDS (build 280, tests/terrain-v4.mjs §12): a
+       desktop's opening view is about twenty chunks where a phone's is six, and
+       one or two workers had painted a handful of them by the time the press
+       gave up waiting, so a new player on a laptop began on flat squares. While
+       a world opens, a wide window with a mouse has up to OPEN_HANDS workers (a
+       core left for the game); once its view is all real ground the extra ones
+       are let go (_letGo), and the world is played with the hands it always
+       had. A phone, and a page that names its own number, keep theirs. */
+    OPEN_HANDS: 4,
+    _hands() {
+      const hc = navigator.hardwareConcurrency || 2, n = Math.max(1, Math.min(this.opt.workers || (hc <= 4 ? 1 : 2), hc - 1));
+      let wide = false; try { wide = !this.opt.workers && window.innerWidth >= 900 && matchMedia('(pointer: fine)').matches; } catch (e) {}
+      return { play: n, open: wide ? Math.max(n, Math.min(this.OPEN_HANDS, hc - 1)) : n };
+    },
+    _letGo() {
+      const n = this._hands_.play;
+      for (let i = this.workers.length - 1; i >= n; i--) if (!this.workers[i].busy) { this.workers[i].terminate(); this.workers.splice(i, 1); }
+      if (this.workers.length <= n) this._extra = false;
+    },
     startWorkers() {
       for (const w of this.workers) w.terminate();
       this.workers = [];
       if (this.opt.noWorkers || typeof Worker === 'undefined') return;
       const src = TCCore.toString() + '\n' + TCWorkerMain.toString() + '\nTCWorkerMain();';
       const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
-      const hc = navigator.hardwareConcurrency || 2, n = Math.max(1, Math.min(this.opt.workers || (hc <= 4 ? 1 : 2), hc - 1));
+      const n = (this._hands_ = this._hands()).open; this._extra = n > this._hands_.play; this._viewIn = false;
       for (let i = 0; i < n; i++) {
         const w = new Worker(url); w.busy = 0;
         w.onmessage = e => this.onChunk(w, e.data);
@@ -238,8 +257,9 @@
       const k = cx + ',' + cy; if (this.pending.has(k)) return;
       const g = (this.gen.get(k) || 0); this.pending.set(k, g);
       if (!this.workers.length) { this._sync = this._sync || []; this._sync.push([cx, cy, k, g]); return; }
-      // the least busy worker
-      let w = this.workers[0]; for (const x of this.workers) if (x.busy < w.busy) w = x;
+      // the least busy worker (one about to be let go is given nothing more)
+      let w = this.workers[0]; const n = this._viewIn ? Math.min(this._hands_.play, this.workers.length) : this.workers.length;
+      for (let i = 1; i < n; i++) if (this.workers[i].busy < w.busy) w = this.workers[i];
       w.busy++; w.postMessage({ type: 'chunk', cx, cy, key: k, gen: g });
     },
     onChunk(w, m) {
@@ -320,6 +340,7 @@
       const cap = Math.max(1, this.workers.length) + 1, inflight = () => this.pending.size;
       const need = ring.filter(([a, b]) => { const k = a + ',' + b; return (!this.chunks.has(k) || this.dirty.has(k)) && !this.pending.has(k); });
       const visSet = new Set(vis.map(([a, b]) => a + ',' + b));
+      if (this._extra && typeof Screens !== 'undefined' && Screens.current === 'playing') { if (!this._viewIn) this._viewIn = vis.every(([a, b]) => this.chunks.has(a + ',' + b)); if (this._viewIn) this._letGo(); }
       need.sort((A, B) => { const va = visSet.has(A[0] + ',' + A[1]) ? 0 : 1, vb = visSet.has(B[0] + ',' + B[1]) ? 0 : 1; if (va !== vb) return va - vb;
         return Math.hypot((A[0] + 0.5) * span - px, (A[1] + 0.5) * span - py) - Math.hypot((B[0] + 0.5) * span - px, (B[1] + 0.5) * span - py); });
       for (const [cx, cy] of need) { if (inflight() >= cap) break; this.request(cx, cy); }
@@ -807,7 +828,7 @@
       this._actGen = (this._actGen | 0) + 1; this.on = false; this.ready = false;
       this.stopWorkers(); this.releaseAll(); this.setPainters(false);
     },
-    stopWorkers() { for (const w of this.workers) w.terminate(); this.workers = []; this.pending.clear(); this._arrive = []; },
+    stopWorkers() { for (const w of this.workers) w.terminate(); this.workers = []; this._extra = false; this.pending.clear(); this._arrive = []; },
     releaseAll() { for (const c of this.chunks.values()) this.release(c); this.chunks.clear(); this.dirty.clear(); this.gen.clear(); this._warmQ = null; this._warmDone = false; this._th = new Set(); this._lifeKey = this._kA = this._kB = this._lifeBK = null; this._lifeBox = null;
       for (const k of ['msm', 'mcm']) if (this['_s' + k]) this['_s' + k]._mk = null; },
 

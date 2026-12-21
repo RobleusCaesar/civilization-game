@@ -66,8 +66,9 @@ const ck = (n, ok, i) => { res[n] = (ok ? 'PASS' : 'FAIL') + (i ? ' — ' + i : 
 
 const b = await pw.chromium.launch({ args: ['--allow-file-access-from-files'] });
 const SEED = 'bay31';
-async function page(q) {
-  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+async function page(q, o = {}) {
+  const ctx = await b.newContext({ viewport: o.viewport || { width: 390, height: 844 }, deviceScaleFactor: o.viewport && o.viewport.width >= 900 ? 1 : 2 });
+  if (o.hc) await ctx.addInitScript(n => Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => n }), o.hc);
   const p = await ctx.newPage();
   p.errs = [];
   p.on('pageerror', e => p.errs.push(String(e)));
@@ -539,6 +540,27 @@ const groundWaits = (p) => p.evaluate(async () => {
     `warm press: the plaque ${w.plaque ? 'held' : 'never showed'} ${w.ms} ms; first frame ${w.have}/${w.view} chunks real`);
   ck('andTheCapStillOpensTheWorld', c.warm && c.view > 0 && c.have < c.view,
     `cap lifted to nothing: first frame ${c.have}/${c.view} chunks real after ${c.ms} ms (the stand-in must show, or the probe is not looking)`);
+  await ctx.close();
+}
+/* …A WIDE WINDOW OPENS WITH MORE HANDS (build 280): a desktop's view is about
+   twenty chunks where a phone's is six, and one or two workers had painted a
+   handful of them when the press gave up waiting, so a new player on a laptop
+   began on flat squares for seconds. While a world opens a wide window has up
+   to TerrainX.OPEN_HANDS workers (a core left for the game), and the extra ones
+   are let go once its view is real ground; a phone keeps the hands it plays with. */
+for (const [name, w, h, hc, open, play] of [['aWideWindowOpensWithMoreHands', 1280, 800, 8, 4, 2], ['aFourCoreLaptopToo', 1280, 800, 4, 3, 1], ['aPhoneKeepsItsOwn', 390, 844, 8, 2, 2]]) {
+  const { p, ctx } = await page('', { viewport: { width: w, height: h }, hc });
+  const r = await p.evaluate(async () => {
+    const sleep = ms => new Promise(res => setTimeout(res, ms)), until = async (f, ms) => { const t0 = performance.now(); while (!f() && performance.now() - t0 < ms) await sleep(25); return f(); };
+    Screens._demo = false; G.newGame('pf-hands', 'moderate', 'medium', undefined, 'green'); Cards.pick(0);
+    await until(() => TerrainX.on && TerrainX.ready && TerrainX.workers.length, 60000);
+    const at = TerrainX.workers.length, ends = []; for (const w of TerrainX.workers) { const t = w.terminate.bind(w); w.terminate = () => { ends.push(w.busy); t(); }; }
+    Screens.enterGame();
+    await until(() => Screens.current === 'playing' && TerrainX.viewChunks(0).every(([a, b]) => TerrainX.chunks.has(a + ',' + b)), 60000);
+    await until(() => !TerrainX._extra, 20000); await sleep(600);
+    return { at, left: TerrainX.workers.length, ends, busy: TerrainX.workers.every(w => w.busy >= 0), on: TerrainX.on, still: await (async () => { TerrainX.request(0, 0); return until(() => !TerrainX.pending.has('0,0'), 20000); })() };
+  });
+  ck(name, r.on && r.at === open && r.left === play && r.ends.length === open - play && r.ends.every(b => b === 0) && r.still, `${w}x${h}, ${hc} threads: ${r.at} hands while it opens, ${r.left} once its view is in (${r.ends.length} let go, none mid-chunk); still painting: ${r.still}`);
   await ctx.close();
 }
 /* …and where V4 is not drawing, it asks for nothing at all */
