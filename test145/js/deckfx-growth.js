@@ -78,6 +78,160 @@
    stays the world's pixel art. */
 
 /* ---------------- the toolkit the growth cards draw with ---------------- */
+/* Small painted objects used by the growth acts. Bake each motif at first
+   use, at 128 or 384 pixels across. Its flight, rotation and scale stay
+   independent of the art grid. There are no new requests at startup. */
+const GrowthArt = {
+  cache: Object.create(null),
+  paint(key) {
+    const c = document.createElement('canvas');
+    const size = key === 'corona' ? 384 : 128;
+    c.width = c.height = size;
+    const g = c.getContext('2d');
+    const ink = '#41222a', bronze = '#aa5627', gold = '#edab3f', cream = '#fff4ae';
+    g.scale(size / 64, size / 64);
+    g.lineJoin = g.lineCap = 'round';
+    function shape(fill, stroke, weight, ...coords) {
+      g.beginPath();
+      for (let i = 0; i < coords.length; i += 2) g.lineTo(coords[i], coords[i + 1]);
+      if (fill) { g.closePath(); g.fillStyle = fill; g.fill(); }
+      if (stroke) { g.strokeStyle = stroke; g.lineWidth = weight; g.stroke(); }
+    }
+    function oval(x, y, rx, ry, color, rot = 0) {
+      g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
+      g.fillStyle = color; g.fill();
+    }
+    if (key === 'wheat') {
+      shape(null, ink, 5, 32, 8, 32, 59);
+      shape(null, gold, 2.5, 32, 8, 32, 59);
+      for (let i = 0; i < 4; i++) for (const s of [-1, 1]) {
+        const y = 41 - i * 8 + s * 1.2, x = 32 + s * (9 - i);
+        shape(null, bronze, 1.4, x, y, x + s * 5, y - 16);
+        oval(x, y - 3, 5, 10.5, ink, s * .86);
+        oval(x, y - 4, 4, 9, s < 0 ? '#ffcf50' : '#e58a2d', s * .86);
+        oval(x - 1, y - 5, 1.6, 6.1, cream, s * .86);
+      }
+      oval(32, 8, 4.5, 7.8, ink);
+      oval(32, 8, 3, 6.6, '#ffde64');
+    } else if (key === 'sprig' || key === 'dry') {
+      const dry = key === 'dry';
+      shape(ink, null, 0, 8, 56, 13, 32, 26, 16, 57, 5, 51, 33, 32, 48);
+      shape(dry ? '#a65c36' : '#72a747', null, 0, 11, 52, 16, 33, 28, 19, 54, 8, 48, 31, 31, 45);
+      shape(dry ? '#ee9a4e' : '#c6e568', null, 0, 11, 52, 17, 33, 28, 19, 54, 8);
+      shape(null, cream, 3, 4, 59, 28, 34, 49, 15);
+      shape(null, '#ffde73', 2, 22, 23, 23, 39, 42, 37);
+    } else if (key === 'hammer') {
+      shape('#8d472b', ink, 3.2, 28, 15, 37, 15, 38, 58, 32, 62, 26, 58);
+      shape(null, '#e69b48', 3, 30, 24, 29, 56);
+      for (const y of [38, 43, 48, 55]) shape(null, ink, 2, 28, y + 2, 37, y);
+      shape(bronze, ink, 3, 6, 6, 49, 6, 57, 11, 57, 24, 49, 28, 6, 28, 3, 22, 3, 10);
+      shape(gold, null, 0, 7, 8, 49, 8, 54, 11, 54, 19, 7, 19);
+      shape(cream, null, 0, 7, 8, 48, 8, 54, 11, 7, 11);
+      for (const x of [12, 44]) {
+        shape('#ffe08a', ink, 2.2, x - 3, 4, x + 3, 4, x + 3, 29, x - 3, 29);
+        shape(null, bronze, 2, x - 1, 22, x - 1, 28);
+      }
+      shape('#276175', ink, 2, 29, 9, 36, 17, 29, 24, 22, 17);
+      oval(28, 15, 2.2, 2.2, '#85fff0');
+    } else if (key === 'book') {
+      for (const side of [-1, 1]) {
+        g.save(); g.translate(32, 32); g.scale(side, 1);
+        shape('#9a3924', ink, 2, 0, -7, 17, -17, 30, -15, 31, 15, 8, 18, 0, 22);
+        shape('#d6a465', ink, 1.2, 0, -7, 15, -17, 28, -15, 28, 11, 10, 13, 0, 18);
+        shape('#fff3cc', '#b46b32', 1.2, 0, -8, 12, -17, 26, -17, 26, 7, 9, 10, 0, 15);
+        shape('#2e6977', ink, 1.1, 24, -14, 28, -15, 28, -9, 26, -11);
+        shape('#fcd776', ink, .8, 24, 7, 29, 6, 29, 13, 24, 13);
+        shape(null, '#f9db7e', 1.3, 2, 19, 9, 16, 23, 14);
+        shape(null, '#fffefd', 2.2, 2, -8, 12, -16, 25, -16);
+        for (let n = 0; n < 4; n++) {
+          const y = n * 4;
+          shape(null, n ? '#ae8153' : '#a73b24', n ? 1.2 : 2.4, 6, -6 + y, 12, -9 + y, n === 3 ? 17 : 22, -10 + y);
+        }
+        g.restore();
+      }
+      shape('#8e381c', ink, .7, 30, 46, 34, 46, 36, 54, 28, 54);
+      shape('#be402c', ink, .9, 31, 42, 34, 41, 37, 58, 33, 56, 30, 60);
+    } else if (key === 'corona') {
+      g.translate(32, 32);
+      for (let i = 0; i < 24; i++) {
+        g.rotate(Math.PI / 12);
+        const tip = i % 2 ? 25 : i % 3 ? 28 : 31;
+        shape('#ee8b30', '#ffaf58', .32, -1.9, 19, 0, tip, 1.9, 19, 0, 20.4);
+        shape('#ffdfae', null, 0, 0, 20.4, 0, tip, 1.9, 19);
+        oval(0, 17, .77, .77, '#ffdfae');
+        shape(null, '#ffac48', .38, 0, 18.9, 2.18, 16.4, 4.9, 18.26);
+      }
+      for (const r of [15.6, 18.8]) {
+        g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2);
+        g.strokeStyle = '#ffce8f'; g.lineWidth = .38; g.stroke();
+      }
+    }
+    this.cache[key] = c;
+    return c;
+  },
+  stamp(g, key, x, y, w, h, turn, alpha) {
+    if (!(alpha > .02) || w < .5 || h < .5) return;
+    g.save();
+    g.imageSmoothingEnabled = true;
+    g.translate(x, y);
+    if (turn) g.rotate(turn);
+    g.globalAlpha *= Math.min(1, alpha);
+    g.drawImage(this.cache[key] || this.paint(key), -w / 2, -h / 2, w, h);
+    g.restore();
+  },
+  // The sickle of grain opens at the field and buckles inwards as it settles.
+  grain(g, x, y, q, seed) {
+    const a = GrowFX.env(q, 0, .15, .53, .86);
+    if (a <= 0) return;
+    const arc = Math.sin(q * Math.PI);
+    for (let i = -1; i <= 1; i++) {
+      const turn = i * (.52 + arc * .32) + .13 * Math.sin(q * 9 + seed);
+      this.stamp(g, 'wheat', x + i * (3 + arc * 6), y - 19 * arc + Math.abs(i) * 4,
+        14 * a, 21 * a, turn, a);
+    }
+  },
+  // Three beats with an accelerating downswing and a short rebound.
+  strike(g, x, y, q) {
+    const beat = q * 3, f = beat % 1, a = GrowFX.env(q, 0, .1, .78, .98);
+    if (a <= .01) return;
+    const swing = f < .52 ? (f / .52) ** 2 : 1 - GrowFX.ease((f - .52) / .48);
+    const angle = -.72 + 2.06 * swing, len = 26 * a;
+    this.stamp(g, 'hammer', x + 23 - Math.sin(angle) * len * .46, y - 6 - Math.cos(angle) * len * .46,
+      len, len, -angle, a);
+    if (f >= .52) {
+      const t = (f - .52) / .48;
+      R.fxGlow(g, x + 4, y, 11 * (1 - t), .72 * a, 'gold');
+      GrowFX.ring(g, x + 4, y, 3 + 17 * GrowFX.ease(t), 'bronze', a * (1 - t), 2, .42);
+    }
+  },
+  // A gilded leaf unfurls on the moving boundary. Nothing persists on the
+  // land once it reaches the orbit that marks the actual bonus radius.
+  garland(g, x, y, rad, p) {
+    const a = GrowFX.env(p, .01, .13, .40, .595);
+    if (a <= .01) return;
+    g.save();
+    g.translate(x, y);
+    // Confine the leaf tips to the swept rim even at the start of the cast.
+    g.beginPath();
+    g.arc(0, 0, rad + 3.2, 0, Math.PI * 2);
+    g.arc(0, 0, Math.max(.1, rad - 3.2), 0, Math.PI * 2, true);
+    g.clip('evenodd');
+    g.rotate(p * .7);
+    for (let i = 0; i < 18; i++) {
+      g.rotate(Math.PI / 9);
+      const f = .85 + .15 * Math.sin(p * 18 + i * 3);
+      const span = 11 * f * a;
+      for (let dir = -1; dir <= 1; dir += 2) {
+        this.stamp(g, 'sprig', rad + dir * 1.65, 3, span, span, Math.PI * .75 - dir * .48, a);
+        this.stamp(g, 'sprig', rad + dir * 1.65, -4, span * .76, span * .76, Math.PI * .75 - dir * .51, a);
+      }
+      R.fxDot(g, rad, -8, 1.3, a, 'gold');
+    }
+    g.restore();
+  },
+};
+
+
 const GrowFX = {
   GOLD: ['#7a4a0a', '#d8902a', '#ffcc40', '#ffd45e', '#fff1b8', '#fffbe8'],
   // the art's own grid (the old stones' and slabs' cells) — never a light's
@@ -640,12 +794,16 @@ Object.assign(Deck.FX, {
             const x = cx + Math.cos(a) * v * t, y = foot - TL * 0.4 * sp.sz + Math.sin(a) * v * t + 0.5 * TL * 5.2 * t * t;
             F.mote(g, x, y, k % 3 ? '#ffcc40' : '#fff1b8', '#7a4a0a', q < 0.7 ? 1 : (1 - q) / 0.3);
           }
+          // The crop rises above each field, leaving room for the hands on it.
+          if (sp.sz >= 1 || (i === 0 && s.spots.length === 1))
+            GrowthArt.grain(g, cx, foot - TL * .82 * sp.sz, q, i);
           if (q > 0.08 && q < 0.4) F.glint(g, cx, foot - TL * (0.5 + sp.sz * 0.5), '#fff8d6', 1 - Math.abs(q - 0.24) / 0.16);
         }
         // the hearth's flare throws a fountain of sparks up over the hall
         const tc = Bld.tcOf('P');
         if (tc && Bld.done(tc) && p < 0.7) {
           const h = this.hearth(tc), q = p / 0.7;
+          if (!s.spots.length) GrowthArt.grain(g, h.x, h.y - TL, q, tc.id);
           for (let k = 0; k < 14; k++) {
             const h1 = F.hash(k, 91), h2 = F.hash(k * 7, 92);
             const a = -Math.PI / 2 + (h1 - 0.5) * 1.3, v = TL * (2.6 + h2 * 1.6);
@@ -717,6 +875,8 @@ Object.assign(Deck.FX, {
       draw(g, s, p) {
         if (!(p >= 0 && p < 1)) return;
         const t = performance.now() / 1000, A = this.OPEN_AT;
+        const radius = CFG.TILE * this.R * GrowFX.ease(p / A);
+        GrowthArt.garland(g, s.x * CFG.TILE, s.y * CFG.TILE, radius, p);
         // the ring sweeps out from the fire, whole and even, then unwinds into the orb
         R.drawOrbit(g, s.x, s.y, this.R, t, {
           phase: this.PHASE, grow: GrowFX.ease(p / A), open: p < A ? 0 : GrowFX.ease((p - A) / (1 - A)) });
@@ -788,7 +948,7 @@ Object.assign(Deck.FX, {
           // and reads 0 early in a session: the marvel caption's lesson)
           if (s.topPx == null) { const tb = document.getElementById('topbar'); s.topPx = tb ? Math.max(0, tb.getBoundingClientRect().bottom) * dpr : 0; }
           const sc = F.toScreen(s.x, s.y), ox = Math.max(W * 0.15, Math.min(W * 0.85, sc.x));
-          const oy = s.topPx - H * 0.1 + H * 0.17 * F.ease(p / 0.3);
+          const oy = s.topPx - H * 0.1 + H * 0.22 * F.ease(p / 0.3);
           /* THE SUN IS DRAWN AT THE DEVICE'S OWN RESOLUTION (the operator,
              on this very sun: "This one for example looks pixelated…
              higher pixel count"): a great soft glow of gold round a white-
@@ -801,11 +961,13 @@ Object.assign(Deck.FX, {
              brown); its rays turn slowly with it. */
           const se = 0.25 + 0.75 * F.ease(e), R0 = H * 0.085 * se;
           R.fxGlow(g, ox, oy, H * 0.2 * se, 0.62, 'gold', { soft: 1.35 });
-          R.fxRays(g, ox, oy, { n: 26, r0: R0 * 0.7, r1: H * 0.44 * se, a: 0.9 * e, tone: 'gold', spread: Math.PI * 2, dir: s.t * 0.05,
+          R.fxRays(g, ox, oy, { n: 26, r0: R0 * 0.7, r1: H * 0.4 * se, a: 0.78 * e, tone: 'gold', spread: Math.PI * 2, dir: s.t * 0.05,
             w0: 1.0 * dpr, w1: Math.max(2 * dpr, H * 0.0055), t: s.t, seed: 11, vary: 0.45, fall: 1.1 });
           R.fxGlow(g, ox, oy, R0 * 1.6, 1, 'gold', { soft: 1.25, core: 0.42 });
           R.fxRing(g, ox, oy, R0 * 1.05, 0.55 * e, 'gold', { css: 1.4 });
-          F.glitter(g, 44, 'gold', e, s.t);
+          const diameter = R0 * (3.34 + .08 * Math.sin(s.t * 2.8));
+          GrowthArt.stamp(g, 'corona', ox, oy, diameter, diameter, s.t * .09, Math.min(1, 1.4 * e));
+          F.glitter(g, 28, 'gold', e, s.t);
           return;
         }
         const TL = CFG.TILE, cx = s.x * TL, cy = s.y * TL, vp = F.viewPx(2), v = F.view(2), reach = s.reach || this.REACH;
@@ -1041,6 +1203,7 @@ Object.assign(Deck.FX, {
       a = Math.max(0, Math.min(1, a));
       const TX = GrowFX.tx('hammer');
       if (a <= 0.01 || !TX) return;
+      R.fxGlow(g, x, y - 2, 5, .35 * a, 'bronze');
       TX.hammer(g, x, y, 8.5, null, a, -0.3);
     },
     // sparks thrown off one blow: hot gold grains up and out, falling back
@@ -1078,6 +1241,7 @@ Object.assign(Deck.FX, {
           // so nothing here needs the art's whole-pixel steps)
           const d = R.dpr || 1, sc = Math.max(1.5, R.cam.z * d * 1.25);
           g.save(); g.translate(t.x * d, t.y * d); g.scale(sc, sc);
+          GrowthArt.strike(g, 0, -4, p);
           this.sparks(g, 0, -4, Math.min(1, p / 0.7), 7, 16, 0.8);
           this.pip(g, 0, -12, p);
           g.restore();
@@ -1102,6 +1266,7 @@ Object.assign(Deck.FX, {
             TXs.shard(g, x, y, k % 4 ? 1.6 : 2.4, t * (7 + k) + k, this.CHIP[k % 3], this.CHIP[0], '#5a3c1c');
             g.restore();
           }
+          GrowthArt.strike(g, cx, top + 4, q);
           this.sparks(g, cx, top + 4, Math.min(1, q / 0.8), i + 1, 12, 1);
           this.pip(g, cx, top - 6, q);
         }
@@ -1205,19 +1370,21 @@ Object.assign(Deck.FX, {
     frontAt(s, p) {
       const Wd = R.cv.width, Hd = R.cv.height, ux = s.dx, uy = s.dy;
       const pr = [0, ux * Wd, uy * Hd, ux * Wd + uy * Hd];
-      // the pall is a BANK about half a screen deep — weather passing over,
-      // never a sheet over the whole frame
-      const lo = Math.min.apply(null, pr), hi = Math.max.apply(null, pr), span = hi - lo, band = span * 0.5;
+      // Keep the veil narrow even when it travels diagonally. Project the
+      // board across the wind, then size the band by the area it can cover.
+      const lo = Math.min(...pr), hi = Math.max(...pr), depth = hi - lo;
+      const span = Math.abs(uy) * Wd + Math.abs(ux) * Hd;
+      const offset = (ux * Hd - uy * Wd) * .5, band = .27 * Wd * Hd / Math.max(1, span);
       if (s.away) {
         const mid = (lo + hi) / 2, f0 = mid + band * 0.55, f1 = hi + band * 1.2;
         const q = p < this.GATHER ? 0 : Math.min(1, (p - this.GATHER) / (0.86 - this.GATHER));
-        return { front: f0 + (f1 - f0) * q * q, band, span, ux, uy };
+        return { front: f0 + (f1 - f0) * q * q, band, span, offset, ux, uy };
       }
-      return { front: lo - band * 0.05 + (span + band * 1.1) * Math.min(1, p / 0.86), band, span, ux, uy };
+      return { front: lo - band * .05 + (depth + band * 1.1) * Math.min(1, p / .86), band, span, offset, ux, uy };
     },
     // the part of the act an AWAY pall spends gathering before it rolls
     GATHER: 0.22,
-    /* the pall: a bank of sick grey-yellow billows rolling across the screen
+    /* the pall: a narrow sweep of violet smoke rolling across the screen
        toward the rival's side — thick at its leading face, thinning into rags
        behind, spores boiling out of it — and every
        rival field the player can see withers as the edge passes */
@@ -1242,60 +1409,46 @@ Object.assign(Deck.FX, {
           }
           return;
         }
-        /* THE PALL IS A CLOUD BANK, built of PUFFS: round billows of a sick
-           grey-yellow, each lit on its rim toward the sun (up and to the left),
-           in shadow on the rim turned away, crowned where it rises — and
-           under the bank its own SHADOW on the ground, offset down and right,
-           so it is seen to hang over the land and not to be painted on it.
-           The bank's leading face is whatever the billows make of it — each a
-           different size, boiling, swaying — so it is RAGGED by construction,
-           and it thins into rags behind, near-opaque. DRAWN AT THE DEVICE'S OWN
-           RESOLUTION (the operator's ruling of 2026-10-27): every billow is one
-           smoothly shaded sphere of murk (murkPuff, made once and laid at its
-           own size with smoothing) with an antialiased rim — it was a buffer a
-           pixel a cell, blown up nearest-neighbour into blocks of a dozen
-           device pixels. The first cut was a noise field cut against a
-           threshold that jumped where the depth crossed zero: one ruler-
-           straight line across the screen with dithered strips behind (a
-           screen wipe), and three flat half-clear green-greys by height over
-           the grass (camouflage). */
+        // Shaded ash drifts across the screen in five kinds of billow,
+        // offset from their shadows. The sweep stays in screen space.
         const Wd = R.cv.width, Hd = R.cv.height, dpr = R.dpr || 1;
         // (the billows' sizes are counted in this unit, the zoom's: the bank is
         // the same weather at every zoom — it is no longer a grid)
         const cell = Math.max(4, 2 * R.cam.z * dpr), T = s.t;
         // an AWAY pall gathers before it rolls: its billows swell up out of nothing in turn
         const gather = s.away ? Math.min(1, p / this.GATHER) : 1;
-        const A = fade * 0.92;
+        const A = fade * .72;
         // the billows, in cells: along the band, thinning and shrinking behind its face
         const band = fr.band / cell, span = fr.span / cell, front = fr.front / cell, ux = fr.ux, uy = fr.uy;
         const cw = Wd / cell, ch = Hd / cell;
         // enough of them to overlap two and three deep: one mass with a billowed edge, never a scatter
-        const avg = 9.5, N = Math.max(60, Math.min(640, Math.round(band * span * 1.4 / (Math.PI * avg * avg) * 3)));
+        const avg = 9.5, N = Math.max(36, Math.min(480, Math.round(band * span * 1.1 / (Math.PI * avg * avg) * 2.9)));
         const puffs = [];
         for (let i = 0; i < N; i++) {
           const u = Math.pow(F.hash(i, 1), 1.25);
           let r = (6 + 9 * F.hash(i, 3)) * (1 - 0.5 * u) * (1 + 0.07 * Math.sin(T * 2.1 + i * 1.7));
           if (s.away) r *= F.ease(Math.max(0, Math.min(1, gather * 1.6 - F.hash(i, 4) * 0.6)));
           if (r < 1.5) continue;
-          const along = front - band * u - r * 0.5, perp = (F.hash(i, 2) - 0.5) * span * 1.4 + Math.sin(T * 0.7 + i) * 1.2;
+          const perp = fr.offset / cell + (F.hash(i, 2) - .5) * span * 1.1 + Math.sin(T * .7 + i) * 1.2;
+          const curl = Math.sin(perp * .048 + T * 2) + .45 * Math.sin(perp * .13 - T);
+          const along = front - band * u - r * .4 + curl * Math.min(4, band * .09);
           const x = ux * along - uy * perp, y = uy * along + ux * perp;
-          if (x < -r - 6 || x > cw + r + 6 || y < -r - 6 || y > ch + r + 6) continue;
+          if (x < -1.65 * r - 6 || x > cw + 1.65 * r || y < -1.25 * r - 6 || y > ch + 1.25 * r) continue;
           puffs.push({ x, y, r, i });
         }
         puffs.sort((a, z) => a.y - z.y);
         const P = this.murkPuff(), SH = this.murkShadow();
         g.save();
-        g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+        g.imageSmoothingEnabled = true;
         // the bank's shadow on the ground first
         const so = 3 + band * 0.02;
-        g.globalAlpha = fade * 0.36;
+        g.globalAlpha = fade * .14;
         for (const q of puffs) { const R0 = q.r * cell; g.drawImage(SH, (q.x + so) * cell - R0, (q.y + so * 1.3) * cell - R0, R0 * 2, R0 * 2); }
-        // then the billows, back to front, each its own lit sphere (two
-        // turnings of the sphere, so neighbours do not wear one highlight)
+        // Then the ash, back to front, with a ragged trailing edge.
         g.globalAlpha = A;
         for (const q of puffs) {
           const R0 = q.r * cell, img = P[q.i % P.length];
-          g.drawImage(img, q.x * cell - R0, q.y * cell - R0, R0 * 2, R0 * 2);
+          g.drawImage(img, q.x * cell - R0 * 1.65, q.y * cell - R0 * 1.12, R0 * 3.3, R0 * 2.24);
         }
         g.globalAlpha = 1;
         g.restore();
@@ -1305,8 +1458,8 @@ Object.assign(Deck.FX, {
         const sp = 2 * R.cam.z * dpr * 0.5;   // a spore's radius, half the art's pixel
         const dot = (x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
         g.save();
-        for (let k = 0; k < 200; k++) {
-          const along = fr.front - fr.band * F.hash(k, 1) * 1.05, perp = (F.hash(k, 2) - 0.5) * fr.span * 1.4;
+        for (let k = 0; k < 94; k++) {
+          const along = fr.front - fr.band * F.hash(k, 1) * 1.05, perp = fr.offset + (F.hash(k, 2) - .5) * fr.span * 1.1;
           const sw = Math.sin(s.t * (1.5 + F.hash(k, 4) * 2) + k) * 14 * dpr;
           const x = fr.ux * along - fr.uy * perp + fr.uy * sw, y = fr.uy * along + fr.ux * perp - s.t * 30 * dpr * (0.4 + F.hash(k, 3)) - fr.ux * sw;
           if (x < 0 || x > Wd || y < 0 || y > Hd) continue;
@@ -1318,63 +1471,49 @@ Object.assign(Deck.FX, {
           g.fillStyle = this.SPORE[k % 3]; dot(x, y, r);
         }
         // and the season's last leaves, dead before they fell, tumbling with it
-        const TXl = F.tx('leaf');
-        for (let k = 0; k < 46 && TXl; k++) {
-          const along = fr.front - fr.band * (0.05 + F.hash(k, 31) * 0.6), perp = (F.hash(k, 32) - 0.5) * fr.span * 1.3;
+        for (let k = 0; k < 23; k++) {
+          const along = fr.front - fr.band * (0.05 + F.hash(k, 31) * 0.6), perp = fr.offset + (F.hash(k, 32) - .5) * fr.span * 1.1;
           const tum = s.t * (3 + F.hash(k, 33) * 4) + k;
           const x = fr.ux * along - fr.uy * perp, y = fr.uy * along + fr.ux * perp + Math.sin(tum) * 10 * dpr;
           if (x < 0 || x > Wd || y < 0 || y > Hd) continue;
           const a = fade * gather * 0.9;
           if (a <= 0.01) continue;
-          TXl.leaf(g, x, y, sp * 2 * (2 + F.hash(k, 34)), tum * 0.8, k % 2 ? '#7a6a48' : '#5e5238', a);
+          const w = sp * (9 + 5 * F.hash(k, 34));
+          GrowthArt.stamp(g, 'dry', x, y, w * (.4 + .6 * Math.abs(Math.cos(tum))), w, tum * .8, a);
         }
         g.restore();
       },
     },
     /* the pall's tones: the billow's shadowed rim, its body, its lit rim, the
-       shade in it, its crown — a sick grey with a jaundiced cast — the
+       shade in it, its violet crown, the
        bank's shadow on the ground, and the spores it carries */
-    MURK: ['#3c392d', '#7f7a63', '#c4bf86', '#5d5849', '#9a9479', '#1c1a10', '#d6d070'],
+    MURK: ['#35283f', '#785f97', '#cab2e6', '#433951', '#977dad', '#221935', '#e2d771'],
     murkRGB() { return this._rgb || (this._rgb = this.MURK.map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)))); },
-    /* ONE BILLOW, made once (render state — never in S): a sphere of the
-       murk 128 px across, lit up and to the left — its crown, its body, the
-       shade turned away, a dark rim on its shadowed side and a lit one toward
-       the sun — with an antialiased edge and a sick fleck or two in it; laid
-       at every billow's own size with smoothing, so it is smooth at any zoom.
-       Two turnings, so neighbours do not wear one highlight. */
+    // Five frayed silhouettes, baked once. Each veil has a bright
+    // lilac rim and a dark, curling underside.
     _puff: null, _shade: null,
     murkPuff() {
       if (this._puff) return this._puff;
-      const M = this.murkRGB(), S2 = 128, out = [];
-      const mix = (a, b, k) => [0, 1, 2].map(i => a[i] + (b[i] - a[i]) * k);
-      const sm = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
-      for (let v = 0; v < 2; v++) {
-        const c = document.createElement('canvas'); c.width = c.height = S2;
-        const x = c.getContext('2d'), im = x.createImageData(S2, S2), d = im.data;
-        const rot = v ? 0.35 : -0.2;
-        for (let py = 0; py < S2; py++) for (let px = 0; px < S2; px++) {
-          const dx = (px + 0.5) / S2 * 2 - 1, dy = (py + 0.5) / S2 * 2 - 1, r = Math.hypot(dx, dy);
-          if (r > 1) continue;
-          const ca = Math.cos(rot), sa = Math.sin(rot), ex = dx * ca - dy * sa, ey = dx * sa + dy * ca;
-          const lit = -(ex + ey) * 0.7071;
-          let col = M[1];
-          col = lit > 0 ? mix(col, M[4], sm(0.15, 0.75, lit) * sm(0.95, 0.4, r)) : mix(col, M[3], sm(0.1, 0.8, -lit));
-          // the rim: lit toward the sun, dark on the side turned away
-          const rim = sm(0.62, 0.98, r);
-          col = lit > 0.2 ? mix(col, M[2], rim * sm(0.2, 0.6, lit)) : mix(col, M[0], rim * sm(-0.1, -0.6, lit));
-          // the murk boils: broad soft lumps of it lighter and darker across
-          // the face (a smooth sphere alone read as a ball, not as weather —
-          // and finer, stronger waves ribbed every billow like a gourd)
-          const lump = 0.5 + 0.3 * Math.sin(ex * 3.4 + v * 1.7) * Math.cos(ey * 2.9 - v) + 0.2 * Math.sin((ex - ey) * 4.6 + v * 3);
-          col = col.map(c => Math.max(0, Math.min(255, c * (0.93 + 0.14 * lump))));
-          // a sick fleck or two, carried in its body
-          const fl = Math.sin(px * 0.21 + v * 3) * Math.cos(py * 0.17 + v) > 0.985 && r < 0.8 ? 1 : 0;
-          if (fl) col = M[6];
-          const i = (py * S2 + px) * 4;
-          // its rim feathered into the air (a hard disc edge read as a ball)
-          d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = Math.round(255 * sm(1, 0.86, r));
+      const out = [], F = GrowFX;
+      for (let v = 0; v < 5; v++) {
+        const c = document.createElement('canvas'); c.width = c.height = 192;
+        const g = c.getContext('2d');
+        const curl = (x, y, r, tone, strength) => {
+          const puff = g.createRadialGradient(x, y, 0, x, y, r);
+          puff.addColorStop(0, tone); puff.addColorStop(.44, tone + 'bb');
+          puff.addColorStop(.83, tone + '6b'); puff.addColorStop(1, tone + '00');
+          g.fillStyle = puff; g.globalAlpha = strength;
+          g.fillRect(x - r, y - r, r * 2, r * 2);
+        };
+        curl(96, 99, 92, this.MURK[3], .8);
+        for (let j = 0; j < 21; j++) {
+          const angle = j * 2.4, dist = 26 + F.hash(j, v + 60) * 31;
+          const x = 96 + Math.cos(angle) * dist, y = 95 + Math.sin(angle) * dist * .83;
+          const r = 23 + F.hash(9 + j, v + 1) * 21;
+          curl(x, y + 4, r, this.MURK[3], .8);
+          curl(x - 4, y - 5, r * 1.02, this.MURK[j % 3 ? 1 : 4], .58);
+          if (!(j % 3)) curl(x - r * .45, y - r * .45, r * .83, this.MURK[2], .28);
         }
-        x.putImageData(im, 0, 0);
         out.push(c);
       }
       return (this._puff = out);
@@ -1385,13 +1524,13 @@ Object.assign(Deck.FX, {
       const M = this.murkRGB(), c = document.createElement('canvas'); c.width = c.height = 64;
       const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
       const k = M[5].join(',');
-      gr.addColorStop(0, 'rgba(' + k + ',1)'); gr.addColorStop(0.82, 'rgba(' + k + ',1)'); gr.addColorStop(1, 'rgba(' + k + ',0)');
+      gr.addColorStop(0, 'rgba(' + k + ',1)'); gr.addColorStop(0.46, 'rgba(' + k + ',1)'); gr.addColorStop(1, 'rgba(' + k + ',0)');
       x.fillStyle = gr; x.beginPath(); x.arc(32, 32, 32, 0, Math.PI * 2); x.fill();
       return (this._shade = c);
     },
     // (a spore is MATTER, never a light — GrowFX.spore: laid as a light in
     // this sick yellow-grey its hue would wash the meadow olive round it)
-    SPORE: ['#c4bb86', '#b3a86c', '#efe7b4'],
+    SPORE: ['#bfaaef', '#d3ce7a', '#efe7b4'],
     /* while it lasts, every rival field and station IN SIGHT stands withered
        — its own silhouette washed a dead yellow-brown, dull specks over the
        plot, sick spores drifting off it. Drawn ON THE BUILDING
@@ -1594,7 +1733,7 @@ Object.assign(Deck.FX, {
           R.fxRing(g, ox, 0, H * 0.245 * k, 0.45, 'gold', { css: 1 });
           R.fxGlow(g, ox, 0, H * 0.12 * k, 1, 'gold', { soft: 1.25, core: 0.4 });
           F.rays(g, ox, -H * 0.04, 15, 0.2, 'gold', 0.9 * e, s.t, 0.29);
-          F.glitter(g, 56, 'gold', e, s.t);
+          F.glitter(g, 24, 'gold', e, s.t);
           return;
         }
         const TL = CFG.TILE, cx = s.x * TL, foot = s.foot * TL, vp = F.viewPx(2);
@@ -1615,7 +1754,7 @@ Object.assign(Deck.FX, {
           // the three that keep rolling out below
           F.ring(g, cx, foot, TL * (0.85 + up * 0.45), 'gold', 0.95 * thin, 2, 0.5);
           F.ring(g, cx, foot, TL * (0.5 + up * 0.3), 'gold', thin, 2, 0.5, null, 0.5);
-          F.column(g, cx, base, base - h, w, 1);
+          F.column(g, cx, base, base - h, w * .76, .93);
           // the light climbing it: hot pulses running up its heart, each a
           // soft drawn-out bead of white-gold light, soft at both ends (they
           // were hard bars on the 2px grain, added white)
@@ -1627,6 +1766,30 @@ Object.assign(Deck.FX, {
             const q = (p * 2.2 + k / 3) % 1;
             F.ring(g, cx, foot, TL * (0.8 + q * 4.6), 'gold', (1 - q) * 0.95 * thin, 2, 0.5, vp);
           }
+        }
+        // The folio opens above the hall. A page turns with each pulse.
+        const leaf = F.env(p, .04, .14, .72, .9);
+        const bookY = s.y * TL - TL * (1.4 + .45 * F.ease(p / .2)) + 2 * Math.cos(s.t * 4);
+        if (leaf > .01) {
+          const w = 48 * F.ease(leaf);
+          GrowthArt.stamp(g, 'book', cx, bookY, w, w, 0, leaf);
+          const u = (s.t * 1.8) % 1, edge = Math.cos(u * Math.PI);
+          g.save();
+          g.translate(cx, bookY);
+          g.scale(w / 64, w / 64);
+          g.globalAlpha = leaf;
+          g.beginPath(); g.moveTo(0, 14); g.lineTo(24 * edge, 7 - 12 * Math.sin(u * Math.PI));
+          g.lineTo(24 * edge, -17 - 10 * Math.sin(u * Math.PI)); g.lineTo(0, -9); g.closePath();
+          g.fillStyle = edge > 0 ? '#fffdf1' : '#f6d08f'; g.fill();
+          g.strokeStyle = '#d1a062'; g.lineWidth = 1.2; g.stroke();
+          if (Math.abs(edge) > .2) {
+            for (let i = 0; i < 3; i++) {
+              g.beginPath(); g.moveTo(4 * edge, i * 4 - 5);
+              g.lineTo(19 * edge, i * 4 - 10 - 8 * Math.sin(u * Math.PI));
+              g.strokeStyle = i === 0 ? '#a74324' : '#b68b53'; g.stroke();
+            }
+          }
+          g.restore();
         }
         // THE LIGHT RUNS OUT TO EVERY BUILDING, one at a time, and a small
         // beam comes down on each (it rises in its own light in the building
@@ -1640,11 +1803,16 @@ Object.assign(Deck.FX, {
             // the runner: a streak of the gold along the ground, white-hot at
             // its head and gone at its tail (it was a cream square and a chain
             // of gold cells on the 2px grain)
-            const kt = Math.max(0, k - 0.3), hx = cx + (bx - cx) * k, hy = foot + (by - foot) * k;
-            const tx = cx + (bx - cx) * kt, ty = foot + (by - foot) * kt;
+            const flight = t => bookY + (by - bookY) * t - Math.sin(t * Math.PI) * TL * 1.45;
+            const kt = Math.max(0, k - 0.23), hx = cx + (bx - cx) * k, hy = flight(k);
+            const tx = cx + (bx - cx) * kt, ty = flight(kt);
             if (Math.max(hx, tx) < vp.x0 || Math.min(hx, tx) > vp.x1 || Math.max(hy, ty) < vp.y0 || Math.min(hy, ty) > vp.y1) continue;
             F.streak(g, tx, ty, hx, hy, 4.2, 0.95, 'gold');
-            R.fxDot(g, hx, hy, 1.8, 1, 'gold');
+            R.fxDot(g, hx, hy, 2, 1, 'gold');
+            for (let m = 1; m <= 4; m++) {
+              const f = k - .075 * m;
+              if (f > 0) F.mote(g, cx + (bx - cx) * f, flight(f), 'gold', null, 1 - m * .17);
+            }
             continue;
           }
           const k = (p - land) / E.FLASH, kd = E.DROP / E.FLASH;
@@ -1739,22 +1907,35 @@ Object.assign(Deck.FX, {
       const P = typeof ART !== 'undefined' && ART.PALETTE && ART.PALETTE.stone;
       return P && P.length >= 5 ? [P[0], P[2], P[3], P[4], this.MARBLE[4]] : this.MARBLE;
     },
-    // one dressed block, its foot at (x, y), world px: a dark joint all
-    // round, the lit cap, the face with its shaded foot, the flank in
-    // shadow, a vein, and now and then a chipped corner — ART, one world
-    // pixel a cell, laid on whole world pixels (the 2px grid made its fall
-    // jump in steps of two)
+    // Course-height ashlar with a raised bevel, striated face and an
+    // occasional gilded mason's mark. The three lit planes share the stone ramp.
     block(g, x, y, k) {
-      const M = this.ramp(), x0 = Math.round(x) - 6, y0 = Math.round(y) - 10;
-      g.fillStyle = M[0]; g.fillRect(x0, y0, 12, 10);
-      g.fillStyle = M[4]; g.fillRect(x0 + 1, y0 + 1, 10, 2);
-      g.fillStyle = M[3]; g.fillRect(x0 + 1, y0 + 3, 8, 5);
-      g.fillStyle = M[2]; g.fillRect(x0 + 1, y0 + 8, 8, 1); g.fillRect(x0 + 9, y0 + 3, 2, 6);
-      g.fillStyle = M[1]; g.fillRect(x0 + 10, y0 + 4, 1, 5);
-      g.fillStyle = M[2];
-      if (k % 3 === 0) { g.fillRect(x0 + 3, y0 + 4, 1, 1); g.fillRect(x0 + 4, y0 + 5, 1, 1); g.fillRect(x0 + 5, y0 + 6, 2, 1); }
-      else if (k % 3 === 1) { g.fillRect(x0 + 6, y0 + 4, 1, 2); g.fillRect(x0 + 5, y0 + 6, 1, 1); }
-      if (k % 4 === 2) { g.fillStyle = M[0]; g.fillRect(x0 + 1, y0 + 1, 1, 1); }
+      const M = this.ramp();
+      g.save(); g.translate(x - 6, y - 10); g.scale(.5, .5);
+      const chip = (c, l, t, w, h) => { g.fillStyle = c; g.fillRect(l, t, w, h); };
+      chip(M[0], 0, 3, 24, 17);
+      chip(M[0], 3, 0, 21, 4);
+      chip(M[1], 1, 5, 22, 13);
+      chip(M[2], 1, 4, 20, 12);
+      chip(M[3], 1, 5, 19, 9);
+      chip('#d7cabb', 2, 5, 17, 7);
+      chip(M[4], 2, 3, 19, 3);
+      chip(M[4], 4, 1, 19, 3);
+      chip('#fff2c8', 1, 5, 19, 1);
+      chip('#fff2c8', 1, 6, 1, 9);
+      chip('#957c68', 21, 5, 2, 10);
+      const v = k % 7;
+      chip(M[2], 7 + v, 6, 1, 3);
+      chip(M[2], 5 + v, 9, 3, 1);
+      chip(M[2], 5 + v, 10, 1, 2);
+      chip('#ede1c7', 3 + v, 12, 2, 1);
+      if (k % 4 === 1) {
+        chip('#7b512a', 6, 10, 9, 2);
+        chip('#7b512a', 9, 7, 3, 8);
+        chip('#efac47', 8, 9, 5, 4);
+        chip('#fff4bf', 9, 9, 2, 2);
+      }
+      g.restore();
     },
     /* the marble arrives: a pale shaft drops from the top of the sky onto
        the works and dressed blocks fall down it, course on course in a
@@ -1808,7 +1989,12 @@ Object.assign(Deck.FX, {
           const landY = foot - 2 - row * 10, y = q < 1 ? landY - TL * 4 * (1 - q * q) : landY;
           // at the end the courses settle INTO the works, a row at a time, never a fade
           if (sink > 0 && row >= Math.round((1 - sink) * rows.length)) continue;
-          this.block(g, bx, y, k);
+          if (q < 1) {
+            const travel = Math.min(.9, q * q);
+            F.streak(g, bx, y - 8 - 26 * travel, bx, y - 3, 7, .62 * travel, 'pale');
+          }
+          const bounce = q > 1 && q < 1.34 ? Math.sin((q - 1) * Math.PI / .34) * 1.6 : 0;
+          this.block(g, bx, y - bounce, k);
           // a landing throws chips of the stone: small faceted shards of the
           // marble tumbling out either side, each one gone in its turn — at
           // the device's own resolution (they were 2px squares on the grain)
@@ -1944,41 +2130,88 @@ Object.assign(Deck.FX, {
        its own lean, mossed and chipped, a crack down the face and, on a face
        big enough, the carving */
     standing(g, gx, gy, bw, bh, q, seed, glow) {
-      const F = GrowFX, S2 = this.STONE;
-      const hh = F.hash(seed, 3), top = F.snap(gy - bh * q), lean = F.snap((hh - 0.5) * 6 * q), L = gx - bw / 2;
-      if (gy - top < 4) return;
-      g.fillStyle = S2[0];
-      g.fillRect(L - 2, top + 4, bw + 4, gy - top - 2);
-      g.fillRect(L + lean, top - 2, bw - 4, 8);
-      g.fillStyle = S2[2]; g.fillRect(L, top + 4, bw, gy - top - 4);
-      g.fillStyle = S2[3]; g.fillRect(L, top + 4, F.snap(bw * 0.45), gy - top - 4);
-      g.fillStyle = S2[1]; g.fillRect(L + bw - 4, top + 6, 4, gy - top - 6);
-      g.fillStyle = S2[4]; g.fillRect(L + lean + 2, top, bw - 8, 4);
-      g.fillStyle = '#c9bea6'; g.fillRect(L + lean + 2, top, F.snap((bw - 8) * 0.5), 2);
-      g.fillStyle = '#4a4336';
-      for (let c = 0, cy0 = top + 8; c < 3 && cy0 < gy - 6; c++, cy0 += 6) g.fillRect(L + F.snap(bw * (0.35 + F.hash(seed + c, 7) * 0.3)), cy0, 2, 4);
-      g.fillStyle = '#5f7a3a';
-      for (let m = 0; m < 4; m++) g.fillRect(F.snap(L + F.hash(seed * 3 + m, 11) * (bw - 2)), F.snap(gy - 4 - F.hash(seed, m + 13) * (gy - top) * 0.45), 2, 2);
-      g.fillStyle = '#b8ad95'; g.fillRect(L, top + 6, 2, F.snap((gy - top - 6) * 0.7));
-      g.fillStyle = S2[5]; g.fillRect(L + lean + 2, top, 2, 2);
-      const fh = gy - top - 6;
-      if (fh >= 14 && bw >= 12) this.carving(g, F.snap(L + bw * 0.46), F.snap(top + 6 + fh * 0.4), bw >= 18 && fh >= 24, glow);
+      const F = GrowFX, M = this.STONE, h = Math.round(bh * q), l = gx - bw / 2, top = gy - h;
+      if (h < 3) return;
+      const cap = F.hash(seed, 2) > .5 ? 1 : 2;
+      const mark = (c, x, y, w, d) => {
+        if (y >= h) return;
+        g.fillStyle = c; g.fillRect(l + x, top + y, w, Math.min(h - y, d));
+      };
+      // A narrow crest rises first, revealing a broader foot, deep
+      // split and lichen. The bands stay attached to the lifting stone.
+      mark(M[0], cap, -1, bw - cap - 1, 7);
+      mark(M[0], -1, 2, bw + 2, h);
+      mark(M[1], 0, 3, bw, h);
+      mark(M[2], 0, 3, bw - 3, h);
+      mark(M[3], 0, 3, bw - 5, h);
+      mark(M[4], 1, 2, bw - 4, 6);
+      mark(M[5], cap + 1, 0, bw - cap - 3, 3);
+      mark('#fff1ca', 1, 3, bw - 6, 1);
+      mark('#d7caa9', 0, 5, 1, h * .66);
+      mark(M[2], bw - 3, 4, 2, 3);
+      mark('#564052', bw - 2, 7, 2, 2);
+      const vein = Math.floor(3 + (bw - 6) * F.hash(seed, 4));
+      mark(M[2], vein, 0, 1, 3);
+      mark(M[1], vein + 1, 3, 1, 4);
+      mark(M[1], vein + 2, 6, 2, 1);
+      for (let j = 0; j < 5; j++) {
+        const x = Math.floor(F.hash(seed, 13 + j) * (bw - 2)), y = Math.floor(5 + F.hash(j, seed + 6) * bh * .8);
+        mark(M[1], x, y, 2, 1);
+        mark(M[4], x, y + 1, 1, 1);
+      }
+      for (let n = 0; n < 4; n++) {
+        const x = Math.floor(F.hash(seed, n) * (bw - 3)), y = Math.max(2, h - Math.round(F.hash(seed, n + 5) * 5));
+        mark('#525c2c', x, y, 4, 3);
+        mark('#a6b450', x, y - 1, 2, 1);
+      }
+      if (h >= 19 && bw >= 12) this.carving(g, Math.round(gx) - 2, top + 11, false, glow);
     },
     /* one foundation slab, its tile at (x, y) world px, `w` wide, lifted
        `lift` px out of the grass: a weathered top with its joints, the cut
        front edge showing as it rises, moss in the cracks */
     slab(g, x, y, w, lift, seed, glow, carved) {
-      const F = GrowFX, S2 = this.STONE, L = F.snap(x), T = F.snap(y - lift), W = F.snap(w), H = F.snap(w * 0.86);
-      g.fillStyle = S2[0]; g.fillRect(L - 2, T - 2, W + 4, H + 4 + lift);
-      g.fillStyle = S2[3]; g.fillRect(L, T, W, H);
-      g.fillStyle = S2[4]; g.fillRect(L, T, W, 2); g.fillRect(L, T, 2, H);
-      g.fillStyle = S2[2]; g.fillRect(L + W - 2, T + 2, 2, H - 2); g.fillRect(L + 2, T + H - 2, W - 2, 2);
-      if (lift > 1) { g.fillStyle = S2[1]; g.fillRect(L, T + H, W, F.snap(lift)); }
-      g.fillStyle = S2[1];
-      for (let k = 0; k < 3; k++) g.fillRect(F.snap(L + 4 + F.hash(seed, k) * (W - 10)), F.snap(T + 4 + F.hash(k, seed) * (H - 10)), 2 + 2 * (k % 2), 2);
-      g.fillStyle = '#5f7a3a';
-      for (let m = 0; m < 3; m++) g.fillRect(F.snap(L + F.hash(seed + m, 21) * (W - 2)), F.snap(T + H - 4 - F.hash(m, seed + 21) * 6), 2, 2);
-      if (carved) this.carving(g, F.snap(L + W / 2 - 1), F.snap(T + H / 2 - 1), W >= 26, glow);
+      const F = GrowFX, M = this.STONE;
+      const L = Math.round(x), T = Math.round(y - lift), W = Math.round(w), H = Math.round(w * .86);
+      const mark = (c, u, v, a, b) => { g.fillStyle = c; g.fillRect(L + u, T + v, a, b); };
+      mark(M[0], -1, 0, W + 2, H + lift + 1);
+      mark(M[1], 0, 2, W, H + lift - 2);
+      mark(M[2], 0, H + 1, W - 5, Math.max(0, lift - 2));
+      mark(M[3], 0, 1, W - 1, H - 1);
+      mark(M[4], 1, 0, W - 3, H - 4);
+      mark(M[5], 1, 0, W - 4, 1);
+      mark(M[5], 0, 2, 1, H - 6);
+      mark(M[1], 3, 3, W - 7, H - 7);
+      mark(M[5], 4, 4, W - 8, H - 8);
+      mark(M[3], 4, 4, W - 9, H - 9);
+      mark(M[2], W - 4, H - 3, 4, 3);
+      const grid = (seed - 3) / 7, dx = grid % 3, dy = Math.floor(grid / 3);
+      for (let i = 0; i < 6; i++) {
+        const x = Math.floor(F.hash(seed, i) * (W - 6)), y = Math.floor(F.hash(i, seed + 7) * (H - 6));
+        mark(M[2], x + 2, y + 2, 2, 1);
+        mark(M[4], x + 2, y + 1, 1, 1);
+      }
+      const mx = L + W / 2, my = T + H / 2;
+      if (carved) this.carving(g, mx - 1, my - 1, true, glow);
+      else {
+        // The outer tiles form a single inlaid compass rose around the sun.
+        const angle = Math.atan2(1 - dy, 1 - dx);
+        g.save(); g.translate(mx + (1 - dx) * W, my + (1 - dy) * H);
+        for (const r of [27, 30]) {
+          g.strokeStyle = r === 27 ? '#67503b' : '#ddbf8c'; g.lineWidth = 1;
+          g.beginPath(); g.ellipse(0, 0, r, r * .86, 0, angle + Math.PI - .26, angle + Math.PI + .26); g.stroke();
+        }
+        g.restore();
+        g.save(); g.translate(mx, my); g.rotate(angle);
+        g.fillStyle = '#594234'; g.beginPath(); g.moveTo(8, 0); g.lineTo(-4, -4);
+        g.lineTo(-7, 0); g.lineTo(-4, 4); g.closePath(); g.fill();
+        g.fillStyle = '#e1c583'; g.beginPath(); g.moveTo(6, 0); g.lineTo(-4, -2);
+        g.lineTo(-5, 0); g.closePath(); g.fill(); g.restore();
+      }
+      for (let i = 0; i < 3; i++) {
+        const x0 = Math.floor(F.hash(seed + i, 27) * (W - 5));
+        mark('#596039', x0, H - 1, 4, 2);
+        mark('#a8aa52', x0, H - 2, 2, 1);
+      }
     },
     // where the ring of old stones stands round the works: a circle clear of
     // the footprint's corners, the first stone due north, clockwise

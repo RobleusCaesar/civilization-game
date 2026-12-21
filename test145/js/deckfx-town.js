@@ -90,11 +90,6 @@
    pooled flat on the ground, and nothing drawn in the off-map black.
    Culled to the camera, nothing drawn while nothing is in play. */
 (() => {
-  // the art's own 2px grid — for the ART these cards draw (a stone block,
-  // a flame with no strip loaded) and never for a light (the operator's
-  // ruling of 2026-10-27: every effect is drawn at the device's resolution)
-  const PX = 2;
-  const sn = v => Math.round(v / PX) * PX;
   const cl = v => v < 0 ? 0 : v > 1 ? 1 : v;
   const eo = t => 1 - (1 - t) * (1 - t);
   // a stable 0..1 hash (render jitter that never draws an RNG)
@@ -462,25 +457,14 @@
       g.beginPath(); g.arc(x, y, Math.max(0.3, r * R.fxPx(g)), 0, Math.PI * 2); g.fill();
       g.restore();
     },
-    /* THE MENDING +: a rounded cross `s` world px from its middle to an arm's
-       end, gold lit on its upper edges over a fine ink rim, in a small glow
-       of its own — a mark, at the device's own resolution */
+    // A pair of leaves unfurls beside the gilt healing cross.
     plus(g, x, y, s, a) {
-      if (!(a > 0.01)) return;
-      const T = R.fxTone('gold'), w = s * 0.38, rr = w * 0.5;
-      const cross = () => {
-        g.beginPath();
-        if (g.roundRect) { g.roundRect(x - s, y - w, 2 * s, 2 * w, rr); g.roundRect(x - w, y - s, 2 * w, 2 * s, rr); }
-        else { g.rect(x - s, y - w, 2 * s, 2 * w); g.rect(x - w, y - s, 2 * w, 2 * s); }
-      };
-      this.glow(g, x, y, s * 2.2, 0.55 * a, 'gold', { soft: 2.2 });
+      if (!(a > .01)) return;
+      const size = s * (2.8 + .6 * Math.sin(a * Math.PI));
+      this.glow(g, x, y, size, .5 * a, 'gold', { soft: 2.2 });
       g.save();
-      g.globalAlpha = Math.min(1, a);
-      g.lineJoin = 'round'; g.strokeStyle = this.INK; g.lineWidth = Math.max(R.fxDev(g) * 1.5, s * 0.3);
-      cross(); g.stroke();
-      const gr = g.createLinearGradient(x, y - s, x, y + s);
-      gr.addColorStop(0, T.hot); gr.addColorStop(0.45, T.ramp[2]); gr.addColorStop(1, T.ramp[1]);
-      g.fillStyle = gr; cross(); g.fill('nonzero');
+      g.globalAlpha = a; g.imageSmoothingEnabled = false;
+      piece(g, GA.get('mending'), x, y + size / 2, size * 1.5, size);
       g.restore();
     },
     // a mote of the tone's light, `rc` CSS px (R.fxDot: a soft bead with a cream heart)
@@ -514,47 +498,16 @@
       g.fillStyle = col; g.fill();
       g.restore();
     },
-    /* A HAMMER at the device's own resolution — the masons' mark (Master
-       Builders' play on the hall, Quick Hands' pip over every works): a
-       shaped head on a tapered haft, lit along its top, in the tone's own
-       ramp over a dark rim. Its foot (the haft's end) at (x, y), `h` world
-       px tall, leaning `lean` radians. */
+    // Keep the foot of the haft at the point of impact. Growth cards also
+    // use this mark, with their own light and motion.
     hammer(g, x, y, h, ramp, a, lean) {
-      if (!(a > 0.01)) return;
-      const r = ramp || R.fxTone('gold').ramp, dv = R.fxDev(g), u = h / 9;
+      if (!(a > .01)) return;
       g.save();
-      g.globalAlpha = Math.min(1, a);
+      // A tiny work-site pip samples several source pixels per screen pixel.
+      // Filter it so the bright metal bands survive at phone size.
+      g.globalAlpha = Math.min(1, a); g.imageSmoothingEnabled = h < 10;
       g.translate(x, y); if (lean) g.rotate(lean);
-      g.lineJoin = 'round';
-      const rim = Math.max(dv * 1.2, u * 0.55);
-      const head = () => {
-        g.beginPath();
-        g.moveTo(-4.2 * u, -9 * u + 0.6 * u); g.quadraticCurveTo(-4.2 * u, -9 * u, -3.6 * u, -9 * u);
-        g.lineTo(3.6 * u, -9 * u); g.quadraticCurveTo(4.4 * u, -9 * u, 4.4 * u, -8.2 * u);
-        g.lineTo(4.4 * u, -6.6 * u); g.quadraticCurveTo(4.4 * u, -6 * u, 3.8 * u, -6 * u);
-        g.lineTo(-3.6 * u, -6 * u); g.quadraticCurveTo(-4.2 * u, -6 * u, -4.2 * u, -6.6 * u); g.closePath();
-      };
-      const haft = () => {
-        g.beginPath();
-        g.moveTo(-0.75 * u, -6.2 * u); g.lineTo(0.75 * u, -6.2 * u); g.lineTo(0.55 * u, -0.4 * u);
-        g.quadraticCurveTo(0, 0.2 * u, -0.55 * u, -0.4 * u); g.closePath();
-      };
-      // the dark rim round both (the world's own outline language)
-      g.strokeStyle = '#2a1a0c'; g.lineWidth = rim * 2;
-      haft(); g.stroke(); head(); g.stroke();
-      // the haft, timber with a lit edge
-      haft(); g.fillStyle = '#7a5530'; g.fill();
-      g.strokeStyle = '#b08450'; g.lineWidth = Math.max(dv, u * 0.35);
-      g.beginPath(); g.moveTo(-0.4 * u, -6 * u); g.lineTo(-0.3 * u, -0.8 * u); g.stroke();
-      // the head: a gradient down its face, lit along its top
-      head();
-      // (the metal in the tone's own body colours — topped in its cream it
-      // read pale, a cream hammer rather than a gold one)
-      const gr = g.createLinearGradient(0, -9 * u, 0, -6 * u);
-      gr.addColorStop(0, r[2]); gr.addColorStop(0.4, r[1]); gr.addColorStop(1, r[0]);
-      g.fillStyle = gr; g.fill();
-      g.strokeStyle = r[3]; g.lineWidth = Math.max(dv, u * 0.32);
-      g.beginPath(); g.moveTo(-3.5 * u, -8.6 * u); g.lineTo(3.7 * u, -8.6 * u); g.stroke();
+      piece(g, GA.get('hammer'), 0, 0, h * .92, h);
       g.restore();
     },
     /* A picture laid down with a hard dark outline round its whole silhouette
@@ -667,13 +620,8 @@
     },
     // a flame: the burning houses' own strip, or a stack of hard fire pixels
     flame(g, x, y, s, beat) {
-      if (window.Assets && Assets.drawSprite && Assets.drawSprite(g, 'misc/flameBig/' + (beat % 4), x - s / 2, y - s * 0.95, { w: s, h: s })) return;
-      const F = AP().fire, h = sn(s * 0.8), w = sn(s * 0.42);
-      for (let r = 0; r < h; r += PX) {
-        const k = r / h, ww = Math.max(PX, sn(w * (1 - k) * (0.8 + 0.2 * Math.sin(beat + r))));
-        g.fillStyle = F[k < 0.3 ? 1 : k < 0.65 ? 2 : 3];
-        g.fillRect(sn(x - ww / 2), sn(y - r), ww, PX);
-      }
+      const frames = GA.get('fire');
+      piece(g, frames[beat % frames.length], x, y, s * .8, s);
     },
     STONE_LIGHT: 'pale',      // the Stone tier's pale light (R.LIGHT.TONE — Deck.TIERS' stone, lifted)
     BRONZE_LIGHT: 'bronze',   // …and the Bronze tier's warm one
@@ -696,16 +644,6 @@
   };
 
   /* ---------------- the goods, falling onto a pile at the hall's door ---------------- */
-  // a broken block of stone, its foot at (x, y): lit planes up and left, a crack, a
-  // chipped corner — the stand-in for the map's ore stamps where Sprites has none (art)
-  function block(g, x, y, w, h, i) {
-    const S = AP().stone, x0 = sn(x - w / 2), y0 = sn(y - h);
-    g.fillStyle = S[2]; g.fillRect(x0, y0 + 2, w, h - 2); g.fillRect(x0, y0, w - 2, 2);
-    g.fillStyle = S[3]; g.fillRect(x0, y0, w - 4, 2); g.fillRect(x0, y0, 2, h - 2);
-    g.fillStyle = S[4]; g.fillRect(x0 + 2, y0, 2, 2);
-    g.fillStyle = S[1]; g.fillRect(x0, y0 + h - 2, w, 2); g.fillRect(x0 + w - 2, y0 + 2, 2, h - 2);
-    g.fillStyle = S[0]; g.fillRect(x0 + (i % 2 ? 4 : w - 6), y0 + 2, 2, h - 4);
-  }
   /* dust thrown along the ground where something landed `age` seconds ago:
      round grains of the ground's own earth flung out either side and
      settling, smaller and fainter as they go (TX.grain — at the device's own
@@ -751,62 +689,236 @@
     const w = wBot * breath * (0.08 + 0.92 * k), down = t < SLAM ? eo(t / SLAM) : 1, y1 = top + h * down;
     // its width where its foot has got to (the taper is the whole shaft's)
     const wTop = this.SHAFT.TOP * (0.4 + 0.6 * k), wFoot = wTop + (w - wTop) * down;
-    this.taper(g, x, top, y1, wTop, wFoot, 0.92 * (0.35 + 0.65 * k), tone, { core: 0.45 });
-    if (down >= 1) this.glow(g, x, foot - 1, wFoot * 0.8, 0.7 * k, tone, { squash: 0.32, core: 0.25, soft: 2.2 });
+    this.taper(g, x, top, y1, wTop, wFoot, .8 * (.35 + .65 * k), tone, { core: .23 });
+    // Flecks travel with the goods, curl away and go out at ground level.
+    if (down === 1 && k > .02) for (let i = 0; i < 14; i++) {
+      const phase = (t * (1.03 + hs(i, 4) * .31) + hs(i * 9, 8)) % 1;
+      const theta = phase * 3.5 + i * 2.35, offset = .48 * Math.sin(theta) * wFoot;
+      const y = foot - (1 - phase) * Math.min(h, 129);
+      this.mote(g, x + offset, y, 1.25, .9 * k * Math.sin(phase * Math.PI), tone);
+    }
+    if (down >= 1) this.glow(g, x, foot - 1, wFoot * 0.8, 0.64 * k, tone, { squash: 0.32, core: 0.25, soft: 2.2 });
     return true;
   };
 
-  /* THE PIECES at the villagers' own density — ONE WORLD PIXEL A CELL (the
-     first cut drew on a 2px grid and the critics read "four dark planks").
-     Each a small canvas built once, outlined in the ink like everything that
-     stands off the grass (TX.inked). */
-  const art = (w, h, fn) => {
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const x = c.getContext('2d');
-    fn((px, py, pw, ph, col) => { x.fillStyle = col; x.fillRect(px, py, pw || 1, ph || 1); }, x);
+  // Doubled source density, fixed world units. These small paintings, their
+  // rotating faces and the forge animation are built once on first use.
+  const ink = '#281c28', brass = '#e5923b', sun = '#ffe493', ivory = '#fff5cf';
+  const chestnut = ['#3b2022', '#612c21', '#90452b', '#bc692e', '#e99a4d', '#ffc76c'];
+  const coinGold = ['#562619', '#a34a15', '#d67816', '#ffae27', '#ffda54', '#fff396', '#fffce6'];
+  const granite = ['#2e2636', '#413749', '#5f535b', '#877673', '#ad9884', '#cebfa3', '#ede0b7'];
+  function paint(w, h, fn) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    const dot = (x, y, color, dx = 1, dy = 1) => {
+      g.fillStyle = color; g.fillRect(Math.round(x), Math.round(y), dx, dy);
+    };
+    const oval = (x, y, a, b, col) => {
+      for (let i = -b; i <= b; i++) {
+        const r = Math.round(a * Math.sqrt(1 - i * i / (b * b)));
+        dot(x - r, y + i, col, r * 2 + 1);
+      }
+    };
+    const line = (x, y, u, v, col, weight = 1) => {
+      const n = Math.max(1, Math.ceil(Math.max(Math.abs(x - u), Math.abs(y - v))));
+      for (let k = 0; k <= n; k++) dot(x + (u - x) * k / n, y + (v - y) * k / n, col, weight, weight);
+    };
+    fn(dot, oval, line);
     return c;
-  };
-  const rowsArt = (rows, pal) => art(rows[0].length, rows.length, f => rows.forEach((r, y) => { for (let i = 0; i < r.length; i++) if (r[i] !== '.') f(i, y, 1, 1, pal[r[i]]); }));
+  }
+
+  // Draw about the foot of the sprite. The foot stays planted as a piece
+  // settles. Rotation, when airborne, is about the center of mass.
+  function piece(g, pic, x, y, w, h, tilt = 0) {
+    if (!tilt) { g.drawImage(pic, x - w / 2, y - h, w, h); return; }
+    g.save();
+    g.translate(x, y - h / 2); g.rotate(tilt);
+    g.drawImage(pic, -w / 2, -h / 2, w, h);
+    g.restore();
+  }
+
+  function timberEnd(variant) {
+    return paint(23, 29, (p, oval, line) => {
+      const w = chestnut;
+      // Bark recedes to the upper right. The cut end is lighter than the shaft.
+      for (let j = 0; j <= 12; j++) {
+        const x = 13 - j * .28, y = 8 + j;
+        oval(x, y, 9, 8, ink); oval(x, y - 1, 8, 7, w[1]);
+        oval(x - 2, y - 3, 6, 5, w[3]);
+      }
+      for (let i = 0; i < 6; i++) {
+        const x = 6 + 2.4 * i, y = 2 + Math.abs(i - 2) + (variant + i) % 3;
+        line(x, y, x - 2, y + 7, i % 2 ? w[1] : w[4], 2);
+      }
+      oval(9, 19, 9, 9, ink); oval(9, 19, 8, 8, w[1]);
+      oval(9, 18, 7, 7, w[4]); oval(9, 18, 6, 6, sun);
+      oval(9, 19, 5, 5, w[3]); oval(9, 19, 4, 4, w[5]);
+      oval(8 + variant, 19, 2, 2, w[2]); p(8 + variant, 19, w[4]);
+      line(13, 23, 11 + variant, 21, w[2]); p(5, 14, ivory, 4);
+    });
+  }
+
+  function oreFace(seed, gold) {
+    const colors = gold ? coinGold : granite;
+    return paint(35, 30, (p, oval, line) => {
+      // A fractured lump, its top lit, its base in deep shadow. Overlapping
+      // shelves and ore inclusions replace a single, flat triangular facet.
+      function ledge(x, y, w, h, shade) {
+        for (let row = h; row >= 0; row--) {
+          const k = row / h;
+          const inset = Math.max(0, Math.round((.28 - k) * w * .92), Math.round((k - .8) * w));
+          const l = x + inset + Math.round(1.3 * Math.sin(row * .56 + seed));
+          const r = x + w - inset - Math.round(1.1 * Math.cos(row * .51 + seed));
+          const n = r - l;
+          p(l - 1, y + row, ink, n + 2, row === h ? 2 : 1);
+          const light = k < .29 ? 5 : k < .7 ? 4 : 2;
+          const lip = Math.round(n * (.52 + Math.sin(row * .47 + seed) * .09));
+          p(l, y + row, colors[Math.max(0, 1 - shade)], n);
+          p(l, y + row, colors[Math.max(0, light - shade - 1)], Math.round(n * .8));
+          p(l, y + row, colors[light - shade], lip);
+          if (row < 2) p(l, y + row, colors[6 - shade], Math.round(n * .64));
+        }
+        line(x + w * .15, y + h * .33, x + w * .34, y + h * .3, colors[6 - shade], 2);
+        line(x + w * .6, y + h * .5, x + w * .49, y + h * .6, colors[2 - shade]);
+      }
+      const left = seed % 2 === 0;
+      ledge(left ? 3 : 10, 2, 21, 23, 0);
+      ledge(left ? 18 : 3, 12 - seed % 3, 14, 14, left ? 1 : 0);
+      ledge(10 + seed, 19, 12, 8, 1);
+      if (!gold) {
+        line(11 + seed, 8, 9 + seed, 11, '#6c5043', 2);
+        line(10 + seed, 8, 8 + seed, 11, '#d5a369'); p(8 + seed, 12, '#ffde9e', 2);
+      } else {
+        p(10, 4, ivory, 4, 2); p(8, 6, ivory, 2, 3); p(21, 14, ivory, 3, 2);
+      }
+    });
+  }
+
   const GA = {
     get(k) { return this['_' + k] || (this['_' + k] = this[k]()); },
-    // a log seen END-ON, the way a woodpile shows itself from the high front
-    // camera (and the card's own art): the cut face with its rings, the bark
-    // running back behind it — 9 wide, 13 tall
-    logEnd() {
-      const W = AP().wood;
-      return art(9, 13, f => {
-        f(1, 0, 7, 6, W[1]); f(1, 0, 2, 6, W[3]); f(3, 0, 1, 6, W[2]); f(6, 0, 2, 6, W[0]);
-        f(4, 1, 1, 3, W[0]); f(2, 2, 1, 2, W[4]);
-        for (const [x, y, w, h] of [[2, 4, 5, 1], [1, 5, 7, 1], [0, 6, 9, 5], [1, 11, 7, 1], [2, 12, 5, 1]]) f(x, y, w, h, '#7a5a30');
-        f(2, 5, 5, 1, '#d4b583'); f(1, 6, 7, 5, '#c8a978'); f(2, 11, 5, 1, '#b8955f');
-        f(2, 7, 5, 1, '#a88450'); f(2, 9, 5, 1, '#a88450'); f(2, 7, 1, 3, '#a88450'); f(6, 7, 1, 3, '#a88450');
-        f(4, 8, 1, 1, '#6e4a26'); f(1, 6, 1, 2, '#e2c898');
-      });
-    },
-    // a log in the air, side-on (it turns end over end as it falls — the angle
-    // is the fall's, smooth; the picture is this one)
+    logs() { return [0, 1, 2].map(timberEnd); },
     logSide() {
-      const W = AP().wood;
-      return art(20, 7, f => {
-        f(0, 1, 17, 5, W[1]); f(0, 1, 17, 1, W[3]); f(0, 2, 17, 1, W[2]); f(0, 5, 17, 1, W[0]);
-        f(5, 3, 3, 1, W[0]); f(11, 2, 1, 3, W[0]);
-        f(16, 0, 4, 7, '#7a5a30'); f(17, 1, 3, 5, '#c8a978'); f(18, 3, 1, 1, '#6e4a26');
+      return paint(46, 19, (p, oval, line) => {
+        oval(6, 9, 6, 8, ink);
+        p(5, 1, ink, 35, 17); p(3, 3, chestnut[2], 38, 12);
+        p(3, 3, chestnut[4], 36, 3); p(3, 13, chestnut[1], 36, 3);
+        for (let i = 0; i < 10; i++) {
+          const x = 3 + i * 7 % 28, y = 3 + i * 3 % 11;
+          line(x, y, x + 6, y - 1, chestnut[i % 2 ? 1 : 4]);
+        }
+        oval(12, 8, 4, 2, chestnut[1]); p(10, 8, brass, 4);
+        oval(39, 9, 6, 9, ink); oval(39, 9, 5, 7, chestnut[4]);
+        oval(39, 9, 4, 6, sun); oval(39, 9, 2, 4, chestnut[2]);
+        p(38, 8, chestnut[4], 2, 3);
       });
     },
-    // the nugget: a lumpy, faceted lump of gold lit up-left — 12 × 10
-    nugget() {
-      const Gd = AP().gold;
-      return rowsArt(['...aaab.....', '..aabbbbc...', '.aabbccbbc..', 'aabbcdccbbc.', 'abbccddcbbcc', 'abbcccccbbcc', '.abbbccbbbcc', '..abbbbbbcc.', '...aabbbcc..', '.....aaa....'],
-        { a: Gd[0], b: Gd[1], c: Gd[2], d: Gd[3] });
-    },
-    // a coin turning over: face, three-quarter, edge — 5 tall
+    stones() { return [4, 1, 2, 6, 3].map(seed => oreFace(seed, false)); },
+    nugget() { return oreFace(4, true); },
     coins() {
-      const Gd = AP().gold;
-      return [
-        rowsArt(['.bbb.', 'bddcb', 'bdcca', 'bccaa', '.baa.'], { a: Gd[0], b: Gd[1], c: Gd[2], d: Gd[3] }),
-        rowsArt(['.bb.', 'bdcb', 'bdca', 'bcca', '.ba.'], { a: Gd[0], b: Gd[1], c: Gd[2], d: Gd[3] }),
-        rowsArt(['b', 'd', 'c', 'c', 'a'], { a: Gd[0], b: Gd[1], c: Gd[2], d: Gd[3] }),
-      ];
+      return [8, 5, 2, 4].map(r => paint(19, 20, (p, oval) => {
+        oval(9, 10, r + 1, 9, ink); oval(9, 10, r, 8, coinGold[1]);
+        oval(8, 9, r, 7, coinGold[4]); oval(8, 9, r - 1, 6, coinGold[2]);
+        if (r > 2) {
+          oval(8, 9, r - 2, 5, coinGold[3]);
+          p(7, 5, coinGold[1], 3, 9); p(7, 6, sun, 2, 6);
+        }
+        p(8 - Math.floor(r * .55), 3, ivory, 3, 2);
+      }));
+    },
+    hammer() {
+      return paint(40, 44, (p, oval) => {
+        p(15, 10, ink, 10, 34); p(17, 17, chestnut[1], 6, 25);
+        p(17, 17, chestnut[4], 2, 24); p(19, 18, chestnut[3], 2, 24);
+        for (const y of [19, 27, 37]) {
+          p(15, y, ink, 10, 5); p(16, y + 1, brass, 8, 2); p(17, y + 1, sun, 3);
+        }
+        p(1, 4, ink, 38, 15); p(4, 2, ink, 32, 19);
+        p(3, 6, chestnut[1], 34, 11); p(5, 4, chestnut[3], 30, 10);
+        p(4, 5, brass, 32, 4); p(6, 4, sun, 28, 2);
+        for (const x of [4, 28]) {
+          p(x - 1, 1, ink, 9, 21); p(x, 3, '#5a4b53', 7, 16);
+          p(x, 4, '#cebfab', 5, 11); p(x, 3, ivory, 6, 3); p(x + 1, 9, '#978875', 5, 6);
+        }
+        oval(20, 11, 6, 6, chestnut[1]); oval(20, 10, 5, 5, brass);
+        p(18, 6, sun, 4, 7); p(16, 8, sun, 8, 3); p(19, 8, ivory, 2, 2);
+      });
+    },
+    mending() {
+      return paint(35, 24, (p, oval, line) => {
+        for (const d of [-1, 1]) {
+          line(17, 20, 4 + (d === 1 ? 24 : 0), 13, ink, 2);
+          for (let j = 0; j < 3; j++) {
+            const x = 17 + d * (8 + 3 * j), y = 19 - j * 3;
+            oval(x, y, 3, 2, ink); oval(x, y - 1, 2, 1, '#a5bb52');
+          }
+        }
+        for (const [i, col] of [[0, ink], [2, '#af5426'], [3, '#ffbf39']]) {
+          p(11 + i, i, col, 13 - i * 2, 23 - i * 2);
+          p(6 + i, 5 + i, col, 23 - i * 2, 13 - i * 2);
+        }
+        p(14, 3, ivory, 7, 2); p(9, 8, sun, 17, 3); p(15, 5, sun, 3, 11);
+      });
+    },
+    seal(gold) {
+      const c = gold ? coinGold : granite;
+      return paint(37, 42, (p, oval, line) => {
+        for (let y = 1; y < 41; y++) {
+          const inset = Math.round(Math.max(0, 4 - y, (y - 20) * .33, (y - 28) * 1.34));
+          const x = inset + 1, w = 37 - x * 2;
+          p(x, y, ink, w);
+          if (w < 5 || y < 3) continue;
+          p(x + 2, y, c[y < 4 ? 6 : 3], w - 4);
+          if (w < 11 || y < 7) continue;
+          p(x + 5, y, gold ? '#732f27' : '#313444', w - 10);
+          p(x + 5, y, gold ? '#9c4027' : '#49546c', 18 - x - 4);
+        }
+        for (const d of [-1, 1]) {
+          line(17, 9, 17 + 7 * d, 17, c[6], 3);
+          line(17 + 10 * d, 6, 17 + 14 * d, 6, c[6], 2);
+          p(17 + 12 * d, 9, c[4], 2, 2);
+          line(17 + 7 * d, 17, 17, 26, c[4], 3);
+        }
+        p(17, 12, c[5], 3, 19); p(17, 15, ivory, 3, 4);
+        p(8, 4, c[5], 20, 2); p(13, 3, c[6], 10);
+        if (gold) {
+          p(12, 15, sun, 12, 5); p(15, 12, sun, 6, 12);
+          oval(18, 17, 4, 4, '#832820'); oval(18, 17, 3, 3, '#d84424');
+          p(16, 15, ivory, 3, 2);
+        }
+      });
+    },
+    stoneSeal() { return this.seal(false); },
+    hallSeal() { return this.seal(true); },
+    fire() {
+      // Three tongues fed from one bowl. The tips trail the base by half
+      // a cycle, so each gust moves up the flame as the torch burns.
+      return Array.from({ length: 12 }, (_, frame) => paint(37, 46, (p, oval) => {
+        const tick = frame * Math.PI / 6;
+        for (const [off, len, rad] of [[-9, 25, 6], [8, 30, 6], [0, 41, 10]]) {
+          const h = Math.round(len + 4 * Math.sin(tick + off));
+          for (let j = 0; j < h; j++) {
+            const q = j / h, y = 43 - j;
+            const x = 18 + off + q * (5 * Math.sin(tick - q * 5 + off) - off * .58);
+            const r = Math.round(rad * Math.pow(1 - q, .75) * (1 + .19 * Math.sin(tick * 2 - q * 8)));
+            p(x - r, y, '#cd4224', 2 * r + 1);
+            if (r > 1) p(x - r + 1, y, '#ff8722', r * 2 - 1);
+            if (q < .69) p(x - r * .6, y, '#ffcb35', Math.ceil(r * 1.25));
+            if (q < .4) p(x - r * .4, y, '#fff3a5', Math.ceil(r * .85));
+          }
+        }
+        oval(18, 42, 8, 2, ivory);
+      }));
+    },
+    brazier() {
+      return paint(34, 14, (p, oval, line) => {
+        for (let i = 0; i < 10; i++) {
+          const x = Math.round(i * .65); p(x, 3 + i, ink, 34 - 2 * x);
+          p(2 + x, 3 + i, i % 4 ? '#524654' : '#89392b', 30 - 2 * x);
+        }
+        for (let i = -2; i <= 2; i++) line(16 + i * 6, 5, 16 + i * 4, 11, brass, 2);
+        oval(16, 3, 16, 3, ink); oval(16, 3, 14, 2, '#d95f24'); p(6, 2, sun, 21, 2);
+      });
     },
   };
   TX.goodsArt = GA;
@@ -822,7 +934,7 @@
     const chip = document.querySelector('#topbar .ric[data-ic="' + res + '"]');
     const r = chip && chip.getBoundingClientRect();
     if (!r || !r.width || !pic) { pay(); return; }
-    const z = R.cam.z, sx = (wx - R.cam.x) * z, sy = (wy - R.cam.y) * z, S2 = 14;
+    const z = R.cam.z, sx = (wx - R.cam.x) * z, sy = (wy - R.cam.y) * z, S2 = 17;
     const el = document.createElement('canvas');
     el.width = pic.width; el.height = pic.height;
     el.getContext('2d').drawImage(pic, 0, 0);
@@ -833,7 +945,7 @@
     const an = el.animate([{ transform: 'translate(0,0) scale(1)' },
       { transform: `translate(${dx * 0.2}px,${dy * 0.2 - 36}px) scale(1.35)`, offset: 0.35 },
       { transform: `translate(${dx}px,${dy}px) scale(.8)` }],
-      { duration: 560, delay: delay || 0, easing: 'cubic-bezier(.4,0,.7,1)', fill: 'both' });
+      { duration: 560, delay: delay || 0, easing: 'cubic-bezier(.4,0,.7,1)', fill: 'forwards' });
     const done = () => { el.remove(); pay(); };
     an.finished.then(done, done);
   };
@@ -872,8 +984,7 @@
      from how the stand-in moved, the stride driven by the ground it
      covered, the contact shadow its sheet is owed); a stand-in is render
      state on the show, never in S, never a unit. The cart and its load are
-     drawn at ONE WORLD PIXEL A CELL — the villagers' own density in the
-     world — and outlined in the ink like everything that stands off the
+     authored at two pixels per world pixel and outlined like everything on the
      grass. With no strip loaded the cast's procedural self stands in, as it
      does for every unit. */
   function castFig(s, key, kind, owner, female) {
@@ -892,38 +1003,112 @@
     if (R.sheetUnit(u) && R.drawUnitShadow) R.drawUnitShadow(g, u, u.x, u.y);
     g.drawImage(img, Math.round(u.x * TL - D / 2), Math.round(R.frameTop(u.y, B, D)), D, D);
   }
-  // THE LOAD, one world pixel a cell: a sack of grain, a bundle of logs, the strongbox
-  GA.sack = () => rowsArt(['..aa..', '.abba.', 'abccba', 'bcddcb', 'bcdccb', 'bccccb', 'bccccb', '.bbbb.'],
-    { a: '#5e4a2a', b: '#8a6e44', c: '#b89a68', d: '#d4bb8a' });
-  GA.bundle = () => art(12, 10, f => {
-    const ring = (x, y) => { f(x + 1, y, 3, 1, '#7a5a30'); f(x, y + 1, 5, 3, '#7a5a30'); f(x + 1, y + 4, 3, 1, '#7a5a30');
-      f(x + 1, y + 1, 3, 3, '#c8a978'); f(x + 2, y + 2, 1, 1, '#6e4a26'); f(x + 1, y + 1, 1, 1, '#e2c898'); };
-    ring(0, 5); ring(6, 5); ring(3, 1);
-    f(0, 7, 11, 1, '#4a3a24');                                   // the rope round it
+  // Cart loads and provisions share the same ink, cut wood and shell metals.
+  GA.sack = () => paint(17, 21, (p, oval) => {
+    oval(8, 13, 8, 7, ink); oval(8, 12, 7, 6, '#b37746');
+    oval(6, 11, 5, 5, '#dfad64'); oval(5, 10, 2, 3, sun);
+    p(4, 0, ink, 10, 6); p(5, 1, '#e4b671', 8, 3);
+    p(4, 5, '#792325', 10, 3); p(5, 5, '#ea5335', 7, 2);
+    p(10, 10, '#89502f', 2, 5); p(11, 13, '#74472f', 2, 3);
   });
-  GA.chest = () => rowsArt(['.aaaaaaaa.', 'abbbbbbbba', 'acccccccca', 'ainnnninna', 'abbbgybbba', 'abbbggbbba', 'acccccccca', '.aaaaaaaa.'],
-    { a: '#3a2814', b: '#6e4a26', c: '#8a6038', n: '#3a3324', g: '#c99b32', y: '#fff2c0', i: '#3a3324' });
-  /* THE CART: a two-wheeled ox cart seen side-on, its bed of planks, a rail,
-     the shafts forward to the yoke, and the near wheel — rim, four spokes
-     turning with the ground it covers (`roll`, world px), the hub. Its bed
-     front at (0, gy) world px, facing +x (the caller mirrors it). */
-  function cart(g, gy, roll) {
-    const W = AP().wood, I = AP().ink;
-    const f = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w || 1, h || 1); };
-    // the shafts: two poles up to the yoke at the ox's withers
-    for (let k = 0; k < 16; k++) { f(k, gy - 11 - (k >> 3), 1, 2, W[0]); }
-    // the bed: planks, a lit top rail, the floor's dark line, the stakes
-    f(-26, gy - 15, 26, 7, W[2]); f(-26, gy - 15, 26, 1, W[4]); f(-26, gy - 14, 26, 1, W[3]);
-    for (let x = -24; x < 0; x += 6) f(x, gy - 13, 1, 5, W[1]);
-    f(-26, gy - 9, 26, 1, W[0]); f(-27, gy - 18, 2, 10, W[1]); f(-2, gy - 18, 2, 10, W[1]); f(-27, gy - 18, 2, 1, W[3]);
-    f(-26, gy - 8, 26, 1, I[1]);                                  // the axle-tree under it
-    // the near wheel: a rim of cells, four spokes, the hub
-    const wx = -13, wy = gy - 6, rr = 6, a = roll / rr;
-    for (let k = 0; k < 28; k++) { const th = k / 28 * Math.PI * 2; f(Math.round(wx + Math.cos(th) * rr), Math.round(wy + Math.sin(th) * rr), 1, 1, W[0]); }
-    for (let k = 0; k < 24; k++) { const th = k / 24 * Math.PI * 2; f(Math.round(wx + Math.cos(th) * (rr - 1)), Math.round(wy + Math.sin(th) * (rr - 1)), 1, 1, W[2]); }
-    for (let q = 0; q < 4; q++) { const th = a + q * Math.PI / 2; for (let r2 = 1; r2 < rr - 1; r2++) f(Math.round(wx + Math.cos(th) * r2), Math.round(wy + Math.sin(th) * r2), 1, 1, W[1]); }
-    f(wx - 1, wy - 1, 2, 2, W[3]); f(wx, wy, 1, 1, I[0]);
+  GA.bundle = () => paint(27, 23, (p, oval, line) => {
+    for (const [x, y] of [[6, 16], [19, 16], [12, 8]]) {
+      oval(x + 2, y - 2, 6, 6, ink);
+      oval(x + 2, y - 2, 5, 5, chestnut[3]);
+      oval(x, y, 6, 6, ink); oval(x, y, 5, 5, chestnut[1]);
+      oval(x, y, 4, 4, chestnut[5]); oval(x, y, 2, 2, chestnut[3]);
+      p(x - 1, y - 3, sun, 3);
+    }
+    line(1, 15, 24, 15, chestnut[1], 2); line(1, 14, 24, 14, '#edd497');
+  });
+  GA.chest = () => paint(27, 22, (p, oval) => {
+    p(0, 3, ink, 27, 18); p(3, 1, ink, 21, 20);
+    p(2, 4, chestnut[2], 23, 15); p(3, 3, chestnut[3], 20, 5);
+    p(2, 5, chestnut[4], 22, 2); p(1, 9, ink, 25, 3);
+    p(2, 15, chestnut[1], 22);
+    for (const x of [4, 18]) {
+      p(x, 1, ink, 5, 20); p(x + 1, 3, brass, 3, 16);
+      p(x + 1, 3, sun, 2, 6); p(x + 1, 14, sun, 2, 2);
+    }
+    oval(13, 12, 4, 4, ink); oval(13, 11, 3, 3, sun); p(12, 10, ink, 2, 4);
+  });
+  GA.berries = () => fruitCluster('#8e1e32', '#eb3a3c', '#ffad7b');
+  GA.plums = () => fruitCluster('#5c2155', '#a04892', '#f899ca');
+  function fruitCluster(deep, lit, hot) {
+    return paint(14, 15, (p, oval) => {
+      oval(8, 3, 4, 2, '#4b7325'); p(9, 2, '#abd344', 4);
+      for (const [x, y] of [[4, 7], [10, 7], [7, 11]]) {
+        oval(x, y, 4, 4, ink); oval(x, y, 3, 3, deep);
+        oval(x - 1, y - 1, 2, 2, lit); p(x - 1, y - 2, hot, 2, 2);
+      }
+    });
   }
+  GA.apple = () => paint(15, 18, (p, oval, line) => {
+    oval(7, 10, 7, 7, ink); oval(7, 10, 6, 6, '#af2220');
+    oval(5, 9, 4, 5, '#ee3e26'); p(3, 6, '#ffe3be', 3, 2);
+    line(6, 6, 9, 0, ink, 2); oval(10, 3, 4, 2, '#65762b'); p(11, 2, '#cddd55', 3, 2);
+  });
+  GA.loaf = () => paint(22, 14, (p, oval, line) => {
+    oval(10, 7, 10, 6, ink); oval(10, 7, 9, 5, chestnut[2]); oval(10, 6, 9, 4, '#e89032');
+    for (const x of [6, 11, 16]) line(x, 3, x - 2, 7, sun, 2);
+  });
+  GA.fish = () => paint(24, 14, (p, oval, line) => {
+    line(12, 5, 22, 1, ink, 2); line(12, 7, 22, 11, ink, 2);
+    for (let x = 0; x < 5; x++) p(18 + x, 5 - x, '#5a818e', 2, 3 + x * 2);
+    oval(9, 7, 9, 6, ink); oval(9, 7, 8, 5, '#628ea8');
+    oval(9, 8, 7, 3, '#a2caca'); p(5, 9, ivory, 9, 2);
+    p(4, 5, ink, 3, 3); p(4, 5, ivory); p(9, 6, '#476179', 2, 3);
+  });
+  GA.basket = () => paint(36, 31, (p, oval) => {
+    for (let a = Math.PI; a < 2 * Math.PI; a += .04) {
+      const x = 16 + 13 * Math.cos(a), y = 12 + 11 * Math.sin(a);
+      p(x, y, ink, 4, 4); p(x + 1, y + 1, brass, 2, 2);
+    }
+    oval(18, 13, 17, 6, ink); oval(18, 13, 16, 5, chestnut[1]);
+    for (const [x, y, c] of [[8, 11, '#983857'], [16, 8, '#c43024'], [23, 9, '#dd812f'], [27, 12, '#8b9a36']]) {
+      oval(x, y, 5, 5, ink); oval(x, y, 4, 4, c);
+      p(x - 2, y - 2, sun, 2, 2);
+    }
+    for (let j = 0; j < 15; j++) {
+      const x = Math.round(j * .36), w = 36 - x * 2;
+      p(x, 15 + j, ink, w);
+      if (j > 12) continue;
+      p(x + 2, 15 + j, chestnut[1], w - 4);
+      for (let i = x + 2; i < 29 - x; i += 5) p(i + ((j >> 2) % 2) * 2, 15 + j,
+        chestnut[j % 4 === 0 ? 5 : j % 4 === 3 ? 2 : 3], 4);
+    }
+    p(1, 14, ink, 34, 4); p(2, 15, sun, 32, 2);
+  });
+  GA.wheel = () => paint(29, 29, (p, oval, line) => {
+    for (let i = 0; i < 8; i++) {
+      const a = Math.PI * i / 4, x = 13 + Math.cos(a) * 12, y = 13 + Math.sin(a) * 12;
+      line(13, 13, x, y, ink, 3); line(13, 13, x, y, chestnut[4], 2);
+    }
+    for (const [r, c] of [[14, ink], [13, chestnut[2]], [12, brass], [11, ink]]) {
+      for (let i = 0; i < 150; i++) p(14 + r * Math.cos(i * .043), 14 + r * Math.sin(i * .043), c);
+    }
+    oval(14, 14, 5, 5, ink); oval(14, 14, 3, 3, brass); p(12, 12, sun, 3, 2);
+  });
+  GA.cart = () => paint(58, 24, p => {
+    p(0, 5, ink, 58, 19); p(1, 6, brass, 56, 3);
+    for (const row of [10, 16]) {
+      p(1, row, chestnut[2], 56, 5); p(1, row, chestnut[3], 56, 2);
+      p(row, row + 2, chestnut[1], 15);
+    }
+    for (const x of [0, 15, 37, 50]) {
+      p(x, 0, ink, 7, 23); p(x + 2, 2, chestnut[3], 4, 19);
+      p(x + 1, 2, chestnut[5], 2, 16); p(x + 1, 9, ink, 5, 5); p(x + 2, 10, sun, 3, 2);
+    }
+  });
+  function cart(g, gy, roll) {
+    const bounce = .45 * Math.sin(roll * .62);
+    g.fillStyle = chestnut[1]; g.fillRect(-2, gy - 12, 18, 3);
+    g.fillStyle = chestnut[4]; g.fillRect(-1, gy - 12, 16, 1);
+    piece(g, GA.get('cart'), -13, gy - 7 + bounce, 28, 12);
+    piece(g, GA.get('wheel'), -13, gy + .5, 14, 14, roll / 6);
+  }
+
+
   /* the whole caravan along its road: the cart (bed front at cx), the ox in
      the shafts, the drover at its head with the rope — `dir` ±1 the way it
      faces, `rolled` the ground covered (the wheel), `moving` whether its
@@ -937,19 +1122,17 @@
     // the lead rope, drover's fist to the ox's nose (a dark thread of cells)
     g.fillStyle = AP().ink[2];
     for (let k = 0; k < 6; k++) g.fillRect(Math.round(cx + dir * (25 + k)), Math.round(gy - 10 + (k < 3 ? k : 5 - k) * 0.5), 1, 1);
-    TX.inked(g, cx - 34, gy - 32, 68, 34, gg => {
+    TX.inked(g, cx - 34, gy - 39, 68, 41, gg => {
       gg.save();
       gg.translate(Math.round(cx), 0);
       if (dir < 0) gg.scale(-1, 1);
       cart(gg, gy, rolled);
-      // the load on the bed: three sacks, the log bundle, the strongbox on top
-      const S2 = GA.get('sack'), Bn = GA.get('bundle'), Ch = GA.get('chest');
-      if (aboard[0]) gg.drawImage(S2, -25, gy - 23);
-      if (aboard[1]) gg.drawImage(S2, -19, gy - 23);
-      if (aboard[2]) gg.drawImage(S2, -22, gy - 29);
-      if (aboard[3]) gg.drawImage(Bn, -12, gy - 25);
-      if (aboard[4]) gg.drawImage(Bn, -10, gy - 31);
-      if (aboard[5]) gg.drawImage(Ch, -16, gy - 33);
+      // The load rocks with the bed as the wheel turns.
+      const seats = [[-22, -14], [-15, -14], [-19, -21], [-7, -14], [-6, -22], [-13, -25]];
+      for (let i = 0; i < aboard.length; i++) if (aboard[i]) {
+        const pic = GA.get(Deck.FX.trade_caravan.show.PILE[i][2]);
+        piece(gg, pic, seats[i][0], gy + seats[i][1] + .45 * Math.sin(rolled * .62), pic.width / 2, pic.height / 2);
+      }
       gg.restore();
     });
   }
@@ -1044,25 +1227,36 @@
         TX.settle(s, TX.pays('fallen_timber', s));
         const tc = Bld.get(s.tc); if (!tc) return;
         const K = this.show, TL = TLs(), sp = s.at || (s.at = TX.spot(tc, s.side)), px = sp.x * TL, py = sp.y * TL;
-        const items = K.LOGS.map(([dx, dy], i) => ({ dx, dy, t0: K.T0 + i * K.STEP, fall: K.FALL, H: TL * 3.2, bounce: 2,
-          onLand: (x, y) => TX.thud(x, y, i < 3 ? 0.45 : 0.32) }));
+        const items = s.items || (s.items = K.LOGS.map(([dx, dy], i) => ({ dx, dy, t0: K.T0 + i * K.STEP, fall: K.FALL, H: TL * 3.2, bounce: 2,
+          onLand: (x, y) => TX.thud(x, y, i < 3 ? 0.45 : 0.32) })));
         const now = TX.fall(s, items, px, py);   // landings (and their dust) happen culled or not
         if (!TX.near(px - TL, py - 3 * TL, px + TL, py + TL)) return;
         TX.shaft(g, px, py, s.t, TX.STONE_LIGHT, TL * 1.2, K.land(K.LOGS.length - 1) + 0.15);
-        const logS = GA.get('logSide'), end = GA.get('logEnd'), dis = cl((p - 0.84) / 0.16);
+        const logS = GA.get('logSide'), ends = GA.get('logs'), dis = cl((p - 0.84) / 0.16);
         // the pile's contact shadow, as wide as what is down (soft, never a bar on the grain)
         const down = now.filter(n => n.down && !n.it.dy);
         if (down.length) TX.shadow(g, Math.min(...down.map(n => n.x)) - 6, Math.max(...down.map(n => n.x)) + 6, py - 0.5, 1 - dis);
-        TX.inked(g, px - 26, py - TL * 3.4, 52, TL * 3.4 + 4, gg => {
+        TX.inked(g, px - 36, py - TL * 4.1, 72, TL * 4.1 + 4, gg => {
           for (const n of now) {
-            if (n.down) gg.drawImage(end, n.x - 4.5, n.y - 13);
-            else {
-              // turning end over end in the air, smoothly (the art is the log's own; only its angle moves)
-              gg.save(); gg.translate(n.x, n.y - 4); gg.rotate(n.q * 6 * Math.PI / 4 + n.i * 0.7);
-              gg.drawImage(logS, -10, -3.5); gg.restore();
-            }
+            // Each billet pitches through the fall and turns its sawn face
+            // toward the viewer as it drops into the groove of the row below.
+            const turn = cl((n.q - .71) / .29), sign = n.i % 2 ? -1 : 1;
+            const lean = n.down ? sign * .16 * Math.sin(cl(n.age / .15) * Math.PI)
+              : sign * (1 - n.q) * (3.7 + n.i * .42);
+            const x = n.x + sign * (1 - n.q) * 9;
+            const y = n.y - 2 * (1 - turn);
+            if (turn < .72) piece(gg, logS, x, y, 23 - turn * 11, 9 + turn * 3, lean);
+            else piece(gg, ends[n.i % 3], x, y, 11.5, 14.5, lean);
           }
         }, dis);
+        for (const n of now) if (n.down && n.age < .25) {
+          const q = n.age / .25;
+          TX.halo(g, n.x, n.y - 2, 4 + eo(q) * 16, .36, .74 * (1 - q), 'bronze', 1.7);
+          for (const direction of [-1, 1]) {
+            const x = n.x + direction * (7 + q * 9), y = n.y - 2 - 7 * Math.sin(q * Math.PI);
+            TX.shard(g, x, y, 2.6 * (1 - q), q * 8, chestnut[3], chestnut[5], chestnut[1]);
+          }
+        }
         // the storm's leaves, drifting down the light after the wood, turning as they fall
         const L2 = AP().leaf, T2 = AP().thatch;
         for (let k = 0; k < 9; k++) {
@@ -1076,8 +1270,7 @@
     }),
 
     /* STONE — Loose Stone: +150 stone. The heaviest of the four: five
-       blocks of the map's own ORE (Sprites.oreStamp — the round, outlined
-       boulder with its quarried facet every deposit is built of) come down
+       broken lumps of veined ore come down
        the light HARD, one after another, each landing in its own dust with
        chips of itself flying and a step of the stone count — the first and
        biggest with a jolt of the ground you feel (two frames of shake). Once
@@ -1094,23 +1287,23 @@
         TX.settle(s, TX.pays('loose_stone', s));
         const tc = Bld.get(s.tc); if (!tc) return;
         const K = this.show, TL = TLs(), sp = s.at || (s.at = TX.spot(tc, s.side)), px = sp.x * TL, py = sp.y * TL;
-        const items = K.BLOCKS.map(([dx, dy, rr], i) => ({ dx, dy, t0: K.T0 + i * K.STEP, fall: K.FALL, H: TL * 3.4, bounce: 1,
+        const items = s.items || (s.items = K.BLOCKS.map(([dx, dy, rr], i) => ({ dx, dy, t0: K.T0 + i * K.STEP, fall: K.FALL, H: TL * 3.4, bounce: 1,
           onLand: (x, y) => {
             TX.thud(x, y, 0.4 + rr * 0.03, 'cardThunk');
             if (i === 0 && R.shakeAt) R.shakeAt(2.4, 0.035);   // the biggest: two frames of the ground jumping
-          } }));
+          } })));
         const now = TX.fall(s, items, px, py);
         if (!TX.near(px - TL, py - 3 * TL, px + TL, py + TL)) return;
         TX.shaft(g, px, py, s.t, TX.STONE_LIGHT, TL * 1.3, K.land(K.BLOCKS.length - 1) + 0.15);
         const dis = cl((p - 0.84) / 0.16);
         const down = now.filter(n => n.down && !n.it.dy);
         if (down.length) TX.shadow(g, Math.min(...down.map(n => n.x)) - 8, Math.max(...down.map(n => n.x)) + 8, py - 0.5, 1 - dis);
-        const stamps = typeof Sprites !== 'undefined' && Sprites.oreStamp;
-        TX.inked(g, px - 30, py - TL * 3.6, 60, TL * 3.6 + 4, gg => {
+        const stones = GA.get('stones');
+        TX.inked(g, px - 30, py - TL * 4.3, 60, TL * 4.3 + 4, gg => {
           for (const n of now) {
-            const [, , rr, v] = K.BLOCKS[n.i];
-            if (stamps) { const st = Sprites.oreStamp(rr, v, false); gg.drawImage(st, n.x - st._ox, n.y - st._oy - rr); }
-            else block(gg, n.x, n.y, rr * 2, rr + 2, n.i);
+            const rr = K.BLOCKS[n.i][2], sign = n.i % 2 ? 1 : -1;
+            const angle = sign * (n.down ? .12 * Math.sin(cl(n.age / .11) * Math.PI) : 1.8 * (1 - n.q));
+            piece(gg, stones[n.i], n.x + sign * 5 * (1 - n.q), n.y, rr * 2.55, rr * 2.2, angle);
           }
         }, dis);
         // every block lands throwing chips of itself: shards of the ore tumbling out
@@ -1118,10 +1311,11 @@
         K.BLOCKS.forEach(([dx, dy, rr], i) => {
           const age = s.t - K.land(i);
           if (age < 0 || age > 0.5) return;
+          if (age < .29) TX.halo(g, px + dx, py + dy, rr + eo(age / .29) * 21, .38, .8 * (1 - age / .29), 'pale', 1.8);
           for (let k = 0; k < 8; k++) {
             const a = -Math.PI * (0.06 + 0.88 * hs(i * 7 + k, 17)), v = 20 + hs(k, i + 31) * 30;
-            const cx = px + dx + Math.cos(a) * v * age * 1.5, cy = Math.min(py + 1.5, py + dy - rr - Math.sin(a) * v * age * 1.5 + 90 * age * age);
-            TX.shard(g, cx, cy, 1.6 + hs(k, i) * 1.3, age * (8 + k) + k, k % 3 === 0 ? O[5] : k % 3 === 1 ? O[3] : O[2], O[5], O[0]);
+            const cx = px + dx + Math.cos(a) * v * age * 1.5, cy = Math.min(py + 1.5, py + dy - rr + Math.sin(a) * v * age * 1.5 + 145 * age * age);
+            TX.shard(g, cx, cy, (2.3 + hs(k, i) * 1.7) * (1 - cl((age - .31) / .19)), age * (8 + k) + k, k % 3 === 0 ? O[5] : k % 3 === 1 ? O[3] : O[2], O[5], O[0]);
           }
         });
         // and once down, a ring of the pale light runs out over the ground and
@@ -1173,7 +1367,8 @@
         const dis = cl((p - 0.86) / 0.14);
         TX.shadow(g, px - 6, px + 6, py - 0.5, (1 - dis) * cl(1 - (py - y) / (TL * 3)));
         const nug = GA.get('nugget');
-        TX.inked(g, px - 10, y - 14, 20, 16, gg => gg.drawImage(nug, px - 6, y - 10), dis);
+        const lean = t < K.LAND ? -2 * (1 - t / K.LAND) : (py - y) * .034;
+        TX.inked(g, px - 15, y - 22, 30, 29, gg => piece(gg, nug, px, y, 19, 16, lean), dis);
         if (t >= K.LAND && t < rest + 0.2) dust(g, px, py, t - K.LAND, 6, AP().soil[3], 24);
         // the glint: a four-point star of light caught off the nugget, opening
         // out, held and let go — smooth at the device's own resolution — and a
@@ -1191,7 +1386,7 @@
           if (tl < 0 || tl > 0.16) continue;
           const a = -Math.PI / 2 + (i - 1.5) * 0.5, q = tl / 0.16;
           const cx = px + Math.cos(a) * 14 * q, cy = py - 8 + Math.sin(a) * 14 * q;
-          g.drawImage(coins[((tl * 30) | 0) % 3], cx - 2, cy - 2);
+          piece(g, coins[((tl * 30) | 0) % 4], cx, cy + 4, 9, 9);
         }
         TX.count(g, s, sp, [{ t: '+60 gold' }], K.COIN + K.COINS * K.COIN_STEP + 0.45, 1.6);
       },
@@ -1318,7 +1513,8 @@
                 const f = tl / hop, sx = bedX + (k - 2.5) * 2;
                 x = sx + (ex - sx) * f; y = bedY + (ey - bedY) * f - (rd ? Math.sin(f * Math.PI) * 22 : 0);
               }
-              gg.drawImage(pic, x - pic.width / 2, y - pic.height);
+              const a = cl(tl / hop), bounce = Math.sin(cl((tl - hop) / .14) * Math.PI);
+              piece(gg, pic, x, y - 2 * bounce, pic.width / 2, pic.height / 2, dir * .45 * Math.sin(a * Math.PI));
             }
           }, dis);
           // the strongbox lands in the tier's light and spills: coins leap out
@@ -1338,7 +1534,7 @@
             for (let k = 0; k < 10; k++) {
               const ang = -Math.PI * (0.06 + 0.88 * hs(k, 11)), sp2 = 12 + hs(k, 13) * 18, f = Math.min(1, ct / 0.32);
               const x = pile.x - 1 + Math.cos(ang) * sp2 * f, y = pile.y - 14 + (f * 14) - Math.sin(f * Math.PI) * 14;
-              g.drawImage(coins[f < 1 ? ((ct * 30 + k) | 0) % 3 : 0], x - 2, y - 4);
+              piece(g, coins[f < 1 ? ((ct * 30 + k) | 0) % 4 : 0], x, y + 3 * Math.sin(k * 2) * f, 6.5, 6 - 2 * f);
             }
             g.restore();
             for (let k = 0; k < 10; k++) {
@@ -1444,7 +1640,7 @@
               TX.spark(g, x, y, 2.5 + 3.5 * (1 - q) * (tl < 0.12 ? 1 : 0.7), 1 - q * q, 'gold', { diag: tl < 0.1 });
             }
             const cx = a.rc.x + (a.box.l + a.box.r) / 2 * a.rc.w, cy = a.rc.y + a.box.t * a.rc.h - 4 - age * 16;
-            TX.plus(g, cx, cy - 2, 3.4, cl(1.2 * (1 - age / 0.9)));
+            TX.plus(g, cx, cy - 1 - 4 * Math.sin(age * 4), 4, cl(1.2 * (1 - age / 0.9)));
           }
         },
       },
@@ -1550,6 +1746,8 @@
         const site = Object.assign({}, b, { construction: total * (1 - (st + 0.5) / 3), upgrading: 0 });
         const art = R.stageIcon ? R.stageIcon(site) : null;
         if (!art || !(art.width > 0)) return false;
+        // DockWorks draws its own shore-facing pilings over open water.
+        if (b.key === 'dock') { R.blitBld(g, art, bx, by, bw, bw); return true; }
         const base = R.bldSprite(b), bs = Bld.size(b);
         const own = R.stageArt ? R.stageArt(b.key, b.level, bs, st) : null;
         if (own) { R.blitStage(g, own, base, bx, by, bw); return true; }
@@ -1624,7 +1822,10 @@
             if (q >= 1 && !s['th' + i]) { s['th' + i] = 1; TX.sound('cardThud'); }
             // a little glow of the bronze where it strikes
             if (q >= 1) { const st = cl((p - t0 - 0.1) / 0.12); if (st < 1) TX.glow(g, x, land - hh * 0.75, hh * 0.9 * (0.5 + st), 0.7 * (1 - st), 'bronze', { soft: 2 }); }
-            TX.hammer(g, x, y, hh, ramp, 1 - out * out * (3 - 2 * out), (i - (n - 1) / 2) * 0.16);
+            const hit = cl((p - t0 - .1) / .135), kick = Math.sin(hit * Math.PI) * (1 - hit);
+            const tilt = (i - (n - 1) / 2) * .21 + (1 - q) * (i % 2 ? -1.7 : 1.7) - kick * .25;
+            if (hit > 0 && hit < 1) TX.halo(g, x, land, 4 + hit * 13, .43, .9 * (1 - hit), 'bronze', 1.6);
+            TX.hammer(g, x, y - kick * 5, hh * 1.23, ramp, 1 - out * out * (3 - 2 * out), tilt);
           }
           if (p > 0.45) {
             const q = (p - 0.45) / 0.55, al = q < 0.7 ? 1 : 1 - (q - 0.7) / 0.3;
@@ -1676,35 +1877,20 @@
           : 'Watchfires blaze on ' + what + ': half again as hard and as far for ' + days + ' days.' };
       },
       end() { G.log('🔥 The watchfires burn down — your tower archers and camps shoot as they did before.'); },
-      /* THE BEACON ON ONE TOWER: an iron brazier and a big flame in the burning
-         town's own strip (flameBig, half again a hall fire's size) with a few
-         embers going up off it — and NO LIGHT round it (the playtest's
-         critics: a flat translucent orange disc round every tower top for six
-         days, its lower half laid over the meadow). The fire lights itself.
-         The brazier and the embers are drawn at the device's own resolution
-         (the operator's ruling of 2026-10-27): a forged basket on its rim, and
-         embers as small soft beads of the fire's own colour. */
+      // A forged bowl with a twelve-frame flame and three rising embers.
+      // Keep the glow within the flame to preserve the read of the tower.
       BEACON: 1.5,
       brazier(g, fx, fy) {
-        const I = AP().ink, dv = R.fxDev(g);
-        g.save();
-        g.beginPath();
-        g.moveTo(fx - 6.2, fy - 2.4); g.lineTo(fx + 6.2, fy - 2.4); g.lineTo(fx + 4, fy + 1.8); g.lineTo(fx - 4, fy + 1.8); g.closePath();
-        g.fillStyle = I[1]; g.fill();
-        g.lineJoin = 'round'; g.lineWidth = Math.max(dv, 0.5); g.strokeStyle = I[0]; g.stroke();
-        // its rim catching the fire, and the bands round it
-        g.strokeStyle = I[2]; g.lineWidth = Math.max(dv, 0.7);
-        g.beginPath(); g.moveTo(fx - 5.8, fy - 2); g.lineTo(fx + 5.8, fy - 2); g.stroke();
-        g.lineWidth = Math.max(dv, 0.45);
-        g.beginPath(); for (const u of [-2.6, 0, 2.6]) { g.moveTo(fx + u * 1.15, fy - 2); g.lineTo(fx + u * 0.75, fy + 1.6); } g.stroke();
-        g.restore();
+        piece(g, GA.get('brazier'), fx, fy + 2.5, 15, 6);
       },
       beacon(g, b, k, now) {
         const TL = TLs(), c = TX.crown(b), s = TL * (b.key === 'warcamp' ? 0.62 : 0.5) * this.BEACON * k;
         if (s < 2) return;
         const fx = c.x, fy = c.y + 2;
+        g.save(); g.imageSmoothingEnabled = false;
         this.brazier(g, fx, fy);
-        TX.flame(g, fx, fy - 1, s, ((now * 7.7) | 0) + b.id);
+        TX.flame(g, fx, fy - 1, s, ((now * 14) | 0) + b.id);
+        g.restore();
         // two or three embers rising off it, cooling as they climb
         const F = AP().fire;
         for (let i = 0; i < 3; i++) {
@@ -1766,10 +1952,15 @@
             // its sparks thrown out as beads of the fire's light
             if (s.fresh && tl < 0.45) {
               const c = TX.crown(b), q = tl / 0.45, h = TL * 1.4 * eo(q);
-              TX.taper(g, c.x, c.y - h, c.y + 1, 0.6, 6.5 * (1 - 0.5 * q), 0.95 * (1 - q), 'bronze', { core: 0.6 });
+              TX.taper(g, c.x, c.y - h, c.y + 1, 0.6, 8.5 * (1 - 0.5 * q), 0.95 * (1 - q), 'bronze', { core: 0.6 });
+              for (const side of [-1, 1]) {
+                const x = c.x + side * Math.sin(q * Math.PI) * 12;
+                const size = 14 * Math.sin(q * Math.PI);
+                TX.flame(g, x, c.y - h * .5, size, Math.floor(q * 8) + b.id);
+              }
               for (let k = 0; k < 8; k++) {
                 const a = k / 8 * Math.PI * 2, d = 4 + q * 18;
-                TX.mote(g, c.x + Math.cos(a) * d, c.y - 6 + Math.sin(a) * d * 0.7 - q * 6, 1.15, (k % 2 ? 1 : 0.7) * (1 - q), k % 2 ? 'gold' : 'bronze');
+                TX.mote(g, c.x + Math.cos(a) * d, c.y - 6 + Math.sin(a) * d * 0.7 - q * 16, 1.7, (k % 2 ? 1 : 0.7) * (1 - q), k % 2 ? 'gold' : 'bronze');
               }
             }
             // the reach: the old ring faint, then a ring of the fire's light
@@ -2062,6 +2253,17 @@
             g.beginPath(); g.ellipse(s.cx * TL, s.cy * TL, rr + 12, (rr + 12) * 0.62, 0, 0, Math.PI * 2); g.stroke();
             g.restore();
           }
+          // The rune from the expanding stonework locks into a carved crest.
+          const rise = eo(cl((p - .04) / .16)) * (1 - eo(cl((p - .47) / .24)));
+          if (rise > .04) {
+            const hall = TX.tc();
+            if (hall) {
+              const c = TX.crown(hall);
+              g.save(); g.imageSmoothingEnabled = false;
+              piece(g, GA.get('stoneSeal'), c.x, c.y + 8 - rise * 11, 23 * rise, 26 * rise);
+              g.restore();
+            }
+          }
           // the stone crumbling off each building flies (the stone itself is ON
           // the building — show.drawBld)
           for (const h of s.hit) {
@@ -2305,6 +2507,23 @@
               R.fxRays(g, apex.x, apex.y, { n: 16, r0, r1: r0 + TL * 1.7 * A.z, a: 0.9 * k, tone: 'gold', spread: Math.PI * 2, dir: s.t * 0.12,
                 w0: 0.9 * dpr, w1: Math.max(2 * dpr, TL * 0.07 * A.z), t: s.t, seed: 17, vary: 0.45, fall: 1.3 });
             }
+            // Two flares fan out from the rim and catch the metal of the crest.
+            if (p > imp && p < imp + .32) {
+              const age = (p - imp) / .32;
+              for (const side of [-1, 1]) {
+                const a = Math.PI * .5 * eo(age), h = D.hd * A.z * eo(age);
+                TX.glow(g, A.x + side * D.rx * A.z * Math.cos(a), A.y - Math.sin(a) * h,
+                  12 * A.z, .7 * Math.sin(age * Math.PI), 'gold', { soft: 2 });
+              }
+            }
+            // The same crest in fired gold meets the rising shield at its apex.
+            if (p > imp && p < .90) {
+              const age = p - imp, progress = eo(cl(age / .30));
+              const size = 31 * A.z * eo(cl(age / .11)) * (1 - eo(cl((p - .74) / .16)));
+              g.save(); g.imageSmoothingEnabled = false;
+              piece(g, GA.get('hallSeal'), apex.x, roof.y + (apex.y - roof.y) * progress + size * .48, size * .9, size);
+              g.restore();
+            }
             // a halo of light bursting out across the whole screen at the blow
             if (p > imp && p < imp + 0.35) {
               const q = (p - imp) / 0.35, rr = eo(q) * Math.hypot(W, H) * 0.7;
@@ -2317,16 +2536,6 @@
   });
 
   /* ---------------- STONE — Forager's Cache's moment (the card itself is js/deckfx.js's) ---------------- */
-  // the basket and what spills out of it, one world pixel a cell
-  GA.basket = () => rowsArt([
-    '....aaaaaa....', '...a......a...', '..a........a..', '.bbbbbbbbbbbb.', 'bcdcdcdcdcdcdb', 'bdcdcdcdcdcdcb',
-    'bcdcdcdcdcdcdb', '.bdcdcdcdcdcb.', '.bcdcdcdcdcdb.', '..bdcdcdcdcb..', '...bbbbbbbb...'],
-    { a: '#6e5024', b: '#5c421f', c: '#c9a84c', d: '#ab8c38' });
-  GA.berries = () => rowsArt(['.ab.', 'abca', 'bcab', '.bb.'], { a: '#c01f3a', b: '#6a1030', c: '#e8657a' });
-  GA.plums = () => rowsArt(['.ab.', 'abca', 'bcab', '.bb.'], { a: '#7a3a9e', b: '#4a1f66', c: '#b48ad0' });
-  GA.loaf = () => rowsArt(['..aaaa..', '.abccba.', 'abccccba', 'bbbbbbbb', '.bbbbbb.'], { a: '#7a4a20', b: '#a8743a', c: '#d4a060' });
-  GA.fish = () => rowsArt(['..aaaa..b', '.accccaab', 'acdcccccb', '.aaaaaa.b'], { a: '#4a5a66', b: '#6a7a86', c: '#c8d4dc', d: '#14100a' });
-  GA.apple = () => rowsArt(['.c.', 'aba', 'aaa'], { a: '#c01f3a', b: '#e8657a', c: '#3c6f2d' });
   if (Deck.FX.forager_cache) Object.assign(Deck.FX.forager_cache, {
     /* a woven basket comes down the pale light to the hall's door, lands in
        its dust and tips over: the food spills out round it, piece by piece,
@@ -2350,7 +2559,7 @@
         const dis = cl((p - 0.86) / 0.14);
         if (t >= land) TX.shadow(g, px - 10, px + 10, py - 0.5, 1 - dis);
         const bk = GA.get('basket');
-        TX.inked(g, px - 40, py - TL * 3.4, 80, TL * 3.4 + 6, gg => {
+        TX.inked(g, px - 40, py - TL * 3.6, 80, TL * 3.6 + 7, gg => {
           // the basket: falling, landing with a squash, then tipped onto its side toward the food
           let by = py, tip = 0;
           if (t < K.T0) return;
@@ -2359,8 +2568,8 @@
           if (t >= K.TIP) tip = eo(Math.min(1, (t - K.TIP) / 0.12));
           gg.save();
           gg.translate(px, by);
-          gg.rotate(tip * 0.42);
-          gg.drawImage(bk, -7, -11);
+          gg.rotate(tip * .54 - .28 * cl((land - t) / K.FALL));
+          piece(gg, bk, 0, -2 * tip, 18, 15.5);
           gg.restore();
           // the food thrown out of its mouth, landing round it
           for (let i = 0; i < K.FOOD.length; i++) {
@@ -2368,7 +2577,8 @@
             if (tl < 0) continue;
             const [dx, dy, key, hgt] = K.FOOD[i], pic = GA.get(key), q = Math.min(1, tl / K.HOP);
             const x = px + 4 + (dx - 4) * q, y = py - 6 + (dy + 6) * q - Math.sin(q * Math.PI) * hgt;
-            gg.drawImage(pic, x - pic.width / 2, y - pic.height);
+            const roll = Math.sin(cl((tl - K.HOP) / .17) * Math.PI);
+            piece(gg, pic, x + roll * dx * .06, y - roll * 2, pic.width / 2, pic.height / 2, (q - 1) * (i % 2 ? 3 : -3));
           }
         }, dis);
         // the dust where the basket lands and where each piece rolls to a stop
