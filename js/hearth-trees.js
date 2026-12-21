@@ -15,6 +15,14 @@ const HearthTrees = (() => {
     '242432 4a3f42 76645a 918570 cab18b ead9aa ffeec3',
   ].map(s => s.split(' ').map(c => parseInt(c,16)));
 
+  // The same ramps as one 32-bit word a colour, in the byte order this device
+  // keeps an ImageData in: a tree is some ten thousand dots, and four byte
+  // writes and a clamp call each were most of what a forest cost to open.
+  const little = new Uint8Array(new Uint32Array([1]).buffer)[0]===1;
+  const ink = ramps.map(q => Uint32Array.from(q, c => little
+    ? ((255<<24)|((c&255)<<16)|(c&0xff00)|(c>>16))>>>0
+    : ((c<<8)|255)>>>0));
+
   // The crown plans describe load-bearing branches from back to front.
   // Coordinates are percentages of the original piece, trunk centred at 50.
   const crowns = {
@@ -63,23 +71,24 @@ const HearthTrees = (() => {
     [26,37, 40,59, 56,72, 71,90, 85,100],
     [19,31, 31,49, 47,79, 64,89, 80,100]
   ];
+  // The tree's pixels, a pure function of the piece and its variant.
   function make(source,style,letter,variant) {
     const w=source.width, h=source.height, mx=w>>1;
-    const c=document.createElement('canvas');
-    c.width=w; c.height=h; c._cfName=source._cfName; c._cfFlip=source._cfFlip;
-    c._cfHit=source; // Preserve the original click mask separately from the new outline.
-    const g=c.getContext('2d'), img=g.createImageData(w,h), a=img.data;
+    const img=new ImageData(w,h), a=img.data;
+    const a32=new Uint32Array(a.buffer);   // a whole pixel a write (the ramps' INK is packed to match)
     const mirror=source._cfFlip?-1:1, pine=!plans[style].length, white=style==='birch';
     const id=letter*3+variant;
     const palette=pine ? [4,5,6,4,4,5,6,4,5,4,5,6][id%12] :
       white ? [1,2,1,0][id%4] : [0,1,3,0,3,2,1,0,3,2,0,1][id%12];
     const r=ART.rng(131+w*31+h*197+id*73979);
     const round=Math.round, clamp=(t,b)=>Math.min(b,Math.max(0,t));
-    function dot(x,y,n,p=palette) {
-      x=round(x); y=round(y);
+    const own=ink[palette], top=own.length-1;
+    function dot(x,y,n,p) {
+      x=Math.floor(x+.5); y=Math.floor(y+.5);   // Math.round, without the call
       if(x<0||y<0||x>=w||y>=h) return;
-      const rgb=ramps[p][clamp(n|0,ramps[p].length-1)], i=(y*w+x)*4;
-      a[i]=rgb>>16; a[i+1]=rgb>>8&255; a[i+2]=rgb&255; a[i+3]=255;
+      n|=0;
+      if(p===undefined) a32[y*w+x]=own[n<0?0:n>top?top:n];
+      else { const q=ink[p], t=q.length-1; a32[y*w+x]=q[n<0?0:n>t?t:n]; }
     }
     function wood(x,y,tx,ty,radius,lit) {
       const steps=Math.ceil(Math.max(Math.abs(tx-x),Math.abs(ty-y)));
@@ -237,7 +246,16 @@ const HearthTrees = (() => {
       a.fill(0, from);
       for (let dx=-2; dx<=2; dx++) dot(mx+dx, h-1, [0,4,3,1,0][dx+2], 7);
     }
-    g.putImageData(img,0,0);
+    return img;
+  }
+  /* THE BASE PICTURE IS PAINTED ONLY WHEN SOMETHING READS IT. Every tree the
+     world lays is this one recoloured (MeadowArt.canopy, then the hue coat),
+     and making a canvas and uploading to it was over half of what a tree cost
+     to open a world with, for a picture nobody saw. `_cfPx` hands its pixels
+     to the recolour with no canvas between; `fill` lays them on the canvas for
+     the few that ask it for its alpha (R._treeArt: a man behind a tree). */
+  function fill(c) {
+    if(c && c._cfPx && !c._cfFull) { c.getContext('2d').putImageData(c._cfPx(),0,0); c._cfFull=true; }
     return c;
   }
   function paint(source,t) {
@@ -249,7 +267,11 @@ const HearthTrees = (() => {
     if(!plans[style]) return source;
     const letter=source._cfName.charCodeAt(source._cfName.length-1)-97;
     if(!group)cache.set(source,group=[]);
-    return group[variant]=make(source,style,letter,variant);
+    const c=document.createElement('canvas');
+    c.width=source.width; c.height=source.height; c._cfName=source._cfName; c._cfFlip=source._cfFlip;
+    c._cfHit=source; // Preserve the original click mask separately from the new outline.
+    c._cfPx=()=>make(source,style,letter,variant);
+    return group[variant]=c;
   }
 
   // Forest orders use the original silhouettes from the 275w5 undergrowth
@@ -302,10 +324,13 @@ const HearthTrees = (() => {
     const g = c.getContext('2d');
     for (let y = 0; y < c.height; y++) {
       for (let x = 0; x < c.width; x++) {
-        if (rows[y + 1] & (1 << x)) g.fillRect(source._cfFlip ? c.width - x - 1 : x, y, 1, 1);
+        if (!(rows[y + 1] & (1 << x))) continue;
+        let n = 1; while (x + n < c.width && rows[y + 1] & (1 << (x + n))) n++;   // a run a call, never a pixel
+        g.fillRect(source._cfFlip ? c.width - x - n : x, y, n, 1);
+        x += n - 1;
       }
     }
     source._cfHit = c;
   }
-  return {paint, keepFootprint};
+  return {paint, fill, keepFootprint};
 })();

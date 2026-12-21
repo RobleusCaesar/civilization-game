@@ -34,7 +34,8 @@
         the slices install only what a press waits for, a quick frame installs
         in its room, a slow frame installs nothing (but never LATE_SKIP running),
         only LATE_AHEAD background strips are on the wire, and a world nobody
-        plays takes the slices again.
+        plays takes the slices again — the strips a press waits for ahead of
+        any background one, and the background held while a world opens.
      §7 A BOAT AT ANCHOR SHIPS ITS OARS.
      §8 AN ENDED RUN STANDS ITS PEOPLE DOWN.
      §9 THE JOURNEY OPENS ON EVERY VIEW OF ITS GLIDE — its views in world pixels,
@@ -225,9 +226,28 @@ const ck = (name, ok, detail) => { res[name] = (ok ? 'PASS' : 'FAIL') + (detail 
       Assets.frameTick(2, 16.7);
       await sleep(80);
       const titleRan = ran.late - b2;
+      // …but the strips a press waits for go in ahead of them, however late they came
+      const order = [], ent = Screens._entering;
+      Assets._installQ = []; Assets._installOn = true;   // (held: this slice is ours)
+      for (let i = 0; i < 6; i++) Assets._installQ.push([() => { order.push('late'); }, lateDone]);
+      for (let i = 0; i < 3; i++) Assets._installQ.push([() => { order.push('counted'); }, cDone]);
+      Screens._entering = false; Assets._drainInstalls();
+      const first = order.slice(0, 3).join(), all = order.length;
+      // …and while a world OPENS (its plaque up) the background waits altogether, on the wire too
+      order.length = 0; sent.length = 0; Screens._entering = true;
+      Assets._installQ = []; Assets._installOn = true;
+      for (let i = 0; i < 4; i++) Assets._installQ.push([() => { order.push('late'); }, lateDone]);
+      Assets._installQ.push([() => { order.push('counted'); }, cDone]);
+      Assets._drainInstalls();
+      const opening = order.join(), kept = Assets._installQ.length;
+      Assets._installQ = []; Assets._stripQ = []; Assets._stripFlying = 0; Assets._lateFly = 0;
+      Assets._stripQLate = [1, 2, 3, 4, 5].map(n => [img(n), 'u' + n, {}]);
+      Assets._pumpStrips();
+      const wireOpening = sent.length;
+      Screens._entering = ent;
       Assets._installQ = sv.q; Assets._installOn = sv.on; Screens.current = sv.cur; Assets._stripQ = sv.sq; Assets._stripQLate = sv.sql;
       Assets._stripFlying = sv.fly; Assets._lateFly = sv.lfly; Assets._period = sv.per; Assets._lateSkipped = sv.skip;
-      R1.s6 = { slice, quick, idle, forced, wirePlaying, wireTitle, titleRan, ahead: Assets.LATE_AHEAD, skip: Assets.LATE_SKIP };
+      R1.s6 = { slice, quick, idle, forced, wirePlaying, wireTitle, titleRan, first, all, opening, kept, wireOpening, ahead: Assets.LATE_AHEAD, skip: Assets.LATE_SKIP };
     }
     /* §7 — a boat at anchor ships its oars */
     {
@@ -289,6 +309,8 @@ const ck = (name, ok, detail) => { res[name] = (ok ? 'PASS' : 'FAIL') + (detail 
   ck('aSlowFrameInstallsNothingButNeverForLong', s6.idle === s6.skip && s6.forced === 1, `${s6.idle} of ${s6.skip} slow frames idle, then ${s6.forced} forced`);
   ck('andOnlyAFewBackgroundStripsAreOnTheWire', s6.wirePlaying === s6.ahead && s6.wireTitle === 5, `playing: ${s6.wirePlaying} (LATE_AHEAD ${s6.ahead}); behind the title: ${s6.wireTitle} of 5`);
   ck('aWorldNobodyPlaysTakesTheSlicesAgain', s6.titleRan === 4, `${s6.titleRan} of 4`);
+  ck('theStripsAPressWaitsForGoInFirst', s6.first === 'counted,counted,counted' && s6.all === 9, `first three of a queue with six background strips ahead of them: ${s6.first}; ${s6.all} of 9 in`);
+  ck('andWhileAWorldOpensTheBackgroundWaits', s6.opening === 'counted' && s6.kept === 4 && s6.wireOpening === s6.ahead, `installed: ${s6.opening}; ${s6.kept} background strips kept; ${s6.wireOpening} on the wire`);
   const s7 = out.s7;
   ck('aBoatAtAnchorShipsItsOars', s7.water && s7.ok && s7.before && s7.poseBefore === 'walk' && !s7.after && s7.pose === 'gather' && s7.onTile && s7.fishing && s7.food,
     JSON.stringify(s7));

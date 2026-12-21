@@ -10,7 +10,7 @@ const MeadowArt = (() => {
     med:        { light: [228,228,159], shade: [30,78,69], petal: '#bfa1e3' }
   };
   const region = () => window.TerrainX?._v5 || 'tuscan';
-  const painted = new WeakMap();
+  const painted = new WeakMap(), scratch = document.createElement('canvas');
   function canopy(art) {
     const key = region();
     let variants = painted.get(art);
@@ -19,17 +19,19 @@ const MeadowArt = (() => {
     const name = art._cfName || '';
     if (!/^(dome|birch|wide|tall|sapling|lean|lobed|fir|conifer|bush|fern|fernd|bloom)-/.test(name))
       return variants[key] = art;
-    const w = art.width, h = art.height, c = document.createElement('canvas');
-    c.width = w; c.height = h;
-    c._cfName = name; c._cfFlip = art._cfFlip;
-    const g = c.getContext('2d'), small = /^(bush|fernd?|bloom)-/.test(name);
-    g.imageSmoothingEnabled = false;
-    // Low understory, anchored at the same foot within its catalogue box.
-    if (small) g.drawImage(art, Math.round(w*.12), Math.round(h*.29),
-      w-2*Math.round(w*.12), h-Math.round(h*.29));
-    else g.drawImage(art,0,0);
-    let img;
-    try { img = g.getImageData(0,0,w,h); } catch (_) { return variants[key] = art; }
+    const w = art.width, h = art.height, small = /^(bush|fernd?|bloom)-/.test(name);
+    let img = null;
+    if (art._cfPx && !small) img = art._cfPx();   // a HearthTrees piece hands its pixels over: no canvas is read back
+    else try {
+      scratch.width = w; scratch.height = h;      // sized afresh, so it is clear
+      const g = scratch.getContext('2d', { willReadFrequently: true });
+      g.imageSmoothingEnabled = false;
+      // Low understory, anchored at the same foot within its catalogue box.
+      if (small) g.drawImage(art, Math.round(w*.12), Math.round(h*.29),
+        w-2*Math.round(w*.12), h-Math.round(h*.29));
+      else g.drawImage(art,0,0);
+      img = g.getImageData(0,0,w,h);
+    } catch (_) { return variants[key] = art; }
     const d = img.data, p = profiles[key];
     for (let i=0;i<d.length;i+=4) {
       if (!d[i+3] || d[i+1] < d[i] || d[i+1] < 38) continue;
@@ -59,7 +61,11 @@ const MeadowArt = (() => {
         }
       }
     }
-    g.putImageData(img,0,0);
+    // Its canvas is filled only for a tree that wears no hue coat (HearthTrees.fill);
+    // the rest take these pixels straight into the coat's own (R.treeHue).
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h; c._cfName = name; c._cfFlip = art._cfFlip;
+    c._cfPx = () => img;
     return variants[key] = c;
   }
 

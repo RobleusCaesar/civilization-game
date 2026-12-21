@@ -1964,6 +1964,12 @@ const Assets = {
     return typeof Screens !== 'undefined' && Screens.current === 'playing' &&
       !(typeof document !== 'undefined' && document.hidden);
   },
+  // a world played, or one whose plaque is up (the press is waiting on the bake
+  // and its own people): the background tier keeps out of the way of both
+  _lateHeld() {
+    return this._playing() || (typeof Screens !== 'undefined' && !!Screens._entering &&
+      !(typeof document !== 'undefined' && document.hidden));
+  },
   _lateWaiting() {
     let n = this._lateFly;
     for (const e of this._installQ) if (e[1] && e[1].late) n++;
@@ -1973,7 +1979,7 @@ const Assets = {
     while (this._stripFlying < this.STRIP_FLIGHT) {
       let next = this._stripQ.shift();
       if (!next) {
-        if (this._stripQLate.length && this._playing() && this._lateWaiting() >= this.LATE_AHEAD) return;
+        if (this._stripQLate.length && this._lateHeld() && this._lateWaiting() >= this.LATE_AHEAD) return;
         next = this._stripQLate.shift();
         if (next && next[2]) { next[2].lateFly = true; this._lateFly++; }
       }
@@ -1985,8 +1991,8 @@ const Assets = {
   _queueInstall(fn, done) {
     this._installQ.push([fn, done]);
     if (this._installOn) return;
-    // while a world is played a background strip waits for the frame loop (frameTick)
-    if (done && done.late && this._playing()) return;
+    // while a world is played — or opening — a background strip waits for the frame loop (frameTick)
+    if (done && done.late && this._lateHeld()) return;
     this._installOn = true;
     this._nextSlice();
   },
@@ -2003,7 +2009,7 @@ const Assets = {
     if (intervalMs > 0 && intervalMs < 100) this._period += (intervalMs - this._period) * 0.1;
     if (this._installOn || !this._installQ.length) { if (this._stripQLate.length) this._pumpStrips(); return; }
     // nothing played (a menu, the reward screen, a hidden tab): the slices take the background again
-    if (!this._playing()) { this._installOn = true; this._nextSlice(); return; }
+    if (!this._playing()) { if (!this._lateHeld() || this._installQ.some(e => !(e[1] && e[1].late))) { this._installOn = true; this._nextSlice(); } return; }
     /* only in the time this frame leaves before the display wants the next
        one (four fifths of its period, less what the frame has spent); a frame
        with no room skips, and never more than LATE_SKIP running — then one
@@ -2031,17 +2037,21 @@ const Assets = {
   },
   _drainInstalls() {
     const budget = (typeof document !== 'undefined' && document.getElementById('splash')) ? 40 : this.INSTALL_MS;
-    const t0 = performance.now(), playing = this._playing();
-    let i = 0;
-    while (i < this._installQ.length) {
-      // a world being played keeps its background strips for the frame loop's spare time
-      if (playing && this._installQ[i][1] && this._installQ[i][1].late) { i++; continue; }
+    const t0 = performance.now(), held = this._lateHeld(), late = e => !!(e[1] && e[1].late);
+    while (this._installQ.length) {
+      // THE STRIPS SOMEBODY IS WAITING FOR GO IN FIRST. In arrival order the
+      // beasts and the hulls of the background tier, once they had caught up on
+      // the wire, stood in front of the very people the plaque was up for: 340
+      // strips queued, and the journey's opening some 4 s longer on a slow phone.
+      let i = this._installQ.findIndex(e => !late(e));
+      // a world being played, or opened, keeps its background strips for the frame loop's spare time
+      if (i < 0) { if (held) break; i = 0; }
       const [fn, done] = this._installQ.splice(i, 1)[0];
       try { fn(); } catch (e) { /* a bad strip keeps the procedural cast */ }
       if (done) done();
       if (performance.now() - t0 >= budget) break;
     }
-    const more = playing ? this._installQ.some(e => !(e[1] && e[1].late)) : this._installQ.length > 0;
+    const more = held ? this._installQ.some(e => !late(e)) : this._installQ.length > 0;
     if (more) this._nextSlice();
     else this._installOn = false;
   },

@@ -7876,6 +7876,27 @@ gravel flecks are pixel texture), the bar's goods may be data URLs
 (prologue), a tiled pixel material is no chrome (settings), the sea read on
 the redrawn map (deck-fx).
 
+**THE OPENING INSTALLS WHAT IT WAITS FOR FIRST** (build 280, `Assets._drainInstalls` /
+`_lateHeld`, `R.drawMtnChained`'s `made`, `HearthTrees.fill` / `_cfPx`; tests/art-budget.mjs
+`theStripsAPressWaitsForGoInFirst`, `andWhileAWorldOpensTheBackgroundWaits` — the smoothness
+gate held a commit with no game code in it on "BEGIN to playing (the journey)", +57%; the same
+figure had read +0-9% to build 277 and +24-36% since the sprint's art). THE CAUSE WAS AN ORDER, NOT
+THE ART: strips were installed in the order they arrived, and once build 278 stopped asking for
+~150 files that do not exist the background tier (the beasts, the hulls) caught up on the wire and
+stood in the queue in front of the player's own people — 340 strips waiting on a slow phone, the
+plaque up until they were all in. A counted strip now goes in ahead of every background one, and
+while a world is OPENING (`Screens._entering`) the background waits as it does while one is played:
+BEGIN to playing 16.3 -> 12.1 s here at 4x CPU, 2.3 MB less fetched before play. AND TWO PAINTERS
+STOPPED DOING THINGS TWICE, every picture byte for byte the same: the mountain painter keeps each
+piece's finished strip between its passes (a pass that leaves a tile bare used to paint the whole
+range again, two or three times, all of it one step of the bake: 815 -> 550 ms for the journey's
+range), and hands its pixels to `HighlandArt.range` instead of having them read back off a canvas;
+and a tree's base picture, and its recoloured one, are canvases only when something reads them
+(`HearthTrees.fill`, from `R._treeArt` and an uncoated tree) — the bake takes their pixels straight
+into the coat's own canvas. **When an opening slows, trace what the plaque is waiting ON (artReady,
+the bake, the ground, by the clock) before making anything faster**: halving the painters alone
+moved the wait by nothing.
+
 **FOUR BUILDINGS KEEP THEIR BUILD 277 PICTURES** (build 279 — operator: "I like the previous
 designs for the town center, barracks and archery range and horse stable. Can you roll back…
 all three levels… construction sprites, and destruction sprites. Leave everything else alone"):

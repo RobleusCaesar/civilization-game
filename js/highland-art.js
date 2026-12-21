@@ -45,7 +45,7 @@ const HighlandArt = (() => {
     for(const st of strips) {
       const g=st.c.getContext('2d'), sw=st.c.width, sh=st.c.height;
       let im;
-      try { im=g.getImageData(0,0,sw,sh); } catch (_) { return null; }
+      try { im=st.px || g.getImageData(0,0,sw,sh); } catch (_) { return null; }   // the painter hands its pixels over: no canvas read back
       buffers.push({st,g,im});
       const d=im.data;
       for(let y=0;y<sh;y++) {
@@ -121,6 +121,7 @@ const HighlandArt = (() => {
         }
       }
       g.putImageData(im,0,0);
+      st.px=null;
     }
     return apron(bx,by,w,h,rise,terr,P);
   }

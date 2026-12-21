@@ -2672,18 +2672,19 @@ const R = {
   treeHue(art, wx, wy) {
     if (!art) return art;
     art = MeadowArt.canopy(art);
-    if (!(LAND.HUE_AMP > 0)) return art;
+    if (!(LAND.HUE_AMP > 0)) return HearthTrees.fill(art);
     const TL = CFG.TILE, S0 = LAND.HUE_STEPS, mid = (S0 - 1) / 2;
     const step = Math.min(S0 - 1, (this.hueAt(wx / TL, (wy - 0.5) / TL) * S0) | 0);
     const a = (step - mid) / mid * LAND.HUE_AMP;
-    if (Math.abs(a) < 0.004) return art;
+    if (Math.abs(a) < 0.004) return HearthTrees.fill(art);
     let m = this._hueArt.get(art);
     if (!m) this._hueArt.set(art, m = {});
     let c = m[step];
     if (!c) {
       c = document.createElement('canvas'); c.width = art.width; c.height = art.height;
       const g2 = c.getContext('2d'); g2.imageSmoothingEnabled = false;
-      g2.drawImage(art, 0, 0);
+      if (art._cfPx) g2.putImageData(art._cfPx(), 0, 0);   // a recoloured tree's own pixels, its canvas never made
+      else g2.drawImage(art, 0, 0);
       g2.globalCompositeOperation = 'source-atop';
       g2.fillStyle = a > 0 ? 'rgba(214,196,90,' + a.toFixed(3) + ')' : 'rgba(30,90,110,' + (-a).toFixed(3) + ')';
       g2.fillRect(0, 0, c.width, c.height);
@@ -5733,7 +5734,14 @@ const R = {
      silhouette. Overlap is just draw order, which the strip interleave
      already gives us for free. The only pixels ever removed are the honest
      ones: over water or its beach, and off the board. */
-  drawMtnChained(r, planIn, pass) {
+  /* `made`: the strips an earlier pass has already painted, by piece and place.
+     A pass that leaves a tile bare adds pieces and draws the region again; it
+     used to paint EVERY piece again with it, two or three times over, and the
+     whole range is one step of the bake (the journey's opening froze ~2.5 s on
+     a slow phone in it). A piece's strip is a function of the piece, where it
+     stands and the ground, none of which a later pass moves. */
+  drawMtnChained(r, planIn, pass, made) {
+    made = made || new Map();
     const TL = CFG.TILE, W = CFG.W, H = CFG.H;
     const plan = planIn || this.mtnFillPlan(r, this.mtnChainPlan(r) || []);
     if (!plan.length) return null;
@@ -5815,16 +5823,34 @@ const R = {
     const TEARMAX = Math.max(0, MTN.KIT_TEAR | 0);
     const strips = [], cover = new Set(), hits = new Map();
     let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
+    const lay = (q, m) => {                        // a painted strip takes its place in this pass
+      for (const [k, n] of m.hits) hits.set(k, (hits.get(k) || 0) + n);
+      if (!m.c) return;                            // nothing survived the bans
+      const row = Math.min(H - 1, Math.max(0, ((q.foot - 1) / TL) | 0));
+      strips.push({ row, x: m.x, y: m.y, c: m.c, px: m.px });
+      if (m.x < bx0) bx0 = m.x; if (m.x + m.c.width > bx1) bx1 = m.x + m.c.width;
+      if (m.y < by0) by0 = m.y; if (m.y + m.c.height > by1) by1 = m.y + m.c.height;
+    };
     for (const q of placed) {
-      const pc = q.p.piece, sp = Assets.mtnPx(pc);
+      const pc = q.p.piece, mk = pc.w + ',' + pc.h + ',' + q.x + ',' + q.y + ',' + q.p.kind + ',' + (q.p.front ? 1 : 0);
+      const now = pass | 0, had = (made.get(mk) || []).find(m => m.pc === pc && m.pass !== now);
+      if (had) { had.pass = now; lay(q, had); continue; }
+      const mine = { pc, pass: now, hits: new Map(), c: null, px: null, x: 0, y: 0 };
+      if (made.has(mk)) made.get(mk).push(mine); else made.set(mk, [mine]);
+      const sp = Assets.mtnPx(pc);
+      let im = null;                               // the strip's own pixels, where we have them
       const sw = pc.w, sh = pc.h + (MTN.KIT_SHADOW | 0);
-      const sc = document.createElement('canvas');
-      sc.width = sw; sc.height = sh;
-      const sg = sc.getContext('2d');
-      sg.imageSmoothingEnabled = false;
-      if (!sp) { sg.drawImage(pc.c, 0, 0); }                   // tainted: draw it whole
-      else {
-        const im = sg.createImageData(sw, sh), d = im.data;
+      let sc = null, td;
+      if (!sp) {                                               // tainted: draw it whole
+        sc = document.createElement('canvas');
+        sc.width = sw; sc.height = sh;
+        const sg = sc.getContext('2d');
+        sg.imageSmoothingEnabled = false;
+        sg.drawImage(pc.c, 0, 0);
+        td = sg.getImageData(0, 0, sw, sh).data;
+      } else {
+        im = new ImageData(sw, sh); td = im.data;
+        const d = im.data;
         /* the tear takes the piece's exposed flanks — and its foot only on
            the frontmost band, since a foot torn under another band opens a
            window onto the grass between them. The top is never torn: that is
@@ -5909,7 +5935,6 @@ const R = {
             }
           }
         }
-        sg.putImageData(im, 0, 0);
         /* A TILE COUNTS AS COVERED ONLY WHEN THE ROCK ACTUALLY HIDES IT.
            Marking every tile the art so much as grazes meant a unit standing
            where a torn edge or a thin flank barely reached was ghosted to a
@@ -5918,7 +5943,7 @@ const R = {
         for (let sy = 0; sy < pc.h; sy++) for (let sx = 0; sx < pc.w; sx++)
           if (d[(sy * sw + sx) * 4 + 3] >= 128) {
             const k = (((q.y + sy) / TL) | 0) * W + (((q.x + sx) / TL) | 0);
-            hits.set(k, (hits.get(k) || 0) + this._mtnRockW(d, (sy * sw + sx) * 4));
+            mine.hits.set(k, (mine.hits.get(k) || 0) + this._mtnRockW(d, (sy * sw + sx) * 4));
           }
       }
       /* TRIM THE STRIP TO ITS ROCK. Each piece is authored as a sticker with
@@ -5929,17 +5954,22 @@ const R = {
          moves to match. */
       let tx0 = sw, ty0 = sh, tx1 = -1, ty1 = -1;
       {
-        const td = sg.getImageData(0, 0, sw, sh).data;
         for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++)
           if (td[(y * sw + x) * 4 + 3]) {
             if (x < tx0) tx0 = x; if (x > tx1) tx1 = x;
             if (y < ty0) ty0 = y; if (y > ty1) ty1 = y;
           }
       }
-      if (tx1 < 0) continue;                       // nothing survived the bans
+      if (tx1 < 0) { lay(q, mine); continue; }     // nothing survived the bans
       let outC = sc, ox = q.x, oy = q.y;
-      if (tx0 > 0 || ty0 > 0 || tx1 < sw - 1 || ty1 < sh - 1) {
-        const tw = tx1 - tx0 + 1, th = ty1 - ty0 + 1;
+      const tw = tx1 - tx0 + 1, th = ty1 - ty0 + 1;
+      if (im) {                                    // its trimmed pixels; the canvas is filled once, by the range painter below
+        const px = new ImageData(tw, th);
+        for (let y = 0; y < th; y++) px.data.set(td.subarray(((ty0 + y) * sw + tx0) * 4, ((ty0 + y) * sw + tx1 + 1) * 4), y * tw * 4);
+        outC = document.createElement('canvas');
+        outC.width = tw; outC.height = th;
+        mine.px = px; ox = q.x + tx0; oy = q.y + ty0;
+      } else if (tx0 > 0 || ty0 > 0 || tx1 < sw - 1 || ty1 < sh - 1) {
         const tc = document.createElement('canvas');
         tc.width = tw; tc.height = th;
         const tg = tc.getContext('2d');
@@ -5947,10 +5977,8 @@ const R = {
         tg.drawImage(sc, tx0, ty0, tw, th, 0, 0, tw, th);
         outC = tc; ox = q.x + tx0; oy = q.y + ty0;
       }
-      const row = Math.min(H - 1, Math.max(0, ((q.foot - 1) / TL) | 0));
-      strips.push({ row, x: ox, y: oy, c: outC });
-      if (ox < bx0) bx0 = ox; if (ox + outC.width > bx1) bx1 = ox + outC.width;
-      if (oy < by0) by0 = oy; if (oy + outC.height > by1) by1 = oy + outC.height;
+      mine.c = outC; mine.x = ox; mine.y = oy;
+      lay(q, mine);
     }
     if (!strips.length) return null;
     /* THE FILL'S ESTIMATE CANNOT SEE THE TEAR OR THE WATERLINE CUT, so what
@@ -5962,7 +5990,7 @@ const R = {
       const showNeed = TL * TL * MTN.KIT_SHOW_MIN;
       if (r.cells.some(k => (hits.get(k) || 0) < showNeed)) {
         const n0 = plan.length, more = this.mtnFillPlan(r, plan.slice(), hits);
-        if (more.length > n0) return this.drawMtnChained(r, more, (pass | 0) + 1);
+        if (more.length > n0) return this.drawMtnChained(r, more, (pass | 0) + 1, made);
       }
     }
     { const need = TL * TL * MTN.KIT_COVER_MIN; for (const [k, n] of hits) if (n >= need) cover.add(k); }
@@ -5990,6 +6018,7 @@ const R = {
        shared canvases, and composited after the stamp the contract measured
        tree crowns south of a fill piece as rock standing on the meadow. */
     const apron = HighlandArt.range(strips, bx0, by0, cw, ch, terrK);
+    for (const st of strips) { if (st.px) st.c.getContext('2d').putImageData(st.px, 0, 0); delete st.px; }   // …any it did not paint
     for (const st of rockStrips) g.drawImage(st.c, st.x - bx0, st.y - by0);
     /* THE WOOD IN FRONT. Trees standing south of a piece's foot are nearer
        the camera than it is, so they draw over it; trees behind stay hidden.
@@ -8868,7 +8897,7 @@ const R = {
   _treeArt(t) {
     const rev = Assets.treesRev, k = LAND.TREE_MUTE;
     if (t._artRev !== rev || t._artK !== k) {
-      t._art = this.treePic(t);
+      t._art = HearthTrees.fill(this.treePic(t));   // its alpha is read here (the cover, the tap)
       t._artRev = rev; t._artK = k;
     }
     return t._art;
