@@ -391,9 +391,20 @@
     /* A WORLD THAT OPENS ON A GLIDE (the journey's establishing shot,
        Prologue.glideViews) shows several views in its first seconds, not one:
        the chunks of each [cx, cy, z] (world px, zoom), in the order shown,
-       each view's nearest its own centre first, `pad` chunks round each. */
+       each view's nearest its own centre first, `pad` chunks round each — but
+       THE VILLAGE FIRST of all (build 280): the ground round the middle of the
+       view the glide comes to rest on, which is on screen all the way and is
+       what everybody looks at. On a wide window that opened before its last
+       chunks were in, the flat patch had been the village itself. */
     _viewsChunks(views, pad) {
       const span = CH * TL, nC = Math.ceil(CFG.W / CH), nR = Math.ceil(CFG.H / CH), seen = new Set(), out = [];
+      if (views.length > 1) {
+        const [ex, ey, ez] = views[views.length - 1], hw = R.viewW() / ez / 2, hh = R.viewH() / ez / 2, near = [];
+        for (let b = Math.max(0, Math.floor((ey - hh) / span)); b <= Math.min(nR - 1, Math.floor((ey + hh) / span)); b++)
+          for (let a = Math.max(0, Math.floor((ex - hw) / span)); a <= Math.min(nC - 1, Math.floor((ex + hw) / span)); a++) { const d = Math.hypot((a + 0.5) * span - ex, (b + 0.5) * span - ey); if (d <= span) near.push([a, b, d]); }
+        near.sort((A, B) => A[2] - B[2]);
+        for (const [a, b] of near) { seen.add(a + ',' + b); out.push([a, b]); }
+      }
       for (const [cx, cy, z] of views) {
         const hw = R.viewW() / z / 2, hh = R.viewH() / z / 2, list = [];
         for (let b = Math.max(0, Math.floor((cy - hh) / span) - pad); b <= Math.min(nR - 1, Math.floor((cy + hh) / span) + pad); b++)
