@@ -1479,12 +1479,16 @@ const CFG = {
          feed it; the cap, the divisor and the ramp give the larger purse
          somewhere to go. Were: aiRampDays 12, aiOutput 1.25, aiArmyCap 15,
          aiArmyDiv 5, aiVillCap 18, aiVillEvery 8, no aiVillPurse (15).
-         Measured with tools/winrate.mjs on seeds the dials were not tuned on,
-         two cards a run: 17 of 26 won before, 12 of 27 after; with no card 4
-         of 10 before, 0 of 11 after — which is why it goes no further. */
+         …AND ITS DOOR STOOD OPEN: a third of the wins came before day 30, a
+         card's soldiers walking into a hall one to four men held, which no
+         purse can answer. aiGuard soldiers stand there from day one (three
+         spears and a bow of four, AI.init); the first raid's day is
+         unchanged. Measured with tools/winrate.mjs (terraced worlds, two
+         cards a run): 49 of 67 games won before, 80% of those finished; 25
+         of 69 after, 43% of those finished. With a guard of two, 55%. */
       animalMax: 4, animalChance: 0.3, aiRaidDay: 32, aiRampDays: 10,
       aiBuildEvery: 1, aiOutput: 2.0, aiArmyCap: 22, aiArmyDiv: 4, aiEliteShare: 0.8, aiAggro: 1.2, aiMend: true,
-      aiVillCap: 20, aiVillEvery: 4, aiVillPurse: 30, aiActions: 4, aiHarass: 5, aiVulnDay: 12,
+      aiVillCap: 20, aiVillEvery: 4, aiVillPurse: 30, aiActions: 4, aiHarass: 5, aiVulnDay: 12, aiGuard: 4,
       foeNoteChance: 0,   // enemy/raider intel toasts (see G.foeNote) — none get through: everything a surprise
     },
   },

@@ -261,6 +261,11 @@ const out = await p.evaluate(() => {
       AI.daily();
       return ai.purse % 50;
     };
+    /* …and its hall is held from day one: the fresh worlds above, by mode */
+    const guards = ['calm', 'moderate', 'hard'].map(mode => { fresh('hd-guard', mode); const g = S.units.filter(u => u.owner === 'A' && Units.isMilitary(u)); const tc = Bld.tcOf('A');
+      return { n: g.length, bows: g.filter(u => u.kind === 'archer').length, near: g.every(u => Math.hypot(u.x - tc.x, u.y - tc.y) < 8 && Path.passable(Math.floor(u.x), Math.floor(u.y), 'A')) }; });
+    ck('hardsHallIsHeldFromDayOne', guards[2].n === M.hard.aiGuard && M.hard.aiGuard === 4 && guards[2].bows === 1 && guards[2].near, JSON.stringify(guards[2]));
+    ck('andOnlyHards', !M.calm.aiGuard && !M.moderate.aiGuard && guards[0].n === 0 && guards[1].n === 0, 'calm ' + guards[0].n + ', moderate ' + guards[1].n);
     const got = ['calm', 'moderate', 'hard'].map(purse);
     ck('theHiringPurseIsTheModesOwn', got.join() === '15,15,30', 'put by on one day with food to spare: calm ' + got[0] + ', moderate ' + got[1] + ', hard ' + got[2]);
   }

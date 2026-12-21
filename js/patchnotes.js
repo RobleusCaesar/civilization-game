@@ -26,6 +26,7 @@ const PATCH_NOTES = [
     items: [
       'On Hard, the rival clan hires villagers faster and works its land harder, so its hall, walls and army keep pace with yours.',
       'Its army can grow larger, and it keeps coming long after the first raids.',
+      'Four soldiers guard its hall from the first day, so an early rush has to be earned.',
       'Calm and Moderate play as before.',
     ],
   },
