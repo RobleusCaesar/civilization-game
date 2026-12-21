@@ -13,7 +13,10 @@
      node tools/winrate.mjs --cards practised                 # the bot plays two cards a run
      node tools/winrate.mjs --ov "CFG.MODES.hard.aiOutput=1.25"   # try a dial, no file edited
      node tools/winrate.mjs --root ../other-checkout          # another build, same seeds
+     node tools/winrate.mjs --tiers 0                         # flat worlds, without the terraces
 
+   THE WORLDS ARE THE PLAYERS': an automated browser founds flat worlds unless
+   it asks (js/tiers.js), so this one asks for the terraces the live game has.
    --base N picks the seeds (the same base, size and landforms give the same
    worlds), --lanes the browsers side by side (3), --out FILE the runs as JSON.
    A game in which no road by land joins the two towns is left out of the
@@ -26,7 +29,7 @@ let pw;
 try { pw = (await import('playwright')).default; }
 catch { pw = (await import('/opt/node22/lib/node_modules/playwright/index.js')).default; }
 
-const o = { mode: 'hard', size: 'medium', days: 220, n: 3, base: 2000, lanes: 3, cards: '', ov: '', root: join(HERE, '..'), out: '', step: 0.05,
+const o = { mode: 'hard', size: 'medium', days: 220, n: 3, base: 2000, lanes: 3, cards: '', ov: '', tiers: 1, root: join(HERE, '..'), out: '', step: 0.05,
   worlds: 'valley:classic,lakeland:classic,highlands:classic,islands:classic' };
 const av = process.argv.slice(2);
 for (let i = 0; i < av.length; i++) {
@@ -41,7 +44,7 @@ async function openPage(browser) {
   const ctx = await browser.newContext({ viewport: { width: 500, height: 700 } });
   const page = await ctx.newPage();
   await page.route('**/*', r => (['image', 'media', 'font'].includes(r.request().resourceType()) ? r.abort() : r.continue()));
-  await page.goto(pathToFileURL(join(ROOT, 'index.html')).href, { waitUntil: 'domcontentloaded' });
+  await page.goto(pathToFileURL(join(ROOT, 'index.html')).href + '?tiers=' + (o.tiers ? 1 : 0), { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => typeof Screens !== 'undefined' && Screens.current === 'title' && typeof S !== 'undefined' && !!S, null, { timeout: 60000 });
   await page.addScriptTag({ path: join(HERE, 'ai-harness-page.js') });
   await page.addScriptTag({ path: join(HERE, 'ai-harness-competent.js') });
@@ -52,7 +55,7 @@ const b0 = await launch(), p0 = await openPage(b0), worlds = o.worlds.split(',')
 const seeds = await p0.page.evaluate(x => AIH.findSeeds(x), { worlds, sizes: [o.size], modes: [o.mode], n: o.n, base: o.base, geo: 'any', cap: 6000 });
 await b0.close();
 const jobs = [].concat(...worlds.map(w => (seeds[o.size + '|' + o.mode + '|' + w] || []).map(seed => ({ world: w, seed }))));
-console.log(`${jobs.length} games of ${o.mode}, ${o.size}, ${o.days} days${o.cards ? ', cards: ' + o.cards : ''}${o.ov ? ', with ' + o.ov : ''}`);
+console.log(`${jobs.length} games of ${o.mode}, ${o.size}, ${o.days} days, ${o.tiers ? 'terraced' : 'flat'}${o.cards ? ', cards: ' + o.cards : ''}${o.ov ? ', with ' + o.ov : ''}`);
 
 const runs = []; let next = 0;
 await Promise.all(new Array(Math.min(o.lanes, jobs.length)).fill(0).map(async () => {
