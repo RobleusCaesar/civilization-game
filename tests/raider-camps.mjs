@@ -657,7 +657,9 @@ const out = await p.evaluate(() => {
     // …but a tender whose CAMP is being menaced keeps its fight
     const camp = campsOf()[0];
     const tender = G.campTenders(camp)[0];
-    const tsp = MapGen.findNear(camp.x + 2, camp.y, 3, (x, y) => Path.passable(x, y, 'A') && !Bld.at(x, y));
+    // (on ground the tender's own feet can reach: a spot across loose stone is out of its fight)
+    const feet = Path.reachFrom([{ x: tender.x | 0, y: tender.y | 0 }], 'R');
+    const tsp = MapGen.findNear(camp.x + 2, camp.y, 4, (x, y) => Path.passable(x, y, 'A') && !Bld.at(x, y) && !!feet[MapGen.idx(x, y)]);
     const stray = Units.spawn('villager', 'A', tsp.x, tsp.y);
     tender.tUnit = 0;
     Combat.raiderSeek(tender);

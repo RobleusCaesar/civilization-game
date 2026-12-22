@@ -429,14 +429,14 @@ async function page(q) {
       const m = a => a.length ? a.reduce((p, v) => p + v, 0) / a.length : -1;
       let inFields = null; if (typeof TerrainX !== 'undefined' && TerrainX.buildFields) { const keep = TerrainX.F; TerrainX.buildFields(); inFields = !!TerrainX.F.tb; const sv = S.map.tiered; S.map.tiered = false; TerrainX.buildFields(); const none = !TerrainX.F.tb; S.map.tiered = sv; TerrainX.F = keep; inFields = inFields && none; }
       o.barren = { seed, low, lip: +m(lip).toFixed(2), deep: +m(deep).toFixed(2), nDeep: deep.length, inFields }; }
-    { let up0 = 0, up1 = 0, seatSame = true, worlds = 0; const keep = Tiers.THIN;
-      for (let s = 0; s < 40 && worlds < 8; s++) { CFG.W = CFG.H = CFG.SIZES.large; const W = CFG.W;
+    { let up0 = 0, up1 = 0, stood = 0, felled = 0, seatSame = true, worlds = 0; const keep = Tiers.THIN;
+      for (let s = 0; s < 80 && worlds < 24; s++) { CFG.W = CFG.H = CFG.SIZES.large; const W = CFG.W;
         // (what the thinning itself takes is read inside it: the start's floors plant afterwards, on draws of their own,
         // so the two worlds' surrounds can differ by a replanted bush the thinning never touched)
         const thin0 = Tiers.thin; let took = [];
         Tiers.THIN = 0; const a = MapGen.generate('terr-v' + s, 'moderate'); Tiers.THIN = keep;
         Tiers.thin = function (t, e, W2, H2, o2, res) { const pre = t.slice(), n = thin0.call(this, t, e, W2, H2, o2, res); took = [];
-          for (let i = 0; i < t.length; i++) if (pre[i] !== t[i]) took.push(i); return n; };
+          for (let i = 0; i < t.length; i++) { if (e[i] > 0 && (pre[i] === T.FOREST || pre[i] === T.FERTILE)) stood++; if (pre[i] !== t[i]) took.push(i); } felled += took.length; return n; };
         let b2; try { b2 = MapGen.generate('terr-v' + s, 'moderate'); } finally { Tiers.thin = thin0; }
         if (!a.elev || !b2.elev) continue; worlds++;
         const veg = v => v === T.FOREST || v === T.FERTILE;
@@ -445,7 +445,7 @@ async function page(q) {
         const far = i => [a.spawns.player, a.spawns.ai].filter(Boolean).every(q => Math.hypot(i % W + 0.5 - (q.x + 1), ((i / W) | 0) + 0.5 - (q.y + 1)) > 14);
         for (let i = 0; i < W * W; i++) { if (!far(i)) continue; if (a.elev[i] > 0 && veg(a.terrain[i])) up0++; if (b2.elev[i] > 0 && veg(b2.terrain[i])) up1++; }
         for (const i of took) if ([b2.spawns.player, b2.spawns.ai].filter(Boolean).some(q => Math.hypot(i % W + 0.5 - (q.x + 1), ((i / W) | 0) + 0.5 - (q.y + 1)) < Tiers.SEAT_R + 2)) seatSame = false; }
-      Tiers.THIN = keep; o.thin = { worlds, unthinned: up0, thinned: up1, seatSame }; }
+      Tiers.THIN = keep; o.thin = { worlds, unthinned: up0, thinned: up1, stood, felled, seatSame }; }
     // the wash lies under what stands on the ground (a bush keeps its colours) over the V4 ground, over it on the classic
     { const find = (t, e, W, H) => { for (let i = 0; i < t.length; i++) { const x = i % W, y = (i / W) | 0; if (x < 2 || y < 2 || x > W - 3 || y > H - 3 || t[i] !== T.GRASS || e[i] !== 1) continue; let ok = true; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const j = i + dy * W + dx; if (e[j] !== 1 || t[j] !== T.GRASS) ok = false; } if (ok) return i; } return -1; };
       for (let s = 0; s < 60; s++) { CFG.W = CFG.H = CFG.SIZES.large; const g = MapGen.generate('terr-t' + s, 'moderate'); if (g.elev && find(g.terrain, g.elev, CFG.W, CFG.H) >= 0) { G.newGame('terr-t' + s, 'moderate', 'large'); break; } }
@@ -478,7 +478,9 @@ async function page(q) {
   ck('andSomeOfAPlateausSidesAreWalkableSlopes', v3.pass.flanks > 0 && v3.pass.flankWorlds > 0, v3.pass.flanks + ' slopes down a side, on ' + v3.pass.flankWorlds + ' of ' + v3.pass.nonChoked + ' worlds with no seat pass');
   ck('andNothingIsBuiltOnASlope', !!v3.pass.place && v3.pass.place.ok === false, JSON.stringify(v3.pass.place));
   ck('theHighGroundIsBarrenMostAtItsLip', v3.barren.low === 0 && v3.barren.lip > v3.barren.deep && v3.barren.deep > 0 && v3.barren.inFields !== false, JSON.stringify(v3.barren));
-  ck('andItsWoodsAndBushesAreThinned', v3.thin.worlds >= 4 && v3.thin.thinned < v3.thin.unthinned * 0.95 && v3.thin.seatSame, JSON.stringify(v3.thin));
+  // (the share is read where the thinning acts: the berry patches laid after it keep a world's food to the unit, so a
+  // bush it took from the high ground may be planted again there, build 287)
+  ck('andItsWoodsAndBushesAreThinned', v3.thin.worlds >= 4 && v3.thin.thinned < v3.thin.unthinned && v3.thin.felled > v3.thin.stood * 0.05 && v3.thin.seatSame, JSON.stringify(v3.thin));
   ck('theWashLiesUnderWhatStandsOnTheGround', !!v3.under && v3.under.layer.red === '255,0,0' && v3.under.layer.wash > 0 && v3.under.classic.red !== '255,0,0', JSON.stringify(v3.under));
   /* (build 278: measured as the edge's mean, the design port's scree wash at a mountain's foot steps one edge in
      301 to 12.8 and the next to 7.3; a pale square read 60 and more) */
@@ -768,7 +770,7 @@ async function page(q) {
   const gen = await p.evaluate(() => {
     const o = { plat: 0, dressed: 0, bare: 0, withCrag: 0, crags: 0, badFoot: [], badSeat: [], cut: [], kinds: {} };
     for (const size of ['medium', 'large', 'xlarge']) { CFG.W = CFG.H = CFG.SIZES[size];
-      for (let s = 0; s < 10; s++) {
+      for (let s = 0; s < 24; s++) {   // (one crag to about three worlds: thirty worlds was a thin look, build 287)
         const seed = 'terr-v9-' + size + s, g = MapGen.generate(seed, ['calm', 'moderate', 'hard'][s % 3]); if (!g.elev) continue;
         const W = CFG.W, H = CFG.H, t = g.terrain, e = g.elev, cs = g.crags || [], cm = new Set();
         o.crags += cs.length;
@@ -784,8 +786,8 @@ async function page(q) {
         // never cutting the ground in two: the walkable land joins up the same with the crags as without them
         const comps = (block) => { const lab = new Int32Array(W * H).fill(-1); let n = 0;
           const walk = i => { const v = t[i]; return !block.has(i) && v !== T.WATER && v !== T.MOAT && v !== T.MOUNTAIN && v !== T.CLIFF && v !== T.FOREST && v !== T.HILLS && v !== T.FERTILE; };
-          for (let i0 = 0; i0 < W * H; i0++) { if (lab[i0] >= 0 || !walk(i0) || !MapGen.onBoard(i0 % W, (i0 / W) | 0)) continue; n++; const st = [i0]; lab[i0] = n;
-            while (st.length) { const j = st.pop(), x = j % W, y = (j / W) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (!MapGen.onBoard(xx, yy)) continue; const k = yy * W + xx; if (lab[k] < 0 && walk(k)) { lab[k] = n; st.push(k); } } } }
+          for (let i0 = 0; i0 < W * H; i0++) { if (lab[i0] >= 0 || !walk(i0) || !MapGen.onBoard(i0 % W, (i0 / W) | 0)) continue; let size = 0; const st = [i0]; lab[i0] = 1;
+            while (st.length) { const j = st.pop(); size++; const x = j % W, y = (j / W) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (!MapGen.onBoard(xx, yy)) continue; const k = yy * W + xx; if (lab[k] < 0 && walk(k)) { lab[k] = 1; st.push(k); } } } if (size > 1) n++; }   // (one tile shut behind a bush is no half of the ground)
           return n; };
         const keepT = new Map(); for (const i of cm) { keepT.set(i, t[i]); t[i] = T.GRASS; }
         const without = comps(new Set()); for (const [i, v] of keepT) t[i] = v; const withC = comps(new Set());
@@ -823,7 +825,7 @@ async function page(q) {
   const geo = await p.evaluate(() => {
     const o = { crags: 0, wrong: [], crowd: [], byCh: {}, deps: 0 };
     for (const size of ['medium', 'large', 'xlarge']) { CFG.W = CFG.H = CFG.SIZES[size];
-      for (let s = 0; s < 16; s++) {
+      for (let s = 0; s < 90; s++) {   // (a wood is a clump: what a dry top holds is steady only over a few hundred worlds)
         const seed = 'terr-v10-' + size + s, g = MapGen.generate(seed, ['calm', 'moderate', 'hard'][s % 3]); if (!g.elev) continue;
         const W = CFG.W, H = CFG.H, t = g.terrain, e = g.elev, cs = g.crags || [], sk = new Uint8Array(W * H);
         for (const c of cs) for (let dy = 0; dy < c.h; dy++) for (let dx = 0; dx < c.w; dx++) sk[(c.y + dy) * W + c.x + dx] = 1;

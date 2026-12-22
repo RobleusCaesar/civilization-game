@@ -395,7 +395,7 @@ const out = await p.evaluate(() => {
       // and the aqueduct stands across water wherever it is seated
       const da = Relics.DEFS.aqueduct;
       let ok = 0, tried = 0, seated = 0;
-      for (let s2 = 0; s2 < 6; s2++) {
+      for (let s2 = 0; s2 < 12; s2++) {   // (four boards in ten hold a crossing: six was a thin look)
         G.newGame('rq-span' + s2, 'moderate', 'xlarge'); tried++;
         let at = null;
         for (const deep of [16, 10, 6, 2]) { at = Relics._site(da, mulberry32(5 + s2), deep, null); if (at) break; }

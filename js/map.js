@@ -248,7 +248,7 @@ const MapGen = {
        water; the reachability clamp below still guarantees every way
        through. */
     const rnd0 = rnd;
-    const massif = (cx, cy, area, elong, rnd_) => {
+    const massif = (cx, cy, area, elong, rnd_, off) => {
       const rnd = rnd_ || rnd0;
       const th = rnd() * Math.PI, ca = Math.cos(th), sa = Math.sin(th);
       const b0 = Math.max(2.2, Math.sqrt(area / (Math.PI * elong)));
@@ -271,7 +271,7 @@ const MapGen = {
           // rnd() per candidate tile keeps the rim ragged AND deterministic —
           // the iteration order is fixed, so the same seed rolls the same rim
           if (u * u + v * v + (rnd() - 0.5) * 0.45 > 1) continue;
-          if (nearStart(x, y) || t[id(x, y)] !== T.GRASS) continue;
+          if (nearStart(x, y) || t[id(x, y)] !== T.GRASS || (off && off(x, y))) continue;
           t[id(x, y)] = T.MOUNTAIN;
         }
       }
@@ -438,6 +438,9 @@ const MapGen = {
       const mr = mulberry32(hashSeed(String(seedStr) + '::peaks'));
       const rock = () => { let c = 0; for (let i = 0; i < W * H; i++) if (t[i] === T.MOUNTAIN) c++; return c; };
       const had = rock();
+      // the ground a start is promised its wood, stone and food on stays open: the new rock keeps off it
+      const SR = CFG.START_RESOURCE || { r: 14 }, room = landform === 'islands' ? SR.r + 1 : 9;
+      const seat = (x, y) => nearStart(x, y) || Math.hypot(x - player.x, y - player.y) < room || Math.hypot(x - ai.x, y - ai.y) < room;
       let want = Math.round(had * moreRock);
       if (!had && landform !== 'islands' && mr() < V.cragChance * moreRock / Math.max(0.01, 1 - V.cragChance))
         want = Math.round((V.cragArea[0] + mr() * V.cragArea[1]) * f / 2.6 + 8);
@@ -445,12 +448,12 @@ const MapGen = {
       if (want >= 16 && (!had || mr() < 0.6)) {
         for (let k = 0; k < 40; k++) {
           const x = (5 + mr() * (W - 10)) | 0, y = (5 + mr() * (H - 10)) | 0;
-          if (t[id(x, y)] !== T.GRASS || nearStart(x, y)) continue;
+          if (t[id(x, y)] !== T.GRASS || seat(x, y)) continue;
           let clear = true;
           for (let dy = -6; dy <= 6 && clear; dy++) for (let dx = -6; dx <= 6; dx++)
             if (MapGen.inB(x + dx, y + dy) && t[id(x + dx, y + dy)] === T.MOUNTAIN) { clear = false; break; }
           if (!clear) continue;
-          massif(x, y, want * 0.55, 1.2 + mr() * 0.6, mr);
+          massif(x, y, want * 0.55, 1.2 + mr() * 0.6, mr, seat);
           break;
         }
       }
@@ -458,7 +461,7 @@ const MapGen = {
       for (let left = aim - rock(); left > 0;) {
         const cand = [];
         for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
-          const i = id(x, y); if (t[i] !== T.GRASS || nearStart(x, y)) continue;
+          const i = id(x, y); if (t[i] !== T.GRASS || seat(x, y)) continue;
           let nb = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && t[id(x + dx, y + dy)] === T.MOUNTAIN) nb++;
           if (nb >= 3) cand.push([nb + mr() * 3, i]);
         }
@@ -1610,6 +1613,34 @@ const MapGen = {
           for (let i = prev.get(exit); i >= 0 && !inG.has(i); i = prev.get(i)) { t[i] = T.GRASS; resAmount[i] = 0; }
         }
       }
+      /* …AND NO CLEARING IS SHUT IN BY THE WOOD (build 287): where the forests
+         grew together round a patch of open ground, a few trees come down to
+         let it out — one world in thirty had such a pocket, now and then with
+         a camp of the wild people's sealed inside it, where no war party could
+         ever come at them. Four tiles or more, and only through the wood. */
+      const lab2 = new Int32Array(W * H).fill(-1), pocket = [];
+      for (let i = 0; i < W * H; i++) {
+        if (lab2[i] >= 0 || !WALK(t[i]) || t[i] === T.CLIFF || !MapGen.onBoard(i % W, (i / W) | 0)) continue;
+        const cq = [i]; lab2[i] = pocket.length;
+        for (let k = 0; k < cq.length; k++) for (const d of [1, -1, W, -W]) {
+          const j = cq[k] + d;
+          if (MapGen.onBoard(j % W, (j / W) | 0) && lab2[j] < 0 && WALK(t[j]) && t[j] !== T.CLIFF) { lab2[j] = pocket.length; cq.push(j); }
+        }
+        pocket.push(cq);
+      }
+      for (const cq of pocket) {
+        if (cq.length < 4 || cq.length >= 60) continue;
+        const from = new Map(cq.map(i => [i, -1])), bq = cq.slice(), own = lab2[cq[0]];
+        let out = -1;
+        for (let k = 0; k < bq.length && out < 0; k++) for (const d of [1, -1, W, -W]) {
+          const j = bq[k] + d;
+          if (!MapGen.onBoard(j % W, (j / W) | 0) || from.has(j) || (elev && elev[j] !== elev[bq[k]])) continue;
+          if (t[j] === T.FOREST) { from.set(j, bq[k]); bq.push(j); }
+          else if (lab2[j] >= 0 && lab2[j] !== own && pocket[lab2[j]].length >= 60) { from.set(j, bq[k]); out = j; break; }
+        }
+        if (out < 0) continue;
+        for (let i = from.get(out); i >= 0 && lab2[i] !== own; i = from.get(i)) { t[i] = T.GRASS; resAmount[i] = 0; }
+      }
     }
 
     /* THE WOODED BLUFF (js/tiers.js, Tiers.bluffs): on a terraced world a big
@@ -1746,7 +1777,7 @@ const MapGen = {
         if(t[j]===food) {
           seen[j]=2;found.push(j);
           if(d2(j,start)<=196)n++;
-        } else if(t[j]===T.GRASS||t[j]===T.RAMP||t[j]===T.PEBBLES){
+        } else if(!Path.blocksLand(t[j])){   // whatever feet can cross: a gold seam and an old ruin too
           seen[j]=1;queue.push(j);
         }
       }
@@ -1831,6 +1862,12 @@ const MapGen = {
         for(let j=-2;j<=2;j++)if(t[i-W+j]===T.MOUNTAIN || t[i-2*W+j]===T.MOUNTAIN)return false;
       }
       if(elev&&elev[from]!==elev[i])return false;
+      // Never the last open side of a stone or a tree: a bush there would
+      // shut it in, and a start can be left with no stone it can reach.
+      for(const o of cross){
+        const j=i+o;
+        if((t[j]===T.HILLS||t[j]===T.FOREST&&!tight) && !cross.some(p=>j+p!==i&&(t[j+p]===T.GRASS||t[j+p]===T.RAMP||t[j+p]===T.PEBBLES)))return false;
+      }
       let breaks=0,last=free(i+ring[7]);
       for(const o of ring){
         const j=i+o, open=free(j);
@@ -1934,6 +1971,17 @@ const MapGen = {
       }
       return false;
     }
+    // The last resort takes back a cell of the old field: it stood there
+    // before, so it can close no way that was ever open.
+    const wasFood=new Set(old);
+    function regrow(i,most=8) {
+      if(!wasFood.has(i)||t[i]!==T.GRASS)return false;
+      const patch=[i];
+      for(const v of patch)for(const o of ring)if(t[v+o]===food&&!patch.includes(v+o))patch.push(v+o);
+      if(patch.length<2||patch.length>most)return false;
+      state[i]=2;t[i]=food;sites[band(i)].push(i);
+      return true;
+    }
     for(const bunch of groups)if(bunch.length===1){
       const i=bunch[0],k=band(i);
       state[i]=3;t[i]=T.GRASS;
@@ -1941,7 +1989,10 @@ const MapGen = {
         // A narrow overlap between two island seats can run out of
         // paired sites. Keep its food there and replace the lost patch
         // separately for each start.
-        if(sites[k].length===1){state[i]=2;t[i]=food;continue;}
+        if(sites[k].length===1){state[i]=2;t[i]=food;
+          const bud=ring.map(o=>i+o).find(n=>totals[band(n)]&&safe(n,i,false,true));
+          if(bud!==undefined){state[bud]=2;t[bud]=food;sites[band(bud)].push(bud);}else ring.some(o=>regrow(i+o));
+          continue;}
         if(k&1)present[0]--;
         if(k&2)present[1]--;
       }
@@ -1963,10 +2014,11 @@ const MapGen = {
 
     for(let j=0;j<2;j++){
       const s=j?ai:player, k=totals[1<<j]?1<<j:3;
-      for(let tries=0;tries<required[j];tries++){
+      for(let tries=0;tries<required[j]+3;tries++){
         const {seen,n}=approaches(s);
         if(n>=required[j])break;
-        if(!tuck(s.x+W*s.y,k,cross,seen) && !extend(k,seen) &&
+        if(!old.some(i=>d2(i,s)<=196 && cross.some(o=>seen[i+o]===1) && regrow(i)) &&
+           !tuck(s.x+W*s.y,k,cross,seen) && !extend(k,seen) &&
            !tuck(s.x+W*s.y,k,cross,seen,true) && !extend(k,seen,true))break;
       }
     }

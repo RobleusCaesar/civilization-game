@@ -26,7 +26,8 @@ function survey(t, stock, p, a) {
         visited.add(i+off);group.push(i+off);
       }
     }
-    sizes.push(group.length);
+    // a single bush walled in by water, rock or wood has nowhere to pair up: it may stay alone
+    if(group.length>1 || [-1,1,-w,w].some(o=>t[start+o]===T.GRASS))sizes.push(group.length);
     near.forEach((yes,k)=>{if(yes)counts[k]++;});
   }
   function gatherable(start) {
@@ -37,7 +38,7 @@ function survey(t, stock, p, a) {
       if(x<=0||x>=w-1||y<=0||y>=CFG.H-1||seen.has(v))continue;
       seen.add(v);
       if(t[v]===T.FERTILE && Math.hypot(x-start.x,y-start.y)<=14)n++;
-      if([T.GRASS,T.RAMP,T.PEBBLES].includes(t[v]))q.push(v);
+      if(![T.WATER,T.MOUNTAIN,T.FOREST,T.HILLS,T.FERTILE,T.CLIFF].includes(t[v]))q.push(v);
     }
     return n;
   }

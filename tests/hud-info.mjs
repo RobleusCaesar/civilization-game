@@ -576,7 +576,17 @@ const runs = [];
 for (const kind of ['hands', 'homestead', 'festival', 'none']) {
   runs.push(await p.evaluate(async ([kind, days]) => {
     __h.seed(4242);
-    const tc = __h.fresh('hud-sim-' + kind, 'calm');
+    // (a world with stone enough by the hall for the whole run: where the third
+    // tile stood 27 tiles off, two of the twenty days were the walk to it and the
+    // note's rate was read against the road — build 287 re-dealt every world)
+    let tc = null;
+    for (let k = 0; k < 12; k++) {
+      tc = __h.fresh('hud-sim-' + kind + (k || ''), 'calm');
+      let n = 0;
+      for (let y = 1; y < CFG.H - 1; y++) for (let x = 1; x < CFG.W - 1; x++)
+        if (S.map.terrain[MapGen.idx(x, y)] === T.HILLS && Math.hypot(x - tc.x, y - tc.y) <= 10) n++;
+      if (n >= 6) break;
+    }
     while (__h.vills().length < 5) Units.spawn('villager', 'P', tc.x + 2, tc.y + 2);
     const taken = new Set(), kindOf = {}, idleAt = {};
     const plan = kind === 'none' ? [T.FOREST, T.FOREST, T.HILLS, T.FOREST, T.HILLS]

@@ -507,7 +507,10 @@ const gl = await p.evaluate(() => {
       if (t[i0] !== T.GRASS || fN(i0) < 6 || comp[i0] >= 0) continue;
       out.glades++;
       const q = [i0]; comp[i0] = id; let open = false;
-      for (let k2 = 0; k2 < q.length && !open; k2++) {
+      // (the whole patch is walked, never only as far as the first open cell:
+      // stopped there, the rest of the same patch was met again later behind its
+      // own labels and read as a clearing shut in — build 287)
+      for (let k2 = 0; k2 < q.length; k2++) {
         if (fN(q[k2]) <= 3) open = true;
         const qx = q[k2] % W, qy = (q[k2] / W) | 0;
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
