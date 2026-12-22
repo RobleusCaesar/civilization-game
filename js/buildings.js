@@ -312,19 +312,6 @@ const Bld = {
   },
   lv(b) { return CFG.BUILDINGS[b.key].levels[b.level - 1]; },
   // the share of the Wonder's days a mode asks (the first game's is shorter; both tribes)
-  /* THE WORK IS SHARED (operator, build 281: "shared-work wording"). A site's
-     days are one builder's days, and every builder on it works them down
-     (Units.update's build branch), so ten raise the 45-day Wonder in under
-     five. The words that say so all ask here: the hands on a site, and the
-     days its work takes `n` of them (the hands on it now, one at the least). */
-  buildersOn(b) {
-    let n = 0;
-    for (const u of S.units) if (u.owner === b.owner && u.task && u.task.type === 'build' && u.task.id === b.id) n++;
-    return n;
-  },
-  // the days a site has left to run: the Wonder's by its hands, any other's as one builder's work
-  siteLeft(b) { return b.key === 'wonder' ? this.sharedDays(b) : b.construction / Units.buildRate(b); },
-  sharedDays(b, n) { return b.construction / Units.buildRate(b) / Math.max(1, n == null ? this.buildersOn(b) : n); },
   wonderTimeMult() { const m = (CFG.MODES[S && S.mode] || {}).wonderTime; return m > 0 ? m : 1; },
   get(id) { return S.buildings.find(b => b.id === id); },
   /* ---- footprints: b.x/b.y is the top-left tile; most buildings are 1×1,
@@ -1333,9 +1320,6 @@ const Bld = {
       // a WONDER'S FOUNDATION played before the ground was broken waits for
       // this moment (js/deckfx-growth.js): the site starts with its stones laid
       if (owner === 'P' && window.Deck && Deck.onWonderLaid) Deck.onWonderLaid(b);
-      // …and the 45 days are said as what they are, at the moment it matters
-      if (owner === 'P' && b.construction > 0)
-        G.log(`Your Wonder is begun. Builders share its ${Math.ceil(this.sharedDays(b, 1))} days of work: ten finish it in about ${Math.ceil(this.sharedDays(b, 10))}.`, 'note');
     }
     this._block = null;
     // fresh construction clears old stumps/rubble — only the new building shows
@@ -1632,18 +1616,6 @@ const Bld = {
       !(o.construction > 0) && o.level >= lv).length;
   },
 
-  /* WHAT THE NEXT STOREY COSTS, the one answer (the check, the payment and
-     every price shown ask it): the level's own price, but where the mode
-     prices the PLAYER's hall itself (CFG.MODES.calm.hallCost). The rival's hall
-     is always the table's. */
-  upgradeCost(b) {
-    const next = (this.def(b.key).levels || [])[b.level];
-    if (b.key === 'tc' && b.owner === 'P') {
-      const h = (CFG.MODES[S && S.mode] || {}).hallCost;
-      if (next && h && h[b.level + 1]) return h[b.level + 1];
-    }
-    return next && next.cost;
-  },
   canUpgrade(b) {
     const d = this.def(b.key);
     if (b.key === 'wall' || b.key === 'gate')
@@ -1664,9 +1636,8 @@ const Bld = {
         `(have ${this.tcSupport(b)})` };
     }
     const res = b.owner === 'P' ? S.res : S.ai.res;
-    const cost = this.upgradeCost(b);
-    if (!this.canAfford(cost, res)) return { ok: false, why: 'Not enough resources', short: this.shortfall(cost, res), cost };
-    return { ok: true, cost };
+    if (!this.canAfford(next.cost, res)) return { ok: false, why: 'Not enough resources', short: this.shortfall(next.cost, res), cost: next.cost };
+    return { ok: true, cost: next.cost };
   },
 
   // upgrade time for a building going from its current level to the next. Resource
@@ -1683,10 +1654,7 @@ const Bld = {
     if (!c.ok) return false;
     if (!this.aiAct(b.owner)) return false;
     const d = this.def(b.key);
-    this.pay(c.cost, b.owner === 'P' ? S.res : S.ai.res);
-    // what this storey was paid for, so calling it off pays back exactly that
-    // (one ordered before a price moved, in an older save, was the table's)
-    if (b.owner === 'P') b.upgPaid = c.cost;
+    this.pay(d.levels[b.level].cost, b.owner === 'P' ? S.res : S.ai.res);
     b.upgrading = this.upgradeTime(b);
     b.upgTotal = b.upgrading;   // remembered so the progress bar knows the full span
     /* THE NEXT STOREY'S PEOPLE ARE FETCHED WHILE IT RISES (build 207): a hall
@@ -1756,7 +1724,7 @@ const Bld = {
      (a card's gift is not the town's feat) and says nothing per building:
      the card says it once, itself, and its own light shows each one rising. */
   finishUpgrade(b, byCard) {
-    b.upgrading = 0; delete b.upgPaid;
+    b.upgrading = 0;
     b.level++;
     this.resumeCrew(b);
     if (b.owner === 'P' && S.stats && !byCard) S.stats.upgrades = (S.stats.upgrades || 0) + 1;
@@ -2885,7 +2853,7 @@ const Bld = {
     if (!kind) return {};
     const d = this.def(b.key);
     const cost = kind === 'upgrade'
-      ? (b.upgPaid || (d.levels[b.level] || {}).cost || {})
+      ? ((d.levels[b.level] || {}).cost || {})
       // what this site was PAID for — `{}` for a free one, and the list price
       // only for a building raised before the field existed (an older save)
       : (b.paid || (!('paid' in b) && d.levels[Math.max(0, b.level - 1)].cost) || {});
@@ -2911,7 +2879,7 @@ const Bld = {
     for (const k in refund) S.res[k] = (S.res[k] || 0) + refund[k];
     const name = this.def(b.key).name, back = this.costStr(refund);
     if (kind === 'upgrade') {
-      b.upgrading = 0; b.upgTotal = 0; delete b.upgPaid;
+      b.upgrading = 0; b.upgTotal = 0;
       this.resumeCrew(b);
       this.releaseBuilders(b);
       G.log(`${name} upgrade called off — ${back} back, still Lv ${b.level}`);

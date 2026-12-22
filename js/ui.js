@@ -436,8 +436,7 @@ const UI = {
     const own = S && S.buildings && S.buildings.find(b => b.owner === 'P' && b.key === 'wonder');
     // (the days at the pace the works really go — the Age of Marble's double
     // speed and any running card's quicker hands, Units.buildRate)
-    // …and by the hands on them, who share the work (Bld.sharedDays)
-    if (own) return own.construction > 0 ? 'Rising — ' + Math.ceil(Bld.sharedDays(own)) + ' days' : 'Raised';
+    if (own) return own.construction > 0 ? 'Rising — ' + Math.ceil(own.construction / Units.buildRate(own)) + ' days' : 'Raised';
     const f = this.wonderSavedFrac();
     return f >= 1 ? 'Ready to raise' : Math.floor(f * 100) + '% saved';
   },
@@ -3706,16 +3705,6 @@ const UI = {
     const posts = Units.hornPosts('P');
     return posts ? posts + ' to their posts' : S.garrison.length + ' sheltered — send them out';
   },
-  /* THE WONDER'S WORK IS SHARED, SAID ON ITS PANEL (Bld.sharedDays): what the
-     hands on it make of the days, or what ten would where one is at it or none
-     (Send builder goes with the first, so the way to add one is said). Every
-     other work is a few days at most and says its days alone. */
-  shareWord(b) {
-    if (b.key !== 'wonder' || b.owner !== 'P') return '';
-    const n = Bld.buildersOn(b), days = k => { const v = Math.ceil(Bld.sharedDays(b, k)); return v + (v === 1 ? ' day' : ' days'); };
-    if (n > 1) return `, shared by ${n} builders: about ${days(n)}`;
-    return `. Builders share it: ten finish it in ${days(10)}` + (n ? '. Tap a villager, then the site, to add one' : '');
-  },
   // works nobody is on: waiting in the builder queue, or for a tap (Bld.queued)
   waitWord(b) { return Bld.hasWorker(b) ? '' : Bld.queued(b) ? ' (queued for a builder)' : ' (awaiting builder)'; },
   panelSig() {
@@ -4163,9 +4152,9 @@ const UI = {
   },
   // which goods an upgrade is still short of — the red price follows the stores
   upgradeShortSig(b) {
-    const cost = Bld.def(b.key) && Bld.upgradeCost(b);
-    if (!cost || b.level >= 3) return '-';
-    return Object.keys(cost).filter(k => (S.res[k] || 0) < cost[k]).join('');
+    const d = Bld.def(b.key), nx = d && d.levels && d.levels[b.level];
+    if (!nx || !nx.cost || b.level >= 3) return '-';
+    return Object.keys(nx.cost).filter(k => (S.res[k] || 0) < nx.cost[k]).join('');
   },
   /* ONE WAY TO SAY HOW LONG WORKS HAVE LEFT (build 254): the builder's work
      line rounded up to a tenth while the call-off button beside it rounded up
@@ -4189,7 +4178,7 @@ const UI = {
     return this.worksButton({
       act: 'cancelbuild', attr: ` data-bid="${b.id}"`, armed: this.confirmCancel === b.id,
       label: up ? `Cancel Lv ${b.level + 1}` : 'Cancel build',
-      left: this.daysLeft(up ? b.upgrading / rate : Bld.siteLeft(b)),
+      left: this.daysLeft((up ? b.upgrading : b.construction) / rate),
       // a site carries no total of its own (its build time is the level's),
       // so the bar is the upgrade's alone
       frac: up ? 1 - b.upgrading / (b.upgTotal || b.upgrading) : null,
@@ -4306,7 +4295,7 @@ const UI = {
       if (!wb) return;
       const up = wb.upgrading > 0, n = up ? wb.upgrading : wb.construction;
       const left = btn.querySelector('.cwLeft'), bar = btn.querySelector('.cwBar');
-      if (left && n > 0) left.textContent = this.daysLeft(up ? n / Units.buildRate(wb) : Bld.siteLeft(wb)) + 'd';
+      if (left && n > 0) left.textContent = this.daysLeft(n / Units.buildRate(wb)) + 'd';
       if (bar && up) bar.style.width = Math.round(Math.max(0, Math.min(1, 1 - wb.upgrading / (wb.upgTotal || wb.upgrading))) * 100) + '%';
     });
     if (this.sel.type === 'bld') {
@@ -4355,7 +4344,7 @@ const UI = {
       let sub = `HP ${Math.ceil(b.hp)}/${b.maxhp}`;
       // days at the pace the works really go (a running card's quicker hands — Units.buildRate)
       if (b.construction > 0)
-        sub += ` — ${this.daysLeft(b.construction / Units.buildRate(b))}d of work left${this.waitWord(b)}${this.shareWord(b)}`;
+        sub += ` — ${this.daysLeft(b.construction / Units.buildRate(b))}d of work left${this.waitWord(b)}`;
       else if (b.upgrading > 0)
         sub += ` — upgrading ${this.daysLeft(b.upgrading / Units.buildRate(b))}d left${this.waitWord(b)}`;
       else if (b.hp < b.maxhp && Bld.hasWorker(b)) sub += ' — under repair';
@@ -4534,7 +4523,7 @@ const UI = {
         if (works === 'upgrade') html += worksRow();
         else if (b.level < 3 && !b.construction && d.levels[b.level] && b.key !== 'wall' && b.key !== 'gate') {
           const up = Bld.canUpgrade(b);
-          const cost = Bld.upgradeCost(b);
+          const cost = d.levels[b.level].cost;
           // half a row, first in the grid: the barracks reads Upgrade |
           // Defender, then Axeman | Champion (TWO TO A ROW, index.html)
           html += `<button class="abtn ${up.ok ? '' : 'cant'}" data-act="upgrade">⬆ Upgrade to Lv ${b.level + 1}<small>${this.upgradePrice(up, cost)}</small></button>`;
@@ -5207,7 +5196,7 @@ const UI = {
         } else if (wb.level >= 3) {
           html += `<button class="abtn cant" disabled>⭐ ${rn} — Max level</button>`;
         } else {
-          const up = Bld.canUpgrade(wb), cost = Bld.upgradeCost(wb);
+          const up = Bld.canUpgrade(wb), cost = CFG.BUILDINGS[wb.key].levels[wb.level].cost;
           html += `<button class="abtn ${up.ok ? '' : 'cant'}" data-act="upres">⬆ Upgrade ${rn} to Lv ${wb.level + 1}` +
             `<small>${this.upgradePrice(up, cost)}</small></button>`;
         }

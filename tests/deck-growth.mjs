@@ -879,10 +879,7 @@ await p.evaluate(() => {
     out.modPlay = Deck.play('age_of_marble'); out.modKept = Deck.count('age_of_marble') === n0;
     // Calm, before the ground is broken
     __g.fresh('growth-marble', 'calm'); const { P } = __g.flat();
-    // the price a Calm player pays before the card: the table's, by Calm's own
-    // shares (CFG.MODES.calm.wonderCost, build 281) — the card's quarter comes off THAT
-    const calms = {}; for (const k in LIST) calms[k] = Math.round(LIST[k] * CFG.MODES.calm.wonderCost[k]);
-    const list = Cards.buildCost('P', 'wonder', calms);
+    const list = Cards.buildCost('P', 'wonder', LIST);
     out.listBefore = JSON.stringify(Bld.effCost('P', 'wonder')) === JSON.stringify(list);
     const rivalBefore = JSON.stringify(Bld.effCost('A', 'wonder'));
     const rng = __g.rng();

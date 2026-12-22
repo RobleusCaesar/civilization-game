@@ -1647,7 +1647,7 @@ Object.assign(Deck.FX, {
       // lands (show.held → R.wornSprite) — render data, never in S
       const tcFrom = tc.level, wallFrom = S.wallLevel || 1, from = new Map(pl.items.map(it => [it.b.id, it.b.level]));
       // the hall: an upgrade under way is this same rise — its price comes back
-      if (tc.upgrading > 0) { refund(Bld.cancelRefund(tc)); tc.upgrading = 0; tc.upgTotal = 0; delete tc.upgPaid; resolved++; }
+      if (tc.upgrading > 0) { refund(Bld.cancelRefund(tc)); tc.upgrading = 0; tc.upgTotal = 0; resolved++; }
       if (pl.rise) Bld.finishUpgrade(tc, true);
       // the walls and gates, through the village-wide tier (a save from before
       // the masons kept their bill pays back the honest price of the works)
@@ -1657,7 +1657,7 @@ Object.assign(Deck.FX, {
       const items = [];
       for (const it of pl.items) {
         const b = it.b;
-        if (b.upgrading > 0) { refund(Bld.cancelRefund(b)); b.upgrading = 0; b.upgTotal = 0; delete b.upgPaid; resolved++; }
+        if (b.upgrading > 0) { refund(Bld.cancelRefund(b)); b.upgrading = 0; b.upgTotal = 0; resolved++; }
         while (b.level < it.to) Bld.finishUpgrade(b, true);
         raised++;
       }

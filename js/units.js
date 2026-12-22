@@ -553,7 +553,7 @@ const Units = {
       const near = Math.hypot(Bld.cx(b) - u.x, Bld.cy(b) - u.y) <= 1.55 + Bld.reach(b);
       if (!near) return { icon: '🚶', what: 'Walking to the ' + nm, rate: null, working: false };
       // the days left at the pace the works are really going (a card's quicker hands included)
-      if (b.construction > 0) return { icon: '🔨', what: 'Raising the ' + nm, rate: null, working: true, left: Bld.siteLeft(b) };
+      if (b.construction > 0) return { icon: '🔨', what: 'Raising the ' + nm, rate: null, working: true, left: b.construction / this.buildRate(b) };
       if (b.upgrading > 0) return { icon: '🔨', what: 'Upgrading the ' + nm, rate: null, working: true, left: b.upgrading / this.buildRate(b) };
       return { icon: '🔧', what: 'Mending the ' + nm, rate: null, working: true,
         pct: Math.round(b.hp / b.maxhp * 100) };

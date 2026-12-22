@@ -270,37 +270,6 @@ const out = await p.evaluate(() => {
     ck('theHiringPurseIsTheModesOwn', got.join() === '15,15,30', 'put by on one day with food to spare: calm ' + got[0] + ', moderate ' + got[1] + ', hard ' + got[2]);
   }
 
-  // ---- 10. A SHORTER CALM: TWO PRICES, THE PLAYER'S AND CALM'S ALONE ----
-  /* The operator (2026-12-22): "Calm pacing: build #1 (cheaper Wonder), #3
-     (shared-work wording) and #4 (cheaper first hall upgrade) … Hold #2 (+20%
-     output) … Calm only; Moderate and Hard untouched." Read through the doors
-     that check, charge, show and pay back, in each mode and for each tribe. */
-  {
-    const M = CFG.MODES, str = c => ['food', 'wood', 'stone', 'gold'].map(k => (c && c[k]) || 0).join('/');
-    const T2 = CFG.BUILDINGS.tc.levels[1].cost, T3 = CFG.BUILDINGS.tc.levels[2].cost, W0 = CFG.BUILDINGS.wonder.levels[0].cost;
-    const read = mode => { fresh('calm-pace', mode); const p = Bld.tcOf('P'), a = Bld.tcOf('A'); const two = str(Bld.upgradeCost(p)), rival = str(Bld.upgradeCost(a)); p.level = 2; const three = str(Bld.upgradeCost(p)); p.level = 1; return { two, three, rival, wonder: str(Bld.effCost('P', 'wonder')), rivalWonder: str(Bld.effCost('A', 'wonder')) }; };
-    const c = read('calm'), m = read('moderate'), h = read('hard');
-    ck('calmsSecondStoreyIsCheaper', c.two === '0/200/120/30' && str(T2) === '0/300/225/45', c.two + ' for the table\'s ' + str(T2));
-    ck('andItsThirdIsTheTables', c.three === str(T3), c.three);
-    ck('andItsWonderCosts3600', c.wonder === '3600/3600/2800/1050' && str(W0) === '6000/6000/4000/1500', c.wonder + ' for the table\'s ' + str(W0));
-    ck('theRivalPaysWhatItPaid', c.rival === str(T2) && c.rivalWonder === '0/1800/420/450' && c.rivalWonder === m.rivalWonder, 'hall ' + c.rival + ', wonder ' + c.rivalWonder);
-    ck('moderateAndHardAreUntouched', [m, h].every(r => r.two === str(T2) && r.three === str(T3) && r.wonder === str(W0)), 'moderate ' + JSON.stringify(m) + ', hard ' + JSON.stringify(h));
-    ck('andTheOutputIsHeld', M.calm.gather === 1 && M.calm.output === 1, 'gather ' + M.calm.gather + ', output ' + M.calm.output);
-    ck('theJourneyKeepsItsOwnPrices', ['prologue_1', 'prologue_2', 'prologue_3'].every(k => !M[k].hallCost && !M[k].wonderCost), '');
-    // checked, charged and paid back at that price
-    fresh('calm-pay', 'calm');
-    const t = Bld.tcOf('P'); let n = 0;
-    for (let r = 3; r < 12 && n < 3; r++) for (let dy = -r; dy <= r && n < 3; dy++) for (let dx = -r; dx <= r && n < 3; dx++) if (Bld.canPlace('P', 'house', t.x + dx, t.y + dy, { noCost: true }).ok && Bld.place('P', 'house', t.x + dx, t.y + dy, { free: true, instant: true })) n++;
-    S.res = { food: 0, wood: 199, stone: 120, gold: 30 };
-    const short = Bld.canUpgrade(t); S.res.wood = 200; const can = Bld.canUpgrade(t).ok, went = Bld.upgrade(t), left = str(S.res);
-    ck('itIsCheckedAndChargedAtThatPrice', n === 3 && !short.ok && /1 wood/.test(short.short || '') && can && went && left === '0/0/0/0', 'one wood short: ' + short.short + '; paid, left ' + left);
-    const saved = JSON.parse(JSON.stringify(t)), back = str(Bld.cancelRefund(t));
-    delete t.upgPaid; const old = str(Bld.cancelRefund(t)); t.upgPaid = saved.upgPaid;
-    Bld.cancelBuild(t);
-    ck('andCallingItOffPaysThatBack', back === '0/200/120/30' && str(S.res) === back && !('upgPaid' in t), 'back ' + str(S.res));
-    ck('andOneOrderedBeforePaysBackWhatItCost', old === str(T2), 'a save that ordered at the old price gets ' + old);
-  }
-
   return { res, fails };
 });
 
