@@ -14,6 +14,14 @@
      node tools/winrate.mjs --ov "CFG.MODES.hard.aiOutput=1.25"   # try a dial, no file edited
      node tools/winrate.mjs --root ../other-checkout          # another build, same seeds
      node tools/winrate.mjs --tiers 0                         # flat worlds, without the terraces
+     node tools/winrate.mjs --mode calm --size large --days 330 --bot wonder   # the Wonder road
+
+   CALM'S PACE has two players of its own, both on the peaceful road: --bot
+   wonder is the competent player saving for the Wonder (--crew N the hands it
+   puts on the works, 5), --bot plain the page harness's 'wonder' style, a
+   slow town that never raises its hall past level 2. They print the median day
+   of the win, of the hall's storeys and of the day the ground was broken; they
+   never say who wins, since nothing on Calm comes for a town at peace.
 
    THE WORLDS ARE THE PLAYERS': an automated browser founds flat worlds unless
    it asks (js/tiers.js), so this one asks for the terraces the live game has.
@@ -29,7 +37,7 @@ let pw;
 try { pw = (await import('playwright')).default; }
 catch { pw = (await import('/opt/node22/lib/node_modules/playwright/index.js')).default; }
 
-const o = { mode: 'hard', size: 'medium', days: 220, n: 3, base: 2000, lanes: 3, cards: '', ov: '', tiers: 1, root: join(HERE, '..'), out: '', step: 0.05,
+const o = { mode: 'hard', size: 'medium', days: 220, n: 3, base: 2000, lanes: 3, cards: '', ov: '', tiers: 1, bot: 'competent', crew: 5, root: join(HERE, '..'), out: '', step: 0.05,
   worlds: 'valley:classic,lakeland:classic,highlands:classic,islands:classic' };
 const av = process.argv.slice(2);
 for (let i = 0; i < av.length; i++) {
@@ -65,17 +73,17 @@ await Promise.all(new Array(Math.min(o.lanes, jobs.length)).fill(0).map(async ()
       const j = jobs[next++], { ctx, page } = await openPage(br);
       try {
         if (o.ov) await page.evaluate(src => { (0, eval)(src); }, o.ov);
-        await page.evaluate(cfg => AIH.start(cfg), { seed: j.seed, mode: o.mode, size: o.size, style: 'passive', step: o.step, rngSeed: 777 });
-        await page.evaluate(cards => {   // the bot thinks every fortieth step of the sim
-          AIH.bot = AIH.makeCompetent({ cards: cards || null });
+        await page.evaluate(cfg => AIH.start(cfg), { seed: j.seed, mode: o.mode, size: o.size, style: o.bot === 'plain' ? 'wonder' : 'passive', step: o.step, rngSeed: 777 });
+        if (o.bot !== 'plain') await page.evaluate(({ cards, road, crew }) => {   // the bot thinks every fortieth step of the sim
+          AIH.bot = AIH.makeCompetent({ cards: cards || null, road, crew });
           let n = 0; const step = G.simStep;
           G.simStep = function () { const r = step.apply(this, arguments); if (++n % 40 === 0 && !S.over) AIH.bot.tick(); return r; };
-        }, o.cards);
+        }, { cards: o.cards, road: o.bot === 'wonder' ? 'wonder' : 'war', crew: o.crew });
         for (let day = 1; day < o.days + 1;) { const r = await page.evaluate(d => AIH.advance(d), Math.min(10, o.days + 1 - day)); day = r.day; if (r.over) break; }
         const fin = await page.evaluate(() => { const M = AIH.finish(); return { outcome: M.outcome, player: M.player, persona: M.rival && M.rival.persona, series: M.growth.series }; });
         const s = fin.outcome.state, noRoad = s === 'running' && !!fin.player.noRoad;
         runs.push(Object.assign({ job: j, noRoad }, fin));
-        console.log(' ', j.world.padEnd(20), String(j.seed).padEnd(8), String(fin.persona || '').padEnd(12), noRoad ? 'left out: no road by land' : (s === 'player_win' ? 'won ' : s === 'rival_win' ? 'lost' : 'open') + ' day ' + fin.outcome.day);
+        console.log(' ', j.world.padEnd(20), String(j.seed).padEnd(8), String(fin.persona || '').padEnd(12), noRoad ? 'left out: no road by land' : (s === 'player_win' ? 'won ' : s === 'rival_win' ? 'lost' : 'open') + ' day ' + fin.outcome.day + (o.bot !== 'competent' ? `  hall 2 day ${fin.player.hallL2 || '—'}, hall 3 day ${fin.player.hallL3 || '—'}, ground broken day ${fin.player.wonderLaid || '—'}` : ''));
       } catch (e) { console.log(' ', j.world, j.seed, 'FAILED', String(e && e.message || e).slice(0, 200)); process.exitCode = 1; }
       finally { await ctx.close().catch(() => {}); }
     }
@@ -84,4 +92,5 @@ await Promise.all(new Array(Math.min(o.lanes, jobs.length)).fill(0).map(async ()
 const ok = runs.filter(r => !r.noRoad), days = s => ok.filter(r => r.outcome.state === s).map(r => r.outcome.day).sort((a, b) => a - b);
 const med = a => (a.length ? (a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2 : '—'), W = days('player_win'), L = days('rival_win');
 console.log(`WON ${W.length} of ${ok.length} (${Math.round(100 * W.length / (ok.length || 1))}%), median day ${med(W)} · lost ${L.length}, median day ${med(L)} · still open ${ok.length - W.length - L.length}`);
+if (o.bot !== 'competent') { const at = (k, l) => { const v = ok.map(r => r.player[k]).filter(d => d > 0).sort((a, b) => a - b); return `${l}: median day ${med(v)} (${v.length} of ${ok.length})`; }; console.log([at('hallL2', 'hall level 2'), at('hallL3', 'hall level 3'), at('wonderLaid', 'ground broken')].join(' · ')); }
 if (o.out) writeFileSync(resolve(o.out), JSON.stringify({ options: o, runs }));
