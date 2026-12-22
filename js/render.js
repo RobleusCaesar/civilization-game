@@ -741,7 +741,7 @@ const R = {
 
   init() {
     this.cv = document.getElementById('c');
-    this.g = this.cv.getContext('2d');
+    this.g = this.cv.getContext('2d', window.Pictures && Pictures.GPU);
     this.mini = document.getElementById('mini');
     this.mg = this.mini.getContext('2d');
     /* THE VIEW'S FRAME RIDES ITS OWN LAYER (build 211, R.drawMiniView): a
@@ -6927,7 +6927,7 @@ const R = {
       if (!this.terrainCache) this.terrainCache = document.createElement('canvas');
       if (window.NearLand) NearLand.reset();
       this.terrainCache.width = px; this.terrainCache.height = px;
-      g = this.terrainCache.getContext('2d');
+      g = this.terrainCache.getContext('2d'); this._tcBase = ++this._tcV; this._tcAt = null;
       g.imageSmoothingEnabled = false;
       // the art revision this bake composes with (Assets._onIdle reads it)
       this._bakedArtRev = (window.Assets && Assets.artRev) || 0;
@@ -7250,7 +7250,7 @@ const R = {
       const now = isTail ? grew : this.splitGrow(grew);
       if (now) list = list.concat(now);
     }
-    const g = this.terrainCache.getContext('2d');
+    const g = this.terrainCache.getContext('2d'); this._tcV++;
     const terr = S.map.seenTerrain || S.map.terrain;
     this.hillHeight();                       // re-key the hill field ONCE for this repaint
     /* THE GROUND RESET REACHES groundRing() TILES, THE DECAL RESTAMP ONE
@@ -7289,6 +7289,7 @@ const R = {
     // the ground pass is clipped to its own tiles too: a painter that strays a
     // pixel past its box is covered by its neighbour in the bake's full sweep,
     // but an incremental repaint has no later neighbour coming to cover it
+    this.tcStamp(groundL);
     this.clipTiles(g, groundL, () => {
       for (const k of groundL) this.drawTile(g, k % W, (k / W) | 0);
     });
@@ -7352,7 +7353,7 @@ const R = {
       this.drawTilesAt(now, true);     // the change is already consumed above
       return;
     }
-    const g = this.terrainCache.getContext('2d');
+    const g = this.terrainCache.getContext('2d'); this._tcV++;
     const terr = S.map.seenTerrain || S.map.terrain;
     this.hillHeight();                       // re-key the hill field ONCE for this repaint
     // ground reset groundRing(), decals one ring further, everything clipped
@@ -7363,6 +7364,7 @@ const R = {
     const inner5 = [];
     for (let oy = -GR - GN; oy <= GR; oy++) for (let ox = -GR; ox <= GR; ox++)
       if (MapGen.inB(x + ox, y + oy)) inner5.push((y + oy) * CFG.W + (x + ox));
+    this.tcStamp(inner5);
     this.clipTiles(g, inner5, () => {
       for (const k of inner5) this.drawTile(g, k % CFG.W, (k / CFG.W) | 0);
     });
@@ -7377,7 +7379,8 @@ const R = {
        (the day-108 lakeland report; see drawTilesAt). Reset once, composite
        once: the shore blit covers the same ground and nothing outside it. */
     this.clipBoard(g, () => {
-      this.clipTiles(g, inner5, () => {         // …only the ground this call erased
+      this.tcStamp(inner5);
+    this.clipTiles(g, inner5, () => {         // …only the ground this call erased
         for (let oy = -DR - GN; oy <= DR; oy++) for (let ox = -DR; ox <= DR; ox++) {
           const nx = x + ox, ny = y + oy;
           if (MapGen.inB(nx, ny)) this.grassCover(g, nx, ny, terr);
@@ -7435,7 +7438,7 @@ const R = {
   },
 
   drawTileOnly(x, y) {
-    if (this.terrainCache) this.drawTile(this.terrainCache.getContext('2d'), x, y);
+    if (this.terrainCache) { this._tcV++; this.tcStamp([y * CFG.W + x]); this.drawTile(this.terrainCache.getContext('2d'), x, y); }
   },
 
   /* A WORLD BEING ASSEMBLED IS NOT A WORLD BEING LOOKED AT.
@@ -7470,8 +7473,13 @@ const R = {
      is wrapped because a tainted canvas throws rather than answering. The
      revive drops the keys of every layer that went with it, or blitShore would
      happily composite a shore layer whose pixels are gone and the coast would
-     be missing instead. */
-  CACHE_WATCH_MS: 1000,
+     be missing instead.
+     TWELVE SECONDS, NOT ONE (build 288, tests/gpu-canvas.mjs): on a real device
+     the cache lives on the graphics chip, and reading one pixel of it stops the
+     page until the chip has drawn everything it was given — a 20-120 ms hitch
+     every second of every game, for an accident that happens in the background
+     (coming back to the tab asks at once, cacheReturned). */
+  CACHE_WATCH_MS: 12000,
   _cacheCheckAt: 0,
   /* 'ok' | 'lost' | 'unknown'. THE THIRD ANSWER IS THE IMPORTANT ONE: drawing
      a PNG into a canvas TAINTS it when the art is not same-origin (every
@@ -7678,16 +7686,19 @@ const R = {
 
   redrawFog() {
     const g = this.fogG;
-    g.clearRect(0, 0, CFG.W, CFG.H);
-    for (let y = 0; y < CFG.H; y++) for (let x = 0; x < CFG.W; x++) {
-      const i = MapGen.idx(x, y);
-      if (!S.map.explored[i]) {
-        g.fillStyle = '#0d0b08';               // never seen: black
-        g.fillRect(x, y, 1, 1);
-      } else if (!(G.vis && G.vis[i])) {
-        g.fillStyle = 'rgba(16,16,22,0.45)';   // remembered but out of sight: grey
-        g.fillRect(x, y, 1, 1);
-      }
+    /* WRITTEN AS NUMBERS, NEVER DRAWN AND READ BACK (build 288): the base fog
+       is one value a tile, and it used to be painted onto a canvas of the
+       graphics chip a tile at a time and read straight back for the blur —
+       several times a second while anybody walks, each read a wait for the
+       chip to finish the frame (js/pictures.js) */
+    const fogN = CFG.W * CFG.H, exp = S.map.explored, vis = G.vis;
+    let fogI = this._fogI;
+    if (!fogI || fogI.width !== CFG.W || fogI.height !== CFG.H) fogI = this._fogI = g.createImageData(CFG.W, CFG.H);
+    const fd = fogI.data;
+    for (let i = 0, j = 0; i < fogN; i++, j += 4) {
+      if (!exp[i]) { fd[j] = 13; fd[j + 1] = 11; fd[j + 2] = 8; fd[j + 3] = 255; }              // never seen: black (#0d0b08)
+      else if (!(vis && vis[i])) { fd[j] = 16; fd[j + 1] = 16; fd[j + 2] = 22; fd[j + 3] = 115; }   // remembered, out of sight: grey, 0.45
+      else fd[j] = fd[j + 1] = fd[j + 2] = fd[j + 3] = 0;
     }
     /* Feather the reveal edge. The fog is one pixel per tile, so a straight
        upscale leaves a blocky per-tile staircase where lit meets unexplored —
@@ -7724,7 +7735,7 @@ const R = {
        free; only round count costs anything, and this buffer is at most
        65×65 (xlarge, CFG.SIZES) either way — 3 rounds here measured under
        0.5ms, against the 1.5s+ the player waits for a bake at that size. */
-    this._boxBlurPremul(g, CFG.W, CFG.H, 3, 3);
+    this._boxBlurPremul(g, CFG.W, CFG.H, 3, 3, fogI);
     /* …AND THE FEATHER RUNS OUTWARD ONLY (operator report, day 100: "the
        area where troops or villagers are is not as bright… still a bit
        foggy"). A blur that wide is symmetric, so it pulled the fog INTO
@@ -7807,8 +7818,10 @@ const R = {
   // separable box blur on premultiplied alpha — the engine-proof feather
   // redrawFog leans on. Radius r px; `rounds` repeats both passes inside ONE
   // ImageData round-trip (get/putImageData is the real cost at this size).
-  _boxBlurPremul(ctx2, w, h, r, rounds) {
-    const img = ctx2.getImageData(0, 0, w, h), d = img.data, n = w * h;
+  // `src`: the picture as an ImageData already in hand (redrawFog writes the fog
+  // straight into one); without it the canvas is read.
+  _boxBlurPremul(ctx2, w, h, r, rounds, src) {
+    const img = src || ctx2.getImageData(0, 0, w, h), d = img.data, n = w * h;
     // premultiply into a working float-free copy (Uint16 to keep precision)
     const pm = new Uint16Array(n * 4);
     for (let i = 0, j = 0; i < n; i++, j += 4) {
@@ -8844,7 +8857,7 @@ const R = {
      own)? Grass, water and the grass-floored resources are transparent
      ground by construction and are never read (a pixel read stalls a
      phone's frame); anything else is read off the cache like resTopAt, kept
-     per tile for RES_BEHIND.MS. A cache the page cannot read (a page from
+     per tile until that ground is painted again (tcWhen). A cache the page cannot read (a page from
      disk taints it) answers by the floors the painter lays. */
   _floors: null,
   floorAt(tx, ty, x0, x1) {
@@ -8858,9 +8871,9 @@ const R = {
        over a man its earth would still bury his legs */
     if (t === T.BARREN) return true;
     if (!this._floorBad) {
-      const cache = this._floors || (this._floors = new Map()), now = performance.now();
+      const cache = this._floors || (this._floors = new Map());
       let e = cache.get(i);
-      if (!e || now - e.t > this.RES_BEHIND.MS || e.c !== c) {
+      if (!e || e.v !== this.tcWhen(i) || e.c !== c) {
         const h = Math.max(1, Math.round((1 - F.OVER) * TL));
         let d = null;
         try { d = c.getContext('2d').getImageData(tx * TL, ty * TL, TL, h).data; }
@@ -8869,7 +8882,7 @@ const R = {
           const m = new Uint8Array(TL * h);
           for (let k = 0; k < m.length; k++) m[k] = d[k * 4 + 3] > 200 ? 1 : 0;
           if (cache.size > 256) cache.clear();
-          cache.set(i, e = { t: now, c, h, m });
+          cache.set(i, e = { v: this.tcWhen(i), c, h, m });
         }
       }
       if (!this._floorBad && e) {
@@ -9071,7 +9084,7 @@ const R = {
     let sc = this._treeScr;
     if (!sc) sc = this._treeScr = document.createElement('canvas');
     if (sc.width < w || sc.height < h) { sc.width = Math.max(sc.width, w, 64); sc.height = Math.max(sc.height, h, 64); }
-    const s = sc.getContext('2d');
+    const s = sc.getContext('2d', window.Pictures && Pictures.GPU);   // a working surface (js/pictures.js)
     s.setTransform(1, 0, 0, 1, 0, 0);
     s.globalCompositeOperation = 'source-over'; s.globalAlpha = 1;
     s.clearRect(0, 0, w, h);
@@ -9085,7 +9098,7 @@ const R = {
       let mc = this._treeMsk;
       if (!mc) mc = this._treeMsk = document.createElement('canvas');
       if (mc.width < w || mc.height < h) { mc.width = Math.max(mc.width, w, 64); mc.height = Math.max(mc.height, h, 64); }
-      const q = mc.getContext('2d');
+      const q = mc.getContext('2d', window.Pictures && Pictures.GPU);
       q.setTransform(1, 0, 0, 1, 0, 0);
       q.clearRect(0, 0, w, h);
       q.setTransform(m.a, 0, 0, m.d, m.e - dx0, m.f - dy0);
@@ -9416,6 +9429,21 @@ const R = {
     }
     return false;
   },
+  _tcV: 1,                                             // steps every time the terrain cache is painted (relayCache's kept copies)
+  /* …and WHERE it was painted, a tile at a time: what is read off the cache (the
+     art a gatherer stands behind, the floor under him) is read once and kept
+     until that very ground is painted again, never on a clock — a read of the
+     cache stops the page until the graphics chip has caught up (js/pictures.js),
+     and every hand working from the north of a stone asked for one every second
+     and a half (build 288). */
+  _tcBase: 1, _tcAt: null,
+  tcStamp(list) {
+    const n = CFG.W * CFG.H;
+    if (!this._tcAt || this._tcAt.length !== n) this._tcAt = new Uint32Array(n);
+    for (const k of list) this._tcAt[k] = this._tcV;
+  },
+  tcWhen(i) { const a = this._tcAt; return Math.max(this._tcBase, a && i >= 0 && i < a.length ? a[i] : 0); },
+  _relays: null,
   relayCache(g, sx, sy, sw, sh) {
     const C = this.terrainCache;
     if (!C || sw <= 0 || sh <= 0) return;
@@ -9424,17 +9452,33 @@ const R = {
        back as on a flat world. The relay (five copies of the rect) for every gatherer in view on every
        terraced world was the smoothness gate's +0.1 ms a frame */
     if (!(S && S.map && S.map.tiered) || !this._washUnder(sx, sy, sw, sh)) { g.drawImage(C, sx, sy, sw, sh, sx, sy, sw, sh); return; }
-    let s = this._relayC;
-    if (!s) { s = this._relayC = document.createElement('canvas'); s.width = s.height = 1; this._relayG = s.getContext('2d'); }
-    if (s.width < sw || s.height < sh) { s.width = Math.max(s.width, sw); s.height = Math.max(s.height, sh); }
-    const q = this._relayG;
-    q.setTransform(1, 0, 0, 1, 0, 0); q.globalAlpha = 1; q.imageSmoothingEnabled = false;
-    q.globalCompositeOperation = 'source-over'; q.clearRect(0, 0, sw, sh);
-    q.drawImage(C, sx, sy, sw, sh, 0, 0, sw, sh);
-    q.globalCompositeOperation = 'destination-in';
-    for (let k = 0; k < 3; k++) q.drawImage(s, 0, 0, sw, sh, 0, 0, sw, sh);
-    q.globalCompositeOperation = 'source-over';
-    g.drawImage(s, 0, 0, sw, sh, sx, sy, sw, sh);
+    /* …AND EACH PLACE'S COPY IS KEPT UNTIL THE GROUND IS PAINTED AGAIN (build
+       288, tests/gpu-canvas.mjs): one scratch served every gatherer on high
+       ground, so on a graphics chip each of them, every frame, stopped the
+       frame's own drawing, changed a surface it was already drawing from, five
+       copies over, and started it again. A man works one spot for minutes. */
+    // (whole tiles, so a man walking past asks for the same copy all the way across one)
+    const TL = CFG.TILE, X = Math.floor(sx / TL) * TL, Y = Math.floor(sy / TL) * TL;
+    const w = Math.ceil((sx + sw) / TL) * TL - X, h = Math.ceil((sy + sh) / TL) * TL - Y;
+    const key = X + ',' + Y + ',' + w + ',' + h, L = this._relays || (this._relays = new Map());
+    let v = 0; for (let y = Y / TL; y < (Y + h) / TL; y++) for (let x = X / TL; x < (X + w) / TL; x++) v = Math.max(v, this.tcWhen(x < 0 || y < 0 || x >= CFG.W ? -1 : y * CFG.W + x));
+    let e = L.get(key);
+    if (!e || e.v !== v || e.C !== C) {
+      if (!e) {
+        if (L.size >= 60) { const k0 = L.keys().next().value; e = L.get(k0); L.delete(k0); }        // the oldest one's surface serves again
+        else { const c = document.createElement('canvas'); c.width = c.height = 1; e = { c, q: c.getContext('2d', window.Pictures && Pictures.GPU), v: 0, C: null }; }
+        L.set(key, e);
+      }
+      const s = e.c, q = e.q; e.v = v; e.C = C;
+      if (s.width < w || s.height < h) { s.width = Math.max(s.width, w); s.height = Math.max(s.height, h); }
+      q.setTransform(1, 0, 0, 1, 0, 0); q.globalAlpha = 1; q.imageSmoothingEnabled = false;
+      q.globalCompositeOperation = 'source-over'; q.clearRect(0, 0, w, h);
+      q.drawImage(C, X, Y, w, h, 0, 0, w, h);
+      q.globalCompositeOperation = 'destination-in';
+      for (let k = 0; k < 3; k++) q.drawImage(s, 0, 0, w, h, 0, 0, w, h);
+      q.globalCompositeOperation = 'source-over';
+    }
+    g.drawImage(e.c, sx - X, sy - Y, sw, sh, sx, sy, sw, sh);
   },
   /* WHAT STANDS IN FRONT IS PAINTED IN FRONT (the wall sandbox). The
      building pass draws every building before the units and the mountain
@@ -15048,7 +15092,7 @@ const R = {
     if (this.terrainCache) {
       ground = document.createElement('canvas');
       ground.width = sz * TL; ground.height = sz * TL;
-      ground.getContext('2d').drawImage(this.terrainCache,
+      ground.getContext('2d', window.Pictures && Pictures.GPU).drawImage(this.terrainCache,
         b.x * TL, b.y * TL, sz * TL, sz * TL, 0, 0, sz * TL, sz * TL);
     }
     this.collapses.push({
@@ -16425,7 +16469,7 @@ const R = {
     if (this.terrainCache) {
       ground = document.createElement('canvas');
       ground.width = sz * TL; ground.height = sz * TL;
-      ground.getContext('2d').drawImage(this.terrainCache, b.x * TL, b.y * TL, sz * TL, sz * TL, 0, 0, sz * TL, sz * TL);
+      ground.getContext('2d', window.Pictures && Pictures.GPU).drawImage(this.terrainCache, b.x * TL, b.y * TL, sz * TL, sz * TL, 0, 0, sz * TL, sz * TL);
     }
     const nF = (fall.width / fall.height) | 0;
     this._groundHold = new Set();
@@ -17056,7 +17100,7 @@ const R = {
      time only, like every lean: the sim, the taps and the pathing are
      untouched. The profile is kept per tile for `MS` (a mined pile wears
      down, so it is read again). */
-  RES_BEHIND: { DEPTH: 0.3, UP: 0.15, DOWN: 0.45, BODY: 5, WIDE: 5, MS: 1500 },
+  RES_BEHIND: { DEPTH: 0.3, UP: 0.15, DOWN: 0.45, BODY: 5, WIDE: 5 },
   _resTops: null,
   resBehind(u, tx, ty) {
     const top = this.resTopAt(tx, ty, u.x * CFG.TILE);
@@ -17072,9 +17116,9 @@ const R = {
     const TX = window.TerrainX, c = this.terrainCache;
     if (!c || !TX || !TX.on || !TX._painted || this._resTopBad) return null;
     const TL = CFG.TILE, F = this.RES_FRONT, K = this.RES_BEHIND, i = ty * CFG.W + tx;
-    const cache = this._resTops || (this._resTops = new Map()), now = performance.now();
+    const cache = this._resTops || (this._resTops = new Map()), v = Math.max(this.tcWhen(i), this.tcWhen(i - CFG.W));
     let e = cache.get(i);
-    if (!e || now - e.t > K.MS || e.c !== c) {
+    if (!e || e.v !== v || e.c !== c) {
       const x0 = tx * TL, y0 = Math.max(0, Math.round((ty - F.OVER) * TL)), h = (ty + 1) * TL - y0;
       let d;
       try { d = c.getContext('2d').getImageData(x0, y0, TL, h).data; }
@@ -17082,7 +17126,7 @@ const R = {
       const m = new Uint8Array(TL * h);
       for (let k = 0; k < m.length; k++) m[k] = d[k * 4 + 3] > 200 ? 1 : 0;
       if (cache.size > 256) cache.clear();
-      cache.set(i, e = { t: now, c, x0, y0, h, m });
+      cache.set(i, e = { v, c, x0, y0, h, m });
     }
     /* the top is the first row where the art spans WIDE across his body,
        two rows running — a scree pebble or a fern tip is a speck, and

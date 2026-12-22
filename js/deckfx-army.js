@@ -825,7 +825,7 @@ Object.assign(Deck, {
     let c = L[i];
     if (!c) { c = L[i] = document.createElement('canvas'); c.width = c.height = 128; }
     if (c.width < w || c.height < h) { c.width = Math.max(c.width, w); c.height = Math.max(c.height, h); c._pat = null; }
-    const q = c.getContext('2d');
+    const q = c.getContext('2d', window.Pictures && Pictures.GPU);   // a working surface (js/pictures.js)
     q.setTransform(1, 0, 0, 1, 0, 0); q.globalCompositeOperation = 'source-over'; q.globalAlpha = 1;
     q.clearRect(0, 0, w, h);
     return q;

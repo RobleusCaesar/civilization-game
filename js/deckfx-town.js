@@ -378,7 +378,7 @@
       let c = this._dev[slot || 'a'];
       if (!c) c = this._dev[slot || 'a'] = document.createElement('canvas');
       if (c.width < W || c.height < H) { c.width = Math.max(c.width, W); c.height = Math.max(c.height, H); }
-      const x = c.getContext('2d');
+      const x = c.getContext('2d', window.Pictures && Pictures.GPU);   // a working surface (js/pictures.js)
       x.setTransform(1, 0, 0, 1, 0, 0);
       x.globalAlpha = 1; x.globalCompositeOperation = 'copy';
       x.imageSmoothingEnabled = a.spr.width > W * 1.02;
@@ -540,7 +540,7 @@
       if (K.a.width < W || K.a.height < H) {
         K.a.width = K.b.width = K.c.width = Math.max(K.a.width, W); K.a.height = K.b.height = K.c.height = Math.max(K.a.height, H);
       }
-      const ga = K.a.getContext('2d'), gb = K.b.getContext('2d'), gc = K.c.getContext('2d');
+      const up = window.Pictures && Pictures.GPU, ga = K.a.getContext('2d', up), gb = K.b.getContext('2d', up), gc = K.c.getContext('2d', up);   // working surfaces (js/pictures.js)
       ga.setTransform(1, 0, 0, 1, 0, 0); ga.clearRect(0, 0, W, H);
       ga.imageSmoothingEnabled = false;
       ga.setTransform(kx, 0, 0, ky, -x * kx, -y * ky);

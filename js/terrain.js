@@ -503,7 +503,7 @@
       const wA = core.makeNoiseTex(P_, 6, 701), wB = core.makeNoiseTex(P_, 6, 702), br = core.makeNoiseTex(P_, 4, 703);
       for (let f = 0; f < K; f++) {
         const t = f / K * 6.283, sh = Math.round(f * P_ / K), c2 = document.createElement('canvas'); c2.width = P_; c2.height = P_;
-        const g = c2.getContext('2d'), id = g.createImageData(P_, P_), d = id.data;
+        const g = c2.getContext('2d', window.Pictures && Pictures.GPU), id = g.createImageData(P_, P_), d = id.data;   // a pattern's tile stays on the chip (js/pictures.js)
         const P2 = pts.map(([x, y, r, ph, dir]) => [x + Math.cos(t * dir + ph) * r, y + Math.sin(t * dir + ph) * r]);
         for (let y = 0; y < P_; y++) for (let x = 0; x < P_; x++) {
           const wx = x + (core.tex(wA, x + sh, y) - 0.5) * 7, wy = y + (core.tex(wB, x, y - sh) - 0.5) * 7;
@@ -537,7 +537,7 @@
       const q = v => v > 0.78 ? 1 : v > 0.5 ? 0.7 : v > 0.25 ? 0.42 : v > 0.08 ? 0.2 : 0;   // a few hard alpha steps
       for (let f = 0; f < K; f++) {
         const c = document.createElement('canvas'); c.width = P_; c.height = P_;
-        const g = c.getContext('2d'), id = g.createImageData(P_, P_), d = id.data;
+        const g = c.getContext('2d', window.Pictures && Pictures.GPU), id = g.createImageData(P_, P_), d = id.data;
         const put = (x, y, r, gg, b, a) => { if (a <= 0) return; x = ((x % P_) + P_) % P_; y = ((y % P_) + P_) % P_; const i = (y * P_ + x) * 4; if (d[i + 3] >= a * 255) return; d[i] = r; d[i + 1] = gg; d[i + 2] = b; d[i + 3] = a * 255; };
         for (const [x, y, L, ph, b0] of site) {
           // a wavelet shows where a group is cresting; its own clock only breaks the line up
@@ -574,13 +574,13 @@
     // animation frame turns or the grid box moves; otherwise last frame's is drawn again.
     _scr(n) { const k = '_s' + n; return this[k] || (this[k] = document.createElement('canvas')); },
     _cut(dst, frames, fi, ox, oy, bx, by, w, h, masks, key, mk) {
-      const g = dst.getContext('2d'), T = frames[0].width;
+      const g = dst.getContext('2d', window.Pictures && Pictures.GPU), T = frames[0].width;   // working surfaces, all of them (js/pictures.js)
       g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, w, h);
       const pat = g.createPattern(frames[fi], 'repeat'); pat.setTransform(new DOMMatrix([1, 0, 0, 1, -(((bx - ox) % T) + T) % T, -(((by - oy) % T) + T) % T])); g.fillStyle = pat;
       /* the water's mask is the same picture until the box moves or a chunk's
          water changes (`mk`, the box and the mask generation): one per layer,
          drawn once and kept, never redrawn for every frame of a ripple */
-      const M = this._scr('m' + key), mg = M.getContext('2d');
+      const M = this._scr('m' + key), mg = M.getContext('2d', window.Pictures && Pictures.GPU);
       if (M._mk !== mk || mk == null) {
         if (M.width < w || M.height < h) { M.width = Math.max(M.width, w); M.height = Math.max(M.height, h); }
         mg.clearRect(0, 0, w, h);
@@ -641,8 +641,12 @@
         // two layers, two caches: the ripples turn at 8 frames a second, the caustic net (slow light
         // on the bed) at 4; when both are due in one frame only one is redone, so a frame pays at
         // most one composite. Each is drawn straight onto the ground: no third canvas.
-        const fr = Math.floor(t * 8) % this.rip.length, fc = Math.floor(t * 4) % this.caus.length;
-        const wind = this.opt.wind || [2.2, 0.9], tq = Math.floor(t * 8) / 8, wx = Math.round(tq * wind[0]), wy = Math.round(tq * wind[1]);
+        /* …AT HALF THAT WITH THE WHOLE VALLEY IN VIEW (build 288): zoomed out the water in view is
+           several screens' worth of it and a ripple is a pixel long, so it was the dearest thing in
+           the frame for the least to see — two in three of its milliseconds on a real canvas */
+        const far = z < 0.95 ? 2 : 1;
+        const fr = Math.floor(t * 8 / far) * far % this.rip.length, fc = Math.floor(t * 4 / far) * far % this.caus.length;
+        const wind = this.opt.wind || [2.2, 0.9], tq = Math.floor(t * 8 / far) * far / 8, wx = Math.round(tq * wind[0]), wy = Math.round(tq * wind[1]);
         const bk = box.join(',') + '|' + (this._maskGen | 0), kA = bk + '|' + fr + ',' + wx + ',' + wy, kB = bk + '|' + fc;
         const A = this._scr('a'), B = this._scr('b'), boxChanged = bk !== this._lifeBK;
         const size = c => { if (c.width < box[2] || c.height < box[3]) { c.width = Math.max(c.width, box[2]); c.height = Math.max(c.height, box[3]); } };
@@ -653,7 +657,7 @@
         if (go && kB !== this._kB && (boxChanged || !did)) { this._cut(B, this.caus, fc, 0, 0, box[0], box[1], box[2], box[3], list, 'cm', bk); this._kB = kB; did = did ? 'ab' : 'b'; }
         if (did) { this._lastDid = did; this._lastCompose = now; this.stats.lifeComposes = (this.stats.lifeComposes || 0) + 1;
           // the two laid together once, so the screen takes one draw a frame
-          const pg = P_.getContext('2d'), [, , w, h] = box; pg.clearRect(0, 0, w, h);
+          const pg = P_.getContext('2d', window.Pictures && Pictures.GPU), [, , w, h] = box; pg.clearRect(0, 0, w, h);
           const lay = (c, k) => { for (const [x, y, rw, rh] of (this._scr('m' + k)._rs || [])) pg.drawImage(c, x, y, rw, rh, x, y, rw, rh); };
           pg.globalAlpha = this.opt.causticA || 0.32; lay(B, 'cm');
           pg.globalAlpha = this.opt.rippleA || 0.9; lay(A, 'sm'); pg.globalAlpha = 1; }

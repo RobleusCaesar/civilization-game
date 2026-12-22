@@ -222,7 +222,10 @@ const PROBE = () => {
   });
   P.artMB = () => {
     let px = 0, n = 0;
-    try { for (const a of Object.values(Assets.unitArt)) for (const d of Object.values(a.dirs || {})) for (const fr of Object.values(d)) for (const c of fr) { n++; px += (c.width || 0) * (c.height || 0); } }
+    try { for (const a of Object.values(Assets.unitArt)) for (const d of Object.values(a.dirs || {})) for (const fr of Object.values(d)) for (let i = 0; i < fr.length; i++) {
+      // a frame not yet shown is not cut (build 288): asking for it here would cut it
+      const o = Object.getOwnPropertyDescriptor(fr, i), c = o && 'value' in o ? o.value : null;
+      if (c) { n++; px += (c.width || 0) * (c.height || 0); } } }
     catch (e) { return null; }
     return { frames: n, mb: px * 4 / 1e6 };
   };

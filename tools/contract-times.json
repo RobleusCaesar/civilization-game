@@ -60,6 +60,7 @@
   "footprint.mjs": 6,
   "fort-states.mjs": 2,
   "frame-hotpath.mjs": 20,
+  "gpu-canvas.mjs": 22,
   "gold-mine.mjs": 9,
   "gold.mjs": 30,
   "ground-ring.mjs": 43,
