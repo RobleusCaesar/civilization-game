@@ -22,6 +22,16 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 281, date: '2026-12-22', title: 'A shorter road on Calm',
+    items: [
+      'On Calm, an Ancient Wonder now costs 3,600 food, 3,600 wood, 2,800 stone and 1,050 gold, down from 6,000, 6,000, 4,000 and 1,500.',
+      'On Calm, raising your Town Center to level 2 now costs 200 wood, 120 stone and 30 gold, down from 300, 225 and 45.',
+      'The game now says plainly that builders share the work on a Wonder. Its 45 days are for one builder, and ten need about five.',
+      'A Wonder under way shows the days left for the builders on it now.',
+      'Moderate and Hard play as before.',
+    ],
+  },
+  {
     build: 280, date: '2026-12-21', title: 'Hard is hard again',
     items: [
       'On Hard, the rival clan hires villagers faster and works its land harder, so its hall, walls and army keep pace with yours.',

@@ -1118,8 +1118,8 @@ const Screens = {
           '<div class="vpRoad"><canvas class="vpArt" data-art="wonder"></canvas>' +
             // "Raise the The Sun Obelisk": half the monuments carry their own article
             '<b>Raise ' + (/^the\b/i.test(d.name || '') ? '' : 'the ') + (d.name || 'Ancient Wonder') + '</b>' +
-            '<p>Build it — <span class="vpPrice">' + price + '</span>, ' + days + ' days of work — and win without a war. ' +
-            'It waits at the <b>end of your Build menu</b>. The rival is racing for their own.</p></div>' +
+            '<p>Build it — <span class="vpPrice">' + price + '</span> — and win without a war. Its ' + days + ' days of work are shared: ten builders need about ' + Math.ceil(days / 10) + '. ' +
+            'It is <b>last in your Build menu</b>. The rival is racing for their own.</p></div>' +
         '</div>' +
         '<button class="abtn big gold" id="vpGotIt">Got it</button>' +
       '</div>';
