@@ -1153,6 +1153,7 @@ const Bld = {
       [T.MOAT]: 'A moat is dug here',
       [T.CLIFF]: 'Too steep to build on: a cliff', [T.RAMP]: 'Too steep to build on: a slope between two levels',
     };
+    if (typeof Landforms !== 'undefined' && Landforms.WORDS[t]) return Landforms.WORDS[t].build;
     return N[t] || 'Blocked tile';
   },
 

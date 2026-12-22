@@ -626,6 +626,7 @@ const Feel = {
       if (gu) { title = gu.title; sub = `A ${gu.name} can stand here`; }
     }
     else if (t === T.MOUNTAIN) { title = 'Mountain'; sub = 'No way across'; }
+    else if (typeof Landforms !== 'undefined' && Landforms.WORDS[t]) { title = Landforms.WORDS[t].title; sub = Landforms.WORDS[t].sub; }
     else if (t === T.TRENCH) { title = 'Trench'; sub = 'Blocks the way on foot'; }
     else if (t === T.MOAT) { title = 'Moat'; sub = 'Open water to a boat'; }
     else if (t === T.RUIN) { title = 'Rubble'; sub = 'It clears in time'; }

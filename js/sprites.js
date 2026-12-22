@@ -1397,6 +1397,7 @@ const Sprites = {
     [T.RUIN]: AP.grass[2],   // a grey ring dithered onto the meadow read as a placeholder tile (MAP-09)
     [T.CAMP]: AP.grass[2],   // camp ground lives on grass now — no soil fringe bleeding past the tent
     [T.GOLDORE]: AP.grass[2],   // the seam stands ON grass, like the other nodes
+    [T.MARSH]: AP.grass[2], [T.BOG]: AP.grass[2], [T.PAVE]: AP.grass[2], [T.SINK]: AP.grass[2],   // (js/landforms.js) laid into the meadow
     [T.CLIFF]: AP.grass[2], [T.RAMP]: AP.grass[2],   // the terraces paint their own edges (js/tiers.js)
   };
 

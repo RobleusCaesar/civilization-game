@@ -2788,7 +2788,7 @@ const Assets = {
        world's art has settled, so they never stand in front of it. */
     // TerrainX and the procedural sward provide all the ground in this build.
     if (this.probeArt) {
-      for (const k of Object.keys(T)) if (T[k] !== T.CLIFF && T[k] !== T.RAMP) this._tryTerrain(T[k], 1);
+      for (const k of Object.keys(T)) if (T[k] !== T.CLIFF && T[k] !== T.RAMP && T[k] < T.MARSH) this._tryTerrain(T[k], 1);
       for (const tName of this.COVER_CATALOG)
         for (const slot of this.COVER_SLOTS) this._tryCover(tName, slot, 1);
     }

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 const src = ['config','map','tiers','crags'].map(f=>readFileSync(new URL('../js/'+f+'.js',import.meta.url),'utf8'));
 const {CFG,MapGen,T} = new Function('const window={},location={search:"?tiers=1"};\n'+src.join('\n')+'\nreturn {CFG,MapGen,T}')();
 
-// the patches wait behind a switch until Hard is balanced with them
+// a switch, so a world can still be read without them
 const shipped=CFG.FORAGE.PATCHES;
 CFG.FORAGE.PATCHES=true;
 

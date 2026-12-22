@@ -22,6 +22,17 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 287, date: '2026-12-22', title: 'Marshes, bogs, bare rock and sinkholes',
+    items: [
+      'New worlds hold wild ground that gives nothing and takes up room: reed marshes, peat bogs, limestone pavements and sinkholes. Each region has only what belongs there.',
+      'Nobody can cross a marsh, a bog or a sinkhole, so they shield a town or squeeze a road. Everyone can walk over a limestone pavement, but nothing can be built on it.',
+      'There are several kinds of each, and no two are the same shape. Tap one to read what it is.',
+      'The huge berry and apple fields are gone. The same food now grows in small patches, so farms spread out more naturally.',
+      'New worlds have about a fifth more mountain.',
+      'Games you already started keep the land they have.',
+    ],
+  },
+  {
     build: 283, date: '2026-12-22', title: 'A shorter road on Calm',
     items: [
       'On Calm, an Ancient Wonder now costs 3,600 food, 3,600 wood, 2,800 stone and 1,050 gold, down from 6,000, 6,000, 4,000 and 1,500.',

@@ -247,7 +247,9 @@ const MapGen = {
        without thinning back into a wall. Never over a start, never over
        water; the reachability clamp below still guarantees every way
        through. */
-    const massif = (cx, cy, area, elong) => {
+    const rnd0 = rnd;
+    const massif = (cx, cy, area, elong, rnd_) => {
+      const rnd = rnd_ || rnd0;
       const th = rnd() * Math.PI, ca = Math.cos(th), sa = Math.sin(th);
       const b0 = Math.max(2.2, Math.sqrt(area / (Math.PI * elong)));
       const a0 = b0 * elong;
@@ -420,6 +422,49 @@ const MapGen = {
         // a re-seat is a BIGGER crag: what failed was a lake eating the
         // first, so the second must outlast the same water
         for (let k = 0; k < 6 && V.cragMin && bigMountain() < V.cragMin; k++) crag(1.4);
+      }
+    }
+
+    /* A FIFTH MORE MOUNTAIN (operator: "increase the appearance of mountains by
+       20%, they look good now, take up space and create different game
+       experiences"). The painters above lay what they always laid; then, on a
+       stream of its own so no other roll moves, the world is given CFG.MOUNTAINS
+       .MORE as much again: a new mountain where there is room for one, and the
+       rest added to the flanks of those that stand. A land the roll left bare
+       gets its first that much oftener. Before the terraces, which are laid
+       round the rock. */
+    const moreRock = !LEGACY && CFG.MOUNTAINS ? CFG.MOUNTAINS.MORE || 0 : 0;
+    if (moreRock > 0) {
+      const mr = mulberry32(hashSeed(String(seedStr) + '::peaks'));
+      const rock = () => { let c = 0; for (let i = 0; i < W * H; i++) if (t[i] === T.MOUNTAIN) c++; return c; };
+      const had = rock();
+      let want = Math.round(had * moreRock);
+      if (!had && landform !== 'islands' && mr() < V.cragChance * moreRock / Math.max(0.01, 1 - V.cragChance))
+        want = Math.round((V.cragArea[0] + mr() * V.cragArea[1]) * f / 2.6 + 8);
+      const aim = had + want;
+      if (want >= 16 && (!had || mr() < 0.6)) {
+        for (let k = 0; k < 40; k++) {
+          const x = (5 + mr() * (W - 10)) | 0, y = (5 + mr() * (H - 10)) | 0;
+          if (t[id(x, y)] !== T.GRASS || nearStart(x, y)) continue;
+          let clear = true;
+          for (let dy = -6; dy <= 6 && clear; dy++) for (let dx = -6; dx <= 6; dx++)
+            if (MapGen.inB(x + dx, y + dy) && t[id(x + dx, y + dy)] === T.MOUNTAIN) { clear = false; break; }
+          if (!clear) continue;
+          massif(x, y, want * 0.55, 1.2 + mr() * 0.6, mr);
+          break;
+        }
+      }
+      // the rest thickens the flanks: a tile the rock already holds on three sides first
+      for (let left = aim - rock(); left > 0;) {
+        const cand = [];
+        for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+          const i = id(x, y); if (t[i] !== T.GRASS || nearStart(x, y)) continue;
+          let nb = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && t[id(x + dx, y + dy)] === T.MOUNTAIN) nb++;
+          if (nb >= 3) cand.push([nb + mr() * 3, i]);
+        }
+        if (!cand.length) break;
+        cand.sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+        for (const [, i] of cand.slice(0, Math.max(1, Math.min(left, Math.ceil(cand.length / 3))))) { t[i] = T.MOUNTAIN; left--; }
       }
     }
 
@@ -1671,6 +1716,9 @@ const MapGen = {
        crags have laid the talus at their feet (a deposit there starts with
        the stock it was given). */
     if (!LEGACY && CFG.FORAGE && CFG.FORAGE.PATCHES) MapGen.scatterForage(t, resAmount, elev, player, ai, camps, seedStr);
+    // …and the wild ground that gives nothing, in the room the big fields left (js/landforms.js)
+    if (!LEGACY && typeof Landforms !== 'undefined')
+      MapGen.lastLandforms = Landforms.lay(t, elev, W, H, { seed: seedStr, region: MapGen.regionOf(landform, variant), player, ai, camps, seaStarts, stock: resAmount });
     const resMax = resAmount.slice();
     return { terrain: t, resAmount, resMax, scarce: scarce.name, landform, variant, elev, crags,
       worldName: MapGen.worldName(landform, variant),
@@ -1959,6 +2007,13 @@ const MapGen = {
     highlands: ['classic', 'karst', 'highpasses', 'foothills'],
     islands: ['classic', 'fjord', 'archipelago', 'greatisle'],
   },
+  /* WHICH REAL LANDSCAPE A WORLD IS (js/terrain-v5.js BIOMES): its ground is
+     painted by this, and its landforms are chosen by it (js/landforms.js) */
+  REGIONS: { 'highlands:karst': 'karst', 'highlands:foothills': 'carpathian', 'highlands:highpasses': 'carpathian', 'highlands:classic': 'carpathian',
+    'valley:steppe': 'steppe', 'valley:classic': 'tuscan', 'valley:oldcountry': 'tuscan', 'valley:greatforest': 'carpathian',
+    'lakeland:classic': 'carpathian', 'lakeland:delta': 'steppe', 'lakeland:greatlake': 'tuscan', 'lakeland:pondlands': 'carpathian',
+    'islands:classic': 'med', 'islands:fjord': 'karst', 'islands:archipelago': 'med', 'islands:greatisle': 'med' },
+  regionOf(landform, variant) { return this.REGIONS[(landform || 'valley') + ':' + (variant || 'classic')] || 'tuscan'; },
   // display names — "Highlands · Karst". Without a name the variety is
   // invisible and every map just feels like "a map".
   WORLD_NAMES: {
@@ -2029,6 +2084,8 @@ const BLOCK_TERR = (() => {
   /* …and a CLIFF (js/tiers.js): the face between two tiers stops every foot. The
      RAMP that cuts through it is open ground. */
   a[T.CLIFF] = 1;
+  // …and the wet and broken ground of js/landforms.js. A limestone pavement is walked.
+  for (const t of [T.MARSH, T.BOG, T.SINK]) a[t] = 1;
   return a;
 })();
 
