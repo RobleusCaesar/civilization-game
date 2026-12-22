@@ -653,11 +653,12 @@ await p.evaluate((id) => UI.select('unit', id), k.vs[1]);
 await click(k.stand);                                                       // a second order, the same day
 const dSame = await days();
 // the villager walks into view (paused: it is placed) — a tap must land on it
+// (a reach of 7: this world's open tiles within 4 went to the smaller food patches, build 286)
 const vScr = await p.evaluate(({ id, g }) => {
   S.day = 4; UI.deselect();
   const u = Units.get(id), TL = CFG.TILE;
   const gx = (g.x / R.cam.z + R.cam.x) / TL, gy = (g.y / R.cam.z + R.cam.y) / TL;
-  const at = MapGen.findNear(Math.floor(gx), Math.floor(gy) - 2, 4, (x, y) => Path.passable(x, y, 'P') && !Bld.at(x, y) &&
+  const at = MapGen.findNear(Math.floor(gx), Math.floor(gy) - 2, 7, (x, y) => Path.passable(x, y, 'P') && !Bld.at(x, y) &&
     Math.hypot(x + 0.5 - gx, y + 0.5 - gy) >= 1.5 && !S.units.some(o => o !== u && Math.hypot(o.x - x - 0.5, o.y - y - 0.5) < 1.5));
   u.x = at.x + 0.5; u.y = at.y + 0.5; u.path = null;
   G.updateVisibility();                                      // it sees where it stands (a tap hits only what is seen)

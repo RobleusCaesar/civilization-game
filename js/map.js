@@ -1689,20 +1689,20 @@ const MapGen = {
     // Work from actual approaches. An apple on the far shore is inside
     // the radius as the crow flies, but cannot feed the first workers.
     function approaches(start) {
-      const queue=[start.x+start.y*W], seen=new Uint8Array(t.length);
+      const queue=[start.x+start.y*W], seen=new Uint8Array(t.length), found=[];
       seen[queue[0]]=1;
       let n=0;
       for(const i of queue)for(const off of cross) {
         const j=i+off,x=j%W;
         if(seen[j]||x<1||x>=W-1||j<W||j>=t.length-W)continue;
         if(t[j]===food) {
-          seen[j]=2;
+          seen[j]=2;found.push(j);
           if(d2(j,start)<=196)n++;
         } else if(t[j]===T.GRASS||t[j]===T.RAMP||t[j]===T.PEBBLES){
           seen[j]=1;queue.push(j);
         }
       }
-      return {seen,n};
+      return {seen,n,found};   // found: in walking order
     }
     const required=[player,ai].map(s=>Math.min(approaches(s).n,CFG.START_RESOURCE.min));
     const old=[], state=new Uint8Array(t.length), totals=[0,0,0,0], count=[0,0,0,0];
@@ -1922,6 +1922,14 @@ const MapGen = {
            !tuck(s.x+W*s.y,k,cross,seen,true) && !extend(k,seen,true))break;
       }
     }
+    // THE FIRST FARM WAITS FOR ONE BUSH PICKED BARE, for a player and a
+    // chief alike. Fewer tiles holding the same food each hold more, so an
+    // even share put that farm off by up to half again on a big board. The
+    // bushes nearest each hall ON FOOT keep an ordinary bush's stock, and
+    // the ones farther out carry what the lost field held.
+    const roll=(CFG.RES_AMOUNT||{})[food]||[80,140], plain=Math.round((roll[0]+roll[1])/2);
+    const doorstep=new Set();
+    for(const s of [player,ai])for(const i of approaches(s).found.slice(0,4))doorstep.add(i);
     for(let k=0;k<4;k++) {
       // Preserve the existing rolls on unchanged patches. Redistribute
       // the exact balance as whole food, separately in each overlap.
@@ -1929,13 +1937,17 @@ const MapGen = {
       if(!a.length)continue;
       let left=totals[k],added=0;
       for(const i of a) { left-=stock[i]; if(!stock[i])added++; }
-      if(added){
-        const each=Math.floor(totals[k]/a.length),rest=totals[k]%a.length;
-        for(let j=0;j<a.length;j++)stock[a[j]]=each+(j<rest?1:0);
-      }else if(left){
-        const each=Math.floor(left/a.length),rest=left%a.length;
-        for(let j=0;j<a.length;j++)stock[a[j]]+=each+(j<rest?1:0);
-      }
+      if(!added && !left)continue;
+      // At least half of a band's bushes stay open to the surplus.
+      let near=totals[k]/a.length>plain ? [...doorstep].filter(i=>a.includes(i)).slice(0,a.length>>1) : [];
+      let rest=totals[k];
+      for(const i of near){stock[i]=Math.min(stock[i]||plain,roll[1]);rest-=stock[i];}
+      near=new Set(near);
+      const far=a.filter(i=>!near.has(i)), each=Math.floor(rest/far.length), odd=rest%far.length;
+      if(!added && !near.size){
+        const more=Math.floor(left/a.length), over=left%a.length;
+        for(let j=0;j<a.length;j++)stock[a[j]]+=more+(j<over?1:0);
+      }else for(let j=0;j<far.length;j++)stock[far[j]]=each+(j<odd?1:0);
     }
   },
 
