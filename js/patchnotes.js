@@ -22,6 +22,14 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 282, date: '2026-12-22', title: 'Nobody hides behind a quarry',
+    items: [
+      'Villagers working a quarry, a mine or a lumber camp at the foot of a mountain now stand in front of it. The building could be drawn over them.',
+      'Anyone standing at the door of a building beside a mountain is drawn in front of it too.',
+      'Soldiers walk over the edge of the old bog road instead of vanishing behind it, and the road is smaller and more weathered.',
+    ],
+  },
+  {
     build: 280, date: '2026-12-21', title: 'Hard is hard again',
     items: [
       'On Hard, the rival clan hires villagers faster and works its land harder, so its hall, walls and army keep pace with yours.',

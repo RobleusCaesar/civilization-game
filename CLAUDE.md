@@ -3211,6 +3211,8 @@ layer cut to what it holds (`crop`, never a region-sized canvas); `ground(r, v,
 true)` finishes one at once, for a test. The tile signature round it is asked
 again once a second, and a change of kind repaints it.
 
+**THE OLD ROAD LIES ON THE GROUND** (build 282, the trackway's `flat` and `fade`, `Relics._view`'s `top` and `a`; tests/relics.mjs — operator, with a screenshot of it: "Soldiers were also appearing behind the old road. Also this old road is too big, should be slightly smaller and more faded"). The Bog Trackway was drawn as a thing that stands: what its picture shows above its footprint was laid in the unit pass, over anyone north of it. A `flat` relic is laid whole in the ground pass, under everyone; `fade` (0.58) lays it and the mire round it faintly, so the turf shows through. It is 3x1 where it was 4x1 (`relic-3x1-trackway-a.png`, its art brought down to the same 128 px a tile), still walled ground, and a save's road takes the new size where it lay.
+
 **THE FRONT OF A RANGE, A FORM, A STREET** (build 245, `Relics.kindOf` /
 `_cols` / `solidTiles` / `solidAt` / `occlude` / `_fronts`, `Bld.rebuildBlock`'s
 relic tiles; tests/relics.mjs — operator: "it shouldn't be its own hill, it
@@ -11334,6 +11336,8 @@ stand over walkable ground only as the lift of a mountain SOUTH of it in the
 same column (PAD_UP / KIT_PAD_UP), so a building with no mountain tile below
 it in any of its columns within that reach is redrawn over every strip; one
 with rock below keeps the row rule (it may really stand in the shadow).
+**AND SO DO THE PEOPLE** (build 282, `R.heldForRock` / `rockBelow`, the `held` rows in `R.draw`'s unit pass, `_houseCands`; tests/mountain.mjs — operator: "Villagers appear behind quarries, please make sure villagers are always on top"). The units are drawn by row between the strips, and a strip whose row lies further south is drawn after them, with the buildings in front of that rock painted again on top (`redrawFront`'s `rockAbove`): so a quarry at a mountain's foot, where stone lies, was painted back over its own crew (measured on the live build: 14 of 94 mountain-foot sites hid some of theirs, the worst 88%), and a house over whoever stood at its door. A unit with no mountain below it in its own column within the lift's reach (`rockBelow`, the buildings' own rule) is now HELD until every strip its picture touches has been drawn; whoever stands south of a held man and overlaps him waits with him, so a crowd keeps its order; one with rock below him is behind it, as ever, and comes back as the silhouette. Nothing is asked with no strip on screen. **A QUARRY IS A CUT IN THE GROUND**: it is never laid back over anybody (`_houseCands` passes it over, like a farm), so a man on the row north of one keeps his legs. The stone PILES keep the resource-front rule (a miner on the north side stands behind the pile he cuts, the operator's build 169).
+
 **THE GENERATION MAKES MASSIFS, NOT SPINES** (`massif()` in map.js): the old
 painter walked a ~3-wide brush and laid WALLS — measured over every
 mountain-bearing xlarge seed, the interior-depth histogram was

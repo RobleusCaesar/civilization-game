@@ -564,6 +564,30 @@ const out = await p.evaluate(() => {
       ck('andAManUnderItsArchIsDrawnUnderIt', !!gv && under === 1 && behind === 1 && front === 0 && south === 0 && clear,
         `under ${under} behind ${behind} front ${front} south ${south} passage clear ${clear}`);
     }
+    /* ---- THE OLD ROAD LIES ON THE GROUND (build 282 — operator: "Soldiers were
+       also appearing behind the old road. Also this old road is too big, should be
+       slightly smaller and more faded"): nothing of it is laid after the people, a
+       shrine's top still is (the control), and it is laid fainter than its art ---- */
+    {
+      const TL = CFG.TILE, lay = async key => {
+        const d = Relics.DEFS[key]; let sp = null;
+        for (const deep of [16, 10, 6, 2, 0]) { sp = Relics._site(d, mulberry32(7), deep, null); if (sp) break; }
+        S.relic = { key, x: sp.x, y: sp.y, w: d.w, h: d.h, found: 1, amount: 0 }; S.relic2 = null; Bld._block = null; Relics.wantArt();
+        for (let i = 0; i < 100 && !(Assets.relicArt[key] && Assets.relicArt[key].width); i++) await new Promise(r => setTimeout(r, 100));
+        for (let dx = 0; dx < d.w; dx++) for (let dy = 0; dy < d.h; dy++) S.map.explored[MapGen.idx(sp.x + dx, sp.y + dy)] = 1;
+        const v = Relics._view(S.relic, true); Relics.ground(S.relic, v, true);
+        const c = document.createElement('canvas'); c.width = (d.w + 4) * TL; c.height = 6 * TL;
+        const q = c.getContext('2d', { willReadFrequently: true }), px = () => q.getImageData(0, 0, c.width, c.height).data;
+        const ground = () => { q.setTransform(1, 0, 0, 1, 0, 0); q.fillStyle = '#5a8a3a'; q.fillRect(0, 0, c.width, c.height); q.setTransform(1, 0, 0, 1, -(sp.x - 2) * TL, -(sp.y - 4) * TL); };
+        const off = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) n += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); return n; };
+        ground(); const bare = px(); Relics.draw(q); const laid = px(); Relics.drawUpper(q, Infinity); const after = px();
+        const was = d.fade; d.fade = 1; ground(); Relics.draw(q); const whole = px(); if (was == null) delete d.fade; else d.fade = was;
+        return { over: off(laid, after), mark: off(bare, laid), whole: off(bare, whole), rises: v.y < S.relic.y * TL };
+      };
+      const road = await lay('trackway'), stone = await lay('shrine'), d = Relics.DEFS.trackway;
+      ck('nobodyIsBehindTheOldRoad', road.rises && road.over === 0 && stone.over > 0, `laid after the people: the road ${road.over}, a shrine's top ${stone.over}`);
+      ck('andItIsSmallerAndFaded', d.w === 3 && d.h === 1 && road.mark > 0 && road.mark < road.whole * 0.75, `${d.w}x${d.h}, ${Math.round(100 * road.mark / road.whole)}% of its art's own strength`);
+    }
     return { res, fails };
   });
   Object.assign(out.res, g.res); out.fails.push(...g.fails);

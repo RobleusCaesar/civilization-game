@@ -9296,7 +9296,8 @@ const R = {
   /* What occludeByHouses may lay over a man, once a frame: every building the
      buildings pass drew (`pos`, R._bPos, made afresh each frame) that is
      finished, standing and drawn upright — never a site or the masons' works,
-     a fort, a road site, a flat field (FIRE_AT's ground kinds) or a fall —
+     a fort, a road site, a flat field (FIRE_AT's ground kinds), a quarry (a
+     cut in the ground its people stand over: operator, build 282) or a fall —
      with its footprint's tiles and its picture's rect. Kept on the map it was
      made from (and its size, should the pass still be filling it). */
   _houseCands(pos) {
@@ -9305,7 +9306,7 @@ const R = {
     const list = [];
     for (const b of pos.keys()) {
       if (b._fall || b.construction > 0 || b.upgrading > 0) continue;
-      if (b.key === 'wall' || b.key === 'gate' || b.key === 'tower' || b.key === 'road') continue;
+      if (b.key === 'wall' || b.key === 'gate' || b.key === 'tower' || b.key === 'road' || b.key === 'quarry') continue;
       const fa = this.FIRE_AT[b.key];
       if (fa && fa.some(e => e.ground && (b.level || 1) >= e.lv)) continue;
       const s = Bld.size(b);
@@ -9491,13 +9492,38 @@ const R = {
      columns within that reach can only be overlapped by rock from the north
      — it is in front, whatever the strip's row says. A building with rock
      below it keeps the old row rule (it may really stand in the shadow). */
-  frontOfRock(b) {
-    const terr = (S.map.seenTerrain || S.map.terrain), W = CFG.W, H = CFG.H;
-    const s = Bld.size(b), reach = Math.max(MTN.PAD_UP, MTN.KIT_PAD_UP) + 1;
-    for (let x = b.x; x < b.x + s; x++)
-      for (let y = b.y + s; y < Math.min(H, b.y + s + reach); y++)
-        if (x >= 0 && x < W && terr[y * W + x] === T.MOUNTAIN) return false;
-    return true;
+  frontOfRock(b) { const s = Bld.size(b); return !this.rockBelow(b.x, b.x + s, b.y + s); },
+  // a mountain in columns x0..x1-1, from row y down as far as its lift can reach
+  rockBelow(x0, x1, y0) {
+    const terr = (S.map.seenTerrain || S.map.terrain), W = CFG.W, y1 = Math.min(CFG.H, y0 + Math.max(MTN.PAD_UP, MTN.KIT_PAD_UP) + 1);
+    for (let x = Math.max(0, x0); x < Math.min(W, x1); x++)
+      for (let y = Math.max(0, y0); y < y1; y++) if (terr[y * W + x] === T.MOUNTAIN) return true;
+    return false;
+  },
+  /* …AND SO DOES ANYBODY WITH NO MOUNTAIN SOUTH OF THEM (operator, build 282:
+     "Villagers appear behind quarries, please make sure villagers are always
+     on top"). A strip is drawn after everyone whose feet are north of its row,
+     and the buildings in front of that rock are painted again after the strip
+     (redrawFront's rockAbove): a quarry at a mountain's foot, where stone
+     lies, was painted back over its own crew, and a house over whoever stood
+     at its door. So a man the same rule puts in front of the rock is drawn
+     after every strip his picture touches, never with his row. Answers the
+     units to hold back, each with the row he is drawn at, or null; `units` is
+     sorted by y. A MAN IN FRONT OF HIM WAITS TOO: whoever stands south of a
+     held man and overlaps him is held as long, or the one behind would be
+     drawn over the one in front. The rest keep their own row. */
+  heldForRock(units, strips) {
+    if (!strips.length) return null;
+    const TL = CFG.TILE; let held = null;
+    for (const u of units) {
+      if (u.perch || u.climb) continue;
+      const x0 = (u.x - 1) * TL, x1 = (u.x + 1) * TL, y0 = (u.y - 1.6) * TL, y1 = (u.y + 0.7) * TL;
+      let k = u.y;
+      for (const st of strips) if (st.row + 1 > k && st.x < x1 && st.x + st.c.width > x0 && st.y < y1 && st.y + st.c.height > y0) k = st.row + 1;
+      if (held) for (const [o, ok] of held) if (ok > k && Math.abs(o.x - u.x) < 2 && u.y - o.y < 2.3) k = ok;
+      if (k > u.y && !this.rockBelow(u.x | 0, (u.x | 0) + 1, (u.y | 0) + 1)) (held || (held = new Map())).set(u, k);
+    }
+    return held;
   },
   /* A LOWERED DECK IS GROUND (the operator, build 151: "soldiers walk under
      the bridge instead of over it… Important that soldiers walk on the bridge
@@ -18729,6 +18755,9 @@ const R = {
       }
     };
     const units = S.units.slice().sort((a, b) => a.y - b.y);
+    // whoever stands in front of the rock is drawn after it (heldForRock)
+    const held = this.heldForRock(units, mstrips.filter(st => !(st.x > msR || st.x + st.c.width < msL || st.y > msB || st.y + st.c.height < msT)));
+    if (held) { const row = u => (held.has(u) ? held.get(u) : u.y); units.sort((a, b) => row(a) - row(b) || a.y - b.y); }
     const unborn = this.summons.length && this._unborn;   // a card's muster: not out of its light yet
     /* …and what a RELIC raises above its footprint stands between the
        people north of it and those on it (Relics.drawUpper, js/relics.js) */
@@ -18738,7 +18767,7 @@ const R = {
     if (window.Crags && Crags.begin) Crags.begin();
     const crUp = window.Crags && Crags.flush ? (y) => Crags.flush(g, y) : null;
     for (const u of units) {
-      msFlush(u.y);
+      msFlush(held && held.has(u) ? held.get(u) : u.y);
       if (relUp) relUp(u.y);
       if (crUp) crUp(u.y);
       if (bfx) bfx.flush(g, u.y);                          // the dead and the arrows north of his feet
@@ -18930,6 +18959,7 @@ const R = {
     if ((this._mtnOcc && this._mtnOcc.size) || (crOcc && crOcc.size)) for (const u of units) {
       const oi = ((u.y | 0) * CFG.W) + (u.x | 0);
       if (!(this._mtnOcc && this._mtnOcc.has(oi)) && !(crOcc && crOcc.has(oi))) continue;
+      if (held && held.has(u) && !(crOcc && crOcc.has(oi))) continue;   // drawn in front of the rock: never hidden
       if (!G.visibleAt(u.x | 0, u.y | 0)) continue;
       if (u.perch || u.climb) continue;
       if ((u.spectral || this.summons.length) && this.unitHidden(u)) continue;   // not out of its light / the ground yet

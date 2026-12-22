@@ -550,6 +550,90 @@ const ck = (name, ok, info) => { res[name] = (ok ? 'PASS' : 'FAIL') + (info ? ' 
   await p.close();
 }
 
+/* ---- …AND SO DO ITS PEOPLE (build 282 — operator: "Villagers appear behind
+   quarries, please make sure villagers are always on top"). The strips are
+   drawn after everyone north of their row, and the buildings in front of the
+   rock again after the strip: a quarry at a mountain's foot was painted back
+   over its own crew. Every site at the foot of this world's mountains with no
+   rock below it takes a quarry and its two hands (painted magenta), and the
+   crew must show as whole as with the rock switched off; with R.heldForRock
+   stood down the probe must see them go. ---- */
+{
+  const p = await page();
+  const v = await p.evaluate(() => {
+    Boot.force(); G.newGame('fd15', 'moderate', 'medium', 'highlands');
+    Screens._demo = false; Screens.show('playing'); S.paused = true; G.freeVis = true; S.units = [];
+    G.reveal(CFG.W >> 1, CFG.H >> 1, 99); G.updateVisibility();
+    UI.setMenuCollapsed(true, true); UI.setMiniCollapsed(true);
+    const TL = CFG.TILE, W = CFG.W, c = document.getElementById('c'), terr = S.map.terrain;
+    const real = R.unitSprite, inks = new Map(); let ink = null;
+    R.unitSprite = function (u) {
+      const im = real.call(this, u), col = ink && ink(u); if (!im || !col) return im;
+      const by = inks.get(im) || inks.set(im, {}).get(im); if (by[col]) return by[col];
+      const q = document.createElement('canvas'); q.width = im.width; q.height = im.height; const g = q.getContext('2d');
+      g.drawImage(im, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, q.width, q.height);
+      for (const k in im) if (k.startsWith('_cf')) q[k] = im[k];
+      return (by[col] = q);
+    };
+    const count = () => { R.draw(0); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let m = 0, y = 0;
+      for (let i = 0; i < d.length; i += 4) { if (d[i] > 200 && d[i + 1] < 60 && d[i + 2] > 200) m++; else if (d[i] < 60 && d[i + 1] > 200 && d[i + 2] > 200) y++; } return { m, y }; };
+    const strips = R.mtnStrips, held = R.heldForRock, noRock = () => { R.mtnStrips = () => []; const n = count(); R.mtnStrips = strips; return n; };
+    const man = (x, y, t) => { const u = Units.spawn('villager', 'P', x, y); u.x = x; u.y = y; u.animT = 0; u.female = false; u.task = t || null; return u; };
+    const lay = (k, x, y) => { const i = y * W + x, was = terr[i]; terr[i] = T.GRASS; const b = Bld.place('P', k, x, y, { free: true, instant: true, noAutoAssign: true }); b.construction = 0; b.level = 2; Bld._block = null;
+      R.cam.z = 2; R.cam.x = (x + 0.5) * TL - R.viewW() / 2 / R.cam.z; R.cam.y = (y + 0.5) * TL - R.viewH() / 2 / R.cam.z; R.clampCam(); return () => { S.units = []; S.buildings = S.buildings.filter(o => o !== b); terr[i] = was; Bld._block = null; }; };
+    const out = { sites: 0, least: 1, oldHidden: 0, oldLeast: 1, crowd: null }; let spot = null;
+    ink = () => '#ff00ff';
+    for (let y = 3; y < CFG.H - 4; y++) for (let x = 3; x < W - 4; x++) {
+      const t0 = terr[y * W + x]; if ([T.MOUNTAIN, T.WATER, T.FOREST].includes(t0) || Bld.at(x, y)) continue;
+      let near = false; for (let dy = -2; dy <= 2 && !near; dy++) for (let dx = -2; dx <= 2; dx++) if (terr[(y + dy) * W + x + dx] === T.MOUNTAIN) near = true;
+      if (!near || R.rockBelow(x, x + 1, y + 1)) continue;
+      const off = lay('quarry', x, y); const q = S.buildings[S.buildings.length - 1];
+      man(x + 0.15, y + 0.62, { type: 'work', id: q.id }); man(x + 0.85, y + 0.62, { type: 'work', id: q.id });
+      const base = noRock().m, now = count().m / base;
+      R.heldForRock = () => null; const old = count().m / base; R.heldForRock = held;
+      out.sites++; out.least = Math.min(out.least, now); out.oldLeast = Math.min(out.oldLeast, old); if (old < 0.8) { out.oldHidden++; spot = spot || [x, y]; }
+      off();
+    }
+    /* a crowd keeps its order: a man a step south of a held one stays in front of him */
+    if (spot) {
+      const [x, y] = spot, off = lay('quarry', x, y), a = man(x + 0.5, y + 0.62), b = man(x + 0.5, y + 1.05);
+      ink = u => (u === a ? '#ff00ff' : '#00ffff');
+      const both = count().y; S.units = [b]; const alone = count().y; out.crowd = { both, alone }; off();
+    }
+    return out;
+  });
+  ck('aQuarrysCrewStandsInFrontOfTheRockAndTheQuarry', v.sites > 5 && v.least > 0.95,
+    v.sites + ' sites at the mountains\' feet; the least of a crew showing ' + Math.round(v.least * 100) + '%');
+  ck('andTheProbeSeesThemGo', v.oldHidden > 0 && v.oldLeast < 0.8,
+    'drawn by their row alone, ' + v.oldHidden + ' crews were covered (down to ' + Math.round(v.oldLeast * 100) + '%)');
+  ck('andACrowdKeepsItsOrder', !!v.crowd && v.crowd.alone > 100 && v.crowd.both >= v.crowd.alone * 0.99, JSON.stringify(v.crowd));
+  await p.close();
+}
+
+/* ---- A QUARRY IS A CUT IN THE GROUND: nobody is ever behind it. A man on the
+   row north of one keeps every pixel; a house still stands in front of his. ---- */
+{
+  const p = await page();
+  const v = await p.evaluate(() => {
+    Boot.force(); G.newGame('fd15', 'moderate', 'medium', 'highlands');
+    Screens._demo = false; Screens.show('playing'); S.paused = true; G.freeVis = true; S.units = []; UI.setMenuCollapsed(true, true); UI.setMiniCollapsed(true);
+    const t = Bld.tcOf('P'), x = t.x, y = t.y + 4, TL = CFG.TILE, W = CFG.W, c = document.getElementById('c');
+    for (let yy = y - 3; yy <= y + 3; yy++) for (let xx = x - 3; xx <= x + 3; xx++) if (MapGen.onBoard(xx, yy) && !Bld.at(xx, yy)) S.map.terrain[yy * W + xx] = T.GRASS;
+    G.reveal(x, y, 10); G.updateVisibility(); const strips = R.mtnStrips; R.mtnStrips = () => [];
+    const real = R.unitSprite, seen = new Map();
+    R.unitSprite = function (u) { const im = real.call(this, u); if (!im) return im; if (seen.has(im)) return seen.get(im); const q = document.createElement('canvas'); q.width = im.width; q.height = im.height; const g = q.getContext('2d'); g.drawImage(im, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#ff00ff'; g.fillRect(0, 0, q.width, q.height); for (const k in im) if (k.startsWith('_cf')) q[k] = im[k]; seen.set(im, q); return q; };
+    const count = () => { R.draw(0); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let m = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] < 60 && d[i + 2] > 200) m++; return m; };
+    R.cam.z = 2; R.cam.x = (x + 0.5) * TL - R.viewW() / 4; R.cam.y = y * TL - R.viewH() / 4; R.clampCam();
+    const u = Units.spawn('villager', 'P', x + 0.5, y - 0.03); u.x = x + 0.5; u.y = y - 0.03; u.animT = 0; u.task = null;
+    const base = count(), out = {};
+    for (const k of ['quarry', 'house']) for (const lv of [1, 2, 3]) { const b = Bld.place('P', k, x, y, { free: true, instant: true, noAutoAssign: true }); b.construction = 0; b.level = lv; Bld._block = null; out[k + lv] = +(count() / base).toFixed(3); S.buildings = S.buildings.filter(o => o !== b); Bld._block = null; }
+    return out;
+  });
+  ck('aQuarryNeverCoversAnybody', [1, 2, 3].every(l => v['quarry' + l] >= 0.99), JSON.stringify(v));
+  ck('andAHouseStillStandsInFront', [1, 2, 3].every(l => v['house' + l] < 0.95), '');
+  await p.close();
+}
+
 console.log(JSON.stringify(res, null, 1));
 console.log(fails.length ? 'FAILURES: ' + fails.join(', ') : 'ALL MOUNTAIN CHECKS PASS');
 await b.close();
