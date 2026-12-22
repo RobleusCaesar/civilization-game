@@ -7974,7 +7974,9 @@ and blue in a flooded shaft — while no rule calls it water: no hull, dock, net
 fish, beach or foam. A marsh beside a lake opens into it. **SEVERAL FACES**
 (`FACES`: marsh, bog and pavement 4, sinkhole 3 and six outlines), dealt in turn
 over a world's own so no two neighbours match, each tinted to its landscape
-(`TINT`). Nothing is saved: a tile says what it is, its look is read off the
+(`TINT`). A pavement's long slabs break off, each course at its own length,
+before the last tile painted (one ran on to it and ended on the tile's edge,
+straight as a ruler; pinned). Nothing is saved: a tile says what it is, its look is read off the
 tiles and the seed. The classic painters have a plain picture of each
 (`Landforms.classic`). An older save, the journey's maps and `LEGACY` fixtures
 hold none. **THE MOUNTAINS**: a pass of its own (stream `::peaks`, before the
@@ -7995,8 +7997,8 @@ WOOD** (map.js, after the glades): where forests grew together round open ground
 a few trees come down for a way out — a sealed pocket could hold a barbarian
 camp no war party could reach. **HARD, READ ON
 THE WHOLE** (the skilled bot, two cards, medium terraced worlds, no dial moved):
-22 won of 53 finished games in two sets of 36 (37% and 46%), inside the
-operator's 35-45%; the patches alone had read 48%. On CI against build 207:
+32 won of 76 finished games in three sets of 36 (37, 46 and 43%), 42% in all,
+inside the operator's 35-45%; the patches alone had read 48%. On CI against build 207:
 frames while opening +12% (allowed 20), while playing +11% (allowed 15).
 
 **KNOWN AND LEFT**: studies 2 and 6 to 10 (docs/landscape on the PR's branch)

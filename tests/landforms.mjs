@@ -131,6 +131,27 @@ const open = async q => { const p = await browser.newPage({ viewport: { width: 4
   ck('aPavementHoldsNone', (pic.pools.pave || []).length === 2 && pic.pools.pave.every(q => q.wet === 0));
   ck('aChunkIsAPureFunctionOfTheWorld', Object.values(pic.pools).flat().every(q => q.same));
   ck('andNoTwoInAWorldWearOneFaceWhileThereIsAnother', !pic.twin, pic.twin || '');
+  /* a landform is painted on its own tiles and the one ring round them: nothing of a pavement may still be going when
+     that ground ends, or it ends on a tile's edge, straight as a ruler (a long slab did, on seed 853) */
+  const cut = await p.evaluate(() => {
+    const o = { pave: 0, line: 0, cut: 0 };
+    for (let s = 0; s < 400 && o.pave < 40; s++) {
+      CFG.W = CFG.H = CFG.SIZES.large; const g = MapGen.generate('' + (850 + s), 'moderate'), rg = MapGen.regionOf(g.landform, g.variant); if (rg !== 'karst' && rg !== 'med') continue;
+      const W = CFG.W, core = o.core || (o.core = TCCore()), LF = Landforms.world(g.terrain, W, W, '' + (850 + s), rg); if (!LF) continue;
+      if (!core.setWorld.done) { Screens._demo = true; G.newGame('pave', 'moderate', 'large'); Screens._demo = false; TerrainX.deactivate(); TerrainX.opt = { noWorkers: true }; TerrainX.rebuildAll(); core.setWorld(TerrainX.world()); core.setWorld.done = 1; }
+      core.LF = LF; core._lfR = {}; core._lfOf = null;
+      for (let id = 1; id < LF.inst.length; id++) { const q = LF.inst[id]; if (q.k !== 3) continue; o.pave++;
+        for (let cy = (q.y0 - 1) >> 3; cy <= (q.y1 + 1) >> 3; cy++) for (let cx = (q.x0 - 1) >> 3; cx <= (q.x1 + 1) >> 3; cx++) {
+          if (cx < 0 || cy < 0 || cx * 8 >= W || cy * 8 >= W) continue;
+          const N = 512, KEY = 0xff01fe01 >>> 0, out = new Uint32Array(N * N).fill(KEY), F = new Float32Array(N * N);
+          core.lfPaint(cx, cy, cx * N, cy * N, out, F, F, F, F, { smask: new Uint8Array(65536), mask: new Uint8Array(65536) }, new Set([id]));
+          for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const X = cx * 8 + x, Y = cy * 8 + y; if (X >= W || Y >= W || LF.I[Y * W + X] !== id) continue;
+            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const A = X + dx, B = Y + dy; if (A < 0 || B < 0 || A >= W || B >= W || LF.I[B * W + A]) continue;
+              for (let k = 0; k < 64; k++) { const px = x * 64 + (dx > 0 ? 63 : dx < 0 ? 0 : k), py = y * 64 + (dy > 0 ? 63 : dy < 0 ? 0 : k); o.line++; if (out[py * N + px] !== KEY) o.cut++; } } } } }
+    }
+    TerrainX.deactivate(); delete o.core; return o;
+  });
+  ck('noSlabIsCutOffOnATilesEdge', cut.pave >= 20 && cut.cut < cut.line * 0.002, JSON.stringify(cut));
   await p.close();
 }
 {

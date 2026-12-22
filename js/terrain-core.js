@@ -1244,6 +1244,10 @@ function TCCore() {
             const Em = this.lfE(r, mu, mv), kept = Em > 0.45 + (hb - 0.5) * 0.2 && this.hash(kc, rB * 7 + id, 1826) > TURF * (Em > 0.8 ? 1 : 1.5);
             const dA = Math.min(fA, 1 - fA) * LA, dB = Math.min(fB, 1 - fB) * JB, gB = 0.8 + 2 * this.hash(rB + (fB > 0.5 ? 1 : 0), 3 + id, 1828) + (this.vn(u * 1.7, v * 1.7, 1838) - 0.5) * 2.4;
             const inA = dA - gA, inB = dB - gB, rd = 5 + 5 * hb, round = inA < rd && inB < rd ? Math.hypot(rd - inA, rd - inB) - rd : -1;
+            // a long slab whose middle lies well inside may run on past the rock's own ground: it is broken off there, each
+            // course at its own length (run to the last tile painted, it ended on that tile's edge, straight as a ruler)
+            const eb = 0.11 + 0.17 * this.hash(rB, id, 1841) + (n8 - 0.5) * 0.05;
+            if (kept && E < eb) { if (E > eb - 0.022 && inA > 0 && inB > 0 && round <= 0) put(q, 47, 44, 34); continue; }
             if (!kept || inA < 0 || inB < 0 || round > 0) {
               if (!kept) { if (Em > 0.52 && E > 0.5) { const f = 0.88 + (n8 - 0.5) * 0.2; put(q, oR * f, oG * f, oB * f); } else if (E > 0.36 && CL[t512] > 0.2 && n8 > 0.46) { const c = stone[n3 > 0.5 ? 4 : 3]; put(q, Rr(c) + 14, Gg(c) + 5, Bb(c) - 5); } continue; }      // turf has closed over a slab long gone; past the last of them, rubble in the grass
               const fern = this.vn(u * 2.3 + s0, v * 2.3, 1829) + (n3 - 0.5) * 0.5 > 0.45;
