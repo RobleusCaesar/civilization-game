@@ -22,18 +22,27 @@ try {
     await Assets.whenIdle();
     R.rebuildTerrain();
     const result={};
-    function inspect(key,canvas,w,h) {
-      if(!canvas || canvas.width!==w*2 || canvas.height!==h*2) throw Error(key+' wrong density or footprint');
-      const data=new Uint32Array(canvas.getContext('2d').getImageData(0,0,w*2,h*2).data.buffer);
+    function inspect(key,canvas,w,h,density=2) {
+      const width=w*density,height=h*density;
+      if(!canvas || canvas.width!==width || canvas.height!==height) throw Error(key+' wrong density or footprint');
+      const data=new Uint32Array(canvas.getContext('2d').getImageData(0,0,width,height).data.buffer);
       let detail=0, pixels=0;
-      for(let y=0;y<h*2;y+=2) for(let x=0;x<w*2;x+=2) {
-        const i=y*w*2+x, j=i+w*2;
+      for(let y=0;y+1<height;y+=2) for(let x=0;x+1<width;x+=2) {
+        const i=y*width+x, j=i+width;
         if(!(data[i]|data[i+1]|data[j]|data[j+1]))continue;
         pixels++;
         if(data[i]!==data[i+1] || data[i]!==data[j] || data[i]!==data[j+1])detail++;
       }
       if(!pixels || detail/pixels<.13)throw Error(key+' has too few independent samples '+detail+'/'+pixels);
       result[key]=(result[key]||0)+1;
+    }
+    // Wood stays at its shipped native 1x floor until crowns and all
+    // matching fire, felling and occlusion states can move together.
+    for(const [key,n] of Object.entries(Assets.treeCounts)){
+      if(!/^(dome|conifer|wide|tall|lobed|lean|birch|fir)-/.test(key))continue;
+      const trees=Assets._muted(key);
+      if(!trees || trees.length<n)throw Error('Incomplete wood catalogue '+key);
+      for(const c of trees)inspect('wood',c,c.width,c.height,1);
     }
     for(const key of ['stone-l','stone-s','gold-l','berry-s','orchard-l','orchard-s']){
       const a=Assets._muted(key);
