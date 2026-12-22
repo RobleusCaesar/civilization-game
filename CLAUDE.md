@@ -7998,8 +7998,12 @@ a few trees come down for a way out — a sealed pocket could hold a barbarian
 camp no war party could reach. **HARD, READ ON
 THE WHOLE** (the skilled bot, two cards, medium terraced worlds, no dial moved):
 32 won of 76 finished games in three sets of 36 (37, 46 and 43%), 42% in all,
-inside the operator's 35-45%; the patches alone had read 48%. On CI against build 207:
-frames while opening +12% (allowed 20), while playing +11% (allowed 15).
+inside the operator's 35-45%; the patches alone had read 48%. Moderate
+13 of 18. **AS SMOOTH AS WHAT WAS LIVE**: build 287 against 286 on CI's four
+runners reads frames while opening 0%, while playing -3%, the town's frame -6%,
+keep to playing +7%. Against build 207 the same code read +12% and +21% while
+opening on two runs, +11% and +15% while playing: the lines are 20 and 15, so
+the next thing that costs a frame has no room left there.
 
 **KNOWN AND LEFT**: studies 2 and 6 to 10 (docs/landscape on the PR's branch)
 are not built: the operator cannot judge them out of their own landscape, so
