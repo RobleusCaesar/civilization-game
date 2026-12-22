@@ -418,7 +418,8 @@ node tests/board-post.mjs      # every victory goes on the world board — the n
 node tests/worked-ground.mjs   # a station stands only on ground its own resource was taken out of
 node tests/spent-ground.mjs    # picked-bare soil is the round scars of its bushes, never a square, and the repaint is the rebake; a tap on spent ground (or a killing ground while its remains lie) says what it is and offers its station on that tile, a unit in hand still takes an order; nothing is planted on it (no stake or flag); the hover says the same
 node tests/crisp-landscape.mjs # the ore, gold, berries, apple trees and the Wonder's stages are drawn at two real pixels a world pixel (never a doubled 1x grid), the wood at its own; the close-up plate paints the remembered resource, goes with a harvested one and stays under its 8 MiB
-node tests/forage-patches.mjs  # wild food in patches (CFG.FORAGE.PATCHES, off for now) of 2-6 tiles, never over 8, on 133 worlds: a world's food and the food within 14 tiles of each hall to the unit, no fewer patches near a hall, a reachable minimum
+node tests/forage-patches.mjs  # wild food in patches (CFG.FORAGE.PATCHES) of 2-6 tiles, never over 8, on 133 worlds: a world's food and the food within 14 tiles of each hall to the unit, no fewer patches near a hall, a reachable minimum
+node tests/landforms.mjs       # the reed marsh, peat bog, limestone pavement and sinkhole: each only in the landscape that has it, several faces of each and no two neighbours alike, nobody crosses a marsh, bog or sinkhole and nothing is built on any of the four, nothing to gather, never cutting walkable ground or shutting a tile in, clear of halls, camps, gold, wood, stone and food; their pools are water to the painter (depth, shore, ripples) and never to a hull, a dock or a net; a fifth more mountain; saves, fog, minimap, the panel's words; off, the worlds are the old ones
 node tests/footprint.mjs       # the primary works stand on 2×2; old saves keep the ground they were raised on
 node tests/art-pipeline.mjs    # PNG art lands by FILENAME alone; one anchoring rule; ?dev=1 preview = the shipping path
 node tests/placement.mjs       # ONE placement truth (canPlace codes); ghost+confirm flow (a tap on the parked ghost builds, a drag moves it); the seal clamp; AI parity
@@ -7925,10 +7926,8 @@ and `R.drawTile` drops the plates round an edit. Measured panning at 2.4x and
 3.2x on a 4x-throttled phone: no slower than build 284, a still view sharp in
 about a second. The woods, mountains and crags stay at one pixel (their fire,
 felling and occlusion art would have to move with them). **WILD FOOD STANDS IN
-PATCHES OF 2-6** (never over 8; `CFG.FORAGE.PATCHES`, OFF until Hard is
-balanced with it — 89 matched Hard worlds, the skilled bot with two cards: 26%
-of finished games won without the patches, 48% with them, p 0.02, against the
-operator's 35-45%): the last pass on a new world, after every
+PATCHES OF 2-6** (never over 8; `CFG.FORAGE.PATCHES`, on since build 287, with
+**THE LANDFORMS** below in the room the fields left): the last pass on a new world, after every
 other, hashed off the seed and drawing no RNG, breaks the old fields up along
 their edges; a world's food, and the food within 14 tiles of each hall, is kept
 to the unit. Old saves keep their fields, the journey its maps, `LEGACY`
@@ -7938,16 +7937,71 @@ same food on fewer tiles shared evenly put the first farm off by up to half
 again on a big board, the rival's by a third on every size; the four nearest
 each hall on foot keep an ordinary roll and the farther ones carry the surplus
 (the cheapest first farm: 111 food on build 284, 119-165 shared evenly, 108-112
-now). **WHY THE PATCHES WAIT**
-(measured, so it need not be again): Moderate does not move (41 → 38 of 49
-matched worlds won, both towns' growth the same); on Hard the player has 0.7 of
-a villager more by day 20 and wins about half the finished games. It is not the
-rival's economy (`aiOutput` 2.15 / 2.25 with `aiVillPurse` 33 / 36 read 47%
-both times), not the doorstep stock (the PR's even share read 45%), and not the
-bot's fourteen-tile search (lifted, every game came out the same). Settle it
-once, with the landforms that take the fields' place on the map.
-**KNOWN AND LEFT**: the ten landform studies in the PR (docs/landscape on
-its branch) are pictures only and wait for the operator's choice.
+now). **WHAT THE PATCHES DO TO HARD**
+(measured on build 286, where they waited off): Moderate does not move (41 → 38
+of 49 matched worlds won); on Hard the player has 0.7 of a villager more by day
+20 and won 48% of finished games against 26% without them (89 matched worlds).
+It was not the rival's economy, the doorstep stock or the bot's search. With the
+landforms and the extra mountain of build 287 it settled: see below.
+
+**THE LANDFORMS, AND A FIFTH MORE MOUNTAIN** (build 287, `js/landforms.js`,
+`T.MARSH` / `BOG` / `PAVE` / `SINK`, `CFG.LANDFORMS`, `CFG.MOUNTAINS.MORE`,
+`MapGen.REGIONS` / `regionOf`, the `lf*` painters in tools/terrain-core.src.js,
+`TerrainX._lf`; tests/landforms.mjs — operator, choosing from the ten studies:
+"Use 1, 3, 4, and 5. I can't judge the others because by themselves they'll look
+bad … they're biome dependent. Without ensuring the biomes are authentic and the
+designs fit them, they could come out poorly. Make sure the water additions look
+real, and not just painted blue … increase the appearance of mountains by 20% …
+create several variations so they don't always look identical"). A reed marsh, a
+cotton-grass bog, a limestone pavement and a sinkhole: ground that takes room
+and gives nothing. **THE LAND DECIDES WHICH** (`MENU`, by the five landscapes
+TerrainV5 paints, one table now, `MapGen.REGIONS`): karst has pavements and
+sinkholes, reeds only at a lake; the garrigue islands pavements, lagoon reeds,
+the odd sinkhole; the Carpathian foothills moss bogs and lake reeds; the steppe
+its great reed marshes; the Tuscan valleys marshes and now and then a drowned
+sinkhole. A kind that finds no true place is passed over, never forced.
+**LAID LAST** (`Landforms.lay`, after the food patches, on the stream
+`::landforms`, no RNG of the run): about 4% of the land, open grass alone, clear
+of halls, camp yards, gold, every wood, stone and bush, slopes and the ground a
+mountain hides; a marsh is never on high ground; what blocks never cuts walkable
+ground in two or shuts a tile of it in. A marsh, a bog and a sinkhole block feet
+(`BLOCK_TERR`); a pavement is crossed; nothing is built on any of them, and a
+sapper works none. A tap or a resting mouse says what it is (`WORDS`,
+`UI.wildGround`). **THE WATER IS THE PAINTER'S WATER**: a pool is cut into the
+core's own distance field (`lfWet`), so it has a bed, a depth, a shore and the
+moving ripples a lake has — peat-dark in a bog, reed-shadowed in a marsh, deep
+and blue in a flooded shaft — while no rule calls it water: no hull, dock, net,
+fish, beach or foam. A marsh beside a lake opens into it. **SEVERAL FACES**
+(`FACES`: marsh, bog and pavement 4, sinkhole 3 and six outlines), dealt in turn
+over a world's own so no two neighbours match, each tinted to its landscape
+(`TINT`). Nothing is saved: a tile says what it is, its look is read off the
+tiles and the seed. The classic painters have a plain picture of each
+(`Landforms.classic`). An older save, the journey's maps and `LEGACY` fixtures
+hold none. **THE MOUNTAINS**: a pass of its own (stream `::peaks`, before the
+terraces) grows and adds massifs until a world has a fifth more mountain
+(measured 1.17-1.25 on every landform), clear of the seats and, on islands, of
+the start's own room. **WHAT IT COSTS**: the field 5-10 ms once as a world
+opens, a chunk with a landform 15-20% more in the worker, nothing per frame.
+**EVERY SEED'S WORLD RE-DEALS ONCE**; the contracts that read a handful of
+worlds read more of them. The opening was already near the gate's line, so it
+was made lighter in the same build: **THE RIPPLES ARE CUT WHERE THERE IS
+WATER** (`TerrainX._cut`'s `_rs`: each chunk's water in its own box, never the
+one rectangle round every shore in view — pixel for pixel the same, up to four
+times quicker), a FOLDED map is not painted until it is unfolded or a save asks
+for its picture (`R._miniStale`), a relic still in the fog is not painted in a
+world's first seven seconds (`R.openedAt`, `Relics.OPEN_WAIT_MS`), and a device
+behind draws one new beast frame at a time. **AND NO CLEARING IS SHUT IN BY THE
+WOOD** (map.js, after the glades): where forests grew together round open ground
+a few trees come down for a way out — a sealed pocket could hold a barbarian
+camp no war party could reach. **HARD, READ ON
+THE WHOLE** (the skilled bot, two cards, medium terraced worlds, no dial moved):
+22 won of 53 finished games in two sets of 36 (37% and 46%), inside the
+operator's 35-45%; the patches alone had read 48%. On CI against build 207:
+frames while opening +12% (allowed 20), while playing +11% (allowed 15).
+
+**KNOWN AND LEFT**: studies 2 and 6 to 10 (docs/landscape on the PR's branch)
+are not built: the operator cannot judge them out of their own landscape, so
+each would be shown in the game, in its biome, before it is chosen.
 
 **FOUR BUILDINGS KEEP THEIR BUILD 277 PICTURES** (build 279 — operator: "I like the previous
 designs for the town center, barracks and archery range and horse stable. Can you roll back…
