@@ -5,6 +5,10 @@ import { readFileSync } from 'node:fs';
 const src = ['config','map','tiers','crags'].map(f=>readFileSync(new URL('../js/'+f+'.js',import.meta.url),'utf8'));
 const {CFG,MapGen,T} = new Function('const window={},location={search:"?tiers=1"};\n'+src.join('\n')+'\nreturn {CFG,MapGen,T}')();
 
+// the patches wait behind a switch until Hard is balanced with them
+const shipped=CFG.FORAGE.PATCHES;
+CFG.FORAGE.PATCHES=true;
+
 function survey(t, stock, p, a) {
   const w=CFG.W, visited=new Set(), counts=[0,0], food=[0,0,0], sizes=[];
   for(let start=0;start<t.length;start++) {
@@ -68,3 +72,7 @@ CFG.W=CFG.H=CFG.SIZES.xlarge;
 MapGen.generate('vp-xlarge-22','moderate'); // Delta with an isolated food island
 assert(worlds>=96 && total>400 && large<total*.02);
 console.log(worlds+' worlds, '+total+' patches, '+large+' over six. Food and farm sites protected.');
+// Switched off, no world is touched.
+CFG.FORAGE.PATCHES=false;
+const n0=worlds;MapGen.generate('2001','hard');assert.equal(worlds,n0);
+console.log('The live game ships them '+(shipped?'on':'off')+'.');

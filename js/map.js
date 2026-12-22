@@ -1670,7 +1670,7 @@ const MapGen = {
        felled wood drops its stand. Written once, never edited — after the
        crags have laid the talus at their feet (a deposit there starts with
        the stock it was given). */
-    if (!LEGACY) MapGen.scatterForage(t, resAmount, elev, player, ai, camps, seedStr);
+    if (!LEGACY && CFG.FORAGE && CFG.FORAGE.PATCHES) MapGen.scatterForage(t, resAmount, elev, player, ai, camps, seedStr);
     const resMax = resAmount.slice();
     return { terrain: t, resAmount, resMax, scarce: scarce.name, landform, variant, elev, crags,
       worldName: MapGen.worldName(landform, variant),

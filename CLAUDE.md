@@ -418,7 +418,7 @@ node tests/board-post.mjs      # every victory goes on the world board — the n
 node tests/worked-ground.mjs   # a station stands only on ground its own resource was taken out of
 node tests/spent-ground.mjs    # picked-bare soil is the round scars of its bushes, never a square, and the repaint is the rebake; a tap on spent ground (or a killing ground while its remains lie) says what it is and offers its station on that tile, a unit in hand still takes an order; nothing is planted on it (no stake or flag); the hover says the same
 node tests/crisp-landscape.mjs # the ore, gold, berries, apple trees and the Wonder's stages are drawn at two real pixels a world pixel (never a doubled 1x grid), the wood at its own; the close-up plate paints the remembered resource, goes with a harvested one and stays under its 8 MiB
-node tests/forage-patches.mjs  # wild food stands in patches of 2-6 tiles, never over 8, on 133 worlds: a world's food and the food within 14 tiles of each hall to the unit, no fewer patches near a hall, a reachable minimum
+node tests/forage-patches.mjs  # wild food in patches (CFG.FORAGE.PATCHES, off for now) of 2-6 tiles, never over 8, on 133 worlds: a world's food and the food within 14 tiles of each hall to the unit, no fewer patches near a hall, a reachable minimum
 node tests/footprint.mjs       # the primary works stand on 2×2; old saves keep the ground they were raised on
 node tests/art-pipeline.mjs    # PNG art lands by FILENAME alone; one anchoring rule; ?dev=1 preview = the shipping path
 node tests/placement.mjs       # ONE placement truth (canPlace codes); ghost+confirm flow (a tap on the parked ghost builds, a drag moves it); the seal clamp; AI parity
@@ -7925,7 +7925,10 @@ and `R.drawTile` drops the plates round an edit. Measured panning at 2.4x and
 3.2x on a 4x-throttled phone: no slower than build 284, a still view sharp in
 about a second. The woods, mountains and crags stay at one pixel (their fire,
 felling and occlusion art would have to move with them). **WILD FOOD STANDS IN
-PATCHES OF 2-6** (never over 8): the last pass on a new world, after every
+PATCHES OF 2-6** (never over 8; `CFG.FORAGE.PATCHES`, OFF until Hard is
+balanced with it — 89 matched Hard worlds, the skilled bot with two cards: 26%
+of finished games won without the patches, 48% with them, p 0.02, against the
+operator's 35-45%): the last pass on a new world, after every
 other, hashed off the seed and drawing no RNG, breaks the old fields up along
 their edges; a world's food, and the food within 14 tiles of each hall, is kept
 to the unit. Old saves keep their fields, the journey its maps, `LEGACY`

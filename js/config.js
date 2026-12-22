@@ -960,6 +960,12 @@ const CFG = {
      least `game` head of game within reach of a lodge's killing ground. THREE
      is the number because three camps still produce meaningfully — a lean
      start should be hard, not dead. */
+  /* WILD FOOD IN SMALL PATCHES (MapGen.scatterForage, build 286): a new
+     world's berry and apple fields broken into patches of 2-6 tiles, the
+     same food in all. Off until Hard is balanced with it: over 89 matched
+     worlds the skilled bot won 26% of finished Hard games without it and
+     48% with it. */
+  FORAGE: { PATCHES: false },
   START_RESOURCE: { min: 3, r: 14, game: 4 },
 
   RAIDER_CAMPS: { perArea: 2, min: 2, guardR: 5, remanDays: 6, chaseR: 7,

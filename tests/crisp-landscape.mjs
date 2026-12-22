@@ -2,7 +2,10 @@
 // Check the actual installed sprites, including the opposite layouts.
 // A doubled or smoothed 1x letter grid is not native 2x artwork.
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+let pw;
+try { pw = (await import('playwright')).default; }
+catch { pw = (await import('/opt/node22/lib/node_modules/playwright/index.js')).default; }
+const { chromium } = pw;
 
 const browser=await chromium.launch({args:['--allow-file-access-from-files']});
 try {

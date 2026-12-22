@@ -22,13 +22,6 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
-    build: 286, date: '2026-12-22', title: 'Wild fruit in small patches',
-    items: [
-      'In new worlds, look for small groups of apple trees and berry bushes along clearings and banks.',
-      'Both towns still start with the same amount of wild food nearby.',
-    ],
-  },
-  {
     build: 283, date: '2026-12-22', title: 'A shorter road on Calm',
     items: [
       'On Calm, an Ancient Wonder now costs 3,600 food, 3,600 wood, 2,800 stone and 1,050 gold, down from 6,000, 6,000, 4,000 and 1,500.',
