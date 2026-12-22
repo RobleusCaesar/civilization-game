@@ -1,6 +1,6 @@
 # Matching game views
 
-Moderate, medium, terraces enabled. Both sides use the same world seed, camera target centre and zoom. Fog was lifted for comparison. The phone viewport is 390 × 844, desktop 1120 × 700, both at pixel ratio 1. Files are high-quality WebP review copies. Open an image for full size.
+Moderate, medium, terraces enabled. Both sides use the same world seed, camera centre and zoom. Fog was lifted for comparison. The phone viewport is 390 × 844, desktop 1120 × 700, both at pixel ratio 1. Files are high-quality WebP review copies. Open an image for full size.
 
 ## valley · 2011 · camera target 20.5, 20.5
 
