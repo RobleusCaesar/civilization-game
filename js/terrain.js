@@ -576,7 +576,7 @@
     _cut(dst, frames, fi, ox, oy, bx, by, w, h, masks, key, mk) {
       const g = dst.getContext('2d'), T = frames[0].width;
       g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, w, h);
-      const pat = g.createPattern(frames[fi], 'repeat'); pat.setTransform(new DOMMatrix([1, 0, 0, 1, -(((bx - ox) % T) + T) % T, -(((by - oy) % T) + T) % T])); g.fillStyle = pat; g.fillRect(0, 0, w, h);
+      const pat = g.createPattern(frames[fi], 'repeat'); pat.setTransform(new DOMMatrix([1, 0, 0, 1, -(((bx - ox) % T) + T) % T, -(((by - oy) % T) + T) % T])); g.fillStyle = pat;
       /* the water's mask is the same picture until the box moves or a chunk's
          water changes (`mk`, the box and the mask generation): one per layer,
          drawn once and kept, never redrawn for every frame of a ripple */
@@ -584,10 +584,24 @@
       if (M._mk !== mk || mk == null) {
         if (M.width < w || M.height < h) { M.width = Math.max(M.width, w); M.height = Math.max(M.height, h); }
         mg.clearRect(0, 0, w, h);
-        for (const [X0, Y0, a] of masks) { const m = a[key]; if (m) mg.drawImage(m[0], X0 + m[1] - bx, Y0 + m[2] - by); }
-        M._mk = mk;
+        /* ONLY WHERE THERE IS WATER (build 287): the box is one rectangle round
+           every shore in view, and with a lake in one corner and a pond in the
+           other most of it is land — which was filled, masked and laid with the
+           rest, the dearest thing in a slow phone's frame. Each chunk's water
+           has a box of its own and they never overlap, so the ripple is cut in
+           those alone (`_rs`): the same picture. */
+        const rs = []; let area = 0;
+        for (const [X0, Y0, a] of masks) { const m = a[key]; if (!m) continue; mg.drawImage(m[0], X0 + m[1] - bx, Y0 + m[2] - by);
+          const x0 = Math.max(0, X0 + m[1] - bx), y0 = Math.max(0, Y0 + m[2] - by), x1 = Math.min(w, X0 + m[1] + m[3] - bx), y1 = Math.min(h, Y0 + m[2] + m[4] - by);
+          if (x1 > x0 && y1 > y0) { rs.push([x0, y0, x1 - x0, y1 - y0]); area += (x1 - x0) * (y1 - y0); } }
+        M._mk = mk; M._rs = area > w * h * 0.8 ? [[0, 0, w, h]] : rs;
       }
-      g.globalCompositeOperation = 'destination-in'; g.drawImage(M, 0, 0); g.globalCompositeOperation = 'source-over';
+      for (const [x, y, rw, rh] of M._rs) {
+        g.save(); g.beginPath(); g.rect(x, y, rw, rh); g.clip();
+        g.globalCompositeOperation = 'source-over'; g.fillRect(x, y, rw, rh);
+        g.globalCompositeOperation = 'destination-in'; g.drawImage(M, x, y, rw, rh, x, y, rw, rh); g.restore();
+      }
+      g.globalCompositeOperation = 'source-over';
     },
     drawWaterLife(g) {
       const t = this.tOverride != null ? this.tOverride : performance.now() / 1000, span = CH * TL, G_ = 32;
@@ -640,8 +654,9 @@
         if (did) { this._lastDid = did; this._lastCompose = now; this.stats.lifeComposes = (this.stats.lifeComposes || 0) + 1;
           // the two laid together once, so the screen takes one draw a frame
           const pg = P_.getContext('2d'), [, , w, h] = box; pg.clearRect(0, 0, w, h);
-          pg.globalAlpha = this.opt.causticA || 0.32; pg.drawImage(B, 0, 0, w, h, 0, 0, w, h);
-          pg.globalAlpha = this.opt.rippleA || 0.9; pg.drawImage(A, 0, 0, w, h, 0, 0, w, h); pg.globalAlpha = 1; }
+          const lay = (c, k) => { for (const [x, y, rw, rh] of (this._scr('m' + k)._rs || [])) pg.drawImage(c, x, y, rw, rh, x, y, rw, rh); };
+          pg.globalAlpha = this.opt.causticA || 0.32; lay(B, 'cm');
+          pg.globalAlpha = this.opt.rippleA || 0.9; lay(A, 'sm'); pg.globalAlpha = 1; }
         this._lifeBK = bk; this._lifeBox = box;
         // only the part in view goes on screen
         const [lx, ly] = box, sx = Math.max(0, Math.floor(vx0) - lx), sy = Math.max(0, Math.floor(vy0) - ly), sw = Math.min(box[2] - sx, Math.ceil(vx1 - vx0) + 2), sh = Math.min(box[3] - sy, Math.ceil(vy1 - vy0) + 2);

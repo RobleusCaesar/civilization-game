@@ -141,11 +141,14 @@ const out = await p.evaluate(() => {
   // ---- 4. legacy saves: an old pending ore entry must not fire ----
   {
     G.newGame('ore-b', 'moderate', 'large'); S.paused = true;
-    S.map.terrain[idx(25, 25)] = T.PEBBLES;
-    S.map.decay[idx(25, 25)] = S.day + 1;        // written by a build that still regrew ore
-    G.dayTick(); G.dayTick();
+    // (an open tile, and the chief stood down: in this world the spot is his town's, and he built a house on the scar)
+    const o = MapGen.findNear(25, 25, 20, (x, y) => S.map.terrain[idx(x, y)] === T.GRASS && !Bld.at(x, y)), daily = AI.daily;
+    S.map.terrain[idx(o.x, o.y)] = T.PEBBLES;
+    S.map.decay[idx(o.x, o.y)] = S.day + 1;        // written by a build that still regrew ore
+    AI.daily = () => {};
+    try { G.dayTick(); G.dayTick(); } finally { AI.daily = daily; }
     ck('legacyOreEntryIsDroppedNotHonoured',
-      S.map.terrain[idx(25, 25)] === T.PEBBLES && S.map.decay[idx(25, 25)] === undefined,
+      S.map.terrain[idx(o.x, o.y)] === T.PEBBLES && S.map.decay[idx(o.x, o.y)] === undefined,
       'the scar stays and the stale entry is cleared');
   }
 

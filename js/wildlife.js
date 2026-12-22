@@ -47,9 +47,10 @@ const Wildlife = (() => {
     // AT MOST A FEW NEW FRAMES A DRAW: a herd coming into view asks for a
     // frame for every beast at once; the strip keeps showing the frame it
     // showed last (Wildlife's strip getter) until its own is built.
+    // One a draw on a device already behind (the water's own measure of it).
     // (only inside a world draw: a sprite asked for anywhere else — a tap, a
     // portrait, a test — is built when asked)
-    if(!carry&&soft&&typeof R!=='undefined'&&R._drawing){const d=R._drawN;if(d!==budget.d){budget.d=d;budget.n=0;}if(budget.n>=BUDGET)return null;budget.n++;}
+    if(!carry&&soft&&typeof R!=='undefined'&&R._drawing){const d=R._drawN;if(d!==budget.d){budget.d=d;budget.n=0;}if(budget.n>=(typeof TerrainX!=='undefined'&&TerrainX._dgIv>TerrainX.LIFE_SLOW_MS?1:BUDGET))return null;budget.n++;}
     const bear=kind==='bear',cow=kind==='cow',wolf=kind==='wolf',deer=kind==='deer',hog=kind==='boar';
     const [H,A,W,D,paw,fore,high,skull,cheek,nose]=sizes[kind];
     const coat=coats[kind][v]||coats[kind][0], belly=cow&&v!==1?white:ivory;

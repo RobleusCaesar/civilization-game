@@ -3444,6 +3444,7 @@ const UI = {
   },
   setMiniCollapsed(v) {
     this.miniCollapsed = v;
+    if (!v && R._miniStale && typeof S !== 'undefined' && S && S.map) R.drawMini();   // folded, it was not kept painted (R.draw)
     document.getElementById('miniWrap').style.display = v ? 'none' : '';
     // the ▴ under the open map folds it; folded, the top bar's map button is
     // the way back, and nothing floats over the world

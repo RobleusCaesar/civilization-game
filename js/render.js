@@ -19743,7 +19743,13 @@ const R = {
 
     this.drawMiniView();   // the map's view frame follows the camera every frame
     this.miniT -= dt;
-    if (this.miniT <= 0) { this.miniT = 0.5; this.drawMini(); }
+    /* …and the map itself only while it is up (build 287): a folded map — every
+       world opens with it folded — was painted tile by tile twice a second for
+       nobody. Unfolding it, or a save asking for its picture, paints it then. */
+    if (this.miniT <= 0) {
+      this.miniT = 0.5;
+      if (typeof UI !== 'undefined' && UI.miniCollapsed) this._miniStale = true; else this.drawMini();
+    }
   },
 
   /* THE BAR SHOWS THE BITE (build 212, tests/feel.mjs): a blow leaves a pale
@@ -20066,6 +20072,7 @@ const R = {
   // small minimap snapshot for cloud-save slot cards
   thumb() {
     try {
+      if (this._miniStale) this.drawMini();
       const c = document.createElement('canvas');
       c.width = 72; c.height = 72;
       const g = c.getContext('2d');
@@ -20077,6 +20084,7 @@ const R = {
   },
 
   drawMini() {
+    this._miniStale = false;
     const AP = ART.PALETTE;
     const g = this.mg, COLORS = [AP.grass[3], AP.leaf[1], AP.water[2], AP.stone[2], AP.soil[2], AP.rust[1],
       AP.grass[2], AP.stone[3], AP.soil[3], AP.stone[1], AP.stone[0], AP.soil[0], AP.water[1], AP.soil[3],
