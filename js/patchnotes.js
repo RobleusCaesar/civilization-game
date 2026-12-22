@@ -28,6 +28,8 @@ const PATCH_NOTES = [
       'On Calm, raising your Town Center to level 2 now costs 200 wood, 120 stone and 30 gold, down from 300, 225 and 45.',
       'The game now says plainly that builders share the work on a Wonder. Its 45 days are for one builder, and ten need about five.',
       'A Wonder under way shows the days left for the builders on it now.',
+      'The Wonder keeps its Send builder button, so you can add idle villagers to the work one tap at a time.',
+      'Starting a Wonder no longer warns that the rival is coming while the peace holds.',
       'Moderate and Hard play as before.',
     ],
   },

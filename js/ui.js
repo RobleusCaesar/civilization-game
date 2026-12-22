@@ -3708,13 +3708,13 @@ const UI = {
   },
   /* THE WONDER'S WORK IS SHARED, SAID ON ITS PANEL (Bld.sharedDays): what the
      hands on it make of the days, or what ten would where one is at it or none
-     (Send builder goes with the first, so the way to add one is said). Every
-     other work is a few days at most and says its days alone. */
+     (its Send builder stays, to add them one tap at a time). Every other work
+     is a few days at most and says its days alone. */
   shareWord(b) {
     if (b.key !== 'wonder' || b.owner !== 'P') return '';
     const n = Bld.buildersOn(b), days = k => { const v = Math.ceil(Bld.sharedDays(b, k)); return v + (v === 1 ? ' day' : ' days'); };
     if (n > 1) return `, shared by ${n} builders: about ${days(n)}`;
-    return `. Builders share it: ten finish it in ${days(10)}` + (n ? '. Tap a villager, then the site, to add one' : '');
+    return `. Builders share it: ten finish it in ${days(10)}`;
   },
   // works nobody is on: waiting in the builder queue, or for a tap (Bld.queued)
   waitWord(b) { return Bld.hasWorker(b) ? '' : Bld.queued(b) ? ' (queued for a builder)' : ' (awaiting builder)'; },
@@ -4521,8 +4521,11 @@ const UI = {
         const sendBtn = (icon, word, why) => inQ
           ? `<button class="abtn sel" data-act="sendworker">⏳ ${word} queued<small>the next free builder comes</small></button>`
           : `<button class="abtn" data-act="sendworker">${icon} ${word === 'Builder' ? 'Send builder' : word}<small>${why}</small></button>`;
+        // THE WONDER KEEPS ITS SEND BUILDER (build 284): its days are shared,
+        // so every idle hand is worth sending, one tap each
         const worksRow = () =>
-          (!worker ? sendBtn('👷', 'Builder', 'needs an idle villager') : '') +
+          (!worker ? sendBtn('👷', 'Builder', 'needs an idle villager') :
+            b.key === 'wonder' ? sendBtn('👷', 'Builder', 'more hands, fewer days') : '') +
           this.cancelWorkButton(b);
         if (works === 'site') html += worksRow();
         // not while the works stand: the crew is on the scaffold, and comes
@@ -4722,6 +4725,8 @@ const UI = {
           const v = Units.nearestIdleVillager(b2.x, b2.y);
           if (v && Units.assignBuild(v, b2)) { Bld.dequeue(b2); this.toast('Villager on the way'); }
           else if (S.levy) this.toast('⚔ The levy is under arms — stand it down first', true);
+          // the Wonder's extra hand: the queue only mans works nobody is on, so say so
+          else if (Bld.hasWorker(b2)) this.toast('No idle villager to add — free one up first', true);
           else if (Bld.queued(b2)) { Bld.dequeue(b2); this.toast('Taken out of the builder queue', 'note'); }
           // no idle hand: the works wait in line for the next builder who finishes (Bld.serveQueue)
           else if (Bld.enqueue(b2)) this.toast('No idle villager — queued: the next builder who finishes comes here', 'note');

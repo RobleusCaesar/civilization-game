@@ -455,6 +455,19 @@ const vp = await p.evaluate(async () => {
         if (c && c.ok) site = Bld.place('P', 'wonder', x, y, { free: true });
       }
       UI.refreshMenu();
+      /* THE RIVAL IS NOT COMING WHILE THE PEACE HOLDS (build 284): the chief may
+         not march on a Wonder under the truce, so the line is said only at war */
+      {
+        const said = () => S.log.filter(l => /the rival is coming/.test(l.msg)).length;
+        const quiet = !!site && S.peace === true && said() === 0;
+        S.peace = false;
+        const w2 = site && Bld.place('P', 'wonder', site.x, site.y, { free: true });
+        const loud = said() === 1;
+        if (w2) S.buildings = S.buildings.filter(q => q !== w2);
+        S.peace = true; Bld._block = null;
+        ck('underTheTruceNobodyIsSaidToBeComing', quiet, JSON.stringify({ peace: S.peace, quiet }));
+        ck('andAtWarItIsStillSaid', loud, said());
+      }
       ck('onceGroundIsBrokenTheCardReportsTheWorks', !!site && /^Rising — \d+ days$/.test(prog()), site ? prog() : 'no site could be laid');
       /* …by the hands on it: five builders make a fifth of the days, on the card
          and on the panel, and the days are the sim's own (five hands standing at
@@ -469,10 +482,36 @@ const vp = await p.evaluate(async () => {
         const did = c0 - site.construction;
         ck('theCardCountsTheHandsOnIt', none.card === 'Rising — 45 days' && one.card === 'Rising — 45 days' && five.card === 'Rising — 9 days', [none, one, five].map(q => q.card).join(' | '));
         ck('thePanelSaysTheWorkIsShared', /45d of work left \(awaiting builder\)\. Builders share it: ten finish it in 5 days$/.test(none.sub) &&
-          /45d of work left\. Builders share it: ten finish it in 5 days\. Tap a villager, then the site, to add one$/.test(one.sub) &&
+          /45d of work left\. Builders share it: ten finish it in 5 days$/.test(one.sub) &&
           /45d of work left, shared by 5 builders: about 9 days$/.test(five.sub), [none, one, five].map(q => q.sub).join(' | '));
         ck('andTheCancelButtonAndTheBuildersOwnLineAgree', none.left === '45d' && one.left === '45d' && five.left === '9d' && Math.abs(five.line - 9) < 0.01, [none, one, five].map(q => q.left + '/' + q.line).join(' | '));
         ck('andFiveDoReallyDoFiveDaysInOne', Math.abs(did - 5) < 0.1, did.toFixed(2) + ' days of work in a day');
+        /* THE WONDER KEEPS ITS SEND BUILDER (build 284): one hand at the works
+           and the button still stands, each tap adds an idle villager, and with
+           none idle it refuses in words and queues nothing (the queue mans only
+           works nobody is on); an ordinary site's button still goes with the first */
+        {
+          site.construction = 45; crew(1);
+          for (const u of S.units) if (u.owner === 'P' && Units.isVillager(u) && !(u.task && u.task.id === site.id)) u.task = { type: 'work', id: -1 };
+          const idle = Units.spawn('villager', 'P', site.x + 1, site.y + 1); idle.task = null; idle.path = null;
+          const btn = () => { UI.renderPanel(); return document.querySelector('#panel [data-act="sendworker"]'); };
+          const b1 = btn(); if (b1) b1.click();
+          const added = Bld.buildersOn(site), b2 = btn();
+          UI._toastAt = {}; document.getElementById('toasts').innerHTML = '';
+          if (b2) b2.click();
+          const said = document.getElementById('toasts').textContent, q = Bld.queued(site);
+          ck('theWonderKeepsItsSendBuilder', !!b1 && !!b2 && added === 2 && Bld.buildersOn(site) === 2, JSON.stringify({ b1: !!b1, b2: !!b2, added, now: Bld.buildersOn(site) }));
+          ck('andWithNobodyIdleItSaysSoAndQueuesNothing', /No idle villager/.test(said) && !q, JSON.stringify({ said, q }));
+          let hut = null; const tc = Bld.tcOf('P');
+          for (let r = 2; r <= 9 && !hut; r++) for (let dy = -r; dy <= r && !hut; dy++) for (let dx = -r; dx <= r && !hut; dx++) {
+            const x = (tc.x + dx) | 0, y = (tc.y + dy) | 0;
+            if (MapGen.onBoard(x, y) && Bld.canPlace('P', 'house', x, y, { noCost: true, noSeal: true }).ok) hut = Bld.place('P', 'house', x, y, { free: true });
+          }
+          if (hut) { S.units.forEach(u => { if (u.task && u.task.id === hut.id) u.task = null; }); UI.select('bld', hut.id); }
+          const h0 = hut && !!btn(); if (hut) idle.task = { type: 'build', id: hut.id };
+          ck('butAnOrdinarySitesGoesWithTheFirst', !!hut && h0 && !btn(), JSON.stringify({ hut: !!hut, h0 }));
+          UI.select('bld', site.id);
+        }
         crew(0);
       }
       if (site) { site.construction = 0; UI.refreshMenu(); }
