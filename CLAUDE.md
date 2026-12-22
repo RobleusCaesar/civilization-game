@@ -7938,7 +7938,15 @@ same food on fewer tiles shared evenly put the first farm off by up to half
 again on a big board, the rival's by a third on every size; the four nearest
 each hall on foot keep an ordinary roll and the farther ones carry the surplus
 (the cheapest first farm: 111 food on build 284, 119-165 shared evenly, 108-112
-now). **KNOWN AND LEFT**: the ten landform studies in the PR (docs/landscape on
+now). **WHY THE PATCHES WAIT**
+(measured, so it need not be again): Moderate does not move (41 → 38 of 49
+matched worlds won, both towns' growth the same); on Hard the player has 0.7 of
+a villager more by day 20 and wins about half the finished games. It is not the
+rival's economy (`aiOutput` 2.15 / 2.25 with `aiVillPurse` 33 / 36 read 47%
+both times), not the doorstep stock (the PR's even share read 45%), and not the
+bot's fourteen-tile search (lifted, every game came out the same). Settle it
+once, with the landforms that take the fields' place on the map.
+**KNOWN AND LEFT**: the ten landform studies in the PR (docs/landscape on
 its branch) are pictures only and wait for the operator's choice.
 
 **FOUR BUILDINGS KEEP THEIR BUILD 277 PICTURES** (build 279 — operator: "I like the previous
