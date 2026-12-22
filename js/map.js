@@ -1715,6 +1715,24 @@ const MapGen = {
       old.push(i);
       state[i]=1;
     }
+    // Already small, useful sites should keep their shapes, especially
+    // on a narrow island where a new bud can crowd the founding town.
+    const quota=[0,0], present=[0,0], tagged=new Uint8Array(t.length);
+    const credit=(bits,a)=>{if(bits&1)a[0]++;if(bits&2)a[1]++;};
+    for(const start of old)if(!tagged[start]){
+      let bits=0;const q=[start];tagged[start]=1;
+      for(const i of q) {
+        bits|=band(i);
+        for(const off of ring)if(state[i+off]&&!tagged[i+off]){
+          tagged[i+off]=1;q.push(i+off);
+        }
+      }
+      credit(bits,quota);
+      if(q.length>=2 && q.length<=6){
+        groups.push(q);
+        for(const i of q)state[i]=2;
+      }
+    }
     const weights=new Int16Array(t.length);
     for(const i of old) {
       let v=0;
@@ -1731,7 +1749,9 @@ const MapGen = {
     // cannot sever an old approach, including either side of a ramp.
     for(const i of old) {
       if(state[i]!==1)continue;
-      const bunch=[i], limit=2+((toss(i)>>>13)%5);
+      // High ground has a small, isolated planting area. Keep a fuller
+      // stand there and prefer its own shelf when pairing up remnants.
+      const bunch=[i], limit=elev && elev[i] ? 7 : 2+((toss(i)>>>13)%5);
       state[i]=2;
       while(bunch.length<limit) {
         let high=-1,pick=-1;
@@ -1755,7 +1775,13 @@ const MapGen = {
     function safe(i,from,attach=false,tight=false) {
       const x=i%W,y=(i/W)|0;
       if(x<2||y<2||x>=W-2||y>=H-2||!free(i))return false;
-      if(d2(i,player)<9||d2(i,ai)<9||camps.some(c=>d2(i,c)<(tight?4:9)))return false;
+      const yard=tight?9:25;
+      if(d2(i,player)<yard||d2(i,ai)<yard||camps.some(c=>d2(i,c)<(tight?4:9)))return false;
+      // Keep the open apron below a mountain for a relic and the
+      // approach to it. Prefer the shelter of a bank or wood instead.
+      if(!tight && state[i]!==3){
+        for(let j=-2;j<=2;j++)if(t[i-W+j]===T.MOUNTAIN || t[i-2*W+j]===T.MOUNTAIN)return false;
+      }
       if(elev&&elev[from]!==elev[i])return false;
       let breaks=0,last=free(i+ring[7]);
       for(const o of ring){
@@ -1786,22 +1812,11 @@ const MapGen = {
     }
     // After trimming, drop isolated edge remnants only if there are still
     // at least as many separate farm sites near each seat as in the roll.
-    const quota=[0,0], present=[0,0], tagged=new Uint8Array(t.length);
-    const credit=(bits,a)=>{if(bits&1)a[0]++;if(bits&2)a[1]++;};
-    for(const start of old)if(!tagged[start]){
-      let bits=0;const q=[start];tagged[start]=1;
-      for(const i of q) {
-        bits|=band(i);
-        for(const off of ring)if(state[i+off]&&!tagged[i+off]){
-          tagged[i+off]=1;q.push(i+off);
-        }
-      }
-      credit(bits,quota);
-    }
     for(const g of groups)credit(g.reduce((sum,i)=>sum|band(i),0),present);
     const min=(CFG.START_RESOURCE||{}).min||3;
     for(const g of groups)if(g.length===1) {
       const i=g[0],k=band(i);
+      if(elev && elev[i])continue;
       if(sites[k].length<=(k?min:1) || (k&1)&&present[0]<=quota[0] || (k&2)&&present[1]<=quota[1])continue;
       if(k&1)present[0]--;
       if(k&2)present[1]--;
@@ -1833,6 +1848,7 @@ const MapGen = {
           for(let x=Math.max(2,a-r);x<=Math.min(W-3,a+r);x++){
             if(Math.abs(x-a)!==r&&Math.abs(y-b)!==r)continue;
             const i=y*W+x;
+            if(elev && elev[origin] && !tight && elev[i]!==elev[origin])continue;
             if(t[i]!==T.GRASS||band(i)!==k||(reach && reach[i]!==1)||!safe(i,i,false,tight))continue;
             const was=state[i];
             state[i]=2;t[i]=food;
@@ -1856,9 +1872,9 @@ const MapGen = {
     // A tiny offshore spit can hold the only stock outside both
     // catchments. Attach it to a neighbouring patch if there is no
     // room for an independent pair anywhere in its band.
-    function extend(k,reach) {
+    function extend(k,reach,tight=false) {
       for(let i=W+1;i<t.length-W;i++) {
-        if(t[i]!==T.GRASS || (reach && reach[i]!==1) || band(i)!==k || !safe(i,i,true))continue;
+        if(t[i]!==T.GRASS || (reach && reach[i]!==1) || band(i)!==k || !safe(i,i,true,tight))continue;
         const patch=[i];
         for(const v of patch) {
           for(const o of ring)if(t[v+o]===food&&!patch.includes(v+o))patch.push(v+o);
@@ -1902,7 +1918,8 @@ const MapGen = {
       for(let tries=0;tries<required[j];tries++){
         const {seen,n}=approaches(s);
         if(n>=required[j])break;
-        if(!tuck(s.x+W*s.y,k,cross,seen) && !extend(k,seen))break;
+        if(!tuck(s.x+W*s.y,k,cross,seen) && !extend(k,seen) &&
+           !tuck(s.x+W*s.y,k,cross,seen,true) && !extend(k,seen,true))break;
       }
     }
     for(let k=0;k<4;k++) {
