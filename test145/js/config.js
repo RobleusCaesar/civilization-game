@@ -1372,7 +1372,7 @@ const CFG = {
          plays as it always did. Barbarians and wildlife are outside the
          truce entirely — the wilds sign nothing. */
       peace: true, aiWonderDay: 330,
-      /* A SHORTER CALM (build 281, the operator's Calm pacing ruling: a win took
+      /* A SHORTER CALM (build 283, the operator's Calm pacing ruling: a win took
          a median of day 197, and most players who left did so on days 10-24).
          Two prices, the PLAYER's alone; the rival's are the tables' own.
          `wonderCost`: the monument at 3,600 food, 3,600 wood, 2,800 stone and

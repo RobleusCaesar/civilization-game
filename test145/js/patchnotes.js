@@ -22,13 +22,21 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
-    build: 281, date: '2026-12-22', title: 'A shorter road on Calm',
+    build: 283, date: '2026-12-22', title: 'A shorter road on Calm',
     items: [
       'On Calm, an Ancient Wonder now costs 3,600 food, 3,600 wood, 2,800 stone and 1,050 gold, down from 6,000, 6,000, 4,000 and 1,500.',
       'On Calm, raising your Town Center to level 2 now costs 200 wood, 120 stone and 30 gold, down from 300, 225 and 45.',
       'The game now says plainly that builders share the work on a Wonder. Its 45 days are for one builder, and ten need about five.',
       'A Wonder under way shows the days left for the builders on it now.',
       'Moderate and Hard play as before.',
+    ],
+  },
+  {
+    build: 282, date: '2026-12-22', title: 'Nobody hides behind a quarry',
+    items: [
+      'Villagers working a quarry, a mine or a lumber camp at the foot of a mountain now stand in front of it. The building could be drawn over them.',
+      'Anyone standing at the door of a building beside a mountain is drawn in front of it too.',
+      'Soldiers walk over the edge of the old bog road instead of vanishing behind it, and the road is smaller and more weathered.',
     ],
   },
   {

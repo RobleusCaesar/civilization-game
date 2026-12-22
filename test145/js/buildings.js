@@ -312,7 +312,7 @@ const Bld = {
   },
   lv(b) { return CFG.BUILDINGS[b.key].levels[b.level - 1]; },
   // the share of the Wonder's days a mode asks (the first game's is shorter; both tribes)
-  /* THE WORK IS SHARED (operator, build 281: "shared-work wording"). A site's
+  /* THE WORK IS SHARED (operator, build 283: "shared-work wording"). A site's
      days are one builder's days, and every builder on it works them down
      (Units.update's build branch), so ten raise the 45-day Wonder in under
      five. The words that say so all ask here: the hands on a site, and the
