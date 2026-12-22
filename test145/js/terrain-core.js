@@ -177,6 +177,8 @@ function TCCore() {
         for (const q of fr) { const x = q % W, y = (q / W) | 0;
           for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= W || Y >= H) continue; const n = Y * W + X; if (PH[n] < 0) { PH[n] = PH[q]; nx.push(n); } } }
         fr = nx; }
+      const LF = this.LF;
+      if (LF) for (let i = 0; i < W * H; i++) { const id = LF.O[i]; if (id && LF.inst[id].k !== 3) PH[i] = LF.inst[id].k === 4 ? 0.9 : 0.1; }
       this.PH = PH;
     },
     pondType(ph) { return this.forcePond != null ? this.forcePond : ph < 0.32 ? 0 : ph < 0.54 ? 1 : ph < 0.78 ? 2 : 3; },
@@ -597,6 +599,7 @@ function TCCore() {
         // there only a little, never leaving a strip of beach between the rock and the water
         cPERT[k] = ((this.fbm(u / 2.2 + 21, v / 2.2 + 5, 35) - 0.5) * 12 + (this.vn(u * 1.3, v * 1.3, 36) - 0.5) * 4 + rkS * (Math.abs(this.vn(u * 3.4, v * 3.4, 41) - 0.5) * 2 - 0.5) * 6
           + pf0 * (this.fbm(u * 1.4 + 9, v * 1.4 + 2, 46) - 0.5) * 16) * (1 - 0.85 * Math.min(1, cwk * 1.6));           // a pond's bank wanders more: no box
+        if (this.LF && this.LF.I[Math.min(H - 1, v | 0) * W + Math.min(W - 1, u | 0)]) cPERT[k] *= 0.1;
         cRK[k] = Math.max(0, Math.min(1, (0.95 - fM) / 0.7));
         let worn = 0;
         for (const b of nearB) {
@@ -954,6 +957,7 @@ function TCCore() {
         r = Math.round((r + dth) / 4) * 4; g = Math.round((g + dth) / 4) * 4; b = Math.round((b + dth) / 4) * 4;
         out[q] = pk(r < 0 ? 0 : r > 255 ? 255 : r, g < 0 ? 0 : g > 255 ? 255 : g, b < 0 ? 0 : b > 255 ? 255 : b);
       }
+      const lfIds = this.lfHere(cx, cy); if (lfIds) this.lfPaint(cx, cy, ox, oy, out, DB, BR, BG, BB, anim, lfIds);
       // stones breaking the surface along a rocky waterline: wet below, dry above
       for (const it of items) if (it[1] === 4) {
         const st = this.bedStones[it[3] % this.bedStones.length], x0 = it[2] - ox - (st.w >> 1), y0 = it[0] - oy - st.h + 1;
@@ -1018,12 +1022,319 @@ function TCCore() {
       return { buf: out, anim: { mask: anim.mask, smask: anim.smask, glints: new Float32Array(anim.glints), swash: new Float32Array(anim.swash) } };
     },
 
+    /* ---- THE LANDFORMS (js/landforms.js says what lies where; tests/landforms.mjs) ----
+       A marsh, a bog, a limestone pavement and a sinkhole, painted into the ground they
+       lie in: their edges start from the grass already laid there, their mud, moss and
+       stone are the region's own ramps, and their pools are this core's water (lfWet cuts
+       them into the coast's distance field), so they have a depth, a bed and a shore and
+       take the moving ripples. Every one is its own shape, and each kind has several faces
+       (inst.f). Pure functions of the world, like everything here: a chunk paints the
+       same whoever asks, and two chunks agree on the edge they share. */
+    // how far inside landform `id` a point lies: 1 deep in, 0.5 at its tiles' edge, 0 outside (a cubic spline of its tiles)
+    lfE0(id, u, v) {
+      const W = this.W, H = this.H, O = this.LF.O, x = u - 0.5, y = v - 0.5, x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+      const a0 = (1 - fx) * (1 - fx) * (1 - fx) / 6, a1 = (4 - 6 * fx * fx + 3 * fx * fx * fx) / 6, a3 = fx * fx * fx / 6, a2 = 1 - a0 - a1 - a3;
+      const b0 = (1 - fy) * (1 - fy) * (1 - fy) / 6, b1 = (4 - 6 * fy * fy + 3 * fy * fy * fy) / 6, b3 = fy * fy * fy / 6, b2 = 1 - b0 - b1 - b3;
+      let acc = 0;
+      for (let j = 0; j < 4; j++) { const yy = y0 - 1 + j; if (yy < 0 || yy >= H) continue; const r = yy * W, wy = j === 0 ? b0 : j === 1 ? b1 : j === 2 ? b2 : b3;
+        for (let i = 0; i < 4; i++) { const xx = x0 - 1 + i; if (xx >= 0 && xx < W && O[r + xx] === id) acc += wy * (i === 0 ? a0 : i === 1 ? a1 : i === 2 ? a2 : a3); } }
+      return acc;
+    },
+    // …its outline pushed about so no tile shows, kept as a raster eight to a tile and read between
+    lfRas(id) {
+      const LF = this.LF; if (this._lfOf !== LF) { this._lfOf = LF; this._lfR = {}; }
+      let r = this._lfR[id]; if (r) return r;
+      const q = LF.inst[id], M = 2, w = (q.x1 - q.x0 + 2 * M) * 8 + 1, h = (q.y1 - q.y0 + 2 * M) * 8 + 1, d = new Float32Array(w * h), X = q.x0 - M, Y = q.y0 - M, s = q.h * 97, rock = q.k === 4;
+      const A = rock ? 0.5 : q.k === 3 ? 0.4 : 0.62;
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+        const u = X + i / 8, v = Y + j / 8;
+        const wu = (this.vn(u * 0.95 + s, v * 0.95, 1701) - 0.5) * A + (this.vn(u * 2.3 + s, v * 2.3, 1702) - 0.5) * A * 0.45;
+        const wv = (this.vn(u * 0.95, v * 0.95 + s, 1703) - 0.5) * A + (this.vn(u * 2.3, v * 2.3 + s, 1704) - 0.5) * A * 0.45;
+        d[j * w + i] = this.lfE0(id, u + wu, v + wv);
+      }
+      return (this._lfR[id] = { d, w, h, X, Y });
+    },
+    lfE(r, u, v) {
+      const x = (u - r.X) * 8, y = (v - r.Y) * 8; if (x <= 0 || y <= 0 || x >= r.w - 1 || y >= r.h - 1) return 0;
+      const x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0, i = y0 * r.w + x0, d = r.d;
+      return (d[i] * (1 - fx) + d[i + 1] * fx) * (1 - fy) + (d[i + r.w] * (1 - fx) + d[i + r.w + 1] * fx) * fy;
+    },
+    // how far down the hole's floor lies, in tiles: its outline, seen from the south, is the rim's own moved down by it
+    lfDrop(q) { return 0.5 + 0.2 * (q.y1 - q.y0) + q.h * 0.12; },
+    // is this point of the landform open water? (js/terrain.js cuts it into the distance field)
+    lfWet(id, u, v) {
+      const q = this.LF.inst[id], r = this.lfRas(id), E = this.lfE(r, u, v), s = q.h * 61;
+      if (q.k === 4) {
+        if (E < 0.56) return false;
+        const e2 = this.lfE(r, u, v - this.lfDrop(q)) + (this.vn(u * 3.1 + s, v * 3.1, 1711) - 0.5) * 0.12;
+        if (q.f !== 2) return e2 > 0.55;
+        // the half-dry one: a pool in the low corner of a stony floor
+        const dx = u - q.cx - (q.h - 0.5) * 1.1, dy = (v - q.cy - this.lfDrop(q) * 0.55) * 1.5;
+        return e2 > 0.6 && dx * dx + dy * dy < 0.62 + (this.vn(u * 2.2 + s, v * 2.2, 1712) - 0.5) * 0.5;
+      }
+      const c = Math.exp(-((u - q.cx) ** 2 + (v - q.cy) ** 2) / 1.4);       // there is always a pool at its heart
+      if (q.k === 1) {
+        if (E < 0.52) return false;
+        if (q.f === 0) return E + (this.fbm(u * 0.8 + s, v * 0.8, 1721) - 0.5) * 0.75 + c * 0.2 > 0.84;                                        // an open mere in a ring of reeds
+        if (q.f === 1) { const n = Math.abs(this.fbm(u * 0.62 + s, v * 0.78, 1722) * 2 - 1); return E > 0.6 && n < 0.15 + c * 0.14 + (E - 0.6) * 0.1; }   // leads of water winding through the reeds
+        if (q.f === 2) return E > 0.62 && this.fbm(u * 1.35 + s, v * 1.35, 1723) + c * 0.2 > 0.6;                                           // a reedbed, and small eyes of water
+        return E + (this.fbm(u * 1.5 + s, v * 1.5, 1724) - 0.5) * 0.9 + c * 0.1 > 0.7;                                                         // a flooded flat, broken by islets
+      }
+      if (E < 0.58) return false;
+      if (q.f === 1) {                                                          // long narrow pools lying side by side across the slope
+        const a = (q.h - 0.5) * 0.9, w = (this.fbm(u * 0.7 + s, v * 0.7, 1731) - 0.5) * 1.6;
+        const b = Math.sin((-u * Math.sin(a) + v * Math.cos(a) + w * 0.55) * 7.2 + s);
+        return b + (this.fbm(u * 1.1 + s, v * 1.6, 1732) - 0.5) * 1.5 + c * 0.3 - Math.max(0, 0.85 - E) * 2.4 > 0.42;
+      }
+      if (q.f === 2) return Math.exp(-((u - q.cx) ** 2 * 0.55 + (v - q.cy) ** 2) / 1.25) + (this.fbm(u * 1.2 + s, v * 1.2, 1733) - 0.5) * 0.55 - Math.max(0, 0.95 - E) * 1.15 > 0.5;     // one black eye in a lawn of moss
+      // round black pools: the nearest of a jittered lattice
+      const G = q.f === 0 ? 1.25 : 1.05, gx = Math.floor(u / G), gy = Math.floor(v / G); let best = 9;
+      for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) { const X = gx + ox, Y = gy + oy, hx_ = this.hash(X, Y, 1741 + q.f), hr = this.hash(X, Y, 1742);
+        if (this.hash(X, Y, 1743) < (q.f === 0 ? 0.22 : 0.5)) continue;
+        const dx = u - (X + 0.2 + 0.6 * hx_) * G, dy = (v - (Y + 0.2 + 0.6 * hr) * G) * 1.3, R = (q.f === 0 ? 0.3 + hr * 0.3 : 0.16 + hr * 0.16);
+        best = Math.min(best, Math.hypot(dx, dy) / R); }
+      return best + (this.fbm(u * 2.4 + s, v * 2.4, 1744) - 0.5) * 0.9 < 1 || (q.f === 0 && c > 0.72 + (this.vn(u * 2.4, v * 2.4, 1745) - 0.5) * 0.5);
+    },
+    // the plants that stand in them, in the region's own colours (js/landforms.js TINT)
+    lfPlants() {
+      const LF = this.LF, key = LF.region + '|' + this.seed; if (this._lfP && this._lfP.key === key) return this._lfP;
+      const T_ = LF.tint, R_ = T_.reed.map(c => pk(...hx(c))), PL = hx(T_.plume), pl = f => pk(Math.min(255, PL[0] * f), Math.min(255, PL[1] * f), Math.min(255, PL[2] * f));
+      const out = { key, reed: [], sedge: [], cotton: [], iris: [], fern: [], heath: [] };
+      const CAT = [pk(74, 47, 28), pk(104, 68, 40), pk(136, 94, 56)];
+      for (let k = 0; k < 24; k++) {                                         // reeds: a stand of stems, tall leaves breaking off them, a plume or a bulrush head
+        const r = i => this.hash(k, i, 1751), tall = k >= 8, w = (tall ? 20 : 14) + Math.floor(r(0) * 8), h = (tall ? 32 : 18) + Math.floor(r(1) * (tall ? 16 : 9)), nb = (tall ? 7 : 5) + Math.floor(r(2) * 5), cat = r(3) < 0.4;
+        out.reed.push(this.sprite(w, h, p => {
+          for (let b = 0; b < nb; b++) {
+            const x0 = 3 + (b + 0.5) / nb * (w - 6) + (r(10 + b) - 0.5) * 3, len = Math.round(h * (0.62 + 0.38 * r(20 + b))), lean = (r(30 + b) - 0.42) * (tall ? 7 : 5), back = r(50 + b) < 0.45 ? 1 : 0;
+            const at = j => { const t = j / len; return Math.round(x0 + lean * t * t); };
+            for (let j = 0; j < len; j++) { const t = j / len; p(at(j), h - 1 - j, R_[Math.max(0, Math.min(4, Math.floor(t * 4.4) - back))]); }
+            for (let L = 0; L < 2 + (tall ? 1 : 0); L++) {                    // a leaf breaks away and droops at its tip
+              const j0 = Math.floor(len * (0.2 + 0.22 * L + 0.12 * r(60 + b * 3 + L))), dir = (b + L) % 2 ? 1 : -1, ll = 4 + Math.floor(r(70 + b * 3 + L) * (tall ? 6 : 4));
+              for (let i = 1; i <= ll; i++) { const t = i / ll; p(at(j0) + dir * i, h - 1 - j0 - Math.round(ll * 0.95 * (t - 0.62 * t * t)), R_[Math.min(4, (t < 0.4 ? 2 : 3) + (r(80 + b) > 0.6 ? 1 : 0) - back)]); }
+            }
+            const top = h - len, tx = at(len - 1);
+            if (cat && r(40 + b) < 0.5 && len > h * 0.75) { for (let j = 0; j < 6; j++) { p(tx, top + 2 + j, CAT[2]); p(tx + 1, top + 2 + j, CAT[j > 4 ? 0 : 1]); } p(tx, top, R_[4]); p(tx, top + 1, R_[4]); }
+            else if (!cat && r(40 + b) < 0.62 && len > h * 0.7) { const dir = lean >= 0 ? 1 : -1; for (let j = 0; j < 7; j++) { const ww = j < 2 ? 1 : j < 5 ? 2 : 1; for (let i = 0; i < ww; i++) p(tx + dir * (i + (j > 3 ? 0 : 1)), top + j, pl(i ? 0.78 : j < 3 ? 1.1 : 0.94)); } }
+          }
+          for (let x = 2; x < w - 2; x++) if (r(100 + x) < 0.7) p(x, h - 1, R_[0]);
+        }));
+      }
+      for (let k = 0; k < 10; k++) {                                         // a sedge tussock: a fountain of blades from one foot
+        const r = i => this.hash(k, i, 1761), w = 14 + Math.floor(r(0) * 7), h = 9 + Math.floor(r(1) * 6), nb = 9 + Math.floor(r(2) * 5);
+        out.sedge.push(this.sprite(w, h + 1, p => {
+          for (let b = 0; b < nb; b++) { const sp = (b / (nb - 1) - 0.5) * 2, len = Math.round(h * (0.72 + 0.28 * r(20 + b)) * (1 - Math.abs(sp) * 0.3));
+            for (let j = 0; j < len; j++) { const t = j / len, x = Math.round(w / 2 + sp * (w * 0.46) * t * t + sp * 1.2), y = h - 1 - j + Math.round(Math.abs(sp) * t * t * 3); p(x, y, R_[t < 0.22 ? 0 : t < 0.5 ? 1 : t < 0.8 ? 2 : (r(40 + b) > 0.5 ? 4 : 3)]); } }
+          for (let x = Math.floor(w / 2) - 3; x <= w / 2 + 3; x++) p(x, h, 0x01000000);
+        }));
+      }
+      const WH = [pk(196, 198, 186), pk(226, 226, 214), pk(246, 245, 236)], ST = [pk(70, 74, 40), pk(98, 100, 54)];
+      for (let k = 0; k < 12; k++) {                                         // cotton grass: thin stems nodding under white tufts
+        const r = i => this.hash(k, i, 1771), w = 14 + Math.floor(r(0) * 8), h = 13 + Math.floor(r(1) * 7), nb = 3 + Math.floor(r(2) * 5);
+        out.cotton.push(this.sprite(w, h, p => {
+          for (let b = 0; b < nb; b++) { const x0 = 2 + (b + 0.5) / nb * (w - 5) + (r(10 + b) - 0.5) * 2, len = Math.round(h * (0.55 + 0.4 * r(20 + b))), ln = (r(30 + b) - 0.35) * 5; let tx = 0;
+            for (let j = 0; j < len; j++) { const t = j / len; tx = Math.round(x0 + ln * t * t); p(tx, h - 1 - j, ST[t < 0.5 ? 0 : 1]); }
+            const y = h - len, big = r(40 + b) > 0.45; p(tx, y - 1, WH[2]); p(tx - 1, y, WH[2]); p(tx, y, WH[2]); p(tx + 1, y, WH[1]); p(tx - 1, y + 1, WH[1]); p(tx, y + 1, WH[1]); p(tx + 1, y + 1, WH[0]); if (big) { p(tx - 1, y - 1, WH[2]); p(tx + 1, y - 1, WH[1]); p(tx, y + 2, WH[0]); p(tx - 2, y, WH[1]); } }
+        }));
+      }
+      const YL = [pk(214, 168, 34), pk(242, 206, 72)];
+      for (let k = 0; k < 6; k++) {                                          // yellow flag: sword leaves, one or two flowers
+        const r = i => this.hash(k, i, 1781), w = 12 + Math.floor(r(0) * 5), h = 17 + Math.floor(r(1) * 6), nb = 6;
+        out.iris.push(this.sprite(w, h, p => {
+          for (let b = 0; b < nb; b++) { const x0 = 2 + (b + 0.5) / nb * (w - 5), len = Math.round(h * (0.5 + 0.4 * r(20 + b))), ln = (r(30 + b) - 0.5) * 5; for (let j = 0; j < len; j++) { const t = j / len, x = Math.round(x0 + ln * t * t); p(x, h - 1 - j, R_[t < 0.3 ? 0 : t < 0.7 ? 1 : 2]); if (t < 0.55) p(x + 1, h - 1 - j, R_[t < 0.3 ? 1 : 2]); } }
+          for (let f = 0; f < 1 + (r(4) > 0.5 ? 1 : 0); f++) { const x = 3 + Math.floor(r(50 + f) * (w - 7)), y = 2 + Math.floor(r(60 + f) * 4); for (let j = y + 2; j < h - 6; j++) p(x + 1, j, R_[1]); p(x, y, YL[1]); p(x + 2, y, YL[1]); p(x + 1, y + 1, YL[1]); p(x, y + 2, YL[0]); p(x + 2, y + 2, YL[0]); p(x + 1, y - 1, YL[0]); }
+        }));
+      }
+      const FN = ['#1d3a20', '#2c5229', '#3f6c32', '#5a8a3e'].map(c => pk(...hx(c)));
+      for (let k = 0; k < 8; k++) {                                          // a fern: arched fronds
+        const r = i => this.hash(k, i, 1791), w = 12 + Math.floor(r(0) * 6), h = 8 + Math.floor(r(1) * 4), nb = 5;
+        out.fern.push(this.sprite(w, h, p => { for (let b = 0; b < nb; b++) { const sp = (b / (nb - 1) - 0.5) * 2, L = 5 + Math.round(3 * r(20 + b)); for (let j = 0; j < L; j++) { const t = j / L, x = Math.round(w / 2 + sp * (w * 0.46) * t), y = Math.round(h - 1 - (h * 0.95) * (t - 0.55 * t * t) * (1.35 - Math.abs(sp) * 0.5)); p(x, y, FN[1 + (t > 0.5 ? 1 : 0)]); p(x, y - 1, FN[t > 0.4 ? 3 : 2]); if (j % 2) p(x, y + 1, FN[0]); } } }));
+      }
+      const HT = ['#2c2a22', '#43392e', '#5d4a40', '#7c5f62', '#957582'].map(c => pk(...hx(c)));
+      for (let k = 0; k < 6; k++) {                                          // a cushion of bog heather, more brown than pink
+        const r = i => this.hash(k, i, 1796), w = 13 + Math.floor(r(0) * 7), h = 7 + Math.floor(r(1) * 3);
+        out.heath.push(this.sprite(w, h + 1, p => { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const ex = (x + 0.5 - w / 2) / (w / 2), ey = (y + 0.5 - h * 0.62) / (h * 0.62), e = ex * ex + ey * ey + (this.hash(x + k * 31, y, 1797) - 0.5) * 0.5; if (e > 1) continue; const n = this.hash(x, y + k * 17, 1798), lit = -(ex * 0.6 + ey * 0.9); p(x, y, HT[lit > 0.3 ? (n > 0.62 ? 4 : 3) : lit > -0.2 ? (n > 0.7 ? 3 : 2) : n > 0.5 ? 1 : 0]); } for (let x = 2; x < w - 1; x++) p(x, h, 0x01000000); }));
+      }
+      return (this._lfP = out);
+    },
+    // which landform, if any, this chunk shows: the tiles it holds and their neighbours
+    lfHere(cx, cy) {
+      const LF = this.LF; if (!LF) return null; const W = this.W, H = this.H, s = new Set();
+      for (let y = Math.max(0, cy * CH - 1); y < Math.min(H, (cy + 1) * CH + 2); y++) for (let x = Math.max(0, cx * CH - 1); x < Math.min(W, (cx + 1) * CH + 1); x++) { const i = LF.I[y * W + x]; if (i) s.add(i); }
+      return s.size ? s : null;
+    },
+    lfPaint(cx, cy, ox, oy, out, DB, BR, BG, BB, anim, ids) {
+      const LF = this.LF, W = this.W, H = this.H, P5 = this.P5, tn = LF.tint, NZ3 = this.NZ3, NZ8 = this.NZ8, NZS = this.NZS, CL = this.CL, GM = this.GM, AW = N / 2, SM = anim.smask, CM = anim.mask;
+      const lush = P5 ? P5.lush : PC.lush, soil = P5 ? P5.soil : PC.mud, stone = tn.stone && P5 ? P5[tn.stone] : PC.cob, sh = tn.shal, dp = tn.deep, R0 = hx(tn.reed[0]), R1 = hx(tn.reed[1]);
+      const sm = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x), Rr = c => c & 255, Gg = c => (c >>> 8) & 255, Bb = c => (c >>> 16) & 255;
+      const put = (q, r, g, b) => { r = Math.round(r / 3) * 3; g = Math.round(g / 3) * 3; b = Math.round(b / 3) * 3; out[q] = pk(r < 0 ? 0 : r > 255 ? 255 : r, g < 0 ? 0 : g > 255 ? 255 : g, b < 0 ? 0 : b > 255 ? 255 : b); };
+      const MOSS = { g: ['#2c3a1e', '#435428', '#5f7032', '#7d8a3e', '#9ca252'].map(hx), r: ['#3a231a', '#583322', '#75452b', '#925d37', '#ad7a4b'].map(hx), o: ['#4a3d20', '#6b592b', '#8c7638', '#ab9349', '#c6b068'].map(hx) };
+      for (let ty0 = cy * CH; ty0 < Math.min(H, (cy + 1) * CH); ty0++) for (let tx0 = cx * CH; tx0 < Math.min(W, (cx + 1) * CH); tx0++) {
+        const id = LF.I[ty0 * W + tx0]; if (!id) continue;
+        const Q_ = LF.inst[id], r = this.lfRas(id), s0 = Q_.h * 61;
+        // the pavement's joints: two sets of cracks, near enough square to each other, the long ones running on
+        const th = (Q_.h - 0.5) * 1.5, th2 = th + (this.hash(id, 7, 1839) - 0.5) * 0.9, ca = Math.cos(th), sa = Math.sin(th), ca2 = Math.cos(th2), sa2 = Math.sin(th2), JA = [56, 27, 84, 40][Q_.f], JB = [40, 21, 25, 29][Q_.f], TURF = [0.03, 0.12, 0.05, 0.24][Q_.f];
+        const drop = Q_.k === 4 ? this.lfDrop(Q_) : 0;
+        for (let yy = 0; yy < TS; yy++) for (let xx = 0; xx < TS; xx++) {
+          const ty = ty0 * TS + yy, tx = tx0 * TS + xx, q = (ty - oy) * N + tx - ox, u = (tx + 0.5) / TS, v = (ty + 0.5) / TS, wx = (tx + 0.5) / 2, wy = (ty + 0.5) / 2;
+          const t256 = ((ty & 255) << 8) | (tx & 255), t512 = ((ty & 511) << 9) | (tx & 511), n3 = NZ3[t256], n8 = NZ8[t256], lo = NZ8[(((ty >> 2) & 255) << 8) | ((tx >> 2) & 255)], n5 = NZS[(((ty >> 1) & 255) << 8) | ((tx >> 1) & 255)];
+          const E = this.lfE(r, u, v), D = DB[q], kd = Q_.k;
+          if (D && E > 0.4 && kd !== 3) {                                    // ---------- its water
+            const d0 = -this.sdfAt(wx, wy); let R, G, B, sky, SK;
+            // how near the bank to the north stands: what a still pool mirrors
+            let up = 99; for (let j = 2; j <= 14; j += 2) if (this.sdfAt(wx, wy - j) > 0) { up = j; break; }
+            const strk = NZ3[(((ty >> 3) & 255) << 8) | (tx & 255)] * 0.6 + NZ8[(((ty >> 4) & 255) << 8) | ((tx >> 1) & 255)] * 0.4;
+            const chop = (NZ8[(((ty + (tx >> 3)) & 255) << 8) | ((tx >> 2) & 255)] - 0.5) * 5;
+            // the sky in still water: long soft lanes of it, broken into flat strokes, never a cloud of fog
+            const lane = this.vn(u * 0.55 + s0, v * 2.1 + s0, 1803) * 0.62 + NZ8[((ty & 255) << 8) | ((tx >> 3) & 255)] * 0.38;
+            if (kd === 1) {
+              const tr = Math.exp(-D * 2.1);
+              R = (BR[q] * 0.55 + sh[0] * 0.45) * tr + dp[0] * (1 - tr); G = (BG[q] * 0.55 + sh[1] * 0.45) * tr + dp[1] * (1 - tr); B = (BB[q] * 0.55 + sh[2] * 0.45) * tr + dp[2] * (1 - tr);
+              sky = sm((d0 - 2) / 10) * (0.08 + (lane > 0.6 ? 0.22 : lane > 0.5 ? 0.12 : 0)); SK = [146, 190, 188];
+              if (up < 15) { const k = (1 - up / 15) * 0.9 + (strk - 0.5) * 1.1; if (k > 0.3) { const a = Math.min(0.72, k * 0.8), c = strk > 0.55 ? R1 : R0; R += (c[0] * 0.8 - R) * a; G += (c[1] * 0.8 - G) * a; B += (c[2] * 0.85 - B) * a; sky *= 0.35; } }
+            } else if (kd === 2) {                                           // peat water: brown at the brim, black beyond, and so still that it holds the sky
+              const tr = Math.exp(-Math.max(0, d0 + (n8 - 0.5) * 2.4) / 2.6);
+              R = 84 * tr + 30 * (1 - tr); G = 60 * tr + 41 * (1 - tr); B = 36 * tr + 50 * (1 - tr);
+              sky = sm((d0 - 0.6) / 6) * (0.15 + (lane > 0.62 ? 0.26 : lane > 0.5 ? 0.15 : 0)); SK = [138, 170, 188];
+              if (up < 7) { const k = (1 - up / 7) * 0.8 + (strk - 0.5) * 0.7; if (k > 0.2) { const a = Math.min(0.6, k); R += (30 - R) * a; G += (27 - G) * a; B += (20 - B) * a; sky *= 0.35; } }
+            } else {                                                         // the drowned cave: clear at the shelf, then nothing but depth
+              const cen = Q_.f === 1, tr = Math.exp(-Math.max(0, d0 - 0.5) / (cen ? 9 : 6.5));
+              R = (cen ? 74 : 62) * tr + (cen ? 8 : 9) * (1 - tr); G = (cen ? 172 : 132) * tr + (cen ? 66 : 42) * (1 - tr); B = (cen ? 160 : 126) * tr + (cen ? 84 : 58) * (1 - tr);
+              sky = sm((d0 - 4) / 10) * (lane > 0.62 ? 0.15 : lane > 0.52 ? 0.08 : 0.02); SK = [160, 196, 204];
+              let shd = 0; for (let j = 2; j <= 18; j += 4) if (this.sdfAt(wx - j * 0.55, wy - j) > 0) { shd = 1 - j / 26; break; }        // the wall's own shadow lies on it
+              if (up < 15) { const k = (1 - up / 15) + (strk - 0.5) * 0.7; if (k > 0.25) { const a = Math.min(0.5, k * 0.5), c = stone[strk > 0.5 ? 2 : 1]; R += (Rr(c) * 0.55 - R) * a; G += (Gg(c) * 0.62 - G) * a; B += (Bb(c) * 0.7 - B) * a; } }
+              const f = 1 - 0.5 * shd; R *= f; G *= f; B *= f;
+            }
+            R += (SK[0] - R) * sky; G += (SK[1] - G) * sky; B += (SK[2] - B) * sky;
+            R += chop * 0.7; G += chop; B += chop;
+            if (d0 < 0.6 + n8 * 0.9) { const a = kd === 2 ? 0.3 : 0.34; R *= 1 - a; G *= 1 - a; B *= 1 - a; }                         // the wet dark line under the bank
+            // duckweed gathers in the quiet corners
+            if (kd === 1 && (Q_.f === 0 || Q_.f === 2) && d0 < 15 && this.vn(u * 2.1 + s0, v * 2.1, 1801) > 0.6 + d0 * 0.012 && n3 > 0.42) { const c = n8 > 0.55 ? [126, 154, 62] : [92, 124, 46]; R = c[0]; G = c[1]; B = c[2]; }
+            // where the marsh opens on a lake the two waters run together over most of a tile
+            const wl = kd === 1 ? sm((E - 0.42) / 0.46) : 1, o = out[q];
+            put(q, Rr(o) + (R - Rr(o)) * wl, Gg(o) + (G - Gg(o)) * wl, Bb(o) + (B - Bb(o)) * wl);
+            if (((tx | ty) & 1) === 0) { const m = ((ty - oy) >> 1) * AW + ((tx - ox) >> 1), want = 255 * sm((d0 - 2.5) / 6) * [0, 0.55, 0.42, 0, 0.5][kd]; SM[m] = Math.min(255, Math.round(SM[m] * (1 - wl) + want * wl)); CM[m] = Math.round(CM[m] * (1 - wl * (kd === 4 ? 0.2 : 0.8))); }
+            continue;
+          }
+          const o = out[q], oR = Rr(o), oG = Gg(o), oB = Bb(o);
+          if (kd === 1) {                                                    // ---------- the marsh's floor: sedge, and black mud toward the water
+            const e = E + (n8 - 0.5) * 0.12 + (n3 - 0.5) * 0.05; if (e < 0.34) continue;
+            const w = sm((e - 0.34) / 0.2), s = D ? 0 : this.sdfAt(wx, wy), tone = 0.4 + GM[t512] * 1.15 + (lo - 0.5) * 0.34;
+            let kk = Math.floor(tone * 8.6); kk = kk < 0 ? 0 : kk > 7 ? 7 : kk; const c = lush[kk]; let R = Rr(c) * 0.86 + 4, G = Gg(c) * 0.86, B = Bb(c) * 0.8;
+            const mud = Math.max(1 - s / (4 + 9 * lo), (this.vn(u * 1.7 + s0, v * 1.7, 1802) - 0.62) * 5) + (n3 - 0.5) * 0.5;
+            if (mud > 0.42 && e > 0.42) { const mk = Math.max(0, Math.min(4, Math.floor(1.2 + (n8 - 0.4) * 4 - (s < 2 ? 1 : 0)))), m = PC.mud[mk], g = soil[Math.min(soil.length - 1, mk)]; R = (Rr(m) * 0.72 + Rr(g) * 0.28) * 0.86; G = (Gg(m) * 0.72 + Gg(g) * 0.28) * 0.86; B = (Bb(m) * 0.72 + Bb(g) * 0.28) * 0.88;
+              if (s < 4.5 && n5 > 0.62) { R += (sh[0] * 0.8 - R) * 0.55; G += (sh[1] * 0.85 - G) * 0.55; B += (sh[2] - B) * 0.55; } }                 // a film of water standing on it
+            put(q, oR + (R - oR) * w, oG + (G - oG) * w, oB + (B - oB) * w);
+          } else if (kd === 2) {                                             // ---------- the bog's: cushions of moss, green and rust and straw, on black peat
+            const e = E + (n8 - 0.5) * 0.12 + (n3 - 0.5) * 0.05; if (e < 0.34) continue;
+            const w = sm((e - 0.34) / 0.18), s = D ? 0 : this.sdfAt(wx, wy), a = this.vn(u * 1.25 + s0, v * 1.25, 1811) + (n8 - 0.5) * 0.3, b = this.vn(u * 1.9, v * 1.9 + s0, 1812) + (n8 - 0.5) * 0.3;
+            const M = a > 0.6 ? MOSS.r : b > 0.6 ? MOSS.o : MOSS.g; let kk = 1.9 + CL[t512] * 4.2 + (n3 - 0.5) * 1.3 + (lo - 0.5) * 1.4 - (s < 5 ? (5 - s) * 0.32 : 0); kk = kk < 0 ? 0 : kk > 4 ? 4 : Math.round(kk);
+            let R = M[kk][0], G = M[kk][1], B = M[kk][2];
+            if (s < 0.5 + n8 * 2.4 || (this.vn(u * 2.3 + s0, v * 2.3, 1813) + (n8 - 0.5) * 0.3 > 0.78 && e > 0.5)) { const d = s < 0.9 ? 0 : n5 > 0.5 ? 2 : 1; R = [27, 44, 64][d]; G = [20, 32, 46][d]; B = [15, 23, 32][d]; }                                                                                              // the cut peat of a pool's brim
+            put(q, oR + (R - oR) * w, oG + (G - oG) * w, oB + (B - oB) * w);
+          } else if (kd === 3) {                                             // ---------- the pavement: slabs of bare limestone, the cracks between them deep enough for ferns
+            const bx = tx - Q_.cx * TS, by = ty - Q_.cy * TS;
+            // both sets of joints wander, bend and crowd together: nothing here was laid by hand
+            const wa = (this.vn(u * 0.9 + s0, v * 0.9, 1821) - 0.5) * 46 + (this.vn(u * 3.1 + s0, v * 3.1, 1835) - 0.5) * 15 + (n8 - 0.5) * 3.4, wb = (this.vn(u * 0.9, v * 0.9 + s0, 1822) - 0.5) * 40 + (this.vn(u * 3.1, v * 3.1 + s0, 1836) - 0.5) * 13 + (NZ8[(t256 + 9001) & 65535] - 0.5) * 3.4;
+            const pB = (() => { const p = (-bx * sa2 + by * ca2 + wb) / JB; return p + 0.13 * Math.sin(p * 2.3 + s0) + 0.09 * Math.sin(p * 5.1 + s0 * 2); })(), rB = Math.floor(pB), fB = pB - rB, sh_ = this.hash(rB, id, 1823), LA = JA * (0.7 + 0.75 * this.hash(rB, id, 1824)), pA = (bx * ca + by * sa + wa) / LA + sh_ * 7;
+            let cA = Math.floor(pA), fA = pA - cA, gA = 0.7 + 1.9 * this.hash(cA + (fA > 0.5 ? 1 : 0), rB, 1827);
+            if (this.hash(cA + (fA > 0.5 ? 1 : 0), rB * 3 + id, 1837) < 0.24) gA = -9;                                        // a cross joint that never opened: two slabs are one
+            const kc = this.hash(cA, rB * 3 + id, 1837) < 0.24 ? cA - 1 : cA;
+            // a slab is whole or absent: kept or lost by where its middle lies
+            const mA = (kc + 0.5 - sh_ * 7) * LA - wa, mB = (rB + 0.5) * JB - wb, dt = ca * ca2 + sa * sa2, mu = Q_.cx + (mA * ca2 - mB * sa) / dt / TS, mv = Q_.cy + (mA * sa2 + mB * ca) / dt / TS, hb = this.hash(kc, rB * 7 + id, 1825);
+            const Em = this.lfE(r, mu, mv), kept = Em > 0.45 + (hb - 0.5) * 0.2 && this.hash(kc, rB * 7 + id, 1826) > TURF * (Em > 0.8 ? 1 : 1.5);
+            const dA = Math.min(fA, 1 - fA) * LA, dB = Math.min(fB, 1 - fB) * JB, gB = 0.8 + 2 * this.hash(rB + (fB > 0.5 ? 1 : 0), 3 + id, 1828) + (this.vn(u * 1.7, v * 1.7, 1838) - 0.5) * 2.4;
+            const inA = dA - gA, inB = dB - gB, rd = 5 + 5 * hb, round = inA < rd && inB < rd ? Math.hypot(rd - inA, rd - inB) - rd : -1;
+            if (!kept || inA < 0 || inB < 0 || round > 0) {
+              if (!kept) { if (Em > 0.52 && E > 0.5) { const f = 0.88 + (n8 - 0.5) * 0.2; put(q, oR * f, oG * f, oB * f); } else if (E > 0.36 && CL[t512] > 0.2 && n8 > 0.46) { const c = stone[n3 > 0.5 ? 4 : 3]; put(q, Rr(c) + 14, Gg(c) + 5, Bb(c) - 5); } continue; }      // turf has closed over a slab long gone; past the last of them, rubble in the grass
+              const fern = this.vn(u * 2.3 + s0, v * 2.3, 1829) + (n3 - 0.5) * 0.5 > 0.45;
+              if (fern) { const g = n8 > 0.56 ? 1 : n8 > 0.4 ? 0.74 : 0.52; put(q, 70 * g, 112 * g, 50 * g); } else { const g = (fB < 0.5 && inB < 0) || (fA < 0.5 && inA < 0) ? 1.25 : 1; put(q, 47 * g, 44 * g, 34 * g); }      // a crack: a fern's where it has found the damp
+              continue;
+            }
+            // the slab's face: weathered grey, lit along the edges that meet the light, shaded where they fall away
+            const lt = Math.min(inB / 3, 1), cB = fB < 0.5 ? 1 : -1, cAa = fA < 0.5 ? 1 : -1, nx = inA < inB ? cAa * ca : -cB * sa, ny = inA < inB ? cAa * sa : cB * ca, ed = Math.min(inA, inB);
+            let k = 3.5 + (hb - 0.5) * 1.5 + (lo - 0.5) * 1.3 + (n3 - 0.5) * 0.9 + (this.vn(u * 0.8, v * 0.8 + s0, 1830) - 0.5) * 1.1;
+            if (ed < 1.6) k += (nx * 0.62 + ny * 0.78) * 1.25 + (nx + ny > 0 ? 0.1 : -0.5); else if (ed < 3.2) k += (nx * 0.62 + ny * 0.78) * 0.5;
+            // rain-cut flutes run in from the edge; a hollow here and there holds water or moss
+            if (Q_.f !== 1 && inB > 0 && inB < 7 + 5 * hb && (((fA * LA + n8 * 3) | 0) % 5) === 0 && n5 > 0.4) k -= 0.8;
+            const kx = (pA - kc - 0.3 - 0.4 * this.hash(kc, rB, 1831)) * LA, ky = (fB - 0.35 - 0.3 * this.hash(kc, rB, 1832)) * JB * 1.35, kr = 3.2 + 4 * this.hash(kc, rB, 1833), kd2 = Math.hypot(kx, ky) + (n8 - 0.5) * 2.4;
+            let moss = 0; if (hb < 0.3 && ed > 4 && kd2 < kr) { if (kd2 > kr - 1.3) k += ky > 0 ? 0.7 : -1; else { if (this.hash(kc, rB, 1834) < 0.35) moss = 2; else moss = 1; } }
+            if (NZ8[(t256 + 20011) & 65535] > 0.72 && n3 > 0.55) k += 0.7;      // lichen
+            k = k < 0 ? 0 : k > 5 ? 5 : k; const k0 = Math.min(4, k | 0), fr = k - k0 > 0.5 ? 1 : 0, c = stone[k0 + fr];
+            let R = Rr(c), G = Gg(c), B = Bb(c);
+            const lf = (NZ8[(t256 + 31337) & 65535] > 0.78 && n5 > 0.6); if (lf) { R += 14; G += 6; B -= 12; }
+            if (moss === 1) { R = 78 + n8 * 26; G = 98 + n8 * 30; B = 52 + n8 * 14; } else if (moss === 2) { const g = n5 > 0.6 ? 26 : 0; R = 66 + g; G = 92 + g; B = 98 + g; }
+            put(q, R + 15, G + 6, B - 5);                                       // in the same low sun as the ground round it
+          } else {                                                           // ---------- the sinkhole: a lip of broken rock, the wall going down, and what lies at the bottom
+            const e = E + (n8 - 0.5) * 0.05;
+            if (e < 0.5) {
+              if (e < 0.4) continue;
+              const lip = sm((e - 0.4) / 0.1), rk = e > 0.455 + (lo - 0.5) * 0.09, jt = this.CRK2 ? this.CRK2[t256] : 0;
+              if (rk) { let k = 3.6 + CL[t512] * 3 + (n3 - 0.5) + (v > Q_.cy ? 0.5 : -0.4) - (jt === 1 ? 2 : jt === 2 ? 0.7 : 0); k = Math.max(0, Math.min(5, Math.round(k))); const c = stone[k]; put(q, Rr(c) + 14, Gg(c) + 5, Bb(c) - 4); }
+              else put(q, oR * (1 - 0.2 * lip), oG * (1 - 0.16 * lip), oB * (1 - 0.2 * lip));
+              continue;
+            }
+            let hd = -1; for (let j = 1; j <= 40; j++) { const h = j / 24; if (h > drop) break; if (this.lfE(r, u, v - h) < 0.5) { hd = h; break; } }
+            if (hd >= 0) {                                                   // the wall: beds of rock one under another, cracked down through
+              const f = hd / drop, ex = this.lfE(r, u + 0.14, v - hd) - this.lfE(r, u - 0.14, v - hd);
+              // buttresses and clefts first, running down through everything; the beds of the limestone show only here and there across them
+              const bw = u * 3.3 + (this.vn(u * 2 + s0, hd * 1.6, 1841) - 0.5) * 1.5 + s0, b0 = Math.floor(bw), bF = bw - b0, face = this.hash(b0, id, 1842), cleft = bF < 0.09 + 0.05 * face, bed = (hd * TS + (this.vn(u * 1.4 + s0, 5, 1843) - 0.5) * 16 + (n8 - 0.5) * 3) / (17 + 9 * this.hash(b0 >> 1, id, 1844)), bi = Math.floor(bed), bf = bed - bi, seam = this.hash(bi * 13 + b0, id, 1845) < 0.62;
+              let k = 3.5 - f * 2.3 - ex * 5.5 + (face - 0.5) * 1.5 + (0.5 - bF) * 0.9 + (this.vn(u * 7 + s0, hd * 3.2, 1849) - 0.5) * 1.8 + (n3 - 0.5) * 0.6;
+              if (hd < 0.06) k += 1.4; else { if (cleft) k -= 1.7; else if (bF < 0.2) k += 0.6; if (seam && bf < 0.12) k += 0.6; else if (seam && bf > 0.88) k -= 1.1; }
+              k = Math.max(0, Math.min(5, Math.round(k))); const c = stone[k]; let R = Rr(c) + 8, G = Gg(c) + 2, B = Bb(c) - 3; const dk = 1 - 0.34 * f; R *= dk; G *= dk; B *= dk + 0.05 * f;
+              const vine = Q_.f === 1 ? this.vn(u * 3.4 + s0, 3, 1846) - f * 0.55 : -1, ivy = this.vn(u * 2.7 + s0, v * 2.7, 1847);
+              if (vine + (NZ3[(((ty >> 3) & 255) << 8) | (tx & 255)] - 0.5) * 0.5 > 0.42 && n8 > 0.3) { const g = (n8 > 0.6 ? 1 : 0.72) * (1 - 0.3 * f); R = 62 * g; G = 112 * g; B = 50 * g; }
+              else if (seam && bf < 0.22 && ivy > 0.5 && n3 > 0.35) { R = 60 * dk; G = 96 * dk; B = 46 * dk; }                                     // moss along the ledges
+              put(q, R, G, B);
+            } else {                                                         // the floor above the water: fallen blocks and silt
+              let k = 2.1 + CL[t512] * 5 + (n3 - 0.5); const near = this.sdfAt(wx, wy); if (near < 3) k -= 0.9; k = Math.max(0, Math.min(5, Math.round(k))); const c = stone[k]; let R = Rr(c) * 0.8, G = Gg(c) * 0.82, B = Bb(c) * 0.84;
+              if (Q_.f === 2 && this.vn(u * 2.2 + s0, v * 2.2, 1848) > 0.5 && near > 3) { const l = lush[Math.max(0, Math.min(6, Math.floor((0.42 + GM[t512]) * 8.6)))]; R = Rr(l) * 0.82; G = Gg(l) * 0.86; B = Bb(l) * 0.8; }
+              put(q, R, G, B);
+            }
+          }
+        }
+      }
+      // ---------- what grows there, laid from the back to the front
+      const PLT = this.lfPlants(), items = [], M = 60, GC = 9;
+      for (let gy = Math.floor((oy - 8) / GC); gy <= Math.floor((oy + N + M) / GC); gy++) for (let gx = Math.floor((ox - 20) / GC); gx <= Math.floor((ox + N + 20) / GC); gx++) {
+        const tx = gx * GC + Math.floor(this.hash(gx, gy, 1851) * GC), ty = gy * GC + Math.floor(this.hash(gx, gy, 1852) * GC), u = tx / TS, v = ty / TS; if (u < 1 || v < 1 || u >= W - 1 || v >= H - 1) continue;
+        const id = LF.I[(v | 0) * W + (u | 0)]; if (!id) continue;
+        const Q_ = LF.inst[id], r = this.lfRas(id), E = this.lfE(r, u, v), h0 = this.hash(gx, gy, 1853), h1 = this.hash(gx, gy, 1854), h2 = this.hash(gx, gy, 1855);
+        const s = Q_.k === 3 ? 99 : this.sdfAt(tx / 2, ty / 2), add = (set, i) => items.push([ty, tx, set, i]);
+        if (Q_.k === 1) {
+          if (E < 0.4) continue;
+          const cl_ = this.fbm(u * 1.15 + 7, v * 1.15 + 3, 1856), f = Q_.f;
+          if (s < -5) { if (f !== 1 && s < -9 && h0 < (f === 3 ? 0.05 : 0.2) * Math.max(0, cl_ - 0.4) * 4) add(this.lilies, Math.floor(h1 * 8)); continue; }
+          const front = this.sdfAt(tx / 2, ty / 2 - 13) < -1, back = v - 0.62;                                   // a stand in front of open water is kept low and thin, so the water shows
+          const near = s < 16 ? 1 : f === 2 ? 0.95 : f === 1 ? 0.8 : 0.45;
+          let dens = [0.72, 0.68, 0.86, 0.42][f] * near * sm((cl_ - 0.28) / 0.3) * (front ? 0.36 : 1) * sm((E - 0.4) / 0.14);
+          if (h0 < dens) { const tall = !front && E > 0.5 && this.lfE(r, u, back) > 0.44; add(PLT.reed, tall ? 8 + Math.floor(h1 * 16) : Math.floor(h1 * 8)); }
+          else if (h0 < dens + 0.2) add(h2 < 0.14 && s < 12 && s > -2 ? PLT.iris : PLT.sedge, Math.floor(h1 * 6));
+        } else if (Q_.k === 2) {
+          if (E < 0.4 || s < 1.5) continue;
+          const drift = this.fbm(u * 1.3 + 17, v * 1.3 + 5, 1857), f = Q_.f, want = [0.3, 0.36, 0.42, 0.75][f] * sm((drift - (f === 3 ? 0.32 : 0.45)) / 0.22);
+          if (h0 < want) add(PLT.cotton, Math.floor(h1 * 12));
+          else if (h0 < want + 0.1) add(PLT.sedge, Math.floor(h1 * 10));
+          else if (h0 < want + 0.17 && s > 9) add(PLT.heath, Math.floor(h1 * 6));
+        } else if (Q_.k === 3) { if (E > 0.42 && h0 < [0.05, 0.1, 0.07, 0.2][Q_.f]) add(h2 < 0.75 ? PLT.fern : PLT.sedge, Math.floor(h1 * 8)); }
+        else { const lipN = E > 0.4 && E < 0.5; if (lipN && h0 < 0.42) add(h2 < 0.6 ? PLT.fern : PLT.sedge, Math.floor(h1 * 8)); else if (Q_.f === 2 && E > 0.6 && s > 4 && this.lfE(r, u, v - this.lfDrop(Q_)) > 0.55 && h0 < 0.3) add(PLT.fern, Math.floor(h1 * 8)); }
+      }
+      items.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      for (const [ty, tx, set, i] of items) {
+        const st = set[i % set.length], x0 = tx - ox - (st.w >> 1), y0 = ty - oy - st.h + 1; if (x0 >= N || x0 + st.w < 0 || y0 >= N || y0 + st.h + 6 < 0) continue;
+        const pad = set === this.lilies;
+        if (!pad) for (let j = 0; j < 6; j++) { const y = y0 + st.h + j; if (y < 0 || y >= N) continue; for (let x = 1; x < st.w - 1; x++) { const X = x0 + x; if (X < 0 || X >= N) continue; const q = y * N + X; if (!DB[q] || !st.px[Math.max(0, st.h - 2 - j * 2) * st.w + x]) continue; const c = out[q], a = 0.45 - j * 0.07; out[q] = pk((c & 255) + (R0[0] * 0.8 - (c & 255)) * a, ((c >>> 8) & 255) + (R0[1] * 0.8 - ((c >>> 8) & 255)) * a, ((c >>> 16) & 255) + (R0[2] * 0.8 - ((c >>> 16) & 255)) * a); } }   // its own reflection at its feet
+        for (let y = 0; y < st.h; y++) { const Y = y0 + y; if (Y < 0 || Y >= N) continue; for (let x = 0; x < st.w; x++) { const X = x0 + x, c = st.px[y * st.w + x]; if (!c || X < 0 || X >= N) continue; const q = Y * N + X; if (pad && !DB[q]) continue;
+          if (c === 0x01000000) { const o = out[q]; out[q] = pk((o & 255) * 0.68, ((o >>> 8) & 255) * 0.7, ((o >>> 16) & 255) * 0.74); } else out[q] = c; } }
+      }
+    },
+
     // tufts, flowers, pebbles and bed stones on a WORLD grid, so one crossing a chunk edge is whole in both
     decorItems(cx, cy, ox, oy, nearB) {
-      const W = this.W, H = this.H, T = this.T, F = this.F, terr = this.terr, M = 24, items = [], P5_ = this.P5;
+      const W = this.W, H = this.H, T = this.T, F = this.F, terr = this.terr, M = 24, items = [], P5_ = this.P5, LFO = this.LF ? this.LF.O : null;
       const okGround = (tx, ty, minS) => {
         const u = tx / TS, v = ty / TS; if (u < 1 || v < 1 || u >= W - 1 || v >= H - 1) return false;
         const t = terr[(v | 0) * W + (u | 0)];
+        if (LFO && LFO[(v | 0) * W + (u | 0)]) return false;
         if (t === T.WATER || t === T.MOAT || t === T.TRENCH || t === T.BARREN || t === T.RUIN || t === T.CAMP || t === T.MOUND || t === T.MOUNTAIN || t === T.STUMPS) return false;
         if (this.sdfAt(tx / 2, ty / 2) < (minS || 13)) return false;
         for (const b of nearB) if (u > b.x - 0.15 && u < b.x + b.s + 0.15 && v > b.y - 0.15 && v < b.y + b.s + 0.55) return false;
@@ -1091,7 +1402,7 @@ function TCCore() {
       for (let gy = Math.floor((oy - M) / SC); gy <= Math.floor((oy + N + M) / SC); gy++)
         for (let gx = Math.floor((ox - M) / SC); gx <= Math.floor((ox + N + M) / SC); gx++) {
           const tx = gx * SC + Math.floor(this.hash(gx, gy, 111) * SC), ty = gy * SC + Math.floor(this.hash(gx, gy, 112) * SC), u = tx / TS, v = ty / TS;
-          if (u < 1 || v < 1 || u >= W - 1 || v >= H - 1) continue;
+          if (u < 1 || v < 1 || u >= W - 1 || v >= H - 1 || (LFO && LFO[(v | 0) * W + (u | 0)])) continue;
           const s = this.sdfAt(tx / 2, ty / 2); if (s > 2.5 || s < -26) continue;
           if (this.tf(F.dMoat, u, v) < 1.5) continue;
           const dR = this.tf(F.dRock, u, v), MT_ = this.shoreMat(u, v, F, [0, 0, 0]), rocky = MT_[1] > 0.3 ? MT_[1] * 1.6 : MT_[1];
@@ -1106,7 +1417,7 @@ function TCCore() {
       for (let gy = Math.floor((oy - M) / RCg); gy <= Math.floor((oy + N + M) / RCg); gy++)
         for (let gx = Math.floor((ox - M) / RCg); gx <= Math.floor((ox + N + M) / RCg); gx++) {
           const tx = gx * RCg + Math.floor(this.hash(gx, gy, 131) * RCg), ty = gy * RCg + Math.floor(this.hash(gx, gy, 132) * RCg), u = tx / TS, v = ty / TS;
-          if (u < 1 || v < 1 || u >= W - 1 || v >= H - 1) continue;
+          if (u < 1 || v < 1 || u >= W - 1 || v >= H - 1 || (LFO && LFO[(v | 0) * W + (u | 0)])) continue;
           const s = this.sdfAt(tx / 2, ty / 2); if (s > 3 || s < -26) continue;
           const bD = this.tf(this.bodyB || F.bodyD, u, v); if (bD > 3.2 || this.tf(F.dMoat, u, v) < 1.5) continue;
           if (nearB.some(b => u > b.x - 0.2 && u < b.x + b.s + 0.2 && v > b.y - 0.2 && v < b.y + b.s + 0.5)) continue;

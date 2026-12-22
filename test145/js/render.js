@@ -6680,6 +6680,7 @@ const R = {
     }
   },
   drawTile(g, x, y) {
+    if (window.NearLand && NearLand.hot) NearLand.invalidate(x, y);
     // THE MAP EDGE — the outermost ring is the hard border no unit may enter and
     // nothing may be built on (Path.passable / Bld.tileFree). Paint it as the same
     // off-map black as the void beyond the map, so it reads as exterior: the player
@@ -6749,6 +6750,8 @@ const R = {
          stones are the cue on a deposit (audit ORE-02). */
     } else if (t === T.CLIFF || t === T.RAMP) {
       // THE TERRACES (js/tiers.js): the ground, then Tiers.paint lays the face, the rim or the ramp
+    } else if (t >= T.MARSH) {
+      // THE LANDFORMS (js/landforms.js): the terrain core paints them; Landforms.classic stands in below
     } else if (t !== T.MOUNTAIN) img = variants[(x * 7 + y * 13) % variants.length];
     // MOUNTAIN is drawn procedurally from a height field in the ground-layer step
     // below — the mountain strips draw the rock itself, in the frame's unit
@@ -6825,6 +6828,10 @@ const R = {
       else if (img) g.drawImage(img, x * TL, y * TL);   // (hills have no tile sprite — see rockMass)
     } else if (t === T.CLIFF || t === T.RAMP) {
       this.paintGround(g, x, y, h);               // the tier's own ground; the rock and the slope come below
+    } else if (t >= T.MARSH) {
+      this.paintGround(g, x, y, h);
+      // under V4 the ground itself carries the marsh, the bog, the bare rock and the hole
+      if (!(window.TerrainX && TerrainX._painted) && typeof Landforms !== 'undefined') Landforms.classic(g, x, y, t, at);
     } else if (t === T.TRENCH || t === T.MOUND) {
       /* A DUG DITCH AND A HEAPED BANK (R.earthwork, build 175): the ground
          first, then the work cut into it or piled on it — never a flat slab
@@ -6918,6 +6925,7 @@ const R = {
     steps.push(() => {
       const px = W * CFG.TILE;
       if (!this.terrainCache) this.terrainCache = document.createElement('canvas');
+      if (window.NearLand) NearLand.reset();
       this.terrainCache.width = px; this.terrainCache.height = px;
       g = this.terrainCache.getContext('2d');
       g.imageSmoothingEnabled = false;
@@ -18111,6 +18119,7 @@ const R = {
 
     // terrain
     g.drawImage(this.terrainCache, 0, 0);
+    if (window.NearLand && (this.cam.z >= NearLand.zoom || NearLand.hot)) NearLand.draw(g);
     // formation art — multi-tile drawn landforms composed over whole regions
     // (js/formations.js): above the baked ground, below bridges, buildings,
     // units and the fog blit. Mountains are NOT drawn here — their formation
@@ -19734,7 +19743,13 @@ const R = {
 
     this.drawMiniView();   // the map's view frame follows the camera every frame
     this.miniT -= dt;
-    if (this.miniT <= 0) { this.miniT = 0.5; this.drawMini(); }
+    /* …and the map itself only while it is up (build 287): a folded map — every
+       world opens with it folded — was painted tile by tile twice a second for
+       nobody. Unfolding it, or a save asking for its picture, paints it then. */
+    if (this.miniT <= 0) {
+      this.miniT = 0.5;
+      if (typeof UI !== 'undefined' && UI.miniCollapsed) this._miniStale = true; else this.drawMini();
+    }
   },
 
   /* THE BAR SHOWS THE BITE (build 212, tests/feel.mjs): a blow leaves a pale
@@ -20057,6 +20072,7 @@ const R = {
   // small minimap snapshot for cloud-save slot cards
   thumb() {
     try {
+      if (this._miniStale) this.drawMini();
       const c = document.createElement('canvas');
       c.width = 72; c.height = 72;
       const g = c.getContext('2d');
@@ -20068,11 +20084,12 @@ const R = {
   },
 
   drawMini() {
+    this._miniStale = false;
     const AP = ART.PALETTE;
     const g = this.mg, COLORS = [AP.grass[3], AP.leaf[1], AP.water[2], AP.stone[2], AP.soil[2], AP.rust[1],
       AP.grass[2], AP.stone[3], AP.soil[3], AP.stone[1], AP.stone[0], AP.soil[0], AP.water[1], AP.soil[3],
-      AP.gold[2], '#4a413f', '#7f735b'];
-      // grass forest water hills fertile camp stumps pebbles barren ruin mountain trench moat mound goldore cliff ramp
+      AP.gold[2], '#4a413f', '#7f735b', '#3f6a5c', '#4d4231', '#b4b1a4', '#1f3f47'];
+      // grass forest water hills fertile camp stumps pebbles barren ruin mountain trench moat mound goldore cliff ramp marsh bog pavement sinkhole
       // (INDEXED BY TERRAIN — a new T.* needs a colour here or its tiles read as
       //  undefined and the minimap paints holes where they stand)
     const shadeCache = {};

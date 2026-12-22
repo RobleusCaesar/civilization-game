@@ -706,6 +706,7 @@ const Screens = {
        game, a Continue, a Load, a journey game — opens with the build menu
        folded to its BUILD button and the map folded to the top bar's map
        button. A Resume from the pause menu keeps whatever the player had. */
+    if (firstOpen && window.R) R.openedAt = performance.now();   // its first moments: what can wait, waits (Relics.draw)
     if (firstOpen && typeof UI !== 'undefined') {
       if (UI.setMiniCollapsed) UI.setMiniCollapsed(true);
       if (UI.setMenuCollapsed && !UI.sel && !UI.placing) UI.setMenuCollapsed(true, true);

@@ -3117,7 +3117,7 @@ const UI = {
     }
     // …and spent ground says what it is and what may stand on it (selectGround)
     // (a building, a span or another patch in hand is let go for it; a unit in hand took the tap as an order above)
-    if (explored && (!this.sel || (this.sel.type !== 'unit' && this.sel.type !== 'group')) && Bld.groundUse(tile.x, tile.y)) { this.selectGround(tile.x, tile.y); return; }
+    if (explored && (!this.sel || (this.sel.type !== 'unit' && this.sel.type !== 'group')) && (Bld.groundUse(tile.x, tile.y) || this.wildGround(tile.x, tile.y))) { this.selectGround(tile.x, tile.y); return; }
     this.deselect();
   },
 
@@ -3237,6 +3237,12 @@ const UI = {
     this.sel = { type: 'ground', x, y };
     this.builderFor = null; this.builderIds = null; this.confirmDemolish = 0; this.confirmCancel = 0; this.terraMode = null; this.panelHidden = false; this.tacticsOpen = false;
     this.renderPanel();
+  },
+  /* WILD GROUND SAYS WHAT IT IS (js/landforms.js): a marsh, a bog, a pavement
+     or a sinkhole opens the same panel, with nothing to build in it */
+  wildGround(x, y) {
+    if (typeof Landforms === 'undefined' || !MapGen.onBoard(x, y)) return null;
+    return Landforms.WORDS[(S.map.seenTerrain || S.map.terrain)[MapGen.idx(x, y)]] || null;
   },
   groundOffer(key, x, y) {
     const d = CFG.BUILDINGS[key];
@@ -3438,6 +3444,7 @@ const UI = {
   },
   setMiniCollapsed(v) {
     this.miniCollapsed = v;
+    if (!v && R._miniStale && typeof S !== 'undefined' && S && S.map) R.drawMini();   // folded, it was not kept painted (R.draw)
     document.getElementById('miniWrap').style.display = v ? 'none' : '';
     // the ▴ under the open map folds it; folded, the top bar's map button is
     // the way back, and nothing floats over the world
@@ -3708,13 +3715,13 @@ const UI = {
   },
   /* THE WONDER'S WORK IS SHARED, SAID ON ITS PANEL (Bld.sharedDays): what the
      hands on it make of the days, or what ten would where one is at it or none
-     (Send builder goes with the first, so the way to add one is said). Every
-     other work is a few days at most and says its days alone. */
+     (its Send builder stays, to add them one tap at a time). Every other work
+     is a few days at most and says its days alone. */
   shareWord(b) {
     if (b.key !== 'wonder' || b.owner !== 'P') return '';
     const n = Bld.buildersOn(b), days = k => { const v = Math.ceil(Bld.sharedDays(b, k)); return v + (v === 1 ? ' day' : ' days'); };
     if (n > 1) return `, shared by ${n} builders: about ${days(n)}`;
-    return `. Builders share it: ten finish it in ${days(10)}` + (n ? '. Tap a villager, then the site, to add one' : '');
+    return `. Builders share it: ten finish it in ${days(10)}`;
   },
   // works nobody is on: waiting in the builder queue, or for a tap (Bld.queued)
   waitWord(b) { return Bld.hasWorker(b) ? '' : Bld.queued(b) ? ' (queued for a builder)' : ' (awaiting builder)'; },
@@ -3785,6 +3792,7 @@ const UI = {
     }
     if (this.sel.type === 'ground') {
       const gu = Bld.groundUse(this.sel.x, this.sel.y);
+      if (!gu && this.wildGround(this.sel.x, this.sel.y)) return ['wg', this.sel.x, this.sel.y].join('|');
       if (!gu || Bld.at(this.sel.x, this.sel.y)) return 'gone';
       const off = this.groundOffer(gu.key, this.sel.x, this.sel.y);
       return ['gr', this.sel.x, this.sel.y, gu.key, gu.t, off.ok, off.ok ? off.afford + Bld.costStr(off.cost) : off.why].join('|');
@@ -4412,7 +4420,7 @@ const UI = {
     if (this.sel.type === 'group') return this.groupClass(this.sel.ids) === 'mil'
       ? this.groupComposition(this.sel.ids) : this.partyLine(this.sel.ids);   // a party says what it is doing
     if (this.sel.type === 'bridge') { const br = Bld.bridgeAt(this.sel.x, this.sel.y); return br ? `HP ${Math.ceil(br.hp)}/${br.maxhp} · ${this.bridgeLine(br)}` : ''; }
-    if (this.sel.type === 'ground') { const gu = Bld.groundUse(this.sel.x, this.sel.y); return gu ? `A ${gu.name} can stand here` : ''; }
+    if (this.sel.type === 'ground') { const gu = Bld.groundUse(this.sel.x, this.sel.y), wg = !gu && this.wildGround(this.sel.x, this.sel.y); return gu ? `A ${gu.name} can stand here` : wg ? wg.sub : ''; }
     const u = Units.get(this.sel.id);
     return u ? `HP ${Math.ceil(u.hp)}/${u.maxhp} · ATK ${this.atkShown(u)} · DEF ${Units.effDef(u)}` : '';
   },
@@ -4431,7 +4439,21 @@ const UI = {
        line recording what was found there. Reachable any time after the
        discovery, not just at the moment of it. */
     if (this.sel.type === 'ground') {
-      const { x: gx, y: gy } = this.sel, gu = Bld.groundUse(gx, gy);
+      const { x: gx, y: gy } = this.sel, gu = Bld.groundUse(gx, gy), wg = !gu && this.wildGround(gx, gy);
+      if (wg) {
+        panel.innerHTML = this.iconHtml(`<div class="phead"><canvas id="pIcon"></canvas><div>
+        <div class="ptitle">${wg.title}</div>
+        <div class="psub">${wg.sub}</div></div>
+        <button class="abtn" id="panelClose">✕</button></div>
+        <div class="psub" style="padding:2px 10px 8px;line-height:1.45">${wg.was}</div>`);
+        const wi = document.getElementById('pIcon'), pic = Landforms.icon(gx, gy);
+        if (wi && pic) this.iconInto(wi, pic);
+        const wx = document.getElementById('panelClose'); if (wx) wx.addEventListener('click', () => this.deselect());
+        panel.classList.toggle('show', !this.panelHidden);
+        document.getElementById('buildmenu').style.display = 'none';
+        this.syncBottomToggle();
+        return;
+      }
       if (!gu || Bld.at(gx, gy)) { this.deselect(); return; }
       const off = this.groundOffer(gu.key, gx, gy);
       html += `<div class="phead"><canvas id="pIcon"></canvas><div>
@@ -4521,8 +4543,11 @@ const UI = {
         const sendBtn = (icon, word, why) => inQ
           ? `<button class="abtn sel" data-act="sendworker">⏳ ${word} queued<small>the next free builder comes</small></button>`
           : `<button class="abtn" data-act="sendworker">${icon} ${word === 'Builder' ? 'Send builder' : word}<small>${why}</small></button>`;
+        // THE WONDER KEEPS ITS SEND BUILDER (build 284): its days are shared,
+        // so every idle hand is worth sending, one tap each
         const worksRow = () =>
-          (!worker ? sendBtn('👷', 'Builder', 'needs an idle villager') : '') +
+          (!worker ? sendBtn('👷', 'Builder', 'needs an idle villager') :
+            b.key === 'wonder' ? sendBtn('👷', 'Builder', 'more hands, fewer days') : '') +
           this.cancelWorkButton(b);
         if (works === 'site') html += worksRow();
         // not while the works stand: the crew is on the scaffold, and comes
@@ -4722,6 +4747,8 @@ const UI = {
           const v = Units.nearestIdleVillager(b2.x, b2.y);
           if (v && Units.assignBuild(v, b2)) { Bld.dequeue(b2); this.toast('Villager on the way'); }
           else if (S.levy) this.toast('⚔ The levy is under arms — stand it down first', true);
+          // the Wonder's extra hand: the queue only mans works nobody is on, so say so
+          else if (Bld.hasWorker(b2)) this.toast('No idle villager to add — free one up first', true);
           else if (Bld.queued(b2)) { Bld.dequeue(b2); this.toast('Taken out of the builder queue', 'note'); }
           // no idle hand: the works wait in line for the next builder who finishes (Bld.serveQueue)
           else if (Bld.enqueue(b2)) this.toast('No idle villager — queued: the next builder who finishes comes here', 'note');
