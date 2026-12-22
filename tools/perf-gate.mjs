@@ -48,7 +48,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, appendFileSync } fr
 import { readFile } from 'node:fs/promises';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { execSync } from 'node:child_process';
+import { execSync, execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 
@@ -115,16 +115,18 @@ const prepBuild = (spec, label) => {
     return { label, dir, sha, build: buildOf(dir) };
   }
   let sha;
-  try { sha = sh(`git rev-parse --verify --quiet ${spec}^{commit}`); }
+  // cmd.exe consumes the caret in ^{commit}. Pass the revision directly.
+  const resolveCommit = () => execFileSync('git', ['rev-parse','--verify','--quiet',spec+'^{commit}'], { cwd: root, encoding: 'utf8' }).trim();
+  try { sha = resolveCommit(); }
   catch (e) {
     // CI checks out one commit: fetch the reference by its id
-    try { sh(`git fetch --no-tags --depth=1 origin ${spec}`); sha = sh(`git rev-parse --verify --quiet ${spec}^{commit}`); }
+    try { execFileSync('git', ['fetch','--no-tags','--depth=1','origin',spec], { cwd: root }); sha = resolveCommit(); }
     catch (e2) { throw new Error(`cannot find build ${spec} (${label}) — fetch it, or pass a directory`); }
   }
   const dir = join(tmpdir(), 'clanfire-perf', sha);
   if (!existsSync(join(dir, 'index.html'))) {
     mkdirSync(dir, { recursive: true });
-    sh(`git archive --format=tar ${sha} | tar -x -C ${JSON.stringify(dir)}`);
+    sh(`git archive --format=tar ${sha} | tar -xf - -C ${JSON.stringify(dir.replaceAll('\\', '/'))}`);
   }
   return { label, dir, sha, build: buildOf(dir) };
 };

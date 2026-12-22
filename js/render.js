@@ -6680,6 +6680,7 @@ const R = {
     }
   },
   drawTile(g, x, y) {
+    if (window.NearLand && NearLand.hot) NearLand.invalidate(x, y);
     // THE MAP EDGE — the outermost ring is the hard border no unit may enter and
     // nothing may be built on (Path.passable / Bld.tileFree). Paint it as the same
     // off-map black as the void beyond the map, so it reads as exterior: the player
@@ -6918,6 +6919,7 @@ const R = {
     steps.push(() => {
       const px = W * CFG.TILE;
       if (!this.terrainCache) this.terrainCache = document.createElement('canvas');
+      if (window.NearLand) NearLand.reset();
       this.terrainCache.width = px; this.terrainCache.height = px;
       g = this.terrainCache.getContext('2d');
       g.imageSmoothingEnabled = false;
@@ -18111,6 +18113,7 @@ const R = {
 
     // terrain
     g.drawImage(this.terrainCache, 0, 0);
+    if (window.NearLand && (this.cam.z >= NearLand.zoom || NearLand.hot)) NearLand.draw(g);
     // formation art — multi-tile drawn landforms composed over whole regions
     // (js/formations.js): above the baked ground, below bridges, buildings,
     // units and the fog blit. Mountains are NOT drawn here — their formation

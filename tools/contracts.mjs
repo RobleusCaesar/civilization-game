@@ -55,6 +55,7 @@ const SMOKE = ['boot.mjs', 'tap-audit.mjs', 'placement.mjs', 'patch-notes.mjs'];
 
 // non-script paths → the suites that read them
 const PATHS = [
+  [/^js\/(near-land|mineral-art|fruit-art)\.js$/, ['crisp-landscape.mjs', 'land.mjs']],
   [/^index\.html$/, ['boot.mjs', 'title.mjs', 'desktop-layout.mjs', 'settings.mjs', 'card-intro.mjs', 'calm-peace.mjs', 'art-pipeline.mjs', 'draft-cards.mjs', 'pages.mjs', 'hud-info.mjs', 'deck-ui.mjs', 'army-groups.mjs']],
   [/^assets\/ui\/guide\//, ['pages.mjs', 'boot.mjs', 'art-pipeline.mjs']],
   // the HUD's drawn pictures (build 214): the bar's goods, the day, the buttons, the banners
