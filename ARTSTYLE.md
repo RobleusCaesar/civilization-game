@@ -91,6 +91,13 @@ offline static site.
 
 ## Palette notes
 
+- The close landscape reuses the quarry scree ramp for loose and intact ore.
+  Lode and electrum separate a dim host rock from its exposed metal. Grove,
+  brier and apple preserve the orchard and bramble colours in the shared kit.
+  These resource ramps are reserved for gatherable material. A native pixel
+  on a close resource is half a world pixel. Its ordinary map stamp is a
+  nearest-neighbour reduction of that drawing.
+
 - **`deep`** (the Water & Shoreline Overhaul, 2026-09): the water body's
   shore-to-heart ramp, **lightest first** because it runs from the
   waterline outward. **Sixteen steps interpolated in OKLab**, so every

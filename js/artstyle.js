@@ -10,6 +10,16 @@ const ART = (function () {
      warm and earthy in the 16-bit tradition. Sprites reference ramps + index,
      never hex. */
   const PALETTE = {
+    // The quarry's existing scree colours, the fruit grove and the lode.
+    // Concentrated reds and brass highlights belong solely to harvestable tiles.
+    beam: ['#33212a','#643326','#955336','#d9914d','#ffda88'],
+    ashlar: ['#40313c','#746057','#a78b70','#cfb68a','#f0dca9'],
+    scree: ['#14100a','#26282c','#4b4e55','#6f7579','#999d9c','#d5d6cc'],
+    lode: ['#302733','#524148','#85695c','#b09275','#dbc9a1'],
+    electrum: ['#693817','#b6681c','#ee971e','#ffbf17','#ffe45b','#fff9cd'],
+    grove: ['#112630','#153a32','#23583a','#347945','#63a046','#96c647','#d9df63'],
+    brier: ['#10282a','#144034','#216043','#348554','#58a950','#96c647','#cde46a'],
+    apple: ['#771d22','#b91e20','#eb3f26','#ffcf69'],
     // land
     grass:   ['#31491f', '#41652a', '#4d7c33', '#5a8f3c', '#6da04a'],
     leaf:    ['#1d3a17', '#2e5c25', '#3c6f2d', '#417a33', '#569244'],

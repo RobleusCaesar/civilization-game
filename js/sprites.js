@@ -1104,6 +1104,19 @@ const Sprites = {
   // spent quarry: a couple of leftover rocks, a cracked cut slab, loose scree
   Sprites.terrain[T.PEBBLES] = [
     tile(p => {
+      if (typeof MineralArt !== 'undefined' && MineralArt.brush && AP.scree) {
+        const q=MineralArt.brush(64,64), s=AP.scree;
+        for (const [x,y,w,h] of [[12,26,5,4],[19,23,4,4],[46,38,6,5],[21,47,9,5],[52,26,2,2],[34,31,3,2]]) {
+          for(let j=-h;j<=h;j++)for(let i=-w;i<=w;i++){
+            const d=i*i/(w*w)+j*j/(h*h);
+            if(d<=1)q.dot(x+i,y+j,s[d>.86?1:j<0&&i<2?5:j>1?2:i>2?3:4]);
+          }
+        }
+        const c=q.finish();
+        p.g.canvas._native=c;
+        p.g.drawImage(c,0,0,32,32);
+        return;
+      }
       const f = p.f, r = ART.rng(57);            // transparent floor — render paints the grass ground
       boulderShadow(f, 8, 13, 2); boulderBody(f, 8, 13, 2);
       boulderShadow(f, 21, 19, 2); boulderBody(f, 21, 19, 2);
@@ -1308,13 +1321,30 @@ const Sprites = {
     const A = (typeof Assets !== 'undefined' && Assets._muted) ? Assets._muted('gold-l') : null;
     if (A && A.length) {
       const art = A[variant % A.length];
+      if (art._native) {
+        const c = mk(64,64), g = c.getContext('2d');
+        g.imageSmoothingEnabled = false;
+        ART.dropShadow((x,y,w,h,col) => { g.fillStyle=col; g.fillRect(x,y,w,h); },32,49,45);
+        g.drawImage(art._native, 30 - art.width, 50 - art.height * 2);
+        const grain = AP.electrum || AP.gold;
+        for (const [x,y,r] of [[11,49,3],[49,46,5],[55,48,3]]) {
+          for (let j=-r;j<=r;j++) for (let i=-r;i<=r;i++) {
+            if (i*i+j*j>r*r) continue;
+            g.fillStyle = i*i+j*j >= (r-1)*(r-1) ? AP.ink[1] :
+              j+i < -1 ? grain[4] : j-i === 0 ? grain[2] : AP.lode[j>0?1:3];
+            g.fillRect(x+i,y+j,1,1);
+          }
+        }
+        p.g.canvas._native=c;
+        p.g.drawImage(c,0,0,32,32);
+        return;
+      }
       // Broken contact shadow and a few fragments embed the seam in its bed.
       f(6,22,20,3,ART.STYLE.SHADOW);
       f(10,25,13,1,ART.STYLE.SHADOW);
       f(4,24,3,2,AP.rock[1]); f(4,24,2,1,AP.rock[3]);
       f(8,25,2,1,AP.rock[2]);
       p.g.drawImage(art, 15 - (art.width >> 1), 25 - art.height);
-      MineralArt.quartz(f, 26, 23, variant);
       return;
     }
     Sprites.oreBoulder(f, 13, 15, 9, null, 613, true);
@@ -4576,115 +4606,106 @@ const Sprites = {
      wonder is raised the same way, by the same masons — and then stage three
      is the monument's OWN art under a scaffold (render.js), so the last third
      of a very long build is when the valley finally sees what it is getting. */
-  const scaffoldWood = ['#33212a', '#643326', '#955336', '#d9914d', '#ffda88'];
-  const plinthStone = ['#40313c', '#746057', '#a78b70', '#cfb68a', '#f0dca9'];
-  const dugEarth = ['#442a2a', '#65412f', '#955c39', '#bc864d'];
-
-  Sprites.misc.wonderBuild1 = ART.outline(tileW(p => {
-    const q = p, W = scaffoldWood, ST = plinthStone, SO = dugEarth, r = ART.rng(19);
-    wShadow(q, 48, 80);
-    // the ground broken: a great dug pad, spoil heaps, staked-out string lines
-    q(6, WGY - 16, 84, 17, SO[2]); q(6, WGY - 16, 84, 2, SO[3]); q(6, WGY - 1, 84, 2, SO[1]);
-    for (let i = 0; i < 60; i++) q(8 + ((r() * 80) | 0), WGY - 14 + ((r() * 14) | 0), 2, 1, r() < 0.5 ? SO[1] : SO[3]);
-    for (let i = 0; i < 5; i++) {                                  // surveyors' stakes and string
-      const sx = 10 + i * 19;
-      q(sx, WGY - 30, 2, 15, W[1]); q(sx, WGY - 30, 2, 1, W[3]);
+  // Construction is drawn on the actual 192 px grid. Use the same cut
+  // stones, mortises and ropes on all three sites. The last frame remains
+  // open in the middle for the chosen monument.
+  function masons(p, stage) {
+    const q=p.hi, W=AP.beam||AP.wood, ST=AP.ashlar||AP.ore, SO=AP.soil, K=AP.ink, H=AP.bone;
+    const r=ART.rng(337+stage);
+    const line=(x,y,u,v,c,w=1)=>{
+      const n=Math.max(1,Math.abs(x-u),Math.abs(y-v));
+      for(let i=0;i<=n;i++)q(Math.round(x+(u-x)*i/n),Math.round(y+(v-y)*i/n),w,w,c);
+    };
+    function block(x,y,w,h) {
+      // Bevel, rough pecking, undercut and a one-pixel cast seam.
+      q(x,y,w,h,ST[0]);q(x+1,y+1,w-3,h-2,ST[2]);
+      q(x+1,y+1,w-2,3,ST[3]);q(x+2,y,w-5,1,ST[4]);
+      q(x+1,y+3,1,h-6,ST[3]);q(x+w-4,y+4,3,h-6,ST[1]);
+      q(x+3,y+h-3,w-6,2,ST[1]);
+      for(let i=0;i<w/3;i++)q(x+2+Math.floor(r()*(w-6)),y+3+Math.floor(r()*(h-6)),1+(i%2),1,i%3?ST[1]:ST[3]);
     }
-    q(10, WGY - 29, 78, 1, AP.bone[1]);
-    q(10, WGY - 22, 78, 1, AP.bone[1]);
-    for (const hx of [16, 76]) {                                    // spoil heaps either side
-      for (let i = 0; i < 9; i++) q(hx - 12 + i, WGY - 20 - i, 26 - i * 2, 2, i & 1 ? SO[1] : SO[2]);
-      for (let i = 0; i < 10; i++) { const r = ART.rng(hx + i); q(hx - 10 + ((r() * 20) | 0), WGY - 26 + ((r() * 8) | 0), 2, 1, SO[3]); }
-    }
-    // the first course of dressed blocks, laid true along the front
-    for (let i = 0; i < 9; i++) ashlarBlock(q, 16 + i * 7, WGY - 24, 7, 8, 60 + i, ST);
-    // a QUARRY SLED with a great block on it, rollers under, ropes out ahead
-    for (let i = 0; i < 6; i++) { q(50 + i * 6, WGY - 8, 4, 3, W[2]); q(50 + i * 6, WGY - 8, 4, 1, W[3]); }
-    q(48, WGY - 12, 40, 4, W[1]); q(48, WGY - 12, 40, 1, W[3]);
-    ashlarBlock(q, 56, WGY - 22, 22, 10, 91, ST);
-    for (let i = 0; i < 3; i++) q(20, WGY - 15 + i * 3, 30, 1, AP.thatch[1]);   // the haul ropes
-    // the masons' shelter and the lifting shears standing over the first course
-    q(6, WGY - 34, 22, 4, W[2]); q(6, WGY - 34, 22, 1, W[3]);
-    ART.thatchTexture(q, 6, WGY - 42, 22, 8, 9);
-    q(7, WGY - 30, 3, 8, W[1]); q(24, WGY - 30, 3, 8, W[1]);
-    q(60, WGY - 56, 3, 34, W[1]); q(74, WGY - 56, 3, 34, W[1]);
-    q(58, WGY - 58, 21, 3, W[2]); q(58, WGY - 58, 21, 1, W[3]);
-    q(67, WGY - 55, 1, 18, AP.thatch[1]);
-    ashlarBlock(q, 62, WGY - 37, 12, 7, 44, ST);
-  }), 2);
-
-  Sprites.misc.wonderBuild2 = ART.outline(tileW(p => {
-    const q = p, W = scaffoldWood, ST = plinthStone, SO = dugEarth, TH = AP.thatch, r = ART.rng(23);
-    wShadow(q, 48, 84);
-    q(6, WGY - 12, 84, 13, SO[2]); q(6, WGY - 12, 84, 2, SO[3]);
-    // a broad plinth of coursed stone rising, stepped down where work stopped
-    for (let i = 0; i < 4; i++) {
-      const w = 78 - i * 8, y = WGY - 12 - (i + 1) * 8;
-      const cut = i >= 2 ? 18 : 0;                                  // the right end still unbuilt
-      ashlarBlock(q, 48 - (w >> 1), y, w - cut, 9, 70 + i * 7, ST);
-    }
-    // the SCAFFOLD around the works — standards, ledgers, putlogs, lashings
-    for (const sx of [8, 24, 68, 86]) {
-      q(sx, 12, 3, WGY - 12, W[1]); q(sx, 12, 1, WGY - 12, W[3]);
-    }
-    for (const sy of [20, 40, 62]) {
-      const span = sy === 20 ? 80 : 22;
-      for (const sx of span === 80 ? [8] : [6, 66]) {
-        q(sx, sy, span, 3, W[0]);
-        q(sx, sy, span, 1, W[3]);
+    function timber(x,y,w,h) {
+      q(x,y,w,h,K[0]);q(x+1,y+1,w-2,h-2,W[2]);
+      q(x+1,y+1,w-2,1,W[4]);q(x+1,y+h-3,w-2,2,W[1]);
+      q(x+1,y+1,1,h-2,W[3]);q(x+w-3,y+3,2,h-4,W[1]);
+      for(let i=0;i<w+h;i+=7) {
+        const dx=x+2+Math.floor(r()*(w-5)),dy=y+2+Math.floor(r()*(h-4));
+        q(dx,dy,w>h?Math.min(4,x+w-dx-1):1,h>w?Math.min(5,y+h-dy-1):1,i%2?W[1]:W[3]);
       }
-      for (const lx of [8, 24, 68, 86]) { q(lx - 1, sy - 1, 5, 1, TH[1]); q(lx - 1, sy + 2, 5, 1, TH[1]); }
     }
-    for (let i = 0; i < 6; i++) q(26, 22 + i * 8, 42, 1, W[1]);     // putlogs across the face
-    // planked working platforms with blocks and tools on them
-    for (const [px, py, pw] of [[8, 40, 24], [62, 62, 26], [26, 20, 24]]) {
-      ART.woodPlankTexture(q, px, py - 3, pw, 3, 7);
-      ashlarBlock(q, px + 4, py - 9, 10, 6, 33, ST);
+    function hitch(x,y) {
+      for(let i=0;i<3;i++)line(x,y+i*2,x+7,y-2+i*2,i===0?H[2]:H[1]);
+      line(x+1,y-2,x+6,y+5,W[1]);
     }
-    // the great LEWIS CRANE — a treadwheel hoist swinging a block over the works
-    q(74, 4, 4, 44, W[1]); q(74, 4, 2, 44, W[3]);
-    q(40, 4, 38, 3, W[2]); q(40, 4, 38, 1, W[3]);
-    for (let i = 0; i < 5; i++) q(72 + i, 8 + i * 2, 2, 2, W[0]);   // the brace
-    ART.shadedCircle(q, 82, 20, 9, W, 2);                     // the tread wheel
-    for (let a = 0; a < 8; a++) q(82 + Math.round(Math.cos(a * 0.785) * 6), 20 + Math.round(Math.sin(a * 0.785) * 6), 2, 2, W[1]);
-    q(44, 6, 1, 22, TH[1]);                                          // the fall rope
-    ashlarBlock(q, 38, 28, 14, 9, 55, ST);                           // the block swinging on it
-    // masons' clutter at the foot: mortar tub, chisels, a barrow, chips
-    q(12, WGY - 6, 12, 5, W[1]); q(12, WGY - 6, 12, 1, W[3]); q(14, WGY - 5, 8, 2, AP.bone[1]);
-    q(30, WGY - 5, 10, 4, W[2]); q(30, WGY - 8, 3, 4, W[1]);
-    for (let i = 0; i < 26; i++) q(10 + ((r() * 76) | 0), WGY - 4 + ((r() * 5) | 0), 2, 1, r() < 0.5 ? ST[3] : ST[1]);
-  }), 2);
-
-  // the scaffold the finished-looking monument wears through its last third —
-  // open in the middle so the wonder itself is what the eye lands on
-  Sprites.misc.wonderScaffold = tileW(q => {
-    // The masons work from two narrow side platforms. Keep the monument in view.
-    const W = scaffoldWood;
-    for (const [x, top] of [[7, 30], [72, 9]]) {
-      for (const post of [x, x + 14]) {
-        q(post, top, 3, WGY - top + 2, W[0]);
-        q(post, top, 2, WGY - top, W[2]);
-        q(post, top, 1, WGY - top, W[3]);
+    function tower(x,top) {
+      for(const dx of [0,28])timber(x+dx,top,6,173-top);
+      for(let y=top+9;y<162;y+=37){
+        if(y+36<172) {
+          line(x+3,y+5,x+29,y+34,W[0],5);line(x+4,y+5,x+30,y+34,W[3],2);
+          line(x+29,y+5,x+3,y+34,W[0],4);line(x+29,y+5,x+3,y+34,W[2],2);
+        }
+        timber(x-4,y,42,7);
+        for(const dx of [0,28])hitch(x+dx-1,y+2);
       }
-      for (let y = top + 6; y < WGY - 6; y += 21) {
-        q(x - 2, y, 21, 4, W[0]);
-        q(x - 2, y, 21, 3, W[2]);
-        q(x - 2, y, 21, 1, W[4]);
-        for (const post of [x, x + 14]) q(post - 1, y + 2, 5, 1, W[3]);
-        if (y + 19 < WGY) {
-          for (let n = 0; n < 14; n++) q(x + n, y + 4 + n, 2, 3, W[1]);
+    }
+    function crane(y,hanging) {
+      timber(146,y,8,64);
+      for(let i=0;i<3;i++)line(120+i,y+7,148+i,y+38,W[i],3);
+      timber(84,y+2,81,8);
+      for(let i=0;i<3;i++)hitch(137+i*6,y+5);
+      const x=97;
+      for(const dx of [0,4])line(x+dx,y+6,x+dx,hanging,H[1]);
+      q(x-2,hanging-3,9,7,W[0]);q(x,hanging-3,4,5,H[1]);
+      if(stage<3) {
+        line(x,hanging,x-12,hanging+10,H[2]);line(x+4,hanging,x+16,hanging+10,H[2]);
+        block(x-13,hanging+10,29,15);
+        for(const dx of [-10,10])q(x+dx,hanging+10,2,15,W[1]);
+      } else line(x+2,hanging+4,x+6,hanging+2,W[1],2);
+    }
+    if(stage<3) {
+      ART.dropShadow(q,96,174,164);
+      for(let i=0;i<36;i++) {
+        const half=76+Math.min(9,Math.floor(i/2),35-i);
+        q(96-half,139+i,half*2,1,SO[i<4?3:i>29?1:2]);
+        for(let k=0;k<6;k++)q(99-half+Math.floor(r()*(half*2-8)),139+i,1+(k%3),1,SO[k%4]);
+      }
+      const rows=stage===1?2:7;
+      for(let row=0;row<rows;row++) {
+        const y=143-row*13, half=76-row*4;
+        const right=96+half-(row>=rows-2?(rows-row===1?33:16):0);
+        let x=96-half;
+        while(x<right-7) {
+          const width=Math.min(right-x,(x===96-half&&row%2?14:23)+Math.floor(r()*6));
+          block(x,y,width,14);x+=width;
         }
       }
+      timber(97,161,75,7);
+      for(let i=0;i<6;i++)timber(100+i*12,168,7,5);
+      block(117,145,39,16);
+      for(const x of [120,150])q(x,146,2,20,W[1]);
     }
-    q(79, 2, 4, 20, W[0]);
-    q(80, 3, 2, 18, W[3]);
-    q(54, 2, 32, 4, W[0]);
-    q(54, 2, 32, 1, W[4]);
-    q(54, 3, 32, 2, W[2]);
-    q(58, 6, 1, 14, W[4]);
-    q(57, 19, 3, 3, W[1]);
-  });
-
+    if(stage===1) {
+      for(const x of [20,60,94,132])timber(x,101,5,40);
+      for(const y of [107,117])line(20,y,138,y,H[2]);
+      for(const x of [16,55])timber(x,83,7,83);
+      timber(9,79,60,8);hitch(16,81);hitch(54,81);
+      line(40,83,40,116,H[2],2);
+      block(28,116,26,13);
+      for(let i=0;i<3;i++)block(17+i*16,151,16,12);
+    } else {
+      tower(14,stage===2?33:62); tower(143,19);
+      if(stage===2) {
+        timber(20,49,150,7);timber(34,100,124,7);
+        for(let i=0;i<9;i++)timber(48,71+i*11,17,5);
+        for(const x of [47,63])timber(x,65,5,107);
+        block(67,86,22,14);block(90,87,17,13);
+      }
+      crane(6,stage===2?30:38);
+    }
+  }
+  Sprites.misc.wonderBuild1 = ART.outline(tileW(p=>masons(p,1)));
+  Sprites.misc.wonderBuild2 = ART.outline(tileW(p=>masons(p,2)));
+  Sprites.misc.wonderScaffold = ART.outline(tileW(p=>masons(p,3)));
 
   /* ---- WATCHTOWER — bespoke stage art (tests/build-stages.mjs) ----
      The first building with its OWN three-sprite raising, replacing the
