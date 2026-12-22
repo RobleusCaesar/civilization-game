@@ -15,7 +15,13 @@
    UI.healUnit), pays for everything, and reads only what a player could see:
    the explored map, S.map.seenB, units on ground in sight. The one liberty: it
    sizes the rival's army off the truth once its hall has been seen (a standing
-   scout's report). Injected after tools/ai-harness-page.js. */
+   scout's report). Injected after tools/ai-harness-page.js.
+
+   `road: 'wonder'` (tools/winrate.mjs --bot wonder) is the same player on
+   Calm's peaceful road: one yard for its gift soldier, the hall's storeys, a
+   small guard, then everything saved for the Wonder, laid the day it can be
+   paid for and raised by `crew` hands. It never scouts, marches or breaks the
+   truce. It measures Calm's PACE, never who wins. */
 (function () {
   'use strict';
   const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -24,7 +30,8 @@
   const hyp = Math.hypot;
 
   AIH.makeCompetent = function (o) {
-    o = Object.assign({ wantV: [13, 21, 25], home: 3, march: 16, engines: 4, edge: 1.35, bail: 0.45, towers: 4, l3first: true, gatherR: 11, cards: null, levy: true, explore: 0 }, o || {});
+    o = Object.assign({ wantV: [13, 21, 25], home: 3, march: 16, engines: 4, edge: 1.35, bail: 0.45, towers: 4, l3first: true, gatherR: 11, cards: null, levy: true, explore: 0, road: 'war', crew: 5 }, o || {});
+    const peaceful = o.road === 'wonder';
     const rep = { style: 'competent', opts: o, ev: {}, tl: [], errs: {}, trained: {}, placed: {}, ups: 0, heals: 0, ranks: 0, waves: 0, bails: 0, horns: 0, deaths: {}, cards: [] };
     const ev = (k, v) => { if (rep.ev[k] == null) rep.ev[k] = v == null ? S.day : v; };
     const act = (n, f) => { try { return f(); } catch (e) { const k = n + ': ' + String(e && e.message || e).slice(0, 90); rep.errs[k] = (rep.errs[k] || 0) + 1; return null; } };
@@ -41,6 +48,10 @@
     const vis = u => G.visibleAt(u.x | 0, u.y | 0);
     const res = r => S.res[r] || 0;
     const cost = k => Bld.effCost ? Bld.effCost('P', k) : CFG.BUILDINGS[k].levels[0].cost;
+    // the hall's next storey at the price THIS player pays (Bld.upgradeCost; a build before it asks the table)
+    const hallCost = t => (Bld.upgradeCost ? Bld.upgradeCost(t) : CFG.BUILDINGS.tc.levels[t.level].cost) || {};
+    const wonder = () => S.buildings.find(b => b.owner === 'P' && b.key === 'wonder');
+    const savingUp = () => peaceful && tc().level >= 3 && !wonder();
     const afford = (c, keep) => { for (const r in c) if (res(r) - ((keep && keep[r]) || 0) < c[r]) return false; return true; };
     const queued = kind => mine().reduce((n, b) => n + (b.queue || []).filter(q => !kind || q.unit === kind).length, 0);
     const queuedMil = () => mine().reduce((n, b) => n + (b.queue || []).filter(q => q.unit !== 'villager' && q.unit !== 'sapper').length, 0);
@@ -67,11 +78,11 @@
       for (let h = 0; h < q.length; h++) { const i = q[h], cx = i % W, cy = (i / W) | 0; for (const [dx, dy] of N4) { const x = cx + dx, y = cy + dy; if (x < 0 || y < 0 || x >= W || y >= H) continue; const n = I(x, y); if (s[n] || !pass(x, y)) continue; s[n] = 1; q.push(n); } }
       q.s = s; return q;
     }
-    function siteNear(key, r0, r1, cx, cy) {
+    function siteNear(key, r0, r1, cx, cy, safe) {
       const t = tc(); if (!t) return null; const sz = Bld.size(key); cx = cx == null ? t.x : cx; cy = cy == null ? t.y : cy;
       for (let r = r0; r <= r1; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-        const x = cx + dx, y = cy + dy; if (!MapGen.onBoard(x, y)) continue;
+        const x = cx + dx, y = cy + dy; if (!MapGen.onBoard(x, y) || (safe && dangerAt(x, y))) continue;
         let clear = true;
         for (let yy = y - 1; yy <= y + sz && clear; yy++) for (let xx = x - 1; xx <= x + sz; xx++) if (MapGen.inB(xx, yy) && Bld.at(xx, yy)) { clear = false; break; }
         if (clear && Bld.canPlace('P', key, x, y).ok) return { x, y };
@@ -98,18 +109,19 @@
       const t = tc(), c = { food: 0, wood: 0, stone: 0 };
       const add = x => { for (const r in x) c[r] = (c[r] || 0) + x[r]; };
       if (!ofKey('barracks').length) add(cost('barracks'));
-      else if (!ofKey('range').length) add(cost('range'));
-      else if (t.level < 3) add(CFG.BUILDINGS.tc.levels[t.level].cost);
+      else if (!peaceful && !ofKey('range').length) add(cost('range'));
+      else if (t.level < 3) add(hallCost(t));
+      else if (savingUp()) add(cost('wonder'));
       else { add({ wood: 400, stone: 250 }); }
       c.wood += 60;
-      if (t.level === 1 && S.day >= 10) { c.stone = Math.max(c.stone || 0, 235); if (S.day >= 18) c.wood = Math.max(c.wood, 320); }
+      if (t.level === 1 && S.day >= 10) { const h = hallCost(t); c.stone = Math.max(c.stone || 0, h.stone + 10); if (S.day >= 18) c.wood = Math.max(c.wood, h.wood + 20); }
       return c;
     }
     function shares() {
       const vs = vills().length, a = army().length, g = goalCost();
       const farm = done('farm').reduce((n, b) => n + (Bld.workersAssigned(b) ? CFG.BUILDINGS.farm.levels[b.level - 1].out.food : 0), 0);
       const eat = vs + a * 1.5;
-      const need = { food: Math.max(0, 10 * (eat - farm)) + 50 * Math.max(0, Math.min(3, maxV() - vs)) + (ofKey('barracks').length ? 45 * 2 : 0) - res('food'),
+      const need = { food: Math.max(0, 10 * (eat - farm)) + 50 * Math.max(0, Math.min(3, maxV() - vs)) + (ofKey('barracks').length ? 45 * 2 : 0) + (savingUp() ? cost('wonder').food : 0) - res('food'),
         wood: g.wood + (ofKey('barracks').length ? 120 : 0) - res('wood'), stone: g.stone - res('stone') };
       const H = { food: 9, wood: 7.2, stone: 5.4 }, sh = {}; let tot = 0;
       for (const r in H) { sh[r] = Math.max(r === 'food' ? (res('food') > 200 ? 0 : 20) : 8, need[r]) / H[r]; tot += sh[r]; }
@@ -151,7 +163,7 @@
       for (const u of idle) { for (const r of ['food', 'wood', 'stone'].sort((a, b) => def(b) - def(a))) if (send(u, r, tl, claimed)) { have[r]++; break; } }
     }
     const OUT = { farm: 'food', lodge: 'food', lumber: 'wood', quarry: 'stone', mine: 'gold' };
-    const glut = k => { const r = OUT[k]; if (!r || r === 'gold') return false; const low = Math.min(res('food'), res('wood')); return r === 'stone' ? res('stone') > 700 : res(r) > 700 && res(r) > low * 3; };
+    const glut = k => { const r = OUT[k]; if (!r || r === 'gold') return false; if (savingUp()) return res(r) > cost('wonder')[r] * 1.1 && r !== 'food'; const low = Math.min(res('food'), res('wood')); return r === 'stone' ? res('stone') > 700 : res(r) > 700 && res(r) > low * 3; };
     function staff() {
       if (horn || S.levy) return;
       for (const v of vills()) if (v.task && v.task.type === 'work') { const b = S.buildings.find(q => q.id === v.task.id); if (b && glut(b.key)) { v.task = null; v.path = null; } }
@@ -160,7 +172,7 @@
         if (dangerAt(b.x, b.y) || glut(b.key)) continue;
         while (Bld.workersAssigned(b) < Bld.maxWorkers(b)) {
           const free = vills().filter(u => !u.task || gathering(u)); if (free.length <= 2) return;
-          if (b.key === 'quarry' && b.level < 2 && res('stone') > 250) break;
+          if (b.key === 'quarry' && b.level < 2 && res('stone') > 250 && !savingUp()) break;
           const v = free.sort((p, q) => hyp(p.x - b.x, p.y - b.y) - hyp(q.x - b.x, q.y - b.y))[0];
           v.task = { type: 'work', id: b.id }; v.tUnit = 0; v.tBld = 0; if (!Units.setPath(v, b.x, b.y)) { v.task = null; break; }
         }
@@ -173,17 +185,17 @@
       for (const b of mine().sort((p, q) => (q.key === 'tc') - (p.key === 'tc'))) {
         if (!(b.construction > 0 || b.upgrading > 0 || hurt(b))) continue;
         if (Bld.def(b.key).needsWorker && b.upgrading > 0) continue;
-        if (dangerAt(b.x, b.y) && b.key !== 'tc') continue;
-        const want = b.key === 'tc' ? 3 : (b.key === 'barracks' || b.key === 'range' || b.key === 'tower') ? 2 : 1; let n = on.get(b.id) || 0;
+        if (dangerAt(b.x, b.y) && b.key !== 'tc' && b.key !== 'wonder') continue;
+        const want = b.key === 'wonder' ? o.crew : b.key === 'tc' ? 3 : (b.key === 'barracks' || b.key === 'range' || b.key === 'tower') ? 2 : 1; let n = on.get(b.id) || 0;
         while (n < want) { const v = vills().filter(u => !u.task || gathering(u) || (b.key === 'tc' && n < 2 && u.task.type === 'work')).sort((p, q) => hyp(p.x - b.x, p.y - b.y) - hyp(q.x - b.x, q.y - b.y))[0]; if (!v || !Units.assignBuild(v, b)) break; n++; }
       }
     }
 
     /* ---- growth ---- */
     const maxV = () => o.wantV[tc().level - 1];
-    const maxA = () => { const t = tc(); return t.level < 2 ? 7 : t.level < 3 ? 19 : 36; };
+    const maxA = () => { const t = tc(); if (peaceful) return t.level < 2 ? 3 : 6; return t.level < 2 ? 7 : t.level < 3 ? 19 : 36; };
     const keepFor = () => { // what is kept back for the next yard, tower or storey
-      const t = tc(); if (!ofKey('barracks').length) return cost('barracks'); if (!ofKey('range').length) return cost('range'); return null; };
+      const t = tc(); if (!ofKey('barracks').length) return cost('barracks'); if (!peaceful && !ofKey('range').length) return cost('range'); return null; };
     function grow() {
       const t = tc(), a = army(), vs = vills().length, keep = keepFor();
       // roofs
@@ -194,10 +206,10 @@
       // hands without a pause
       if (vs + queued('villager') < maxV() && (t.queue || []).length < 2 && res('food') >= 55 && Bld.canTrain(t, 'villager').ok && !(S.day > 14 && vs >= 8 && a.length < 3)) Bld.train(t, 'villager');
       if (!ofKey('barracks').length) { if (vs >= 4 && afford(cost('barracks'))) build('barracks', siteNear('barracks', 3, 7)); }
-      else if (!ofKey('range').length) { if (afford(cost('range'))) build('range', siteNear('range', 3, 8)); }
+      else if (!ofKey('range').length && !(peaceful && t.level < 2)) { if (afford(cost('range'))) build('range', siteNear('range', 3, 8)); }
       // towers for the bows we have, on the side trouble comes from
       const bows = a.filter(u => bowKind(u.kind)).length, tw = ofKey('tower');
-      if (done('range').length && tw.length < Math.min(o.towers, 1 + Math.floor(S.day / 25)) && bows >= tw.length * 2 && afford(cost('tower'), t.level < 3 && tw.length >= 1 ? { stone: Math.min(CFG.BUILDINGS.tc.levels[t.level].cost.stone, 400) } : null)) {
+      if (done('range').length && tw.length < Math.min(o.towers, 1 + Math.floor(S.day / 25)) && bows >= tw.length * 2 && afford(cost('tower'), t.level < 3 && tw.length >= 1 ? { stone: Math.min(hallCost(t).stone, 400) } : null)) {
         const mx = CFG.W / 2 - t.x, my = CFG.H / 2 - t.y, m = hyp(mx, my) || 1, sx = Math.round(mx / m * 4), sy = Math.round(my / m * 4);
         const spots = [[sx, sy], [-sy, sx], [sy, -sx], [-sx, -sy]][tw.length % 4];
         build('tower', siteNear('tower', 0, 3, t.x + spots[0], t.y + spots[1]));
@@ -209,21 +221,21 @@
       // the hall, and three buildings to stand it on
       if (t.level < 3 && !(t.upgrading > 0) && Bld.canUpgrade(t).ok && (S.day < 20 || a.length >= 3)) { if (Bld.upgrade(t)) { rep.ups++; ev('L' + (t.level + 1) + 'start'); } }
       if (t.level < 3 && !(t.upgrading > 0) && Bld.tcSupport(t) < Bld.TC_SUPPORT) {
-        if (t.level === 1) { const c2 = CFG.BUILDINGS.tc.levels[1].cost; if (!pend && res('wood') > c2.wood * 0.7 && res('stone') > c2.stone * 0.7) build('house', siteNear('house', 2, 8)); }
+        if (t.level === 1) { const c2 = hallCost(t); if (!pend && res('wood') > c2.wood * 0.7 && res('stone') > c2.stone * 0.7) build('house', siteNear('house', 2, 8)); }
         else upgradeOne(b => b.level < t.level, null);
       }
       // the yards rise with the hall, then the farms
-      const saving = t.level < 3 && o.l3first ? CFG.BUILDINGS.tc.levels[t.level].cost : null;
+      const saving = t.level < 3 && o.l3first ? hallCost(t) : null;
       if (t.level >= 2) {
         const bk = done('barracks')[0], rg = done('range')[0];
         const sw = done('siege')[0]; for (const y of [bk, rg, sw && a.length > 14 ? sw : null]) if (y && y.level < t.level && !(y.upgrading > 0) && Bld.canUpgrade(y).ok) { if (Bld.upgrade(y)) { rep.ups++; ev(y.key + (y.level + 1)); } }
-        if (t.level >= 3 && !ofKey('siege').length && afford(cost('siege'))) build('siege', siteNear('siege', 3, 9));
+        if (t.level >= 3 && !peaceful && !ofKey('siege').length && afford(cost('siege'))) build('siege', siteNear('siege', 3, 9));
         upgradeOne(b => (b.key === 'farm' && res('food') < 400) || b.key === 'lumber' || b.key === 'quarry' || (b.key === 'tower' && S.day > 45), saving && !(res('food') < 100) ? saving : null, 1);
       }
       if (t.level >= 3 && !ofKey('trade').length && afford(cost('trade'), { wood: 150 })) build('trade', siteNear('trade', 3, 9));
       const tp = done('trade')[0];
       if (tp && !tp.caravan) { const g = ['food', 'wood', 'stone', 'gold'].map(r => [r, res(r) / ({ food: 1, wood: 1, stone: 0.8, gold: 0.4 })[r]]).sort((p, q) => p[1] - q[1]); if (g[3][1] > 900 && g[0][1] < 250) { Bld.startTrade(tp, g[0][0], g[3][0]); rep.trades = (rep.trades || 0) + 1; } }
-      if (t.level >= 3 && S.day % 2) upgradeOne(b => b.key === 'house' || b.key === 'mine', { wood: 200, stone: 100, gold: 60 });
+      if (t.level >= 3 && S.day % 2 && !peaceful) upgradeOne(b => b.key === 'house' || b.key === 'mine', { wood: 200, stone: 100, gold: 60 });
     }
     const upc = b => Bld.def(b.key).levels[b.level].cost;
     function upgradeOne(pred, keep) {
@@ -231,8 +243,13 @@
         .sort((a, b) => (a.key === 'farm' ? 0 : 1) - (b.key === 'farm' ? 0 : 1) || (upc(a).wood || 0) - (upc(b).wood || 0));
       if (l[0] && Bld.upgrade(l[0])) rep.ups++;
     }
+    // the peaceful road's end: the ground broken the day the price is in the stores
+    function monument() {
+      if (!peaceful || wonder() || !G.wonderInPlay() || !afford(cost('wonder'))) return;
+      if (build('wonder', siteNear('wonder', 3, 13, undefined, undefined, true) || siteNear('wonder', 3, 13))) rep.wonderLaid = S.day;
+    }
     function mines() {
-      if (vills().length < 8 || army().length < 4 || ofKey('mine').length + vills().filter(u => u.task && u.task.type === 'claim').length >= 2) return;
+      if (vills().length < 8 || army().length < (peaceful ? 2 : 4) || ofKey('mine').length + vills().filter(u => u.task && u.task.type === 'claim').length >= 2) return;
       const t = tc(); let best = null, bd = 16;
       for (let y = 1; y < CFG.H - 1; y++) for (let x = 1; x < CFG.W - 1; x++) if (S.map.terrain[I(x, y)] === T.GOLDORE && seen(x, y) && !Bld.at(x, y) && !dangerAt(x, y)) { const d = hyp(x - t.x, y - t.y); if (d < bd) { bd = d; best = { x, y }; } }
       if (!best) return; const v = vills().filter(u => !u.task || gathering(u)).sort((p, q) => hyp(p.x - best.x, p.y - best.y) - hyp(q.x - best.x, q.y - best.y))[0];
@@ -250,7 +267,7 @@
       }
       if (n >= wantA) return;
       const hallNext = t.level < 3 && n >= (t.level < 2 ? 4 : 12);   // enough spears: the storey first
-      const keep = hallNext ? { wood: Math.min(CFG.BUILDINGS.tc.levels[t.level].cost.wood * 0.8, res('wood') > CFG.BUILDINGS.tc.levels[t.level].cost.wood ? 1e9 : CFG.BUILDINGS.tc.levels[t.level].cost.wood * 0.8) } : null;
+      const keep = hallNext ? { wood: Math.min(hallCost(t).wood * 0.8, res('wood') > hallCost(t).wood ? 1e9 : hallCost(t).wood * 0.8) } : null;
       const best = b => { let p = null; const tr = Bld.def(b.key).train || {}; for (const k in tr) if (k !== 'siegetower' && (b.level >= (tr[k].reqLevel || 1)) && afford(tr[k].cost, keep) && Bld.canTrain(b, k).ok) p = k; return p; };
       const bows = a.filter(u => bowKind(u.kind)).length + queued('archer') + queued('longbow') + queued('marksman');
       const eng = a.filter(u => siegeKind(u.kind)).length + queued('catapult') + queued('ballista') + queued('trebuchet');
@@ -262,7 +279,7 @@
         if (y.key === 'barracks' && bows < (n - eng) * 0.3 && done('range').length && n > 4) continue;
         const k = best(y); if (k && Bld.train(y, k)) rep.trained[k] = (rep.trained[k] || 0) + 1;
       }
-      if (t.level >= 3 && ofKey('barracks').length < 2 && S.day > 70 && afford(cost('barracks'), { wood: 150 })) build('barracks', siteNear('barracks', 3, 9));
+      if (t.level >= 3 && !peaceful && ofKey('barracks').length < 2 && S.day > 70 && afford(cost('barracks'), { wood: 150 })) build('barracks', siteNear('barracks', 3, 9));
     }
     function ranks() { if (typeof Units.rankCheck !== 'function') return; for (const u of army()) { if (up(u) && u.climb) continue; const c = Units.rankCheck(u); if (c && c.ok && res('food') > 150 && res('gold') > 20) { if (Units.rankUp(u)) rep.ranks++; if (res('food') < 150) break; } } }
     function heal() {
@@ -429,13 +446,13 @@
     }
 
     const B = { rep };
-    B.tick = function () { if (!tc() || S.over) return; act('guard', guard); act('heal', heal); act('war', war); };
+    B.tick = function () { if (!tc() || S.over) return; act('guard', guard); act('heal', heal); if (!peaceful) act('war', war); };
     B.midday = function () { if (!tc() || S.over) return; act('explore', explore); act('staff', staff); act('builders', builders); act('hands', () => hands(false)); act('drill', drill); };
     B.daily = function () {
       if (!tc() || S.over) return;
-      act('staff', staff); act('grow', grow); act('drill', drill); act('builders', builders); act('mines', mines); act('ranks', ranks); act('man', man); act('scout', scout); act('explore', explore); act('hands', () => hands(true));
+      act('staff', staff); act('grow', grow); act('drill', drill); act('builders', builders); act('mines', mines); act('ranks', ranks); act('man', man); if (!peaceful) act('scout', scout); act('monument', monument); act('explore', explore); act('hands', () => hands(true));
       const t = tc(), a = army(), rh = rivalHall(), f = rivalHost();
-      if (t.level >= 2) ev('hallL2'); if (t.level >= 3) ev('hallL3');
+      if (t.level >= 2) { ev('hallL2'); if (rep.hallL2 == null) rep.hallL2 = S.day; } if (t.level >= 3) { ev('hallL3'); if (rep.hallL3 == null) rep.hallL3 = S.day; }
       rep.tl.push([S.day, vills().length, a.length, Math.round(strength(a)), t.level, res('food') | 0, res('wood') | 0, res('stone') | 0, res('gold') | 0, f.length, Math.round(strength(f)), rh ? rh.level : 0, Units.count('A', u => Units.isVillager(u)), S.buildings.filter(b => b.owner === 'A' && b.key === 'tower').length, S.buildings.filter(b => b.owner === 'A' && b.key === 'wall').length, wave ? 1 : 0]);
       act('cards', cards);
     };

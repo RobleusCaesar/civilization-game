@@ -549,7 +549,7 @@ const CFG = {
     wonder: {
       name: 'Ancient Wonder', unique: true, vision: true, wonder: true,
       size: 3,   // the only 3×3 in the game — the hall is 2×2, everything else 1×1
-      desc: 'A monument for the ages. Finishing it wins the game.',
+      desc: 'A monument for the ages. Finishing it wins the game. Builders share the work: the more you send, the sooner it stands.',
       levels: [
         // 45 days is over four times what the level-3 hall takes, and the hp is
         // the largest on the map by a wide margin — a work site still starts at
@@ -1372,6 +1372,20 @@ const CFG = {
          plays as it always did. Barbarians and wildlife are outside the
          truce entirely — the wilds sign nothing. */
       peace: true, aiWonderDay: 330,
+      /* A SHORTER CALM (build 283, the operator's Calm pacing ruling: a win took
+         a median of day 197, and most players who left did so on days 10-24).
+         Two prices, the PLAYER's alone; the rival's are the tables' own.
+         `wonderCost`: the monument at 3,600 food, 3,600 wood, 2,800 stone and
+         1,050 gold (Bld.effCost). Saving for it was some 60% of a Calm game.
+         The rival's bill is a share of the table's price, so its race does not
+         move. `hallCost`: the hall's SECOND storey for 200 wood, 120 stone and
+         30 gold (Bld.upgradeCost; the table asks 300 / 225 / 45), stone being
+         what a town waited on through those days. The third is the table's.
+         Held back until the balance by player has a week of numbers: more
+         output. Measured with tools/winrate.mjs (--bot wonder), 20 large
+         worlds: the median win day 216 -> 177.5, hall level 2 day 30 -> 24. */
+      wonderCost: { food: 0.6, wood: 0.6, stone: 0.7, gold: 0.7 },
+      hallCost: { 2: { wood: 200, stone: 120, gold: 30 } },
       // Softened after a playtest read Calm as "a little too hard": the sword
       // arm is dialed well back (later first wave, a much later and smaller
       // rival army that commits reluctantly) while the rival's HOMESTEAD
@@ -1749,7 +1763,8 @@ const CFG = {
      3  THE RECKONING    — a pitched battle: the rival's walled town is the
                            map's, scripted (aiOff), at war from the start */
 const PROLOGUE_QUIET = { waveFirst: 1e9, barbMult: 0, campMult: 0, deathEvery: [1e9, 1e9],
-  animalMax: 0, animalChance: 0, aiHarass: 0 };
+  animalMax: 0, animalChance: 0, aiHarass: 0,
+  wonderCost: null, hallCost: null };   // Calm's own prices are not the lessons': a journey hall costs what Scenarios.RULES says
 CFG.MODES.prologue_1 = Object.assign({}, CFG.MODES.calm, PROLOGUE_QUIET, {
   name: 'The First Fire', base: 'calm', hidden: true, prologue: 1,
   /* output: game 1's stations (and the farm, and the hall's gold) work two and a

@@ -233,7 +233,9 @@ const out = await p.evaluate(() => {
       eff.food === 0 && eff.stone < eff.wood,
       'aiCostFrac ' + frac + ': ' + eff.wood + ' wood against the player\'s ' + full.wood +
       '; foodless (a live town EATS its food) and stone-light (the finite resource)');
-    ck('thePlayerStillPaysInFull', Bld.effCost('P', 'wonder').food === full.food, '');
+    // the player's own price is Calm's (CFG.MODES.calm.wonderCost, build 283), never the rival's share of the table
+    const own = Bld.effCost('P', 'wonder'), k = CFG.MODES.calm.wonderCost;
+    ck('thePlayerPaysCalmsPriceNotTheRivals', ['food', 'wood', 'stone', 'gold'].every(g => own[g] === Math.round(full[g] * k[g])) && own.food > 0 && own.wood > eff.wood, JSON.stringify(own));
 
     fresh('calm');
     S.ai.res = { food: 99999, wood: 99999, stone: 99999, gold: 99999 };
@@ -375,7 +377,7 @@ const vp = await p.evaluate(async () => {
     const modal = Screens.showVictoryPaths();
     ck('theModalStands', !!document.getElementById('victoryModal') && Screens.modalUp(), '');
     const txt = modal.textContent;
-    const wcost = CFG.BUILDINGS.wonder.levels[0].cost;
+    const wcost = Bld.effCost('P', 'wonder');   // what THIS player pays (Calm's own price)
     ck('itNamesBothRoads', /Town Center/.test(txt) && txt.includes(CFG.BUILDINGS.wonder.name) && txt.includes(String(wcost.wood)) && txt.includes(String(wcost.gold)),
       txt.slice(0, 200));
     const painted = (cv) => { try { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++; return n; } catch (e) { return -1; } };
@@ -403,6 +405,12 @@ const vp = await p.evaluate(async () => {
       const card = document.querySelector('#victoryModal .vpCard'), price = document.querySelector('#victoryModal .vpPrice');
       ck('thePriceWrapsInsideTheCard', !!card && !!price && getComputedStyle(price).whiteSpace !== 'nowrap' && card.scrollWidth <= card.clientWidth + 1,
         card ? card.scrollWidth + '/' + card.clientWidth + ' ' + (price && getComputedStyle(price).whiteSpace) : 'no card');
+    }
+    // THE WORK IS SHARED, SAID (operator, build 283): the 45 days are one builder's
+    {
+      const t = document.querySelector('#victoryModal .vpRoads').textContent, dy = CFG.BUILDINGS.wonder.levels[0].time;
+      ck('theModalSaysTheWorkIsShared', t.includes('Its ' + dy + ' days of work are shared: ten builders need about ' + Math.ceil(dy / 10)), t.slice(-210));
+      ck('andAsksCalmsOwnPrice', ['3600', '2800', '1050'].every(n => document.querySelector('#victoryModal .vpPrice').textContent.replace(/[^0-9 ]/g, ' ').split(/ +/).includes(n)), document.querySelector('#victoryModal .vpPrice').textContent);
     }
     document.getElementById('vpGotIt').click();
     S.paused = true;
@@ -448,6 +456,25 @@ const vp = await p.evaluate(async () => {
       }
       UI.refreshMenu();
       ck('onceGroundIsBrokenTheCardReportsTheWorks', !!site && /^Rising — \d+ days$/.test(prog()), site ? prog() : 'no site could be laid');
+      /* …by the hands on it: five builders make a fifth of the days, on the card
+         and on the panel, and the days are the sim's own (five hands standing at
+         the works take five days' work off it in a day) */
+      if (site) {
+        const crew = k => { for (const u of S.units) if (u.task && u.task.type === 'build' && u.task.id === site.id) u.task = null; const v = []; while (v.length < k) v.push(Units.spawn('villager', 'P', site.x + 1, site.y + 1)); for (const u of v) u.task = { type: 'build', id: site.id }; };
+        UI.select('bld', site.id);
+        const v0 = () => S.units.find(u => u.task && u.task.type === 'build' && u.task.id === site.id);
+        const say = k => { site.construction = 45; crew(k); UI.refreshMenu(); const btn = document.createElement('div'); btn.innerHTML = UI.cancelWorkButton(site); return { card: prog(), sub: UI.panelSub().replace(/<[^>]*>/g, ''), left: btn.querySelector('.cwLeft').textContent, line: k ? Units.workReport(v0()).left : 0 }; };
+        const none = say(0), one = say(1), five = say(5);
+        const c0 = site.construction, step = 0.05; for (let i = 0; i < CFG.DAY_MS / 1000 / step; i++) Units.update(step);
+        const did = c0 - site.construction;
+        ck('theCardCountsTheHandsOnIt', none.card === 'Rising — 45 days' && one.card === 'Rising — 45 days' && five.card === 'Rising — 9 days', [none, one, five].map(q => q.card).join(' | '));
+        ck('thePanelSaysTheWorkIsShared', /45d of work left \(awaiting builder\)\. Builders share it: ten finish it in 5 days$/.test(none.sub) &&
+          /45d of work left\. Builders share it: ten finish it in 5 days\. Tap a villager, then the site, to add one$/.test(one.sub) &&
+          /45d of work left, shared by 5 builders: about 9 days$/.test(five.sub), [none, one, five].map(q => q.sub).join(' | '));
+        ck('andTheCancelButtonAndTheBuildersOwnLineAgree', none.left === '45d' && one.left === '45d' && five.left === '9d' && Math.abs(five.line - 9) < 0.01, [none, one, five].map(q => q.left + '/' + q.line).join(' | '));
+        ck('andFiveDoReallyDoFiveDaysInOne', Math.abs(did - 5) < 0.1, did.toFixed(2) + ' days of work in a day');
+        crew(0);
+      }
       if (site) { site.construction = 0; UI.refreshMenu(); }
       ck('andRaisedOnceItStands', !!site && prog() === 'Raised', prog());
     }
