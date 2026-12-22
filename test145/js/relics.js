@@ -195,7 +195,15 @@ const Relics = {
       base: 'grass', wish: { ts: [10], r: 3 },
       give: { res: { stone: [280, 380] } },
       flavor: 'A wall runs across the land, every block larger than a house, fitted without mortar so closely a knife finds no seam, and two stone lions guard a gate that leads nowhere. No people of this age could lift a single block; the herders say one-eyed giants raised it in a night to fence in their cattle. Whoever built it built for forever, and the blocks that have fallen are a quarry’s worth for your masons.' },
-    trackway: { key: 'trackway', tier: 'medium', name: 'The Bog Trackway', land: null, res: 'gold', w: 4, h: 1,
+    trackway: { key: 'trackway', tier: 'medium', name: 'The Bog Trackway', land: null, res: 'gold', w: 3, h: 1,
+      /* A ROAD LIES ON THE GROUND (operator, build 282, with a screenshot of
+         it: "Soldiers were also appearing behind the old road. Also this old
+         road is too big, should be slightly smaller and more faded"). `flat`:
+         all of its picture is laid in the ground pass, under everyone, and
+         none of it rises over a man north of it. `fade`: how strongly it and
+         the mire round it are laid, so the turf shows through. Three tiles
+         long where it was four. */
+      flat: true, fade: 0.58,
       base: 'grass', need: { ts: [2], r: 2 },
       give: { res: { gold: [60, 100] } },
       flavor: 'A road of split oak runs dead level across the mire, its joinery still tight after untold years in the black water. Beside it lie the offerings paid for a safe crossing: shields, cups, a bronze cauldron, a necklace of amber. The bog, they say, takes one traveller in ten for its own, and the offerings were to buy back the other nine. None of them were ever collected. Gold is gold, and the bog has had its due.' },
@@ -821,13 +829,15 @@ const Relics = {
     const img = this.art(r.key);
     if (!img || !img.width) return null;
     const dw = r.w * TL, dh = dw * (img.height / img.width);
-    return { img, x: r.x * TL, y: (r.y + r.h) * TL - dh, w: dw, h: dh, top: r.y * TL, vis: anyV };
+    const d = this.DEFS[r.key] || {}, y = (r.y + r.h) * TL - dh;
+    // `top` is where the ground pass's share of it begins: a flat one is all ground
+    return { img, x: r.x * TL, y, w: dw, h: dh, top: d.flat ? y : r.y * TL, vis: anyV, a: d.fade || 1 };
   },
   _blit(g, v, y0, y1) {
     // the source rows that land between world y0 and y1
     const sy0 = Math.max(0, (y0 - v.y) / v.h * v.img.height), sy1 = Math.min(v.img.height, (y1 - v.y) / v.h * v.img.height);
     if (sy1 <= sy0) return;
-    if (!v.vis) g.globalAlpha = 0.6;   // remembered, not watched — ghosted like a building
+    g.globalAlpha = (v.vis ? 1 : 0.6) * (v.a || 1);   // remembered, not watched — ghosted like a building
     g.drawImage(v.img, 0, sy0, v.img.width, sy1 - sy0, v.x, v.y + sy0 / v.img.height * v.h, v.w, (sy1 - sy0) / v.img.height * v.h);
     g.globalAlpha = 1;
   },
@@ -872,10 +882,10 @@ const Relics = {
     fold: { rubble: 0.6 }
   },
   _gc: {},
-  _layer(g, gr, cv, vis) {
+  _layer(g, gr, cv, vis, a) {
     if (!cv) return;
     const R0 = window.R, paint = () => {
-      if (!vis) g.globalAlpha = 0.6;
+      g.globalAlpha = (vis ? 1 : 0.6) * (a || 1);
       g.imageSmoothingEnabled = false;
       g.drawImage(cv, cv._ox, cv._oy, cv.width / 2, cv.height / 2);
       g.globalAlpha = 1;
@@ -1300,12 +1310,12 @@ const Relics = {
       if (shown && !this._meets(shown, v, gr)) continue;
       const RW = window.R && R.relayWood ? R : null;      // the tall wood in front of it stays in front (R.relayWood)
       if (gr) {
-        this._layer(g, gr, gr.under, v.vis);
+        this._layer(g, gr, gr.under, v.vis, v.a);
         const u = gr.under;
         if (RW && u) RW.relayWood(g, u._ox, u._oy, u._ox + u.width / 2, u._oy + u.height / 2);
       }
       this._blit(g, v, v.top, v.y + v.h);
-      if (gr) this._layer(g, gr, gr.front, v.vis);
+      if (gr) this._layer(g, gr, gr.front, v.vis, v.a);
       if (RW) RW.relayWood(g, v.x, v.top, v.x + v.w, v.y + v.h, v.y + v.h);
       if (v.y < v.top) this._up.push({ v, row: r.y });
       this._fronts(r, v);
