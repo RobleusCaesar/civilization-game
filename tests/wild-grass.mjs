@@ -73,13 +73,17 @@ const out = await p.evaluate(() => {
     return n;
   };
   // an open all-grass seat for the taming scenarios, well away from the coast
-  const openSpot = (need) => {
+  const openSpot = (need, wild = false) => {
     const W = CFG.W, H = CFG.H, terr = S.map.terrain;
     for (let y = 6; y < H - 6; y++) for (let x = 6; x < W - 6; x++) {
       let ok = true;
       for (let oy = -need; oy <= need && ok; oy++) for (let ox = -need; ox <= need; ox++) {
         if (terr[MapGen.idx(x + ox, y + oy)] !== T.GRASS || Bld.at(x + ox, y + oy)) { ok = false; break; }
       }
+      // Smaller fruit patches intentionally expose new meadow pixels.
+      // The first open 5x5 may now overlap the Town Center's maintained
+      // verge. Only a previously wild pair can demonstrate regrowth.
+      if (ok && wild && (R.tamedAt(x-1,y) || R.tamedAt(x+1,y))) continue;
       if (ok) return { x, y };
     }
     return null;
@@ -146,10 +150,11 @@ const out = await p.evaluate(() => {
        a seed whose world rolled wet (a lakeland delta) has none, and the
        taming rule needs open ground to be measured on, not a particular
        world (deterministic: the same seed wins every run) */
-    for (const sd of ['wg-derive', 'wg-derive-b', 'wg-derive-c', 'wg-derive-d']) { boot(sd); if (openSpot(2)) break; }
-    const at = openSpot(2);   // a 5x5 pure-grass core; the verge may run onto other ground
+    for (const sd of ['wg-derive', 'wg-derive-b', 'wg-derive-c', 'wg-derive-d']) { boot(sd); if (openSpot(2,true)) break; }
+    const at = openSpot(2,true);
     if (!at) { ck('anOpenSeatExists', false, 'no all-grass 5x5 found'); }
     else {
+      ck('theMeadowStartsWild', !R.tamedAt(at.x-1,at.y) && !R.tamedAt(at.x+1,at.y), '');
       const before = cacheData();
       const house = Bld.place('P', 'house', at.x, at.y, { free: true, instant: true });
       ck('aStandingBuildingTames', !!house && (R.tamedAt(at.x - 1, at.y) || R.tamedAt(at.x + 1, at.y)),
