@@ -20,7 +20,18 @@
 
     // ---- the world the core needs ---------------------------------------------------
     terr() { return S.map.seenTerrain || S.map.terrain; },
-    Tcodes() { const o = {}; for (const k of ['WATER', 'MOAT', 'FOREST', 'FERTILE', 'MOUNTAIN', 'HILLS', 'PEBBLES', 'TRENCH', 'BARREN', 'RUIN', 'CAMP', 'MOUND', 'STUMPS', 'GRASS']) o[k] = T[k]; return o; },
+    Tcodes() { const o = {}; for (const k of ['WATER', 'MOAT', 'FOREST', 'FERTILE', 'MOUNTAIN', 'HILLS', 'PEBBLES', 'TRENCH', 'BARREN', 'RUIN', 'CAMP', 'MOUND', 'STUMPS', 'GRASS', 'MARSH', 'BOG', 'PAVE', 'SINK']) o[k] = T[k]; return o; },
+    /* THE LANDFORMS (js/landforms.js): which marsh, bog, pavement or sinkhole each tile belongs to, handed
+       to the core with the world. Their pools are cut into the same distance field the lakes are, so the
+       core gives them a depth, a bed and a shore; no rule reads them. Null on a world without any. */
+    _lf() {
+      const LF = typeof Landforms !== 'undefined' ? Landforms : null; if (!LF) return null;
+      const terr = this.terr(), W = CFG.W, H = CFG.H, reg = window.TerrainV5 && TerrainV5.current ? TerrainV5.current() : null;
+      let sig = this.seed + '|' + W + '|' + reg; for (let i = 0; i < terr.length; i++) if (terr[i] >= T.MARSH) sig += ',' + i + ':' + terr[i];
+      if (this._lfSig === sig) return this.LF;
+      this._lfSig = sig; this.LF = LF.world(terr, W, H, this.seed, reg);
+      return this.LF;
+    },
     edt(f, w, h) {
       const INF = 1e20, n = Math.max(w, h), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1), g = new Float64Array(n), out = new Float64Array(w * h);
       for (let i = 0; i < w * h; i++) out[i] = f[i] ? 0 : INF;
@@ -55,6 +66,14 @@
         rg.setTransform(SDF_F / TL, 0, 0, SDF_F / TL, -bx * BS, -by * BS); rg.fillStyle = '#fff'; rg.fill(path);
         const a = rg.getImageData(0, 0, BS, BS).data;
         for (let y = 0; y < BS; y++) { const Y = by * BS + y; if (Y >= SH_) break; for (let x = 0; x < BS; x++) { const X = bx * BS + x; if (X >= SW_) break; mask[Y * SW_ + X] = a[(y * BS + x) * 4 + 3] > 127 ? 1 : 0; } }
+      }
+      const LF = this._lf();
+      if (LF) {
+        const core = this.core || (this.core = TCCore()); core.seed = this.seed; core.W = W; core.H = H; core.LF = LF;
+        for (let ty = Math.floor(by0 * BS / SDF_F); ty < Math.min(H, Math.ceil(by1 * BS / SDF_F)); ty++) for (let tx = Math.floor(bx0 * BS / SDF_F); tx < Math.min(W, Math.ceil(bx1 * BS / SDF_F)); tx++) {
+          const id = LF.O[ty * W + tx]; if (!id || LF.inst[id].k === 3) continue;
+          for (let y = 0; y < SDF_F; y++) { const row = (ty * SDF_F + y) * SW_ + tx * SDF_F, v = ty + (y + 0.5) / SDF_F; for (let x = 0; x < SDF_F; x++) if (core.lfWet(id, tx + (x + 0.5) / SDF_F, v)) mask[row + x] = 1; }
+        }
       }
       const wet = new Uint8Array(sw * sh), dry = new Uint8Array(sw * sh);
       for (let y = 0; y < sh; y++) { const o = (y + wy0 * SDF_F) * SW_ + wx0 * SDF_F, r = y * sw; for (let x = 0; x < sw; x++) { const w = mask[o + x]; wet[r + x] = w; dry[r + x] = 1 - w; } }
@@ -92,7 +111,7 @@
       const mtnT = (t, i) => t === T.MOUNTAIN && !(crag && crag[i]);
       F.dForest = mk(t => t === T.FOREST || t === T.FERTILE, 'dForest');
       F.dMtn = mk(mtnT, 'dMtn');
-      F.dRock = mk((t, i) => t === T.HILLS || mtnT(t, i) || t === T.PEBBLES || t === T.CLIFF, 'dRock');
+      F.dRock = mk((t, i) => t === T.HILLS || mtnT(t, i) || t === T.PEBBLES || t === T.CLIFF || t === T.PAVE || t === T.SINK, 'dRock');
       // THE TERRACES: each tier's grass a little lighter and drier than the one below it
       // (a ramp halfway between its two tiers). Absent on a flat world, so its chunks are
       // byte for byte what they were.
@@ -160,9 +179,9 @@
       }
       F.dMoat = mk(t => t === T.MOAT, 'dMoat');
       F.dSea = mk(t => t === T.WATER, 'dSea');
-      F.dWet = mk(t => t === T.WATER || t === T.MOAT, 'dWet');
+      F.dWet = mk(t => t === T.WATER || t === T.MOAT || t === T.MARSH || t === T.BOG, 'dWet');
       // each body of water: how deep it can get (its deepest tile's distance to land), spread onto its shore
-      const wm = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) wm[i] = terr[i] === T.WATER ? 1 : terr[i] === T.MOAT ? 2 : 0;
+      const wm = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) wm[i] = terr[i] === T.WATER ? 1 : terr[i] === T.MOAT ? 2 : terr[i] >= T.MARSH ? terr[i] : 0;
       if (prev && prev.bodyD && same('bodyD', wm)) {
         F.bodyD = prev.bodyD;
         this.F = F;
@@ -180,6 +199,8 @@
         deep.push(mx);
       }
       const bd = new Float32Array(W * H).fill(4), seen = new Int32Array(W * H).fill(-1); let fr = [];
+      // a landform's pool is a pond's depth, whatever lies beside it
+      for (let i = 0; i < W * H; i++) if (terr[i] === T.MARSH || terr[i] === T.BOG || terr[i] === T.SINK) { bd[i] = 1; seen[i] = 0; fr.push(i); }
       for (let i = 0; i < W * H; i++) if (lab[i] >= 0) { bd[i] = deep[lab[i]]; seen[i] = 0; fr.push(i); }
       for (let r = 1; r <= 4 && fr.length; r++) { const nx_ = [];
         for (const q of fr) { const x = q % W, y = (q / W) | 0;
@@ -216,7 +237,7 @@
       for (let y = 0; y < h; y++) { const o = (y0 + y) * sw + x0; for (let x = 0; x < w; x++) this.shade[o + x] = a[(y * w + x) * 4 + 3] > 60 ? 1 : 0; }
       return [x0, y0, w, h];
     },
-    world() { return { seed: this.seed, W: CFG.W, H: CFG.H, T: this.Tcodes(), terr: Uint8Array.from(this.terr()), sdf: this.sdf, sw: this.sw, sh: this.sh, F: this.F, blds: this.blds, shade: this.shade, shW: this.shW, shH: this.shH }; },
+    world() { return { seed: this.seed, W: CFG.W, H: CFG.H, T: this.Tcodes(), terr: Uint8Array.from(this.terr()), sdf: this.sdf, sw: this.sw, sh: this.sh, F: this.F, blds: this.blds, shade: this.shade, shW: this.shW, shH: this.shH, LF: this._lf() }; },
 
     // ---- workers -------------------------------------------------------------------------
     /* A WIDE WINDOW OPENS WITH MORE HANDS (build 280, tests/terrain-v4.mjs §12): a
@@ -316,7 +337,7 @@
     paintThumbBase() {
       const W = CFG.W, H = CFG.H, terr = this.terr();
       this.thumb = this.thumb || document.createElement('canvas'); this.thumb.width = W * LT; this.thumb.height = H * LT;
-      const g = this.thumb.getContext('2d'), col = t => t === T.WATER ? '#2f7b8c' : t === T.MOAT ? '#3d6e66' : t === T.FOREST ? '#2e5226' : t === T.MOUNTAIN ? '#6b6a5e' : '#4b7c33';
+      const g = this.thumb.getContext('2d'), col = t => t === T.WATER ? '#2f7b8c' : t === T.MOAT ? '#3d6e66' : t === T.FOREST ? '#2e5226' : t === T.MOUNTAIN ? '#6b6a5e' : t === T.MARSH ? '#3c5f45' : t === T.BOG ? '#54492f' : t === T.PAVE ? '#99968a' : t === T.SINK ? '#2c4a4c' : '#4b7c33';
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { g.fillStyle = col(terr[y * W + x]); g.fillRect(x * LT, y * LT, LT, LT); }
     },
     viewChunks(pad) {
@@ -555,7 +576,7 @@
     _cut(dst, frames, fi, ox, oy, bx, by, w, h, masks, key, mk) {
       const g = dst.getContext('2d'), T = frames[0].width;
       g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, w, h);
-      const pat = g.createPattern(frames[fi], 'repeat'); pat.setTransform(new DOMMatrix([1, 0, 0, 1, -(((bx - ox) % T) + T) % T, -(((by - oy) % T) + T) % T])); g.fillStyle = pat; g.fillRect(0, 0, w, h);
+      const pat = g.createPattern(frames[fi], 'repeat'); pat.setTransform(new DOMMatrix([1, 0, 0, 1, -(((bx - ox) % T) + T) % T, -(((by - oy) % T) + T) % T])); g.fillStyle = pat;
       /* the water's mask is the same picture until the box moves or a chunk's
          water changes (`mk`, the box and the mask generation): one per layer,
          drawn once and kept, never redrawn for every frame of a ripple */
@@ -563,10 +584,24 @@
       if (M._mk !== mk || mk == null) {
         if (M.width < w || M.height < h) { M.width = Math.max(M.width, w); M.height = Math.max(M.height, h); }
         mg.clearRect(0, 0, w, h);
-        for (const [X0, Y0, a] of masks) { const m = a[key]; if (m) mg.drawImage(m[0], X0 + m[1] - bx, Y0 + m[2] - by); }
-        M._mk = mk;
+        /* ONLY WHERE THERE IS WATER (build 287): the box is one rectangle round
+           every shore in view, and with a lake in one corner and a pond in the
+           other most of it is land — which was filled, masked and laid with the
+           rest, the dearest thing in a slow phone's frame. Each chunk's water
+           has a box of its own and they never overlap, so the ripple is cut in
+           those alone (`_rs`): the same picture. */
+        const rs = []; let area = 0;
+        for (const [X0, Y0, a] of masks) { const m = a[key]; if (!m) continue; mg.drawImage(m[0], X0 + m[1] - bx, Y0 + m[2] - by);
+          const x0 = Math.max(0, X0 + m[1] - bx), y0 = Math.max(0, Y0 + m[2] - by), x1 = Math.min(w, X0 + m[1] + m[3] - bx), y1 = Math.min(h, Y0 + m[2] + m[4] - by);
+          if (x1 > x0 && y1 > y0) { rs.push([x0, y0, x1 - x0, y1 - y0]); area += (x1 - x0) * (y1 - y0); } }
+        M._mk = mk; M._rs = area > w * h * 0.8 ? [[0, 0, w, h]] : rs;
       }
-      g.globalCompositeOperation = 'destination-in'; g.drawImage(M, 0, 0); g.globalCompositeOperation = 'source-over';
+      for (const [x, y, rw, rh] of M._rs) {
+        g.save(); g.beginPath(); g.rect(x, y, rw, rh); g.clip();
+        g.globalCompositeOperation = 'source-over'; g.fillRect(x, y, rw, rh);
+        g.globalCompositeOperation = 'destination-in'; g.drawImage(M, x, y, rw, rh, x, y, rw, rh); g.restore();
+      }
+      g.globalCompositeOperation = 'source-over';
     },
     drawWaterLife(g) {
       const t = this.tOverride != null ? this.tOverride : performance.now() / 1000, span = CH * TL, G_ = 32;
@@ -619,8 +654,9 @@
         if (did) { this._lastDid = did; this._lastCompose = now; this.stats.lifeComposes = (this.stats.lifeComposes || 0) + 1;
           // the two laid together once, so the screen takes one draw a frame
           const pg = P_.getContext('2d'), [, , w, h] = box; pg.clearRect(0, 0, w, h);
-          pg.globalAlpha = this.opt.causticA || 0.32; pg.drawImage(B, 0, 0, w, h, 0, 0, w, h);
-          pg.globalAlpha = this.opt.rippleA || 0.9; pg.drawImage(A, 0, 0, w, h, 0, 0, w, h); pg.globalAlpha = 1; }
+          const lay = (c, k) => { for (const [x, y, rw, rh] of (this._scr('m' + k)._rs || [])) pg.drawImage(c, x, y, rw, rh, x, y, rw, rh); };
+          pg.globalAlpha = this.opt.causticA || 0.32; lay(B, 'cm');
+          pg.globalAlpha = this.opt.rippleA || 0.9; lay(A, 'sm'); pg.globalAlpha = 1; }
         this._lifeBK = bk; this._lifeBox = box;
         // only the part in view goes on screen
         const [lx, ly] = box, sx = Math.max(0, Math.floor(vx0) - lx), sy = Math.max(0, Math.floor(vy0) - ly), sw = Math.min(box[2] - sx, Math.ceil(vx1 - vx0) + 2), sh = Math.min(box[3] - sy, Math.ceil(vy1 - vy0) + 2);

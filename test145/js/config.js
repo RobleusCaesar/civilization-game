@@ -16,6 +16,9 @@ const T = {
                                                 // next — impassable, unbuildable, never terraformed (no whitelist names it)
   RAMP: 16,                                     // …and the worn slope that joins two tiers — walkable, unbuildable,
                                                 // a road may be laid on it (Roads.ground), worn paths take it
+  // THE LANDFORMS (js/landforms.js): wild ground that gives nothing and is never built on or
+  // reshaped. Feet go round a marsh, a bog and a sinkhole, and walk across a limestone pavement
+  MARSH: 17, BOG: 18, PAVE: 19, SINK: 20,
 };
 
 const CFG = {
@@ -960,6 +963,16 @@ const CFG = {
      least `game` head of game within reach of a lodge's killing ground. THREE
      is the number because three camps still produce meaningfully — a lean
      start should be hard, not dead. */
+  /* WILD FOOD IN SMALL PATCHES (MapGen.scatterForage): a new world's berry
+     and apple fields broken into patches of 2-6 tiles, the same food in all.
+     It came on with the landforms, which take the big fields' room. */
+  FORAGE: { PATCHES: true },
+  /* THE LANDFORMS (js/landforms.js, tests/landforms.mjs): marshes, bogs, limestone
+     pavements and sinkholes. SHARE is how much of a world's land they may take
+     together, HALL how far they keep from either hall */
+  LANDFORMS: { ON: true, SHARE: 0.04, HALL: 10 },
+  // a fifth more mountain than the painters lay (operator: "increase the appearance of mountains by 20%")
+  MOUNTAINS: { MORE: 0.2 },
   START_RESOURCE: { min: 3, r: 14, game: 4 },
 
   RAIDER_CAMPS: { perArea: 2, min: 2, guardR: 5, remanDays: 6, chaseR: 7,

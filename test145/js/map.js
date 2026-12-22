@@ -247,7 +247,9 @@ const MapGen = {
        without thinning back into a wall. Never over a start, never over
        water; the reachability clamp below still guarantees every way
        through. */
-    const massif = (cx, cy, area, elong) => {
+    const rnd0 = rnd;
+    const massif = (cx, cy, area, elong, rnd_, off) => {
+      const rnd = rnd_ || rnd0;
       const th = rnd() * Math.PI, ca = Math.cos(th), sa = Math.sin(th);
       const b0 = Math.max(2.2, Math.sqrt(area / (Math.PI * elong)));
       const a0 = b0 * elong;
@@ -269,7 +271,7 @@ const MapGen = {
           // rnd() per candidate tile keeps the rim ragged AND deterministic —
           // the iteration order is fixed, so the same seed rolls the same rim
           if (u * u + v * v + (rnd() - 0.5) * 0.45 > 1) continue;
-          if (nearStart(x, y) || t[id(x, y)] !== T.GRASS) continue;
+          if (nearStart(x, y) || t[id(x, y)] !== T.GRASS || (off && off(x, y))) continue;
           t[id(x, y)] = T.MOUNTAIN;
         }
       }
@@ -420,6 +422,52 @@ const MapGen = {
         // a re-seat is a BIGGER crag: what failed was a lake eating the
         // first, so the second must outlast the same water
         for (let k = 0; k < 6 && V.cragMin && bigMountain() < V.cragMin; k++) crag(1.4);
+      }
+    }
+
+    /* A FIFTH MORE MOUNTAIN (operator: "increase the appearance of mountains by
+       20%, they look good now, take up space and create different game
+       experiences"). The painters above lay what they always laid; then, on a
+       stream of its own so no other roll moves, the world is given CFG.MOUNTAINS
+       .MORE as much again: a new mountain where there is room for one, and the
+       rest added to the flanks of those that stand. A land the roll left bare
+       gets its first that much oftener. Before the terraces, which are laid
+       round the rock. */
+    const moreRock = !LEGACY && CFG.MOUNTAINS ? CFG.MOUNTAINS.MORE || 0 : 0;
+    if (moreRock > 0) {
+      const mr = mulberry32(hashSeed(String(seedStr) + '::peaks'));
+      const rock = () => { let c = 0; for (let i = 0; i < W * H; i++) if (t[i] === T.MOUNTAIN) c++; return c; };
+      const had = rock();
+      // the ground a start is promised its wood, stone and food on stays open: the new rock keeps off it
+      const SR = CFG.START_RESOURCE || { r: 14 }, room = landform === 'islands' ? SR.r + 1 : 9;
+      const seat = (x, y) => nearStart(x, y) || Math.hypot(x - player.x, y - player.y) < room || Math.hypot(x - ai.x, y - ai.y) < room;
+      let want = Math.round(had * moreRock);
+      if (!had && landform !== 'islands' && mr() < V.cragChance * moreRock / Math.max(0.01, 1 - V.cragChance))
+        want = Math.round((V.cragArea[0] + mr() * V.cragArea[1]) * f / 2.6 + 8);
+      const aim = had + want;
+      if (want >= 16 && (!had || mr() < 0.6)) {
+        for (let k = 0; k < 40; k++) {
+          const x = (5 + mr() * (W - 10)) | 0, y = (5 + mr() * (H - 10)) | 0;
+          if (t[id(x, y)] !== T.GRASS || seat(x, y)) continue;
+          let clear = true;
+          for (let dy = -6; dy <= 6 && clear; dy++) for (let dx = -6; dx <= 6; dx++)
+            if (MapGen.inB(x + dx, y + dy) && t[id(x + dx, y + dy)] === T.MOUNTAIN) { clear = false; break; }
+          if (!clear) continue;
+          massif(x, y, want * 0.55, 1.2 + mr() * 0.6, mr, seat);
+          break;
+        }
+      }
+      // the rest thickens the flanks: a tile the rock already holds on three sides first
+      for (let left = aim - rock(); left > 0;) {
+        const cand = [];
+        for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+          const i = id(x, y); if (t[i] !== T.GRASS || seat(x, y)) continue;
+          let nb = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if ((dx || dy) && t[id(x + dx, y + dy)] === T.MOUNTAIN) nb++;
+          if (nb >= 3) cand.push([nb + mr() * 3, i]);
+        }
+        if (!cand.length) break;
+        cand.sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+        for (const [, i] of cand.slice(0, Math.max(1, Math.min(left, Math.ceil(cand.length / 3))))) { t[i] = T.MOUNTAIN; left--; }
       }
     }
 
@@ -1565,6 +1613,34 @@ const MapGen = {
           for (let i = prev.get(exit); i >= 0 && !inG.has(i); i = prev.get(i)) { t[i] = T.GRASS; resAmount[i] = 0; }
         }
       }
+      /* …AND NO CLEARING IS SHUT IN BY THE WOOD (build 287): where the forests
+         grew together round a patch of open ground, a few trees come down to
+         let it out — one world in thirty had such a pocket, now and then with
+         a camp of the wild people's sealed inside it, where no war party could
+         ever come at them. Four tiles or more, and only through the wood. */
+      const lab2 = new Int32Array(W * H).fill(-1), pocket = [];
+      for (let i = 0; i < W * H; i++) {
+        if (lab2[i] >= 0 || !WALK(t[i]) || t[i] === T.CLIFF || !MapGen.onBoard(i % W, (i / W) | 0)) continue;
+        const cq = [i]; lab2[i] = pocket.length;
+        for (let k = 0; k < cq.length; k++) for (const d of [1, -1, W, -W]) {
+          const j = cq[k] + d;
+          if (MapGen.onBoard(j % W, (j / W) | 0) && lab2[j] < 0 && WALK(t[j]) && t[j] !== T.CLIFF) { lab2[j] = pocket.length; cq.push(j); }
+        }
+        pocket.push(cq);
+      }
+      for (const cq of pocket) {
+        if (cq.length < 4 || cq.length >= 60) continue;
+        const from = new Map(cq.map(i => [i, -1])), bq = cq.slice(), own = lab2[cq[0]];
+        let out = -1;
+        for (let k = 0; k < bq.length && out < 0; k++) for (const d of [1, -1, W, -W]) {
+          const j = bq[k] + d;
+          if (!MapGen.onBoard(j % W, (j / W) | 0) || from.has(j) || (elev && elev[j] !== elev[bq[k]])) continue;
+          if (t[j] === T.FOREST) { from.set(j, bq[k]); bq.push(j); }
+          else if (lab2[j] >= 0 && lab2[j] !== own && pocket[lab2[j]].length >= 60) { from.set(j, bq[k]); out = j; break; }
+        }
+        if (out < 0) continue;
+        for (let i = from.get(out); i >= 0 && lab2[i] !== own; i = from.get(i)) { t[i] = T.GRASS; resAmount[i] = 0; }
+      }
     }
 
     /* THE WOODED BLUFF (js/tiers.js, Tiers.bluffs): on a terraced world a big
@@ -1670,10 +1746,309 @@ const MapGen = {
        felled wood drops its stand. Written once, never edited — after the
        crags have laid the talus at their feet (a deposit there starts with
        the stock it was given). */
+    if (!LEGACY && CFG.FORAGE && CFG.FORAGE.PATCHES) MapGen.scatterForage(t, resAmount, elev, player, ai, camps, seedStr);
+    // …and the wild ground that gives nothing, in the room the big fields left (js/landforms.js)
+    if (!LEGACY && typeof Landforms !== 'undefined')
+      MapGen.lastLandforms = Landforms.lay(t, elev, W, H, { seed: seedStr, region: MapGen.regionOf(landform, variant), player, ai, camps, seaStarts, stock: resAmount });
     const resMax = resAmount.slice();
     return { terrain: t, resAmount, resMax, scarce: scarce.name, landform, variant, elev, crags,
       worldName: MapGen.worldName(landform, variant),
       spawns: { player, ai, camps, gold: goldSeams, seaStarts } };
+  },
+
+  // Final dressing of procedural worlds only. Work on the already rolled
+  // stock, after all terrain passes, without touching the founding RNG.
+  // A disconnected diagonal still reads as one field to the eye: measure
+  // connected patches on all eight neighbours, grow on four.
+  scatterForage(t, stock, elev, player, ai, camps, seed) {
+    const W=CFG.W, H=CFG.H, food=T.FERTILE;
+    const ring=[-W,-W+1,1,W+1,W,W-1,-1,-W-1], cross=[-1,1,-W,W];
+    const d2=(i,s)=>(i%W-s.x)**2+(((i/W)|0)-s.y)**2;
+    const band=i=>(d2(i,player)<=196?1:0)|(d2(i,ai)<=196?2:0);
+    // Work from actual approaches. An apple on the far shore is inside
+    // the radius as the crow flies, but cannot feed the first workers.
+    function approaches(start) {
+      const queue=[start.x+start.y*W], seen=new Uint8Array(t.length), found=[];
+      seen[queue[0]]=1;
+      let n=0;
+      for(const i of queue)for(const off of cross) {
+        const j=i+off,x=j%W;
+        if(seen[j]||x<1||x>=W-1||j<W||j>=t.length-W)continue;
+        if(t[j]===food) {
+          seen[j]=2;found.push(j);
+          if(d2(j,start)<=196)n++;
+        } else if(!Path.blocksLand(t[j])){   // whatever feet can cross: a gold seam and an old ruin too
+          seen[j]=1;queue.push(j);
+        }
+      }
+      return {seen,n,found};   // found: in walking order
+    }
+    const required=[player,ai].map(s=>Math.min(approaches(s).n,CFG.START_RESOURCE.min));
+    const old=[], state=new Uint8Array(t.length), totals=[0,0,0,0], count=[0,0,0,0];
+    const sites=[[],[],[],[]], groups=[];
+    const hash=hashSeed(seed+'::brambles');
+    const toss=i=>Math.imul(i^hash,0x9e3779b1)>>>0;
+    for(let i=0;i<t.length;i++)if(t[i]===food) {
+      const k=band(i);
+      totals[k]+=stock[i]; count[k]++;
+      old.push(i);
+      state[i]=1;
+    }
+    // Already small, useful sites should keep their shapes, especially
+    // on a narrow island where a new bud can crowd the founding town.
+    const quota=[0,0], present=[0,0], tagged=new Uint8Array(t.length);
+    const credit=(bits,a)=>{if(bits&1)a[0]++;if(bits&2)a[1]++;};
+    for(const start of old)if(!tagged[start]){
+      let bits=0;const q=[start];tagged[start]=1;
+      for(const i of q) {
+        bits|=band(i);
+        for(const off of ring)if(state[i+off]&&!tagged[i+off]){
+          tagged[i+off]=1;q.push(i+off);
+        }
+      }
+      credit(bits,quota);
+      if(q.length>=2 && q.length<=6){
+        groups.push(q);
+        for(const i of q)state[i]=2;
+      }
+    }
+    const weights=new Int16Array(t.length);
+    for(const i of old) {
+      let v=0;
+      for(const off of cross) {
+        const n=t[i+off];
+        if(n===T.GRASS)v+=4;
+        if(n===T.FOREST||n===T.WATER)v+=3;
+      }
+      // Favour a sheltered, reachable edge over the centre of a field.
+      weights[i]=8*v+(toss(i)>>>29)+(count[band(i)]<=3?256:0);
+    }
+    old.sort((a,b)=>weights[b]-weights[a]||toss(a)-toss(b));
+    // The first pass only takes old field cells. This frees ground and
+    // cannot sever an old approach, including either side of a ramp.
+    for(const i of old) {
+      if(state[i]!==1)continue;
+      // High ground has a small, isolated planting area. Keep a fuller
+      // stand there and prefer its own shelf when pairing up remnants.
+      const bunch=[i], limit=elev && elev[i] ? 7 : 2+((toss(i)>>>13)%5);
+      state[i]=2;
+      while(bunch.length<limit) {
+        let high=-1,pick=-1;
+        for(const j of bunch)for(const off of cross) {
+          const n=j+off;
+          if(state[n]!==1)continue;
+          const w=weights[n]+(band(n)===band(i)?10:0);
+          if(w>high){high=w;pick=n;}
+        }
+        if(pick<0)break;
+        state[pick]=2; bunch.push(pick);
+      }
+      for(const j of bunch)for(const off of ring)if(state[j+off]===1)state[j+off]=3;
+      groups.push(bunch);
+    }
+    for(const i of old)if(state[i]!==2){ t[i]=T.GRASS;stock[i]=0; }
+    // A lone neighbour at a field's edge can be restored, or an isolated
+    // berry can bud on grass. Never spend a path: the existing walkable
+    // neighbours must still form a single connected arc around the bud.
+    const free=i=>t[i]===T.GRASS||t[i]===food&&state[i]!==2;
+    function safe(i,from,attach=false,tight=false) {
+      const x=i%W,y=(i/W)|0;
+      if(x<2||y<2||x>=W-2||y>=H-2||!free(i))return false;
+      const yard=tight?9:25;
+      if(d2(i,player)<yard||d2(i,ai)<yard||camps.some(c=>d2(i,c)<(tight?4:9)))return false;
+      // Keep the open apron below a mountain for a relic and the
+      // approach to it. Prefer the shelter of a bank or wood instead.
+      if(!tight && state[i]!==3){
+        for(let j=-2;j<=2;j++)if(t[i-W+j]===T.MOUNTAIN || t[i-2*W+j]===T.MOUNTAIN)return false;
+      }
+      if(elev&&elev[from]!==elev[i])return false;
+      // Never the last open side of a stone or a tree: a bush there would
+      // shut it in, and a start can be left with no stone it can reach.
+      for(const o of cross){
+        const j=i+o;
+        if((t[j]===T.HILLS||t[j]===T.FOREST&&!tight) && !cross.some(p=>j+p!==i&&(t[j+p]===T.GRASS||t[j+p]===T.RAMP||t[j+p]===T.PEBBLES)))return false;
+      }
+      let breaks=0,last=free(i+ring[7]);
+      for(const o of ring){
+        const j=i+o, open=free(j);
+        if(j!==from && !attach && state[j]===2)return false;
+        if((!tight || cross.includes(o)) && (t[j]===T.GOLDORE || t[j]===T.RAMP))return false;
+        if(open && !last)breaks++;
+        last=open;
+      }
+      return state[i]===3 || breaks===1 || (breaks===0 && last) ||
+        (tight && cross.filter(o=>free(i+o)).length<=1);
+    }
+    for(const g of groups)for(const i of g)sites[band(i)].push(i);
+    // If the field crosses either radius, restore a lost side of the
+    // boundary to its adjacent group. A join never takes a patch past 8.
+    for(let k=0;k<4;k++) {
+      if(!totals[k] || sites[k].length)continue;
+      for(const i of old) {
+        if(band(i)!==k)continue;
+        const nearby=groups.filter(g=>g.some(j=>ring.includes(j-i)));
+        const size=nearby.reduce((a,g)=>a+g.length,1);
+        if(size>8)continue;
+        const merged=[i];
+        for(const g of nearby){merged.push(...g);g.length=0;}
+        state[i]=2; t[i]=food;groups.push(merged);sites[k].push(i);
+        break;
+      }
+    }
+    // After trimming, drop isolated edge remnants only if there are still
+    // at least as many separate farm sites near each seat as in the roll.
+    for(const g of groups)credit(g.reduce((sum,i)=>sum|band(i),0),present);
+    const min=(CFG.START_RESOURCE||{}).min||3;
+    for(const g of groups)if(g.length===1) {
+      const i=g[0],k=band(i);
+      if(elev && elev[i])continue;
+      if(sites[k].length<=(k?min:1) || (k&1)&&present[0]<=quota[0] || (k&2)&&present[1]<=quota[1])continue;
+      if(k&1)present[0]--;
+      if(k&2)present[1]--;
+      t[i]=T.GRASS;stock[i]=0;state[i]=3;
+      sites[k].splice(sites[k].indexOf(i),1);g.length=0;
+    }
+
+    for(const bunch of groups)if(bunch.length===1){
+      const i=bunch[0],k=band(i);
+      let bud=-1;
+      for(const o of [...cross,-W+1,-W-1,W-1,W+1]){
+        const n=i+o;
+        if(!totals[band(n)]||!safe(n,i))continue;
+        if(bud<0||cross.includes(o))bud=n;
+        if(state[n]===3&&band(n)===k)break;
+      }
+      if(bud!==-1) {
+        state[bud]=2;t[bud]=food;sites[band(bud)].push(bud);bunch.push(bud);
+      }
+    }
+    // A cut-off tip cannot always grow in place (for example in the
+    // throat of a pass). Leave the pass open and tuck that pair into the
+    // nearest safe glade in the same food budget. Prefer a wood or bank.
+    function tuck(origin,k,steps=cross,reach=null,tight=false) {
+      const a=origin%W,b=(origin/W)|0;
+      for(let r=1;r<W;r++) {
+        let best=-1, pair=null;
+        for(let y=Math.max(2,b-r);y<=Math.min(H-3,b+r);y++){
+          for(let x=Math.max(2,a-r);x<=Math.min(W-3,a+r);x++){
+            if(Math.abs(x-a)!==r&&Math.abs(y-b)!==r)continue;
+            const i=y*W+x;
+            if(elev && elev[origin] && !tight && elev[i]!==elev[origin])continue;
+            if(t[i]!==T.GRASS||band(i)!==k||(reach && reach[i]!==1)||!safe(i,i,false,tight))continue;
+            const was=state[i];
+            state[i]=2;t[i]=food;
+            for(const o of steps){
+              const n=i+o;
+              if(t[n]!==T.GRASS||!totals[band(n)]||!safe(n,i,false,tight))continue;
+              let value=(toss(n)>>>29)+(band(n)===k?100:0);
+              for(const off of ring)if(t[i+off]===T.FOREST||t[i+off]===T.WATER)value+=8;
+              if(value>best){best=value;pair=[i,n];}
+            }
+            state[i]=was;t[i]=T.GRASS;
+          }
+        }
+        if(pair){
+          for(const i of pair){state[i]=2;t[i]=food;sites[band(i)].push(i);}
+          return true;
+        }
+      }
+      return false;
+    }
+    // A tiny offshore spit can hold the only stock outside both
+    // catchments. Attach it to a neighbouring patch if there is no
+    // room for an independent pair anywhere in its band.
+    function extend(k,reach,tight=false) {
+      for(let i=W+1;i<t.length-W;i++) {
+        if(t[i]!==T.GRASS || (reach && reach[i]!==1) || band(i)!==k || !safe(i,i,true,tight))continue;
+        const patch=[i];
+        for(const v of patch) {
+          for(const o of ring)if(t[v+o]===food&&!patch.includes(v+o))patch.push(v+o);
+          if(patch.length>8)break;
+        }
+        if(patch.length<2 || patch.length>8)continue;
+        t[i]=food; state[i]=2; sites[k].push(i);
+        return true;
+      }
+      return false;
+    }
+    // The last resort takes back a cell of the old field: it stood there
+    // before, so it can close no way that was ever open.
+    const wasFood=new Set(old);
+    function regrow(i,most=8) {
+      if(!wasFood.has(i)||t[i]!==T.GRASS)return false;
+      const patch=[i];
+      for(const v of patch)for(const o of ring)if(t[v+o]===food&&!patch.includes(v+o))patch.push(v+o);
+      if(patch.length<2||patch.length>most)return false;
+      state[i]=2;t[i]=food;sites[band(i)].push(i);
+      return true;
+    }
+    for(const bunch of groups)if(bunch.length===1){
+      const i=bunch[0],k=band(i);
+      state[i]=3;t[i]=T.GRASS;
+      if(!tuck(i,k) && !tuck(i,k,ring) && !tuck(i,k,ring,null,true) && !(k===0 && extend(k))){
+        // A narrow overlap between two island seats can run out of
+        // paired sites. Keep its food there and replace the lost patch
+        // separately for each start.
+        if(sites[k].length===1){state[i]=2;t[i]=food;
+          const bud=ring.map(o=>i+o).find(n=>totals[band(n)]&&safe(n,i,false,true));
+          if(bud!==undefined){state[bud]=2;t[bud]=food;sites[band(bud)].push(bud);}else ring.some(o=>regrow(i+o));
+          continue;}
+        if(k&1)present[0]--;
+        if(k&2)present[1]--;
+      }
+      stock[i]=0;
+      sites[k].splice(sites[k].indexOf(i),1);
+    }
+    for(let k=0;k<4;k++)if(totals[k] && !sites[k].length){
+      const i=old.find(i=>band(i)===k);
+      if(!tuck(i,k,ring))extend(k);
+    }
+    // A long tongue may have reached into the start radius from the
+    // outside. Restore its patch count on the same side of the boundary.
+    for(let j=0;j<2;j++) {
+      const bit=1<<j, s=j?ai:player;
+      for(let n=present[j];n<quota[j];n++) {
+        if(!tuck(s.x+W*s.y,totals[bit]?bit:3,ring))break;
+      }
+    }
+
+    for(let j=0;j<2;j++){
+      const s=j?ai:player, k=totals[1<<j]?1<<j:3;
+      for(let tries=0;tries<required[j]+3;tries++){
+        const {seen,n}=approaches(s);
+        if(n>=required[j])break;
+        if(!old.some(i=>d2(i,s)<=196 && cross.some(o=>seen[i+o]===1) && regrow(i)) &&
+           !tuck(s.x+W*s.y,k,cross,seen) && !extend(k,seen) &&
+           !tuck(s.x+W*s.y,k,cross,seen,true) && !extend(k,seen,true))break;
+      }
+    }
+    // THE FIRST FARM WAITS FOR ONE BUSH PICKED BARE, for a player and a
+    // chief alike. Fewer tiles holding the same food each hold more, so an
+    // even share put that farm off by up to half again on a big board. The
+    // bushes nearest each hall ON FOOT keep an ordinary bush's stock, and
+    // the ones farther out carry what the lost field held.
+    const roll=(CFG.RES_AMOUNT||{})[food]||[80,140], plain=Math.round((roll[0]+roll[1])/2);
+    const doorstep=new Set();
+    for(const s of [player,ai])for(const i of approaches(s).found.slice(0,4))doorstep.add(i);
+    for(let k=0;k<4;k++) {
+      // Preserve the existing rolls on unchanged patches. Redistribute
+      // the exact balance as whole food, separately in each overlap.
+      const a=sites[k];
+      if(!a.length)continue;
+      let left=totals[k],added=0;
+      for(const i of a) { left-=stock[i]; if(!stock[i])added++; }
+      if(!added && !left)continue;
+      // At least half of a band's bushes stay open to the surplus.
+      let near=totals[k]/a.length>plain ? [...doorstep].filter(i=>a.includes(i)).slice(0,a.length>>1) : [];
+      let rest=totals[k];
+      for(const i of near){stock[i]=Math.min(stock[i]||plain,roll[1]);rest-=stock[i];}
+      near=new Set(near);
+      const far=a.filter(i=>!near.has(i)), each=Math.floor(rest/far.length), odd=rest%far.length;
+      if(!added && !near.size){
+        const more=Math.floor(left/a.length), over=left%a.length;
+        for(let j=0;j<a.length;j++)stock[a[j]]+=more+(j<over?1:0);
+      }else for(let j=0;j<far.length;j++)stock[far[j]]=each+(j<odd?1:0);
+    }
   },
 
   /* the four faces of each landform — see the LANDFORM VARIANTS block in
@@ -1684,6 +2059,13 @@ const MapGen = {
     highlands: ['classic', 'karst', 'highpasses', 'foothills'],
     islands: ['classic', 'fjord', 'archipelago', 'greatisle'],
   },
+  /* WHICH REAL LANDSCAPE A WORLD IS (js/terrain-v5.js BIOMES): its ground is
+     painted by this, and its landforms are chosen by it (js/landforms.js) */
+  REGIONS: { 'highlands:karst': 'karst', 'highlands:foothills': 'carpathian', 'highlands:highpasses': 'carpathian', 'highlands:classic': 'carpathian',
+    'valley:steppe': 'steppe', 'valley:classic': 'tuscan', 'valley:oldcountry': 'tuscan', 'valley:greatforest': 'carpathian',
+    'lakeland:classic': 'carpathian', 'lakeland:delta': 'steppe', 'lakeland:greatlake': 'tuscan', 'lakeland:pondlands': 'carpathian',
+    'islands:classic': 'med', 'islands:fjord': 'karst', 'islands:archipelago': 'med', 'islands:greatisle': 'med' },
+  regionOf(landform, variant) { return this.REGIONS[(landform || 'valley') + ':' + (variant || 'classic')] || 'tuscan'; },
   // display names — "Highlands · Karst". Without a name the variety is
   // invisible and every map just feels like "a map".
   WORLD_NAMES: {
@@ -1754,6 +2136,8 @@ const BLOCK_TERR = (() => {
   /* …and a CLIFF (js/tiers.js): the face between two tiers stops every foot. The
      RAMP that cuts through it is open ground. */
   a[T.CLIFF] = 1;
+  // …and the wet and broken ground of js/landforms.js. A limestone pavement is walked.
+  for (const t of [T.MARSH, T.BOG, T.SINK]) a[t] = 1;
   return a;
 })();
 

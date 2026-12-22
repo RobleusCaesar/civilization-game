@@ -124,10 +124,7 @@
     },
   };
   // the world the generator rolled says which landscape it is (the production proposal)
-  const AUTO = { 'highlands:karst': 'karst', 'highlands:foothills': 'carpathian', 'highlands:highpasses': 'carpathian', 'highlands:classic': 'carpathian',
-    'valley:steppe': 'steppe', 'valley:classic': 'tuscan', 'valley:oldcountry': 'tuscan', 'valley:greatforest': 'carpathian',
-    'lakeland:classic': 'carpathian', 'lakeland:delta': 'steppe', 'lakeland:greatlake': 'tuscan', 'lakeland:pondlands': 'carpathian',
-    'islands:classic': 'med', 'islands:fjord': 'karst', 'islands:archipelago': 'med', 'islands:greatisle': 'med' };
+  const AUTO = MapGen.REGIONS;   // (js/map.js: the landforms are chosen by it too)
 
   // ---- a small seeded noise for the fields (main thread) ----------------------------
   let SEED = 0;

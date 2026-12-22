@@ -310,7 +310,7 @@ const Relics = {
   },
   // walkable ground for the raise's seal check: the terrain alone (a building
   // on it is a building on walkable ground, and sites are kept away anyway)
-  _walkT(v) { return v === T.GRASS || v === T.RAMP || v === T.STUMPS || v === T.BARREN || v === T.PEBBLES || v === T.RUIN || v === T.CAMP || v === T.GOLDORE; },
+  _walkT(v) { return v === T.GRASS || v === T.RAMP || v === T.STUMPS || v === T.BARREN || v === T.PEBBLES || v === T.RUIN || v === T.CAMP || v === T.GOLDORE || v === T.PAVE; },
   /* A SOLID BLOCK CAN NEVER CUT THE MAP if the walkable tiles of the ring
      round it are ONE run: whatever path crossed the footprint can go round it
      along the run. Most of the ring open, and one run of it. */
@@ -942,6 +942,7 @@ const Relics = {
     return gr;
   },
   BUDGET_MS: 4,
+  OPEN_WAIT_MS: 7000,
   _jobs: {},
   _spent: 0,
   _dl: Infinity,
@@ -1300,6 +1301,9 @@ const Relics = {
       if (!v) {
         // still in the fog: its ground is painted now, a slice a frame, so it is
         // ready long before anyone walks out to it
+        // (never in a world's first moments, when the ground itself is still
+        // arriving and every frame is spoken for: it lies in the dark yet)
+        if (window.R && performance.now() - (R.openedAt || -1e9) < this.OPEN_WAIT_MS) continue;
         const w = this._view(r, true);
         if (w) this.ground(r, w);
         continue;

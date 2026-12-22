@@ -1153,6 +1153,7 @@ const Bld = {
       [T.MOAT]: 'A moat is dug here',
       [T.CLIFF]: 'Too steep to build on: a cliff', [T.RAMP]: 'Too steep to build on: a slope between two levels',
     };
+    if (typeof Landforms !== 'undefined' && Landforms.WORDS[t]) return Landforms.WORDS[t].build;
     return N[t] || 'Blocked tile';
   },
 
@@ -1329,7 +1330,9 @@ const Bld = {
       this._revealCampToFoe(b);
       if (owner === 'P' && S.ai) S.ai.wonderAlarm = { x: b.x, y: b.y, day: S.day, id: b.id };
       if (owner === 'A') G.log('The rival is raising a monument of their own!', true);
-      else G.foeNote(`Word of your great work is carried over the hills — the rival is coming.`);
+      // …said only while it is true: under the Calm truce the chief may not
+      // march (AI.wonderWatch), so the warning waits for a war
+      else if (!S.peace) G.foeNote(`Word of your great work is carried over the hills — the rival is coming.`);
       // a WONDER'S FOUNDATION played before the ground was broken waits for
       // this moment (js/deckfx-growth.js): the site starts with its stones laid
       if (owner === 'P' && window.Deck && Deck.onWonderLaid) Deck.onWonderLaid(b);
