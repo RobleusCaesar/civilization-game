@@ -131,7 +131,12 @@ const MineralArt = (() => {
     const c = q.finish(), g = c.getContext('2d');
     g.globalCompositeOperation = 'destination-over';
     const shade=(x,y,width,height,s) => { g.fillStyle=s;g.fillRect(x,y,width,height); };
-    for(const [x,y,dx,dy] of forms){
+    // A single translucent contact across the whole loose cluster.
+    // Overlapping stone shadows would leave a dark opaque seam.
+    if (small) {
+      shade(4,h-4,w-8,2,ART.STYLE.SHADOW);
+      shade(8,h-2,w-16,1,ART.STYLE.SHADOW);
+    } else for(const [x,y,dx,dy] of forms){
       const cx=(index&1 ? w-x-dx : x)+(dx>>1)+1;
       ART.dropShadow(shade,cx,y+dy-1,Math.round(dx*.72));
       shade(cx-(dx>>2),y+dy,dx>>1,1,ART.STYLE.SHADOW);
