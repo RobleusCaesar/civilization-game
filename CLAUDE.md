@@ -417,6 +417,8 @@ node tests/build-cancel.mjs    # works can be called off until they finish — e
 node tests/board-post.mjs      # every victory goes on the world board — the name box is on the scene, leaving still posts, the cloud gets a second chance, file:// never touches the cloud; a card-assisted win asks a board not asked yet and goes up marked
 node tests/worked-ground.mjs   # a station stands only on ground its own resource was taken out of
 node tests/spent-ground.mjs    # picked-bare soil is the round scars of its bushes, never a square, and the repaint is the rebake; a tap on spent ground (or a killing ground while its remains lie) says what it is and offers its station on that tile, a unit in hand still takes an order; nothing is planted on it (no stake or flag); the hover says the same
+node tests/crisp-landscape.mjs # the ore, gold, berries, apple trees and the Wonder's stages are drawn at two real pixels a world pixel (never a doubled 1x grid), the wood at its own; the close-up plate paints the remembered resource, goes with a harvested one and stays under its 8 MiB
+node tests/forage-patches.mjs  # wild food stands in patches of 2-6 tiles, never over 8, on 133 worlds: a world's food and the food within 14 tiles of each hall to the unit, no fewer patches near a hall, a reachable minimum
 node tests/footprint.mjs       # the primary works stand on 2×2; old saves keep the ground they were raised on
 node tests/art-pipeline.mjs    # PNG art lands by FILENAME alone; one anchoring rule; ?dev=1 preview = the shipping path
 node tests/placement.mjs       # ONE placement truth (canPlace codes); ghost+confirm flow (a tap on the parked ghost builds, a drag moves it); the seal clamp; AI parity
@@ -7902,6 +7904,39 @@ the bake, the ground, by the clock) before making anything faster**: halving the
 moved the wait by nothing.
 
 **A WIDE WINDOW OPENS WITH MORE HANDS** (build 280, `TerrainX.OPEN_HANDS` / `_hands` / `_letGo`; tests/terrain-v4.mjs §12 — found on the gate's own desktop recording of a new device: the journey opened on flat green and blue squares for some eight seconds, on the live build as on this one). A desktop's opening view is about twenty ground chunks where a phone's is six to twelve, a chunk costs a core most of a second, and one or two workers had painted six when `GROUND_MAX_MS` gave up waiting. While a world OPENS, a window 900 px wide or more with a mouse has up to four workers, a core left for the game; the moment its view is all real ground the extra ones are let go, each only between chunks, and the world is played with the one or two it always had. Measured on a 4-core sandbox: stand-in ground drawn for 6.8-8.4 s → 4.3-4.5, 1,700-2,400 draws of it → 285. **AND THE VILLAGE IS PAINTED FIRST** (`_viewsChunks`): the journey's glide asks for the ground round the view it comes to REST on before the view it starts from, so whatever is still flat when a slow machine opens is the edge of the shot, never the hall. A phone keeps its own number of workers (memory, and its main thread is busy installing). **The smoothness gate plays a phone's window, so nothing there sees a desktop's opening**: look at a wide window by hand when the opening changes.
+
+**CRISP UP CLOSE, AND FOOD IN SMALL PATCHES** (build 286 — PR #3, `design/crisp-landscape`,
+reviewed and brought over as code alone, its 25 MB of review pictures left on
+the branch; `js/near-land.js` `NearLand`, `js/mineral-art.js`,
+`js/fruit-art.js`, `MapGen.scatterForage`; tests/crisp-landscape.mjs,
+tests/forage-patches.mjs — operator: "some things look really highly designed …
+ore and gold deposits, even the berry bushes … look really low resolution …
+get rid of large berry and orchards as a way to use up space … ensure it
+doesn't slow the game down"). **TWO PIXELS A WORLD PIXEL, ONLY WHERE THEY
+SHOW**: the ore, loose stones, gold, brambles and apple trees are drawn at
+twice the old detail (`_native`), and the map's own canvas keeps its 32 px a
+tile with each picture brought down into it: doubled, that canvas is ~69 MB on
+the largest board and iOS takes it back. Past a zoom of `NearLand.zoom` (2) the
+visible resources are laid again, sharp, from plates of 4x4 tiles (`max` 32,
+256 KB each, recycled), painted between frames, nearest the middle first, the
+trees in front of a stone cut out of its plate; a view nobody has zoomed into
+costs nothing, a plate the browser purged shows the map's own picture under it,
+and `R.drawTile` drops the plates round an edit. Measured panning at 2.4x and
+3.2x on a 4x-throttled phone: no slower than build 284, a still view sharp in
+about a second. The woods, mountains and crags stay at one pixel (their fire,
+felling and occlusion art would have to move with them). **WILD FOOD STANDS IN
+PATCHES OF 2-6** (never over 8): the last pass on a new world, after every
+other, hashed off the seed and drawing no RNG, breaks the old fields up along
+their edges; a world's food, and the food within 14 tiles of each hall, is kept
+to the unit. Old saves keep their fields, the journey its maps, `LEGACY`
+fixtures theirs. **THE BUSHES NEAREST A HALL HOLD AN ORDINARY BUSH'S STOCK**
+(the review's one change): a farm stands only on a bush picked bare, and the
+same food on fewer tiles shared evenly put the first farm off by up to half
+again on a big board, the rival's by a third on every size; the four nearest
+each hall on foot keep an ordinary roll and the farther ones carry the surplus
+(the cheapest first farm: 111 food on build 284, 119-165 shared evenly, 108-112
+now). **KNOWN AND LEFT**: the ten landform studies in the PR (docs/landscape on
+its branch) are pictures only and wait for the operator's choice.
 
 **FOUR BUILDINGS KEEP THEIR BUILD 277 PICTURES** (build 279 — operator: "I like the previous
 designs for the town center, barracks and archery range and horse stable. Can you roll back…
