@@ -25,6 +25,14 @@
      TIME          queued with (the entry's T); an entry without one (an older
                    save) takes the yard's own time for its kind.
      EVERY YARD    The hall, the barracks, the range — one loop draws them all.
+     THE HEADER    On a phone (360 to 430 wide) a yard's name keeps to one line
+                   beside its tools, its queue under the name, and what the yard
+                   does runs the panel's width below, at most two lines, no fact
+                   broken in two and no line opening on a dot; a queued unit
+                   moves nothing (build 290 — the operator, on a level-3 hall
+                   and a range at its upgrade, seven narrow lines each: "Please
+                   clean up ui for town center level 3 on mobile", "Same with
+                   archery range level 3").
 
      node tests/train-progress.mjs      # exits non-zero on any regression */
 import { dirname, join } from 'node:path';
@@ -133,6 +141,55 @@ const out = await p.evaluate(async () => {
   Bld.popCap = cap0;
   return { res, fails };
 });
+/* ---- THE HEADER, ON EVERY PHONE, FOR EVERY YARD ---- */
+{
+  const bad = [], seen = [];
+  for (const w of [360, 375, 390, 402, 430]) {
+    await p.setViewportSize({ width: w, height: 844 });
+    await p.waitForTimeout(120);
+    const r = await p.evaluate(() => {
+      const tc = Bld.tcOf('P'), road = Bld.roadLine, bad = [], heads = [];
+      tc.level = 3; tc.queue = []; tc.upgrading = 0; Bld.roadLine = () => 'Road: trains 10% faster';
+      // the lines a thing's words stand on, by the middles of its text's boxes
+      const rows = (e) => { const g = document.createRange(), ys = []; g.selectNodeContents(e);
+        for (const c of g.getClientRects()) { if (c.width < 1) continue; const y = c.top + c.height / 2; if (!ys.some(o => Math.abs(o - y) < 6)) ys.push(y); } return ys.length; };
+      for (const key of ['tc', 'barracks', 'range', 'stable', 'siege', 'sapper', 'dock']) {
+        const b = key === 'tc' ? tc : Object.assign(JSON.parse(JSON.stringify(tc)), { id: 990000 + heads.length, key, sz: Bld.size(key), hp: 400, maxhp: 400 });
+        if (b !== tc) S.buildings.push(b);
+        b.rally = { x: tc.x - 2, y: tc.y };
+        const read = (what) => {
+          UI.select('bld', b.id); UI.renderPanel();
+          const q = s => document.querySelector('#panel ' + s), head = q('.phead'), sub = q('.phead .psub'), pr = q('.pactions').getBoundingClientRect();
+          const pf = [...sub.querySelectorAll('.pf')], hb = head.getBoundingClientRect(), said = [];
+          if (rows(q('.ptitle')) !== 1) said.push('the name breaks');
+          if (rows(sub) > 2) said.push(rows(sub) + ' lines of facts');
+          if (pf.length < 2 || pf.some(f => rows(f) !== 1)) said.push('a fact broken in two');
+          // a fact that opens a line has its dot in the strip the line is clipped by
+          let y = -1e9; for (const f of pf) { const c = f.getBoundingClientRect(), i = f.querySelector('i');
+            if (c.top > y + 6 && i && i.getBoundingClientRect().right > hb.left + 0.6) said.push('a line opens on a dot'); y = c.top; }
+          const bt = [...head.querySelectorAll('button')].map(e => e.getBoundingClientRect()), t = q('.ptitle').getBoundingClientRect();
+          if (bt.some(c => c.width < 43.5 || c.right > pr.right + 1 || c.left < t.left + 60) || bt.some((c, i) => i && c.left < bt[i - 1].right + 4)) said.push('the tools crowd');
+          const pa = document.getElementById('panel'); if (pa.scrollWidth > pa.clientWidth) said.push('it spills');
+          if (said.length) bad.push(`${key} ${what}: ${said.join(', ')}`);
+          return pr.top - hb.top;
+        };
+        const at = read('idle');
+        const long = Object.keys(CFG.BUILDINGS[key].train).sort((m, n) => CFG.UNITS[n].name.length - CFG.UNITS[m].name.length)[0];
+        b.queue = [{ unit: long, t: 3, T: 6 }];
+        const at2 = read('training'); b.queue = [];
+        if (Math.abs(at2 - at) > 0.6) bad.push(`${key}: training moves the buttons ${(at2 - at).toFixed(1)}px`);
+        if (b !== tc) { b.level = 2; b.upgrading = 3; read('upgrading'); S.buildings.splice(S.buildings.indexOf(b), 1); }
+        heads.push(Math.round(at));
+      }
+      Bld.roadLine = road; UI.deselect();
+      return { bad, heads };
+    });
+    bad.push(...r.bad.map(s => w + ' ' + s)); seen.push(w + ': ' + r.heads.join('/'));
+  }
+  const ok = !bad.length;
+  out.res.aYardsHeaderReadsWholeOnEveryPhone = (ok ? 'PASS' : 'FAIL') + ' — ' + (ok ? 'px from its head to its buttons, ' + seen.join(' · ') : bad.slice(0, 8).join('; '));
+  if (!ok) out.fails.push('aYardsHeaderReadsWholeOnEveryPhone');
+}
 for (const [k, v] of Object.entries(out.res)) console.log(`  ${k}: ${v}`);
 if (errs.length) { console.log('page errors:', errs.slice(0, 5)); out.fails.push('pageErrors'); }
 await b.close();

@@ -4250,7 +4250,7 @@ const UI = {
       const idle = S.units.filter(u => u.owner === 'P' && Units.isVillager(u) && !Units.isLevied(u) && !u.task && !u.tUnit).length;
       if (idle) tools += `<button class="pchip" data-act="callidle" aria-label="Call idle villagers" title="Call idle villagers">📣 <span class="idleWords">Call </span><span id="idleN">${idle}</span><span class="idleWords"> idle</span></button>`;
     }
-    tools += `<button class="pchip${b.rally ? ' on' : ''}" data-act="rally"><span class="flag" aria-hidden="true">🚩 </span>${b.rally ? 'Move rally' : 'Set rally'}</button></div>`;
+    tools += `<button class="pchip${b.rally ? ' on' : ''}" data-act="rally" aria-label="${b.rally ? 'Move rally' : 'Set rally'}"><span class="flag" aria-hidden="true">🚩 </span><span class="rallyWords">${b.rally ? 'Move rally' : 'Set rally'}</span></button></div>`;
     return tools;
   },
   /* THE TRAIN BUTTON SHOWS ITS WORK (operator, build 201: "when you click to
@@ -4357,7 +4357,11 @@ const UI = {
         lvN.textContent = `${lv} hand${lv === 1 ? ' takes' : 's take'} up arms — they eat like soldiers`;
       }
       const upw = panel.querySelector('[data-act="upwalls"]');
-      if (upw) upw.classList.toggle('cant', !Bld.canUpgradeWalls().ok);
+      if (upw) {
+        const can = Bld.canUpgradeWalls(), sm = upw.querySelector('small'), h = this.iconHtml(this.upgradePrice(can, Bld.wallUpgradeCost()));
+        upw.classList.toggle('cant', !can.ok);
+        if (sm && sm._h !== h && sm.innerHTML !== h) { sm._h = h; sm.innerHTML = h; }   // the red follows the stores
+      }
       // tick a Trading Post caravan's return countdown in place
       const carLeft = document.getElementById('carLeft');
       if (carLeft && b.caravan) {
@@ -4379,20 +4383,24 @@ const UI = {
       const b = Bld.get(this.sel.id);
       if (!b) return '';
       const lv = Bld.lv(b);
-      let sub = `HP ${Math.ceil(b.hp)}/${b.maxhp}`;
+      /* ONE FACT, ONE PIECE (build 290 — the operator, on a level-3 hall's panel: "clean up ui
+         for town center level 3 on mobile"): each is a .pf of its own, so on a phone, where a
+         yard's line runs the width of the panel (index.html, .phead.yard), it breaks between
+         facts and never inside one, and no line opens or ends on a dot. */
+      const fact = [`HP ${Math.ceil(b.hp)}/${b.maxhp}`];
       // days at the pace the works really go (a running card's quicker hands — Units.buildRate)
       if (b.construction > 0)
-        sub += ` — ${this.daysLeft(b.construction / Units.buildRate(b))}d of work left${this.waitWord(b)}${this.shareWord(b)}`;
+        fact.push(`${this.daysLeft(b.construction / Units.buildRate(b))}d of work left${this.waitWord(b)}${this.shareWord(b)}`);
       else if (b.upgrading > 0)
-        sub += ` — upgrading ${this.daysLeft(b.upgrading / Units.buildRate(b))}d left${this.waitWord(b)}`;
-      else if (b.hp < b.maxhp && Bld.hasWorker(b)) sub += ' — under repair';
-      else if (b.hp < b.maxhp && Bld.queued(b)) sub += ' — repair queued for a builder';
+        fact.push(`upgrading ${this.daysLeft(b.upgrading / Units.buildRate(b))}d left${this.waitWord(b)}`);
+      else if (b.hp < b.maxhp && Bld.hasWorker(b)) fact.push('under repair');
+      else if (b.hp < b.maxhp && Bld.queued(b)) fact.push('repair queued for a builder');
       if (b.owner === 'P' && !b.construction && Bld.def(b.key).needsWorker) {
         const w = Bld.workersActive(b), max = Bld.maxWorkers(b);
-        sub += w ? ` — 🧑‍🌾 ${w}/${max} working` : ' — ⚠️ NO WORKER, no production';
+        fact.push(w ? `🧑‍🌾 ${w}/${max} working` : '⚠️ NO WORKER, no production');
       }
       if (b.key === 'tc' && b.owner === 'P' && S.garrison.length)
-        sub += ` — 🛖 ${S.garrison.length} sheltered`;
+        fact.push(`🛖 ${S.garrison.length} sheltered`);
       else if (lv.out) {
         const crew = Bld.def(b.key).needsWorker ? Math.min(Bld.workersActive(b), Bld.maxWorkers(b)) : 1;
         const shown = Bld.def(b.key).needsWorker ? (crew || 1) : 1;   // preview per-worker rate when idle
@@ -4404,10 +4412,10 @@ const UI = {
         const cm = window.Deck && Deck.mult ? Deck.mult('produce', b.owner, b) : 1;
         // …and a road's tenth beside a station (Bld.roadBoost), never on top of the bond's
         const rm = Bld.roadMult(b, 'yield');
-        sub += ' — ' + Object.entries(lv.out).map(([k, v]) => `+${Math.round(v * shown * Bld.nearBonus(b) * hs * cm * rm * 10) / 10} ${k}/day`).join(', ');
-        if (!crew) sub += Bld.maxWorkers(b) > 1 ? ' (per worker)' : ' (once worked)';   // never a rate beside "no production" unexplained (build 254)
+        fact.push(Object.entries(lv.out).map(([k, v]) => `+${Math.round(v * shown * Bld.nearBonus(b) * hs * cm * rm * 10) / 10} ${k}/day`).join(', ') +
+          (crew ? '' : Bld.maxWorkers(b) > 1 ? ' (per worker)' : ' (once worked)'));   // never a rate beside "no production" unexplained (build 254)
       }
-      if (lv.pop) sub += ` — +${lv.pop} pop`;
+      if (lv.pop) fact.push(`+${lv.pop} pop`);
       /* THE HOMESTEAD, IN GOLD (tests/homestead.mjs). Both halves say what the
          bond is worth, in the colour the game reserves for something special,
          and both lines are DERIVED — raze either building and the text is gone
@@ -4419,7 +4427,7 @@ const UI = {
         const gain = b.key === 'farm'
           ? `+${Math.round((Bld.homesteadMult(b) - 1) * 100)}% food`
           : `+${Bld.homesteadPop(b)} villager${Bld.homesteadPop(b) > 1 ? 's' : ''}`;
-        sub += ` — <b style="color:var(--gold)">🌾 Homestead ${gain}</b>`;
+        fact.push(`<b style="color:var(--gold)">🌾 Homestead ${gain}</b>`);
       }
       /* THE ROAD, IN GOLD (tests/roads.mjs §10 — operator, build 153: "in the
          instructions for the building we should have some gold text
@@ -4427,17 +4435,17 @@ const UI = {
          rule: derived on every write, so a road built over or dug away takes
          the line with it. The ✦ is the twinkle the road made when it arrived. */
       const road = Bld.roadLine(b);
-      if (road) sub += ` — <b style="color:var(--gold)">✦ ${road}</b>`;
-      if (lv.bonus) sub += ` — ${lv.bonus}`;
+      if (road) fact.push(`<b style="color:var(--gold)">✦ ${road}</b>`);
+      if (lv.bonus) fact.push(`${lv.bonus}`);
       // the tower's lookout: who stands on the platform, or how to put them there
       if (b.key === 'tower' && b.owner === 'P' && window.Lookout && Lookout.towerLine) {
         const tl = Lookout.towerLine(b);
-        if (tl) sub += ' — ' + tl;
+        if (tl) fact.push(tl);
       }
       // a tower (or a war camp) on a plateau: how far it sees, and that it shoots down
       if ((b.key === 'tower' || b.key === 'warcamp') && Bld.done(b) && typeof Tiers !== 'undefined' && Tiers.onHigh && Tiers.onHigh(b.x, b.y))
-        sub += ` — <b class="hiAtk" style="color:var(--gold)">▲ High ground: sees ${b.key === 'tower' ? Tiers.HIGH_TOWER + ' tiles' : Tiers.HIGH_SIGHT + ' tile'} farther, +${this.highPct()}% damage to anyone below</b>`;
-      return sub;
+        fact.push(`<b class="hiAtk" style="color:var(--gold)">▲ High ground: sees ${b.key === 'tower' ? Tiers.HIGH_TOWER + ' tiles' : Tiers.HIGH_SIGHT + ' tile'} farther, +${this.highPct()}% damage to anyone below</b>`);
+      return fact.map((t, i) => `<span class="pf">${i ? '<i> · </i>' : ''}${t}</span>`).join('');
     }
     if (this.sel.type === 'group') return this.groupClass(this.sel.ids) === 'mil'
       ? this.groupComposition(this.sel.ids) : this.partyLine(this.sel.ids);   // a party says what it is doing
@@ -4679,7 +4687,7 @@ const UI = {
             });
           } else if ((S.wallLevel || 1) < 3 && Bld.forts().length) {
             const upw = Bld.canUpgradeWalls();
-            html += `<button class="abtn ${upw.ok ? '' : 'cant'}" data-act="upwalls">🧱 Upgrade all walls to Lv ${(S.wallLevel || 1) + 1}<small>${Bld.costStr(Bld.wallUpgradeCost())} — every wall & gate</small></button>`;
+            html += `<button class="abtn ${upw.ok ? '' : 'cant'}" data-act="upwalls">🧱 Walls & gates to Lv&nbsp;${(S.wallLevel || 1) + 1}<small>${this.upgradePrice(upw, Bld.wallUpgradeCost())}</small></button>`;
           }
         }
         if (b.key === 'wall' && !b.construction && !b.upgrading) {
@@ -4883,7 +4891,11 @@ const UI = {
           return;
         }
         else if (btn.dataset.act === 'upwalls') {
-          if (!Bld.upgradeWalls()) this.toast(Bld.canUpgradeWalls().why, true);
+          if (!Bld.upgradeWalls()) {   // named and pointed at, as a building's own upgrade is
+            const cu = Bld.canUpgradeWalls();
+            this.toast(cu.short ? 'Not enough resources: still needs ' + cu.short : cu.why, true);
+            if (cu.short && typeof Feel !== 'undefined' && Feel.short) Feel.short(cu.cost, null);
+          }
         }
         else if (btn.dataset.act === 'cancelwalls') {
           if (!(b2.wallUp > 0)) { this.confirmCancel = 0; this.renderPanel(); return; }

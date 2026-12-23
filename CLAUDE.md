@@ -436,7 +436,7 @@ node tests/rival-geo.mjs      # the chief reads its map: never razes its hall, t
 node tests/ai-coverage.mjs    # the rival keeps up: every building and unit in AI.KNOWS, training lines off the config, personas and cards ask only for what exists, every mode carries the dials, the sea is the pathfinder's sea, every landform read and thought on
 node tests/rival-scorecard.mjs # a whole game on every landform through tools/ai-harness.mjs, against universal gates
 node tests/rival-strength.mjs # the rewritten war brain: the anchor, the inner market, the engine road, the sea patrol — and 3 fortified towns razed end to end
-node tests/train-progress.mjs # the train button shows its work: a gold rim and its kind's count while queued, a bar filling on the one being trained, the queue line gold and naming him ("Training Villager… 1/3"), "Training paused" for the masons, nothing moves
+node tests/train-progress.mjs # the train button shows its work: a gold rim and its kind's count while queued, a bar filling on the one being trained, the queue line gold and naming him ("Training Villager… 1/3"), "Training paused" for the masons, nothing moves; on a phone every yard's name on one line and what it does under it at the panel's width, no fact broken in two
 node tests/train-spawn.mjs   # a trained unit stands on REALLY open ground, or waits in reserve until there is some; a player's Barracks/Range site finishing sends its first Defender/archer (a gift, not training)
 node tests/homestead.mjs     # a house broadside-on to a farm bonds the two: +10% food, +1 villager, gold sparks — and it all goes away with either half
 node tests/origin-cards.mjs  # the 26-card draft: ten strategy-openers plant real buildings; every boon reads through a named hook; 64-grid motifs
@@ -1068,6 +1068,24 @@ works and a span's reinforcing can now be called off like any upgrade:
 everything paid comes back (`tc.wallUpPaid`, or the tier's list price for an
 older save; the span's level price), the level stays, the sapper drops the
 job by itself.
+
+**A YARD'S HEADER ON A PHONE** (index.html `#panel .phead.yard`, `UI.panelSub`'s
+`.pf`, `UI.yardTools`; tests/train-progress.mjs `aYardsHeaderReadsWholeOnEveryPhone`
+— operator, build 290, with phone shots of a level-3 hall and a range at its
+upgrade: "Please clean up ui for town center level 3 on mobile", "Same with
+archery range level 3"): the HP, the income, the road, the bonus and the queue
+all stood in one 134px column beside the tools, seven lines tall. Up to 679px
+the name (one line) and the queue stand beside the tools, and WHAT THE YARD DOES
+runs the panel's width under them. `panelSub` writes each fact of a building as
+its own `<span class="pf">` (joined by " · ", never " — "), so a line breaks
+between facts and never inside one; each dot has a 14px box at its fact's head
+and the line is clipped by one box at its left, so no line opens on a dot. The
+name and TWO queue lines fit the tools' own 44px, so a long "Training Bronze
+Champion… 1/4" moves no button. The rally gives up its flag under 420px, and
+under 390 its words for the flag (they stay its `aria-label`). The wall works'
+button is "Walls & gates to Lv N" with its price alone (`UI.upgradePrice`: what
+is short in red, named and flashed on a tap like any upgrade —
+`Bld.canUpgradeWalls` carries `short`).
 
 **TWO TO A ROW, NEVER A LONG BUTTON** (index.html `#panel .pactions`,
 tests/build-cancel.mjs §8 — operator, 2026-11-04, on a Barracks Lv 2 panel:

@@ -2792,7 +2792,7 @@ const Bld = {
     if (!tc || tc.level < S.wallLevel + 1)
       return { ok: false, why: `Needs Town Center Lv ${S.wallLevel + 1}` };
     const cost = this.wallUpgradeCost();
-    if (!this.canAfford(cost)) return { ok: false, why: 'Not enough resources' };
+    if (!this.canAfford(cost)) return { ok: false, why: 'Not enough resources', cost, short: this.shortfall(cost) };
     return { ok: true, cost };
   },
   // village-wide reinforcement isn't instant — the masons work for days while
