@@ -488,6 +488,7 @@ node tests/ruins.mjs         # a razed building leaves its own remains on the ru
 node tests/hall-fire.mjs     # the Town Center burns in its own art: catch, blaze and gutted by the burn phase, at its own level, landing on the finished picture; asked the first time a hall is hurt, never at boot or by the demo; one picture for every caller, no flame sprite over it; the smoke and sparks draw no RNG and nothing in the black; it falls in its own place and the ground waits for it; a fall the player sees holds the end screen a beat (a hidden page, a new world, an unseen fall, no fall art: at once), in the defeat's words or the victory's
 node tests/resource-front.mjs  # a gatherer working a resource from the NORTH is drawn behind it: his feet a set depth below the art's top in his columns (measured off the V4 cache, specks ignored, the step held), the art laid back over him from the knees down and never above; from the side or the south nothing changes, at every frame of the swing (a man's and a woman's, each drawn in turn); the floor he stands on (picked-bare soil) is never laid over him, nor read as the art's top; the classic renderer stands down; a picture only; the tall wood is its own (a woodcutter keeps his lean and the trees in front of him are laid over his own pixels, never the ground under them)
 node tests/dock-shore.mjs      # a dock stands on its shore: the fuller flank is the shore, a half-land flank slides the jetty onto the land, the picture seated so its sill or footing stands on the bank at every level and facing, a site the same; a picture only
+node tests/gpu-canvas.mjs    # the frame as a graphics chip draws it (js/pictures.js): small pictures in ordinary memory, no pixel read off the chip in play, no surface changed after the frame drew from it, a manned tower cut once and kept, a unit's frame cut when it is first shown; nothing stroked on the screen and no great shape laid whole, in a town, a wood, a fight, with a tower or soldiers in hand, setting a building down, and through six cards; a line laid as a fill is the browser's own line; the picture steps coarser only on a device that stays slow, and only if it helps
 node tests/building-fire.mjs # every other building burns in its own art (R.FIRE_ART: 13 kinds, 37 levels): catch, blaze and gutted by the burn phase, every strip on disk at its size, each loop starting on its still, no paper-white flash; nothing asked at boot, by the demo or by a whole town, a hurt building asks for its own strips once; a site, an upgrade or a redrawn picture keeps the old look; it lands on the finished picture at every kind and level; one picture for every caller, no flame sprite over it, the rival's too; smoke and embers draw no RNG, write nothing and stay under their caps, nothing in the black, and a burning house puffs no hearth smoke; a house falls in its own place onto its own pinned ruin, the footing and the remains waiting for it
 node tests/battle-fx.mjs     # the fight as a picture: off draws nothing; no S write, no RNG, nothing in the black or the fog; capped; the impact frame on the blow; strikes rotate, never twice running, a wind-up never past its blow; the dead lie where they were drawn, then go (ash for the burned, nothing in the fog, arrows only from a bow); a miss stands in the ground; a stone digs a crater, a bolt none, a house flinches; nothing on a building's own art; its own random stream, never the page's; strips lazy, the dye's two blues, the table the disk, deaths lie down
 node tests/ground-ring.mjs    # the gold ring on the ground: laid before the body (its far arc behind him, its near arc whole), at the device's pixels, gold not olive, the snap and the flurry on taking (fewer each in a crowd), a foe's rust, a building's round its foot, a still frame and no RNG, nothing in the black, still under reduced motion, a crowd calm and a blit a man; the journey's ring on the ground (#proRing unseen over it), breathing with motes, fading from target to target, behind the crowns; the gold that says "this one" (js/goldfx.js): the guide's halo hugging a work's own outline and over its roof (never a box), gold at every point of its breath, a sheen across its own picture now and then, gold leaf rising into the sky, a man wound round with light (in front of him and behind); taken in hand a work bursts gold at its foot and springs (never a wall or a gate, never a crowd); a work finished or raised and a man trained or ranked pop in gold — every hook asks, the player's alone, a pop nobody saw let go; a still frame and no RNG; one new silhouette a frame; still under reduced motion
@@ -6112,8 +6113,8 @@ gatherer at work on the tile south of his own (the north side, `workLean`'s
 gather branch first) is drawn with his feet `DEPTH` (0.3) of a tile below the
 TOP of that tile's art in his columns, read off the cache's alpha (`resTopAt`:
 the first row where the art spans 5 of his 11 columns two rows running, so a
-scree pebble lifts nobody; a profile per tile kept 1.5 s, since a mined pile
-wears down), the step held to [-0.15, +0.45] of a tile; a tile with no art in
+scree pebble lifts nobody; a profile per tile kept until that ground is
+repainted, `R.tcWhen`), the step held to [-0.15, +0.45] of a tile; a tile with no art in
 his columns keeps the old lean. **THE ART GOES BACK OVER HIS LEGS**: after
 each unit, the cache is laid back over him from his knees (`KNEE` 0.34 of a
 tile above his feet) down, inside the forest, ore and fertile tiles in a row
@@ -8004,6 +8005,43 @@ runners reads frames while opening 0%, while playing -3%, the town's frame -6%,
 keep to playing +7%. Against build 207 the same code read +12% and +21% while
 opening on two runs, +11% and +15% while playing: the lines are 20 and 15, so
 the next thing that costs a frame has no room left there.
+
+**THE FRAME AS A GRAPHICS CHIP DRAWS IT** (build 288, `js/pictures.js` `Pictures`,
+`js/speed.js`, `R.keepPace`, `R._light` / `_layLights` / `_lightSheet`; tests/gpu-canvas.mjs —
+operator, on build 287's test page: "the games I played are so so so slow. You'll need to do a
+massive round of review"). **THE BLIND SPOT**: every speed check here (the smoothness gate,
+land.mjs, every profile) draws on a SOFTWARE canvas, where a canvas is ordinary memory. On a phone
+or a laptop it is a surface of the graphics chip, and what is free in software is dearest there. The
+gate read 287 as smooth. MEASURE ON AN ACCELERATED CANVAS (Playwright `channel: 'chromium'`,
+`--ignore-gpu-blocklist --enable-gpu-rasterization --enable-accelerated-2d-canvas
+--enable-unsafe-swiftshader --use-angle=vulkan --enable-features=Vulkan --use-vulkan=swiftshader`):
+its milliseconds are a processor playing the chip, so compare two builds, never quote them; the
+COUNTS (reads, strokes, great shapes, switches) are true of any chip, and the contract holds those.
+**A PICTURE LIVES IN ORDINARY MEMORY**: a small canvas painted once and drawn from ever after gets
+`willReadFrequently` by itself (the shim on `getContext`: asked with no options, already sized, 66,000
+pixels or fewer); a WORKING surface says `Pictures.GPU`, and so must the tile of a `createPattern`
+used on the chip. **NO PIXEL IS READ OFF THE CHIP IN PLAY** (each read stops the page until it has
+finished): the fog's blur keeps its own ImageData, `resTopAt` / `floorAt` keep an answer until that
+ground is repainted, the purge watch looks every 12 s. **NOTHING IS CUT TWICE**: a manned tower's
+archers (`Lookout._cuts`), the ground laid back over a ring (`R.relayCache`), Stone Skin's stone
+(`_skinOf`); a unit's frame is cut from its strip the first time it is SHOWN (`Assets._cutFrame`;
+9,742 frames held at day 80, now ~500). **ONE STROKE TURNS THE WHOLE FRAME DEAR**: any `stroke()`,
+and any intricate fill or clip whose box is past 128 x 128 device pixels, has the chip draw the whole
+screen with every pixel sampled four times. So the screen's context lays a stroke as its outline
+filled (`Pictures.ink`: caps, joins, dashes, curves) and a great fill in pieces, by itself; a CLIP it
+cannot help, so keep one small or a plain rectangle (`R._layThrough` cuts a man's in bands). `R.g` is
+the inked one: a new full-screen context wants `Pictures.ink` too. **LIGHTS ARE LAID TOGETHER**: a
+'color' over anything has the chip copy the picture beneath, so `R.fxGlow` / `fxRing` / `fxRays` /
+`fxSpark` / `fxDot` wait (`g.later`) until something else is drawn, then every hue, every lift, every
+heart; a crowd goes through a clear sheet (the same picture). Never write a light as three blends of
+its own in a loop. **THE SHORE FOAM** is painted on its own surface twelve times a second. **THE
+PICTURE KEEPS THE DEVICE'S PACE** (`R.keepPace`): a device whose middle frame stays past 42 ms has the
+world drawn a step coarser and keeps the step only if it bought an eighth; never in an automated
+browser. **`?speed=1`** shows a device's own figures on the screen: ask for a screenshot of it before
+guessing. Measured, 287 to 288 (a day-80 town, a phone's canvas, ms a frame): town 84 → 18, walking
+86 → 27, panning 70 → 22, an army in the woods 61 → 31, a battle 119 → 42, the whole valley 105 → 35;
+a new player's first game opens in 9 s where it took 25. Running cards had cost 60-900 ms a frame for
+their whole duration (Harvest Festival, Bountiful Land, Stone Skin, Golden Age); now a small fraction of that.
 
 **KNOWN AND LEFT**: studies 2 and 6 to 10 (docs/landscape on the PR's branch)
 are not built: the operator cannot judge them out of their own landscape, so
@@ -10968,9 +11006,10 @@ not same-origin (every `file://` page, and any future CDN), and `getImageData`
 then THROWS rather than answering. Reported as a boolean that read would come
 back "not lost" forever and the whole recovery would be dead code exactly
 where nobody could see it — the swallowed-guard trap this file keeps
-relearning. So the two callers decide for themselves: the once-a-second
-heartbeat (`watchCache`, from the frame loop) acts only on a DEFINITE loss,
-because an 'unknown' every second would rebake the world every second on a
+relearning. So the two callers decide for themselves: the heartbeat
+(`watchCache`, from the frame loop, every `CACHE_WATCH_MS` — 12 s since build
+288, each look being a read off the chip) acts only on a DEFINITE loss,
+because an 'unknown' every time would rebake the world every time on a
 tainted page; **coming back to the tab** (`cacheReturned`, on
 `visibilitychange` and `pageshow`) treats 'unknown' as lost, because a
 needless rebake costs one beat the player spends re-orienting anyway and

@@ -22,8 +22,10 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
-    build: 287, date: '2026-12-22', title: 'Marshes, bogs, bare rock and sinkholes',
+    build: 288, date: '2026-12-23', title: 'Much faster, and wild new ground',
     items: [
+      'The game runs far more smoothly on phones and laptops, most of all in grown towns, in battles, with archers on towers and while a card is running. Worlds open sooner too.',
+      'If your device still struggles, the map is drawn a little softer to keep the game moving.',
       'New worlds hold wild ground that gives nothing and takes up room: reed marshes, peat bogs, limestone pavements and sinkholes. Each region has only what belongs there.',
       'Nobody can cross a marsh, a bog or a sinkhole, so they shield a town or squeeze a road. Everyone can walk over a limestone pavement, but nothing can be built on it.',
       'There are several kinds of each, and no two are the same shape. Tap one to read what it is.',
