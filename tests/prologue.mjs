@@ -530,7 +530,11 @@ const READ = () => {
     const g = CFG.GATHER[S.map.terrain[(raw.y | 0) * CFG.W + (raw.x | 0)]];
     if (g && g.res !== named) wrong = `said ${named}, rang ${g.res}`;
   }
-  return { over: !!S.over, id: line ? (P._aside ? 'aside:' : '') + line.id : '', phase: (line && line.phase) || '', auto: !!(line && line.auto), wrong,
+  /* …and never a GREY button (build 289 — "not tell you to do something if you physically
+     can't"): a ring on a control that would only refuse, but for the lesson that is about one */
+  const gEl = r && raw && raw.sel ? document.querySelector(raw.sel) : null;
+  const grey = gEl && line.id !== 'greyed' && (gEl.classList.contains('cant') || gEl.disabled) ? raw.sel : null;
+  return { over: !!S.over, id: line ? (P._aside ? 'aside:' : '') + line.id : '', phase: (line && line.phase) || '', auto: !!(line && line.auto), wrong, grey,
     goal: E && E.goal.style.display !== 'none' ? E.goal.textContent : '', gliding: !!P._gliding,
     txt: E ? E.txt.textContent : '', open: !!(E && E.elder.style.display !== 'none' && E.root.style.display !== 'none'),
     // a DRAG's ring carries where it ends (game 1's road, build 199): the follower drags it, as a person does
@@ -569,7 +573,7 @@ const follow = async (p, maxT) => {
     if (!ran) { const w = Math.min(sec, 0.25); await p.waitForTimeout(w * 1000); off += w; }
   };
   const read = async () => { const r = await p.evaluate(READ); r.clk += off; return r; };
-  const seen = [], slow = [], blocked = [], wrong = [], said = new Set(), drags = [];
+  const seen = [], slow = [], blocked = [], wrong = [], grey = [], said = new Set(), drags = [];
   let clicks = 0, last = '', lastKey = null, keySince = 0, lastTap = null, pend = null, minFood = Infinity;
   const taps = [];   // when each tap landed (s of play), with the line it answered
   let st = await read();
@@ -580,6 +584,8 @@ const follow = async (p, maxT) => {
     if (st.food < minFood) minFood = st.food;
     if (st.blocked && blocked.length < 6) blocked.push(`${st.clk.toFixed(1)}s ${st.id} ${st.key} under ${st.blocked}`);
     if (st.wrong && wrong.length < 6) wrong.push(`${st.clk.toFixed(1)}s ${st.id}: ${st.wrong} ("${st.txt}")`);
+    // a price paid a moment ago greys its button for the tick before the next line: a second's grace
+    if (st.grey && st.key === lastKey && st.clk - keySince > 1 && !(pend && pend.key === st.key) && grey.length < 6) grey.push(`${st.clk.toFixed(1)}s ${st.id}: ${st.grey}`);
     if (st.key !== lastKey) { lastKey = st.key; keySince = st.clk; }
     // the look's glide is real time a person spends waiting: counted against the second, the sim held
     if (pend && st.gliding) {
@@ -638,7 +644,7 @@ const follow = async (p, maxT) => {
     st = await read();
   }
   await p.evaluate(() => { if (G.__realStep) { G.simStep = G.__realStep; delete G.__realStep; } });
-  return { over: st.over, clk: st.clk - t0, clicks, taps, drags, seen, said: [...said], slow, blocked, wrong, played: st.played, minFood };
+  return { over: st.over, clk: st.clk - t0, clicks, taps, drags, seen, said: [...said], slow, blocked, wrong, grey, played: st.played, minFood };
 };
 // the end screen's card, claimed, and the doors it leaves
 const endScreen = async (p) => {
@@ -1003,6 +1009,84 @@ const endScreen = async (p) => {
     return { again, old: window.__fl.length - n0 - again, fl: S.pro.fl };
   });
   ck('aContinueFluttersNothingTwice', re.again === 0 && re.old === 0 && re.fl.food === 1 && re.fl.room === 1, JSON.stringify(re));
+  await ctx.close();
+}
+
+/* ---- 2e'. A LINE NEVER ASKS FOR WHAT CANNOT BE DONE (build 289 — the operator, with a picture
+   of game 1's train line over 23 food: "the game is highlighting the town center, and the 'Train
+   Villager' button, however, there isn't actually enough food to train the villager. All levels 1,
+   2 and 3 need to be smarter and not tell you to do something if you physically can't … it should
+   be highlighting the food sources, instead of the Town Center"). A beat's price was asked once,
+   before its line was first said; what the clan ate after that left it pointing at a grey button
+   for good. Every priced line of the three games is said here with its price in hand, then each
+   of its goods goes short in turn: the line must go back to naming THAT good, ringing a hand, the
+   good or the post that sells it — never the yard's button — and be asked again once it is in ---- */
+{
+  const { p, ctx } = await page('?prologue=reset');
+  const sw = await p.evaluate(() => {
+    const P = Prologue, bad = [], GOODS = { food: /berr(y|ies)|\bfood\b/i, wood: /\bwood|timber|\btrees?\b/i, stone: /\bstone|\brocks?\b/i, gold: /\bgold\b/i };
+    const RICH = { food: 99999, wood: 99999, stone: 99999, gold: 99999 };
+    let n = 0; const beats = [], room = [];
+    for (const g of [1, 2, 3]) {
+      Scenarios.found('prologue_' + g); P.onWorldChange();
+      P._beats.forEach((bt, i) => {
+        if (!bt.when || !bt.hold) return;
+        const at = () => { S.pro.i = i; S.pro.said[bt.id] = 1; P._ackAt = {}; P._needS = null; P._shown = null; };
+        at(); S.res = Object.assign({}, RICH);
+        if (P._phaseOf(bt) !== 'ask' || (bt.done && bt.done.call(P)) || (bt.ack && bt.ack.call(P))) return;
+        const cost = P.goalCost(bt) || {};
+        for (const r of ['food', 'wood', 'stone', 'gold']) {
+          if (!cost[r]) continue;
+          n++;
+          at(); S.res = Object.assign({}, RICH, { [r]: Math.max(0, cost[r] - 1) });
+          const ph = P._phaseOf(bt), v = P._viewOf(bt, ph), ring = v.ring ? v.ring.call(P) : null;
+          const first = String(v.text).split(/(?<=[.!?])\s+/)[0], hits = Object.keys(GOODS).filter(k => GOODS[k].test(first));
+          let where = 'nothing';
+          if (ring && ring.sel) where = ring.sel; else if (ring && ring.u !== undefined) where = 'hand' + (ring.also ? '+' + (CFG.GATHER[S.map.terrain[(ring.also.y | 0) * CFG.W + (ring.also.x | 0)]] || { res: (Bld.at(ring.also.x | 0, ring.also.y | 0) || {}).key }).res : '');
+          else if (ring) { const o = Bld.at(ring.x | 0, ring.y | 0), t = CFG.GATHER[S.map.terrain[(ring.y | 0) * CFG.W + (ring.x | 0)]]; where = o ? 'bld:' + o.key : t ? 'tile:' + t.res : 'ground'; }
+          const wOk = where === 'nothing' || /^hand/.test(where) || where === 'tile:' + r || where === 'bld:trade' || /data-act="trade/.test(where);
+          at(); S.res = Object.assign({}, RICH); const back = P._phaseOf(bt);
+          if (!(ph === 'held' || ph === 'gwait') || hits.length !== 1 || hits[0] !== r || !wOk || back !== 'ask' || (where.startsWith('hand+') && where !== 'hand+' + r && !/^hand\+(quarry|lumber|farm|lodge)$/.test(where))) bad.push(`${g}:${bt.id} short of ${r}: ${ph}, "${v.text}", rings ${where}, then ${back}`);
+        }
+        beats.push(g + ':' + bt.id);
+        // …and with every good in and no bed free, it is a house she asks for
+        if (bt.unit || bt.trains) {
+          const cap = Bld.popCap; Bld.popCap = () => 0;
+          try { at(); S.res = Object.assign({}, RICH); const ph = P._phaseOf(bt), v = P._viewOf(bt, ph); room.push([g + ':' + bt.id, ph === 'ask' ? 'ask' : /homes are full/.test(v.text) ? 'house' : v.text]); } finally { Bld.popCap = cap; }
+        }
+      });
+    }
+    return { n, bad, beats, room };
+  });
+  ck('aLineGoesBackToWhatIsShortWhenItsPriceIsSpent', sw.n >= 40 && sw.beats.length >= 20 && !sw.bad.length, sw.bad.slice(0, 5).join(' | ') || `${sw.n} shortfalls on ${sw.beats.length} lines`);
+  ck('andAsksForAHouseWhenNobodyHasABed', sw.room.length >= 3 && sw.room.every(r => r[1] === 'house' || (r[1] === 'ask' && /sally|siege|strike|yard|hall|man/.test(r[0]))), JSON.stringify(sw.room));
+  await ctx.close();
+}
+{
+  // the operator's own moment, played on by the guide alone: the line said, then 23 food and every hand idle
+  const { p, ctx } = await page('?prologue=reset');
+  await p.click('#btnBegin').catch(() => {});
+  await p.waitForFunction(() => Screens.current === 'playing' && S.scenario === 'prologue_1', null, { timeout: 40000 }).catch(() => {});
+  await p.waitForTimeout(3500);
+  const m = await p.evaluate(() => {
+    const P = Prologue, h = P.mark('houseSite');
+    for (const id of ['open', 'wood', 'stone', 'house']) { S.pro.done[id] = 1; S.pro.said[id] = 1; }
+    Bld.place('P', 'house', h.x | 0, h.y | 0, { free: true, instant: true });
+    S.pro.i = P._beats.findIndex(b => b.id === 'train'); P._shown = null; P._viewKey = null; P._aside = null;
+    S.res = { food: 60, wood: 154, stone: 113, gold: 0 };
+    for (const u of P.vils()) { u.task = null; u.path = null; }
+    UI.deselect(); P.simTick(0.05);
+    const asked = { phase: P._shown.phase, ring: P._shown.ring.call(P), text: P._shown.text };
+    S.res.food = 23; P.simTick(0.05);
+    P.frame(0.016); P.frame(0.016);
+    const v = P._shown, r = v.ring.call(P), al = r && r.also, rings = P.groundRings(performance.now() / 1000 + 1);
+    const g = al && CFG.GATHER[S.map.terrain[(al.y | 0) * CFG.W + (al.x | 0)]];
+    return { asked, phase: v.phase, text: v.text, hand: !!(r && r.u !== undefined), also: g && g.res, rings: rings.length, goal: P._el.goal.textContent };
+  });
+  ck('withTheFoodEatenSheSendsAHandToTheBerries', m.asked.phase === 'ask' && m.phase === 'held' && /food/.test(m.text) && /berries/.test(m.text) && m.hand && m.also === 'food' && m.rings >= 2, JSON.stringify(m));
+  const run = await follow(p, 75);
+  const at = id => run.seen.findIndex(s => s.id === id);
+  ck('andTheGuideAloneBringsHimIn', (at('feed') > 0 || at('grow') > 0) && run.said.some(t => /Train a new villager at the hall/.test(t)) && !run.grey.length && !run.slow.length, JSON.stringify({ seen: run.seen, grey: run.grey, slow: run.slow, clicks: run.clicks }));
   await ctx.close();
 }
 
@@ -1423,6 +1507,7 @@ const endScreen = async (p) => {
   ck('andEveryTapWasAnsweredWithinASecond', run.clicks > 4 && !run.slow.length, run.slow.join('; ') || run.clicks + ' taps');
   ck('andTheRingWasNeverDrawnWhereATapCannotLand', !run.blocked.length, run.blocked.join('; ') || 'clear');
   ck('andItRangTheGoodItsLineNamed', !run.wrong.length, run.wrong.join('; ') || 'agreed');
+  ck('andItNeverRangAGreyButton', !run.grey.length, run.grey.join('; ') || 'none');
   const win = await p.evaluate(() => {
     const tc = S.buildings.find(b => b.owner === 'P' && b.key === 'tc');
     return { win: !!(S.over && S.over.win), cause: S.over && S.over.cause, cur: Screens.current, txt: (document.querySelector('#proElder .peTxt') || {}).textContent || '',
@@ -1723,6 +1808,7 @@ const endScreen = async (p) => {
   ck('andEveryTapOfGameTwoWasAnsweredWithinASecond', run.clicks > 4 && !run.slow.length, run.slow.join('; ') || run.clicks + ' taps');
   ck('andItsRingWasNeverDrawnWhereATapCannotLand', !run.blocked.length, run.blocked.join('; ') || 'clear');
   ck('andItRangTheGoodItsLineNamed', !run.wrong.length, run.wrong.join('; ') || 'agreed');
+  ck('andItNeverRangAGreyButton', !run.grey.length, run.grey.join('; ') || 'none');
   const end = await endScreen(p);
   ck('theSecondWinPaysOneIronCard', JSON.stringify(end.runs) === JSON.stringify({ 'pro:2': ['iron'] }), JSON.stringify(end.runs));
   ck('andOffersTheThirdGame', end.doors.includes('pro-next:Continue the journey') && !end.line && !end.note, end.doors.join(', ') + ' / ' + end.line + ' / ' + end.note);
@@ -1813,6 +1899,7 @@ const endScreen = async (p) => {
   ck('andEveryTapOfGameThreeWasAnsweredWithinASecond', run.clicks > 4 && !run.slow.length, run.slow.join('; ') || run.clicks + ' taps');
   ck('andGameThreesRingWasNeverDrawnWhereATapCannotLand', !run.blocked.length, run.blocked.join('; ') || 'clear');
   ck('andItRangTheGoodItsLineNamed', !run.wrong.length, run.wrong.join('; ') || 'agreed');
+  ck('andItNeverRangAGreyButton', !run.grey.length, run.grey.join('; ') || 'none');
   ck('andGameThreeCallsTheChiefByNameToo', run.said.some(t => /^Chief Tester, the clan that burned us/.test(t)) && run.said.filter(t => /Chief Tester/.test(t)).length >= 2,
     run.said.filter(t => /chief/i.test(t)).join(' | ') || 'never');
   ck('andEveryLineOfGameThreeWasShort', run.said.every(t => t.split(/\s+/).filter(Boolean).length <= 15), run.said.filter(t => t.split(/\s+/).filter(Boolean).length > 15).join(' | ') || run.said.length + ' lines');

@@ -2074,10 +2074,10 @@ const AI = {
       }
     };
     // (v10) the high ground sees a tile farther, for this tribe as for the player's (Tiers.sightUp)
-    const hiSight = (x, y) => typeof Tiers !== 'undefined' && Tiers.sightUp ? Tiers.sightUp(x, y) : 0;
+    const hiSight = (x, y, tower) => typeof Tiers !== 'undefined' && Tiers.sightUp ? Tiers.sightUp(x, y, tower) : 0;
     for (const b of Bld.list('A')) {
       if (b.key === 'wall' || b.key === 'gate') continue;
-      mark(Bld.cx(b) | 0, Bld.cy(b) | 0, Bld.done(b) ? G.sightIn((Bld.lv(b).vision || 4) + hiSight(b.x, b.y), b, 'A') : 2);
+      mark(Bld.cx(b) | 0, Bld.cy(b) | 0, Bld.done(b) ? G.sightIn((Bld.lv(b).vision || 4) + hiSight(b.x, b.y, b.key === 'tower'), b, 'A') : 2);
     }
     // the swallowed sun blinds both tribes alike (G.sightIn) — and a card's
     // sun (js/deckfx-rival.js) blinds this tribe alone, hence the owner

@@ -416,7 +416,8 @@ node tests/build-queue.mjs     # Send builder with nobody free queues the works 
 node tests/build-cancel.mjs    # works can be called off until they finish — everything paid comes back, clean ground, every hand freed; the order's own button BECOMES the call-off (upgrades, sites, the wall works, a span's reinforcing); every panel two buttons to a row, none full width unless alone
 node tests/board-post.mjs      # every victory goes on the world board — the name box is on the scene, leaving still posts, the cloud gets a second chance, file:// never touches the cloud; a card-assisted win asks a board not asked yet and goes up marked
 node tests/worked-ground.mjs   # a station stands only on ground its own resource was taken out of
-node tests/spent-ground.mjs    # picked-bare soil is the round scars of its bushes, never a square, and the repaint is the rebake; a tap on spent ground (or a killing ground while its remains lie) says what it is and offers its station on that tile, a unit in hand still takes an order; nothing is planted on it (no stake or flag); the hover says the same
+node tests/high-ground.mjs    # a shot off a plateau at anything lower lands a quarter harder and flies red, whoever looses it (every bow, rider and engine of either tribe, the rival's tower), never level, uphill, from the slope or on a flat world; the panel reads it beside the ATK while he stands there; a man up there sees a tile farther, a tower and its bows two, the rival's the same
+node tests/spent-ground.mjs    # picked-bare soil is the round scars of its bushes, never a square, and the repaint is the rebake; a tap on spent ground (or a killing ground while its remains lie) says what it is and offers its station on that tile, its Build starting the works there at once (no ghost, no ✓), a unit in hand still takes an order; nothing is planted on it (no stake or flag); the hover says the same
 node tests/crisp-landscape.mjs # the ore, gold, berries, apple trees and the Wonder's stages are drawn at two real pixels a world pixel (never a doubled 1x grid), the wood at its own; the close-up plate paints the remembered resource, goes with a harvested one and stays under its 8 MiB
 node tests/forage-patches.mjs  # wild food in patches (CFG.FORAGE.PATCHES) of 2-6 tiles, never over 8, on 133 worlds: a world's food and the food within 14 tiles of each hall to the unit, no fewer patches near a hall, a reachable minimum
 node tests/landforms.mjs       # the reed marsh, peat bog, limestone pavement and sinkhole: each only in the landscape that has it, several faces of each and no two neighbours alike, nobody crosses a marsh, bog or sinkhole and nothing is built on any of the four, nothing to gather, never cutting walkable ground or shutting a tile in, clear of halls, camps, gold, wood, stone and food; their pools are water to the painter (depth, shore, ripples) and never to a hull, a dock or a net; a fifth more mountain; saves, fog, minimap, the panel's words; off, the worlds are the old ones
@@ -2788,6 +2789,40 @@ BE PASTED BEFORE THE PROLOGUE GOES LIVE, AFTER 0016 AND 0017** (re-pasting
 0018 after any of them), or every journey row and card is refused. 0017 (the
 retired first game's server half) stays in the repo: 0018 builds on its
 checks, and the dashboard's First game section reads it.
+
+**A LINE NEVER ASKS FOR WHAT CANNOT BE DONE** (build 289, `Prologue._waits` /
+`rising` / `withWork` / `lastHand` / `stationFor` / `roomShort` / `yardBusy` /
+`canRaise` / `canRoad` / `armyUp` …; tests/prologue.mjs §2e' — operator, with a
+picture of game 1's train line over 23 food: "the game is highlighting the town
+center, and the 'Train Villager' button, however, there isn't actually enough
+food … All levels 1, 2 and 3 need to be smarter and not tell you to do something
+if you physically can't, new players could get stuck here … Mira should be
+telling you that you need to gather more food … and it needs to be highlighting
+the food sources"). A beat's `when` was asked ONCE, before its line was first
+said; what the clan ate, or the player spent, after that left her pointing at a
+grey button for good. It is asked every tick now: a line already said goes back
+to its `hold` line while the deed cannot be paid for and is said again the moment
+it can — never once the order is given (`ack`) or the deed done; `once: 1` keeps a
+cue to the old rule (the army's grouping). A suggested ghost standing for a price
+now spent is put away and set out again. **EVERY LINE THAT ASKS FOR SOMETHING HAS
+A `when` THAT SAYS IT CAN BE DONE**: the hall's raise in games 1 and 2 (its price
+may be spent between the gathering and the tap), the whole road or its next
+stretch, an archer to man the tower, a sapper for the bridge, two soldiers on
+their feet for each of the battle's orders, a larder that can pay for the heal
+(else the lesson is passed over), Siege only where something can lay it. **AND
+SAYS WHAT IS MISSING**: the good; a bed (`roomShort`, "Our homes are full", its
+ring the house card); the yard itself (`yardBusy`); wood to trade when it is
+stone that is short. **THE GOOD IS RINGED TOO** (`withWork`, a ring's `also`,
+drawn by `groundRings`): a hand wanted at a good is ringed with the bush, the
+tree or the rock it is wanted at. **"IT IS COMING IN" ONLY WHEN IT IS**
+(`rising`: `UI.incomePerDay` less the food eaten): a lone picker who gathers less
+than the clan eats is not enough, and with every hand at a station one is asked
+for, the last resort; a good with no tile left to reach is sent for at the station
+that makes it. The follower fails a game whose ring ever stands on a grey button
+(`andItNeverRangAGreyButton`), and the sweep says every priced line of the three
+games, takes each of its goods away in turn, and wants it back on that good. **A
+new beat that asks for a purchase, an order or a unit carries `when` and `hold`,
+and `trains: 1` if it trains somebody.**
 
 **THE FIRST FIRE IS FIVE MINUTES; ITS OLD MIDDLE OPENS GAME 2** (build 256 —
 the operator, from ~120 new players: "Game 1 runs ~22 steps and 7.8 min median vs
@@ -9703,10 +9738,15 @@ to the eye, and a tap on grass stays a tap on grass) opens a `ground`
 selection (`UI.selectGround`, a bridge's kind: no unit, no building, nothing in
 a save): its name, "A Farm can stand here", the station's own build-menu
 picture, what happened there and whether it grows back, and one button,
-"Build Farm here" with its price (`groundBuild` → `suggestPlace(…, {ground:
-true})`: the station set out on that very tile, parked and breathing, a tap
-from built; a price not in hand opens amber and flashes the bar, as a build
-card does). `UI.lastPlace` says `ground`, never `sug`, so the journey's
+"Build Farm here" with its price. **ITS BUILD BUILDS** (build 289 — operator:
+"the game shows the normal silhouette of the building with the green
+checkmark, however you can't build anywhere else, and you specifically already
+clicked that spot, and clicked build, adding a third confirmation seems
+redundant. Just start building"): `groundBuild` asks `canPlace` afresh with
+everything on and lays the works on that tile at once, through the ✓'s own road
+(`UI.layWorks`); no ghost, no ✓. Short of the price the button is greyed and a
+tap names what is missing, flashes the bar and leaves the panel open.
+`UI.lastPlace` says `ground`, never `sug`, so the journey's
 telemetry never counts it as Mira's suggestion. A station the journey has not
 taught yet (`Scenarios.allows`, game 1's `pro-nobuild`) says Mira will teach
 it later and offers nothing; ground in another tribe's yard says
@@ -10949,8 +10989,26 @@ hardy wood — never the old hash a tile that set a dead tree beside a lush one.
 (`EDGE_LEAN` [-, 1.35, 1, 0.7, 0.75]): a grassy top's edges more slopes, a coast's and the rock's foot's more wall.
 **THE HIGH GROUND SEES FARTHER** (`Tiers.sightUp`, `HIGH_SIGHT` 1): a unit or a finished building on raised ground
 (never a slope) lights a tile more of the fog, both tribes (`G.updateVisibility`, `AI.updateVision` and its glance);
-sight only — no blow, reach or pace moves, a perched bow keeps its platform's reach; 0 on a flat world, so the live
-game is untouched.
+0 on a flat world. (Build 289 gave the height a blow and its towers a second tile: the next paragraph.)
+
+**THE HIGH GROUND SHOOTS DOWN, AND ITS TOWERS SEE TWO TILES FARTHER** (build 289, `Tiers.shotMult` / `onHigh` /
+`heightAt` / `HIGH_SHOT` 1.25 / `HIGH_TOWER` 2, `Combat.highShot` / `highBlow` / `HIGH_COL`, `UI.highAtk`;
+tests/high-ground.mjs — operator: "When ranged military units are on a plateau (archers, horse archers, and siege), if
+they shoot at people off the plateau, turn their arrows or material they're shooting red, and increase hit points by 25%
+against the units down below. This goes the same for the enemy village … update the ranged units attack statistics in
+their menu … All units on plateaus should be able to see an extra tile further. Towers should be able to see two"). ONE
+RULE, whoever looses the shot: from a plateau's top (never the slope) at anything standing LOWER — a man, a hull, works, a
+bridge, a man still on the slope (half a tier under his top) — the blow is a quarter more, rounded once and never less
+than a point more. It covers both tribes, the wild's bows, the engines (their stone carries it from the launch), a bow on
+a tower's platform, and the rival's towers and every War Camp, which shoot by themselves. A blade never has it; a flat
+world answers 1 everywhere, so the journey and every flat fixture are untouched. **THE SHOT IS RED** (`s.hi` / `p.hi`:
+the arrow, bolt, stone, shell and burning ball, the shaft it leaves, the number it floats). **THE PANEL SAYS IT** in that
+red beside the ATK ("ATK 7 +25% high ground"), read afresh by both panel writers so it goes as he walks down; a party's
+line counts who has it; a tower's and a War Camp's panel says what the height is worth, and the tower's placement chip
+says it before it is built. **THE SIGHT**: every unit and building up there a tile (build 270), a Watchtower and the bows
+on its platform two (`sightUp(x, y, true)`), for the rival's eyes too. A tower's bow shoots what he sees inside his own
+doubled reach (`Lookout.sightOf`, `postReach(owner, x, y)`), so a longbow up there reaches the two tiles as well — which
+replaces build 270's "a perched bow keeps its platform's reach".
 
 **NOTHING STANDS AT THE FOOT OF THE HIGH GROUND'S BACK** (build 273, `Tiers.atFoot` / `FOOT`, `G.campFooted`, the
 `campFoot` clamp in map.js; tests/terraces.mjs `noCampOrRelicStandsAtTheFootOfTheHighGround` and the two after it —

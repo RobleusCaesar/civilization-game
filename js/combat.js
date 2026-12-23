@@ -9,13 +9,14 @@ const Combat = {
 
   // fire a siege engine's projectile: it flies to (tx,ty) over a short arc and
   // applies its damage at IMPACT (so seeing the hit == the damage registering),
-  // spawning a dust/fire burst there. tgt = { kind:'bld'|'unit', id, dmg, srcId }.
-  launch(u, tx, ty, tgt) {
+  // spawning a dust/fire burst there. tgt = { kind:'bld'|'unit', id, dmg, srcId };
+  // `hi`: thrown off a plateau at ground below it (the quarter is in tgt.dmg already).
+  launch(u, tx, ty, tgt, hi) {
     const kind = CFG.UNITS[u.kind].proj;
     // the engine's own voice: a ship's broadside, or the throwing arm on land
     if (typeof Sound !== 'undefined' && Sound.at) Sound.at(Units.isNaval(u) ? 'ship' : 'trebuchet', u.x, u.y, u.owner);
     this.projectiles.push({
-      kind, tgt, owner: u.owner,
+      kind, tgt, owner: u.owner, hi: !!hi,
       // fx: an optional per-kind IMPACT dressing (the Bombard Ship's 'blast')
       // — the projectile itself flies and lands identically, only the burst
       // at the landing point grows. The catapult stays byte-identical.
@@ -25,6 +26,14 @@ const Combat = {
       arc: kind === 'bolt' ? 0.4 : kind === 'flame' ? 3.0 : 1.6,      // peak height (tiles)
     });
   },
+  /* THE HIGH GROUND SHOOTS DOWN (Tiers.shotMult, tests/terraces.mjs §10): what a shot loosed
+     at (x1, y1) is worth where it lands — 1, or a quarter more off a plateau's top at anything
+     standing lower. Such a shot flies red and floats its number red (`hi`). */
+  highShot(x1, y1, x2, y2) { return typeof Tiers !== 'undefined' && Tiers.shotMult ? Tiers.shotMult(x1, y1, x2, y2) : 1; },
+  HIGH_COL: '#ff4a32',
+  // a blow in whole numbers: its rounded weight, and off the high ground the quarter more — never
+  // less than a point, or a longbow's 3 on a champion's mail would round back to 3
+  highBlow(raw, hi) { const n = Math.max(1, Math.round(raw)); return hi > 1 ? Math.max(n + 1, Math.round(raw * hi)) : n; },
   /* A BLOW'S NUMBER IS SEEN ONLY WHERE THE BLOW IS (tests/wild-life.mjs §7b
      — the five-player playtest counted 31 damage numbers written in the fog
      in 25 seconds). The floats are drawn AFTER the fog, so a rival trading
@@ -63,12 +72,12 @@ const Combat = {
       // the stone smashes against the face (js/battlefx.js) before the blow can
       // bring the building down and take it out of the list
       if (b && window.BattleFX && BattleFX.siegeLanded) { try { BattleFX.siegeLanded(p, b); } catch (e) {} }
-      if (b) this.hitBuilding(b, t.dmg, flame, p.owner);
+      if (b) this.hitBuilding(b, t.dmg, flame, p.owner, p.hi);
       // a stone (or a burning ball) into the works — never a ballista's bolt
       if (b && p.kind !== 'bolt' && typeof Sound !== 'undefined' && Sound.at) Sound.at('boulder', p.x2, p.y2, p.owner);
     } else {
       const tu = Units.get(t.id);
-      if (tu) { const d = this.covered(tu, t.dmg); this.hitFloat(tu, tu.x, tu.y, tu.x, tu.y - 0.4, '-' + d, '#f08a7a', p.owner); Units.damage(tu, d, t.srcId || 0, p.owner); }
+      if (tu) { const d = this.covered(tu, t.dmg); this.hitFloat(tu, tu.x, tu.y, tu.x, tu.y - 0.4, '-' + d, p.hi ? this.HIGH_COL : '#f08a7a', p.owner); Units.damage(tu, d, t.srcId || 0, p.owner); }
     }
     R.impact(p.x2, p.y2, p.kind, p.fx);
     // …and a shot into the ground digs its crater, throws its clods and, burning, bursts
@@ -112,13 +121,13 @@ const Combat = {
     return Math.max(1.55, rng) + Bld.reach(b);
   },
   bridgeReach(u) { return Math.max(1.3, (CFG.UNITS[u.kind] && CFG.UNITS[u.kind].rng) || 0); },
-  hitBuilding(b, dmg, flame, by) {
+  hitBuilding(b, dmg, flame, by, hi) {
     const was = b.hp;
     const took = Bld.damage(b, dmg, undefined, by);
     if (by === 'P' && b.owner !== 'P' && was > 0 && b.hp <= 0 && S.stats)
       S.stats.handRazed = (S.stats.handRazed || 0) + 1;
     this.hitFloat(b, Bld.cx(b), Bld.cy(b), Bld.cx(b), b.y - 0.15, took == null || took === dmg ? '-' + dmg : took > 0 ? '-' + Math.max(1, Math.round(took)) : 'Held!',
-      flame ? '#f2963a' : '#e8d2a0', by);
+      hi ? this.HIGH_COL : flame ? '#f2963a' : '#e8d2a0', by);
     if (b.owner === 'P' && by !== 'P' && UI.noteStruck) UI.noteStruck();   // the hall's emergency calls come out
     /* "X UNDER ATTACK!" ON THE FIRST BLOW (tests/feedback.mjs, PX-17). It
        used to ride a 15% roll per blow: first seen on blow 5 by the median,
@@ -1703,16 +1712,19 @@ const Combat = {
           const wfA = u.perch ? this.perchMult(u, 'towerAtk') : 1;   // 1 off the platform: the old expression exactly
           // …and the platform's own weight (Lookout.atkMult: CFG.LOOKOUT.atk up there, every bow, every storey): 1 off it
           const pk = u.perch && window.Lookout && Lookout.atkMult ? Lookout.atkMult(u) : 1;
-          const dmg = Math.max(1, Math.round(Units.effAtk(u) * pk * wfA - Units.effDef(tgt)));
+          // loosed off a plateau at somebody lower: a quarter more of the whole blow, and the shot is red (highShot)
+          const hi = CFG.UNITS[u.kind].rng ? this.highShot(u.x, u.y, tgt.x, tgt.y) : 1;
+          const dmg = this.highBlow(Units.effAtk(u) * pk * wfA - Units.effDef(tgt), hi);
           // the blow is heard where it is struck: a bow's volley or a blade (the wilds' jaws are not weapons)
           if (u.owner !== 'W' && !CFG.UNITS[u.kind].proj && typeof Sound !== 'undefined' && Sound.at)
             Sound.at(CFG.UNITS[u.kind].rng ? 'arrows' : 'sword', u.x, u.y, u.owner);
           if (CFG.UNITS[u.kind].proj) {
-            this.launch(u, tgt.x, tgt.y, { kind: 'unit', id: tgt.id, dmg, srcId: u.id });
+            this.launch(u, tgt.x, tgt.y, { kind: 'unit', id: tgt.id, dmg, srcId: u.id }, hi > 1);
           } else {
             let sh = null;
             if (CFG.UNITS[u.kind].rng)   // a garrisoned bow looses from its platform, the tower's own height
               this.shots.push(sh = { x1: u.x, y1: u.y - (u.perch && window.Lookout ? Lookout.shotLift(u) : 0.3), x2: tgt.x, y2: tgt.y, t: 0.24, t0: 0.24, fire: !!CFG.UNITS[u.kind].fire || this.perchFire(u, wfA) });
+            if (sh && hi > 1) sh.hi = true;
             // THE BASE ARCHER FUMBLES 1 IN 4 SHOTS — the cheap early bowman
             // trained straight off a Lv1 Range; the Lv2/Lv3 upgrades (longbow,
             // marksman) are untouched. Owner-agnostic, same as the tower nerf.
@@ -1723,7 +1735,7 @@ const Combat = {
               this.hitFloat(tgt, tgt.x, tgt.y, tgt.x, tgt.y - 0.4, 'Miss!', '#cfcfcf', u.owner);
             } else {
               const hit = this.covered(tgt, dmg);   // a bow on a platform takes less (build 149)
-              this.hitFloat(tgt, tgt.x, tgt.y, tgt.x, tgt.y - 0.4, '-' + hit, '#f08a7a', u.owner);
+              this.hitFloat(tgt, tgt.x, tgt.y, tgt.x, tgt.y - 0.4, '-' + hit, hi > 1 ? this.HIGH_COL : '#f08a7a', u.owner);
               // A LANDED SWORD DRAWS BLOOD (operator: small, never grotesque):
               // sword-armed kinds only — the Bronze Champion today — nick a
               // short crimson slash at the blade's reach. Render-side only,
@@ -1833,18 +1845,20 @@ const Combat = {
           // axeman's heavy blade also bites deeper into timber and thatch
           const wfA = u.perch ? this.perchMult(u, 'towerAtk') : 1;   // a bow on a tower under the Watchfires
           const pk = u.perch && window.Lookout && Lookout.atkMult ? Lookout.atkMult(u) : 1;   // …and the platform's own weight
-          const dmg = this.bldAtkOf(u) ||
-            Math.max(1, Math.round(Units.effAtk(u) * pk * wfA * (CFG.UNITS[u.kind].bldMult || 1)));
+          const hi = CFG.UNITS[u.kind].rng ? this.highShot(u.x, u.y, Bld.cx(b), Bld.cy(b)) : 1;   // …and off a plateau at works below it
+          const eng = this.bldAtkOf(u);
+          const dmg = eng ? Math.round(eng * hi) : this.highBlow(Units.effAtk(u) * pk * wfA * (CFG.UNITS[u.kind].bldMult || 1), hi);
           if (u.owner !== 'W' && !CFG.UNITS[u.kind].proj && typeof Sound !== 'undefined' && Sound.at)
             Sound.at(CFG.UNITS[u.kind].rng ? 'arrows' : 'sword', u.x, u.y, u.owner);
           if (CFG.UNITS[u.kind].proj) {
             // siege engine: the boulder/bolt/flaming ball flies and lands the
             // damage on impact (with a dust or fire burst — see R.impact)
-            this.launch(u, Bld.cx(b), Bld.cy(b), { kind: 'bld', id: b.id, dmg });
+            this.launch(u, Bld.cx(b), Bld.cy(b), { kind: 'bld', id: b.id, dmg }, hi > 1);
           } else {
             let sh = null;
             if (CFG.UNITS[u.kind].rng)
               this.shots.push(sh = { x1: u.x, y1: u.y - (u.perch && window.Lookout ? Lookout.shotLift(u) : 0.3), x2: Bld.cx(b), y2: Bld.cy(b), t: 0.24, t0: 0.24, fire: !!CFG.UNITS[u.kind].fire || this.perchFire(u, wfA), bld: b.id });
+            if (sh && hi > 1) sh.hi = true;
             // same base-archer fumble as the unit-target branch above — a
             // player CAN send an archer straight at a wall, so it has to miss
             // there too, not just when trading blows with soldiers.
@@ -1852,7 +1866,7 @@ const Combat = {
               if (sh) this.overshoot(sh);
               this.hitFloat(b, Bld.cx(b), Bld.cy(b), Bld.cx(b), b.y - 0.15, 'Miss!', '#cfcfcf', u.owner);
             } else {
-              this.hitBuilding(b, dmg, !!CFG.UNITS[u.kind].fire, u.owner);
+              this.hitBuilding(b, dmg, !!CFG.UNITS[u.kind].fire, u.owner, hi > 1);
             }
           }
         }
@@ -1874,9 +1888,10 @@ const Combat = {
           if (u.path) { u.path = null; u.pathI = 0; }   // at the span: standing, not walking
           if (!(u.cd <= 0)) continue;
           u.cd = CFG.ATTACK_COOLDOWN * (CFG.UNITS[u.kind].cdMult || 1);
-          const dmg = this.bldAtkOf(u) || Math.max(1, Math.round(Units.effAtk(u) * (CFG.UNITS[u.kind].bldMult || 1)));
-          if (CFG.UNITS[u.kind].rng) this.shots.push({ x1: u.x, y1: u.y - 0.3, x2: bx, y2: by, t: 0.24, t0: 0.24, fire: !!CFG.UNITS[u.kind].fire });
-          this.hitFloat(br, bx, by, bx, by - 0.3, '-' + dmg, '#e8d2a0', u.owner);
+          const hi = CFG.UNITS[u.kind].rng ? this.highShot(u.x, u.y, bx, by) : 1;
+          const eng = this.bldAtkOf(u), dmg = eng ? Math.round(eng * hi) : this.highBlow(Units.effAtk(u) * (CFG.UNITS[u.kind].bldMult || 1), hi);
+          if (CFG.UNITS[u.kind].rng) this.shots.push(Object.assign({ x1: u.x, y1: u.y - 0.3, x2: bx, y2: by, t: 0.24, t0: 0.24, fire: !!CFG.UNITS[u.kind].fire }, hi > 1 ? { hi: true } : null));
+          this.hitFloat(br, bx, by, bx, by - 0.3, '-' + dmg, hi > 1 ? this.HIGH_COL : '#e8d2a0', u.owner);
           Bld.damageBridge(br, dmg);   // removes the span (and re-severs the crossing) at 0 hp
         }
       }
@@ -1920,6 +1935,8 @@ const Combat = {
         b.cd = 1.4;
         const wfA = window.Deck && Deck.mult ? Deck.mult('towerAtk', b.owner, b) : 1;
         const sh = { x1: cx, y1: cy - 0.6, x2: tgt.x, y2: tgt.y, t: 0.24, t0: 0.24 };
+        const hi = this.highShot(b.x, b.y, tgt.x, tgt.y);   // a tower on a plateau shoots down as a bow there does
+        if (hi > 1) sh.hi = true;
         if (typeof Sound !== 'undefined' && Sound.at) Sound.at('arrows', cx, cy, b.owner);
         // pitch on every arrow: it lands burning (R.arrowStrike)
         if (b.owner === 'P' && wfA > 1 && window.Deck && Deck.timed && Deck.timed('watchfires')) sh.fire = true;
@@ -1933,8 +1950,8 @@ const Combat = {
           this.overshoot(sh);
           this.hitFloat(tgt, tgt.x, tgt.y, tgt.x, tgt.y - 0.4, 'Miss!', '#cfcfcf', b.owner);
         } else {
-          const dmg = this.covered(tgt, Math.max(1, Math.round(lv.atk * wfA) - Units.effDef(tgt)));
-          this.hitFloat(tgt, tgt.x, tgt.y, tgt.x, tgt.y - 0.4, '-' + dmg, '#f0d27a', b.owner);
+          const dmg = this.covered(tgt, this.highBlow(Math.round(lv.atk * wfA) - Units.effDef(tgt), hi));
+          this.hitFloat(tgt, tgt.x, tgt.y, tgt.x, tgt.y - 0.4, '-' + dmg, hi > 1 ? this.HIGH_COL : '#f0d27a', b.owner);
           // the picture's note that this was a volley (the dead keep its arrows); never read by the sim
           const BF = window.BattleFX; if (BF) BF._volley = { x: Bld.cx(b), y: Bld.cy(b) };
           try { Units.damage(tgt, dmg, 0, b.owner); } finally { if (BF) BF._volley = null; }

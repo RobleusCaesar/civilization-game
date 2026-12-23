@@ -10863,7 +10863,7 @@ const R = {
     const lvDef = d.levels[Math.min(lv, d.levels.length) - 1];
     // the player's towers shoot only through the bows posted on them (build
     // 148), so a tower's ring is how far those bows reach from its platform
-    if (key === 'tower' && window.Lookout && Lookout.postReach) rings.push(Lookout.postReach('P'));
+    if (key === 'tower' && window.Lookout && Lookout.postReach) rings.push(Lookout.postReach('P', gh.x, gh.y));
     else if (lvDef && lvDef.range) rings.push(lvDef.range);
     if (d.near && d.near.radius) rings.push(d.near.radius);
     if (key === 'warcamp') rings.push(CFG.BUILD_RANGE);
@@ -19374,7 +19374,7 @@ const R = {
         const sx = s.x1 * TL, sy = s.y1 * TL;
         g.save();
         g.globalAlpha = .9 * (1 - q);
-        g.fillStyle = s.fire ? '#ffbb41' : '#ffeebe';
+        g.fillStyle = s.hi ? '#ff7a5a' : s.fire ? '#ffbb41' : '#ffeebe';
         for (const hand of [-1, 1]) {
           for (let i = 0; i < 4; i++) {
             const along = 2 + q * 4 - i * .67, across = hand * (1 + i + 3 * q);
@@ -19389,8 +19389,9 @@ const R = {
       g.fillRect((s.x1 + dx * k) * TL - 2, (s.y1 + dy * k) * TL, 4, 2);
       // a short fading wake behind the head, not the old full-length tracer
       const kb = Math.max(0, k - 0.2);
-      g.strokeStyle = s.fire ? 'rgba(242,150,58,0.5)' : 'rgba(240,210,122,0.4)';
-      g.lineWidth = 1.5;
+      // a shot off the high ground flies RED (Combat.highShot): its wake, its shaft, its head
+      g.strokeStyle = s.hi ? 'rgba(255,52,30,0.72)' : s.fire ? 'rgba(242,150,58,0.5)' : 'rgba(240,210,122,0.4)';
+      g.lineWidth = s.hi ? 2.2 : 1.5;
       g.beginPath();
       g.moveTo((s.x1 + dx * kb) * TL, (s.y1 + dy * kb - Math.sin(kb * Math.PI) * arc) * TL);
       g.lineTo(px, py);
@@ -19399,23 +19400,23 @@ const R = {
       // in the y term) — wood-dark, 6px, with a bone fletch at the tail
       const vy = dy - Math.cos(k * Math.PI) * Math.PI * arc;
       const vl = Math.hypot(dx, vy) || 1, ux = dx / vl, uy = vy / vl;
-      g.strokeStyle = ART.PALETTE.wood[1]; g.lineWidth = 2;
+      g.strokeStyle = s.hi ? '#a81c12' : ART.PALETTE.wood[1]; g.lineWidth = 2;
       g.beginPath(); g.moveTo(px - ux * 6, py - uy * 6); g.lineTo(px, py); g.stroke();
-      g.fillStyle = ART.PALETTE.bone[1];
+      g.fillStyle = s.hi ? '#ff9a80' : ART.PALETTE.bone[1];
       g.fillRect(px - ux * 6 - 1, py - uy * 6 - 1, 2, 2);
       if (s.fire) {
         // three lagged embers trail the burning head down the arc
         for (let j = 1; j <= 3; j++) {
           const kk = Math.max(0, k - j * 0.07);
           const es = 4 - j;
-          g.fillStyle = 'rgba(232,138,58,' + (0.55 - j * 0.14) + ')';
+          g.fillStyle = (s.hi ? 'rgba(255,58,32,' : 'rgba(232,138,58,') + (0.55 - j * 0.14) + ')';
           g.fillRect((s.x1 + dx * kk) * TL - es / 2,
                      (s.y1 + dy * kk - Math.sin(kk * Math.PI) * arc) * TL - es / 2, es, es);
         }
-        g.fillStyle = 'rgba(255,200,80,0.9)'; g.fillRect(px - 2.5, py - 2.5, 5, 5);
+        g.fillStyle = s.hi ? 'rgba(255,62,34,0.95)' : 'rgba(255,200,80,0.9)'; g.fillRect(px - 2.5, py - 2.5, 5, 5);
         g.fillStyle = ART.PALETTE.fire[3];    g.fillRect(px - 1.5, py - 1.5, 3, 3);
       } else {
-        g.fillStyle = ART.PALETTE.stone[4];   // flint head
+        g.fillStyle = s.hi ? '#ff3a22' : ART.PALETTE.stone[4];   // flint head
         g.fillRect(px - 1.5, py - 1.5, 3, 3);
       }
     }
@@ -19457,13 +19458,14 @@ const R = {
         g.fillStyle = ART.PALETTE.fire[3]; g.fillRect(px - 2 * big, py - 3 * big, 3 * big, 3 * big);   // hot core
       } else if (p.kind === 'bolt') {
         const dx = p.x2 - p.x1, dy = p.y2 - p.y1, dl = Math.hypot(dx, dy) || 1;
-        g.strokeStyle = ART.PALETTE.wood[2]; g.lineWidth = 2;
+        g.strokeStyle = p.hi ? '#c22414' : ART.PALETTE.wood[2]; g.lineWidth = p.hi ? 2.6 : 2;
         g.beginPath(); g.moveTo(px - dx / dl * 7, py - dy / dl * 7); g.lineTo(px, py); g.stroke();
-        g.fillStyle = ART.PALETTE.stone[4]; g.fillRect(px - 1.5, py - 1.5, 3, 3);   // iron head
+        g.fillStyle = p.hi ? '#ff5a3c' : ART.PALETTE.stone[4]; g.fillRect(px - 1.5, py - 1.5, 3, 3);   // iron head
       } else {                                                       // stone boulder
-        g.fillStyle = ART.PALETTE.stone[1]; g.fillRect(px - 3, py - 3, 6, 6);
-        g.fillStyle = ART.PALETTE.stone[3]; g.fillRect(px - 3, py - 3, 3, 3);       // lit top-left
-        g.fillStyle = ART.PALETTE.stone[0]; g.fillRect(px + 1, py + 1, 2, 2);       // shaded
+        const SR = p.hi && window.BattleFX && BattleFX.HI_STONE ? BattleFX.HI_STONE : ART.PALETTE.stone;
+        g.fillStyle = SR[1]; g.fillRect(px - 3, py - 3, 6, 6);
+        g.fillStyle = SR[3]; g.fillRect(px - 3, py - 3, 3, 3);       // lit top-left
+        g.fillStyle = SR[0]; g.fillRect(px + 1, py + 1, 2, 2);       // shaded
       }
     }
 

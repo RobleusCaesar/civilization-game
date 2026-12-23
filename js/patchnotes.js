@@ -22,6 +22,17 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 289, date: '2026-12-23', title: 'Hold the high ground',
+    items: [
+      'Archers, horse archers and siege engines on a plateau now hit a quarter harder at anyone below. Those shots fly red, and so does the number they strike for.',
+      'The rival plays by the same rule, and so do its towers, so think twice before marching up to a plateau.',
+      'Select a unit on a plateau and its attack shows the bonus.',
+      'A tower built on a plateau sees two tiles farther. Everyone else up there sees one.',
+      'Building on cleared ground takes one step less. Tap the felled trees, broken rock or bare soil, tap Build, and the work starts.',
+      'In the journey, Mira only asks for what you can really do. If the food runs short she sends you to the berries and rings them, in place of a button you cannot use.',
+    ],
+  },
+  {
     build: 288, date: '2026-12-23', title: 'Much faster, and wild new ground',
     items: [
       'The game runs far more smoothly on phones and laptops, most of all in grown towns, in battles, with archers on towers and while a card is running. Worlds open sooner too.',

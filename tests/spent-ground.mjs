@@ -25,8 +25,9 @@
                                killing ground whose remains still lie there
                                opens its panel: what the ground is, the
                                station that may stand there, and a Build
-                               button that sets it out on that very tile,
-                               parked, a tap from built. A station not yet
+                               button that starts the works on that very
+                               tile at once (build 289: the ghost and its ✓
+                               were a third confirmation). A station not yet
                                taught, or ground in another tribe's yard,
                                says why and offers nothing.
      A UNIT IN HAND STILL     the tap contract's rule 2: a villager in hand
@@ -192,13 +193,27 @@ const out = await p.evaluate(() => {
   {
     UI.deselect(); tapAt(ox + 2, oy + 4);
     const btn = document.querySelector('#panel [data-act="gbuild"]');
-    if (btn) btn.click();
-    const placing = { key: UI.placing, ghost: UI.placeGhost && { x: UI.placeGhost.x, y: UI.placeGhost.y, set: UI.placeGhost.set } };
-    ck('andItsBuildSetsTheStationOutOnThatVeryTile', placing.key === 'farm' && placing.ghost && placing.ghost.x === ox + 2 && placing.ghost.y === oy + 4 && placing.ghost.set, JSON.stringify(placing));
-    UI.confirmPlacement();
-    const farm = Bld.at(ox + 2, oy + 4);
-    ck('andATapOnItBuildsIt', !!(farm && farm.key === 'farm' && farm.owner === 'P'), JSON.stringify(farm && { key: farm.key, owner: farm.owner }));
-    ck('andThePlacementIsNotCountedAsAJourneySuggestion', !!(UI.lastPlace && UI.lastPlace.ground && !UI.lastPlace.sug), JSON.stringify(UI.lastPlace));
+    /* THE BUILD BUILDS (build 289 — the operator: "you specifically already clicked that spot, and
+       clicked build, adding a third confirmation seems redundant. Just start building after you
+       click a resource, and click to build the only building that can be built there"): the works
+       are on that very tile the moment the button is pressed — no ghost, no ✓, paid once, a hand sent */
+    const cost = Bld.effCost('P', 'farm'), keep = Object.assign({}, S.res);
+    // short of the price: refused where it stands, the goods named, nothing spent, the panel still open
+    S.res.wood = 0; UI.renderPanel();
+    document.getElementById('toasts').innerHTML = '';
+    const grey = document.querySelector('#panel [data-act="gbuild"]');
+    grey.click();
+    const said = document.getElementById('toasts').textContent;
+    ck('shortOfThePriceItSaysWhatIsMissingAndLaysNothing', grey.classList.contains('cant') && !Bld.at(ox + 2, oy + 4) && !UI.placing && /still needs .*wood/.test(said) && UI.sel && UI.sel.type === 'ground' && S.res.wood === 0, JSON.stringify({ said, sel: UI.sel && UI.sel.type }));
+    Object.assign(S.res, keep); for (const k in cost) S.res[k] = Math.max(S.res[k] || 0, cost[k] + 5);
+    UI.renderPanel();
+    const before = Object.assign({}, S.res), v0 = Units.spawn('villager', 'P', ox + 0.5, oy + 4.5); v0.task = null; v0.path = null;
+    document.querySelector('#panel [data-act="gbuild"]').click();
+    const farm = Bld.at(ox + 2, oy + 4), paid = Object.keys(cost).every(k => Math.abs(before[k] - S.res[k] - cost[k]) < 1e-6);
+    ck('itsBuildStartsTheWorksOnThatVeryTileAtOnce', !!(farm && farm.key === 'farm' && farm.owner === 'P' && farm.x === ox + 2 && farm.y === oy + 4 && farm.construction > 0) && !UI.placing && !UI.placeGhost && !UI.sel, JSON.stringify({ farm: farm && { key: farm.key, x: farm.x, y: farm.y, c: farm.construction }, placing: UI.placing, sel: UI.sel }));
+    ck('paidOnceWithAHandOnTheWay', paid && !!farm && S.units.some(u => u.task && u.task.type === 'build' && u.task.id === farm.id), JSON.stringify({ paid }));
+    ck('andThePlacementIsNotCountedAsAJourneySuggestion', !!(UI.lastPlace && UI.lastPlace.key === 'farm' && UI.lastPlace.ground && !UI.lastPlace.sug), JSON.stringify(UI.lastPlace));
+    S.units = S.units.filter(u => u !== v0);
   }
   {
     // a killing ground answers only while its remains still lie there
