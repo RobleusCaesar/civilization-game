@@ -14571,7 +14571,7 @@ const R = {
     const W = g.canvas ? g.canvas.width : 1e9, H = g.canvas ? g.canvas.height : 1e9, pad = hx * 0.7 + 14 * u;
     if (sx + hx + pad < 0 || sx - hx - pad > W || sy + hy * fy + pad < 0 || sy - hy * fy - pad > H) return;
     const path = f => { g.beginPath(); g.ellipse(0, 0, Math.max(0.5, hx * f), Math.max(0.5, hy * f), 0, 0, Math.PI * 2); };
-    const T = this.LIGHT.TONE.gold, K = this.FX_TIE;
+    const T = this.LIGHT.TONE.gold;
     // the glint runs round a ring of our own — never a crowd's (a crowd in hand is calm),
     // nor a ring that only points (an order's mark, a work's hands: o.calm, js/feel.js)
     const glint = !o.calm && !foe && !still && !!g.createConicGradient && (guide || this._gSel.size <= G.glintMax);
@@ -14590,33 +14590,41 @@ const R = {
       g.restore();
       return;
     }
+    /* THE GUIDE'S RING IS A PICTURE TOO (build 289, _gGuidePic): its halo, its ripple and its
+       band are the same few strokes every frame at another size, and a stroke is laid as its
+       filled outline (js/pictures.js) — fourteen of them a ring were 9 ms of a slow phone's
+       frame, all through the journey. They are drawn once for the ring's size and laid breathing;
+       the glint alone runs live. */
+    if (guide && !(o.flash > 0.01)) {
+      const P = this._gGuidePic(q.rx * k, q.ry * k / fy, bw, ink, fy);
+      const lay = (c, f) => { const w = c.width * f, h = c.height * f; g.drawImage(c, sx - w / 2, sy - h / 2, w, h); };
+      g.imageSmoothingEnabled = true;
+      const light = (hu, li, f, al) => {
+        g.globalCompositeOperation = 'color';
+        const hue = g.globalCompositeOperation === 'color';
+        if (hue) { g.globalAlpha = Math.min(1, al); lay(hu, f); }
+        g.globalCompositeOperation = 'screen'; g.globalAlpha = Math.min(1, al * (hue ? 1 : 0.7)); lay(li, f);
+        g.globalCompositeOperation = 'source-over';
+      };
+      light(P.hue, P.lift, sc, a * (0.8 + 0.2 * beat));
+      if (!still && !o.calm) {
+        const p = (((t / G.pulseS + seed * 0.137 + 0.25) % 1) + 1) % 1, f = Math.pow(1 - p, 1.7) * a;
+        if (f > 0.02) light(P.rHue, P.rLift, sc * (1 + 0.42 * p), f);
+      }
+      g.globalAlpha = a; lay(P.band, sc);
+      if (glint) { g.translate(sx, sy); g.scale(1, fy); this._gGlint(g, path, t, seed, true, bw); }
+      g.restore();
+      return;
+    }
     g.translate(sx, sy);
     g.scale(1, fy);                        // the stroke lies on the ground too: thinner at its front and back
     g.lineJoin = 'round';
-    // 1 THE GUIDE'S LIGHT — a halo round the band and a ripple rolling out of
-    // it each breath: light (its hue tied to its lift, R.FX_TIE), never paint
-    if (guide) {
-      const light = (f, widths, lifts) => {
-        g.globalCompositeOperation = 'color';
-        const hue = g.globalCompositeOperation === 'color';
-        if (hue) for (let i = 0; i < widths.length; i++) { g.globalAlpha = Math.min(1, K * lifts[i]); g.strokeStyle = T.hue; g.lineWidth = widths[i]; path(f); g.stroke(); }
-        g.globalCompositeOperation = 'screen';
-        for (let i = 0; i < widths.length; i++) { g.globalAlpha = Math.min(1, lifts[i] * (hue ? 1 : 0.7)); g.strokeStyle = T.ramp[3]; g.lineWidth = widths[i] * 0.8; path(f); g.stroke(); }
-        g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
-      };
-      const br = 0.8 + 0.2 * beat;
-      light(1, [bw * 5.4, bw * 3.4, bw * 2], [0.035 * a * br, 0.065 * a * br, 0.11 * a * br]);
-      if (!still) {
-        const p = (((t / G.pulseS + seed * 0.137 + 0.25) % 1) + 1) % 1, f = Math.pow(1 - p, 1.7) * a;
-        if (f > 0.02) light(1 + 0.42 * p, [bw * 2.6, bw * 1.3], [0.06 * f, 0.13 * f]);
-      }
-    }
-    // 2–3 THE INK AND THE BAND
+    // 1–2 THE INK AND THE BAND
     g.globalAlpha = a;
     this._gBand(g, path, foe, bw, ink);
-    // 4 THE GLINT: a white-hot head running round a ring of our own, its tail behind it
+    // 3 THE GLINT: a white-hot head running round a ring of our own, its tail behind it
     if (glint) this._gGlint(g, path, t, seed, guide, bw);
-    // 5 A RING JUST TAKEN burns white along its crest as it lands
+    // 4 A RING JUST TAKEN burns white along its crest as it lands
     if (o.flash > 0.01) { g.globalAlpha = a * Math.min(1, o.flash); g.strokeStyle = 'rgba(' + this.rgbOf(T.hot) + ',0.95)'; g.lineWidth = bw * 0.5; path(1); g.stroke(); }
     g.restore();
   },
@@ -14666,6 +14674,36 @@ const R = {
     this._gPics.set(key, c);
     if (this._gPics.size > 24) this._gPics.delete(this._gPics.keys().next().value);
     return c;
+  },
+  /* THE GUIDE'S RING, DRAWN ONCE FOR ITS SIZE: its band; the halo round it and the ripple that
+     rolls out of it each breath, each as two pictures — its hue (laid 'color') and its lift
+     (laid 'screen'), the hue tied to the lift (R.FX_TIE): light, never paint */
+  _gGuidePic(hx, hy, bw, ink, fy) {
+    const M = this._gGuideP || (this._gGuideP = new Map());
+    const key = Math.round(hx * 2) + ',' + Math.round(hy * 2) + ',' + Math.round(bw * 8) + ',' + Math.round(ink * 8);
+    let P = M.get(key);
+    if (P) { M.delete(key); M.set(key, P); return P; }
+    const T = this.LIGHT.TONE.gold, K = this.FX_TIE;
+    const make = (half, draw) => {
+      const c = document.createElement('canvas');
+      c.width = 2 * Math.ceil(hx + half); c.height = 2 * Math.ceil((hy + half) * fy);
+      const x = c.getContext('2d');
+      x.translate(c.width / 2, c.height / 2); x.scale(1, fy); x.lineJoin = 'round';
+      draw(x, f => { x.beginPath(); x.ellipse(0, 0, Math.max(0.5, hx * f), Math.max(0.5, hy * f), 0, 0, Math.PI * 2); });
+      return c;
+    };
+    const rings = (widths, lifts, hue) => make(widths[0] / 2 + 2, (x, path) => {
+      for (let i = 0; i < widths.length; i++) {
+        x.globalAlpha = Math.min(1, lifts[i] * (hue ? K : 1)); x.strokeStyle = hue ? T.hue : T.ramp[3];
+        x.lineWidth = widths[i] * (hue ? 1 : 0.8); path(1); x.stroke();
+      }
+    });
+    const W = [bw * 5.4, bw * 3.4, bw * 2], L = [0.035, 0.065, 0.11], RW = [bw * 2.6, bw * 1.3], RL = [0.06, 0.13];
+    P = { band: make(bw / 2 + ink + 2, (x, path) => this._gBand(x, path, false, bw, ink)),
+      hue: rings(W, L, true), lift: rings(W, L, false), rHue: rings(RW, RL, true), rLift: rings(RW, RL, false) };
+    M.set(key, P);
+    if (M.size > 8) M.delete(M.keys().next().value);
+    return P;
   },
   /* THE GUIDE'S MOTES rising off ring q toward the sky — `back` true: those
      whose foot is on the ring's far side (drawn before what stands in it, so
@@ -14852,12 +14890,13 @@ const R = {
      back over it, so the ring runs behind them as it runs behind a man. Under
      the classic painters the cache is opaque ground: nothing is laid back. */
   drawGRingTile(g, r, now) {
-    const raw = r.raw, q = this.gringOfTile(raw.x, raw.y, raw.r), o = { a: r.a, s: r.s, t: now, seed: r.seed || 0 };
+    const raw = r.raw, q = this.gringOfTile(raw.x, raw.y, raw.r), o = { a: r.a, s: r.s, t: now, seed: r.seed || 0, calm: !!r.calm };
     this.drawGRing(g, q, 'guide', o);
-    const F = window.GoldFX && GoldFX.flakes ? GoldFX : null, still = this._gStill();
+    // the good a hand is wanted at (Prologue.withWork) breathes with him, but throws no leaf: he is the one to tap
+    const F = window.GoldFX && GoldFX.flakes ? GoldFX : null, still = this._gStill() || !!r.calm;
     const leaf = side => { g.save(); this._gClip(g); F.flakes(g, q, null, null, o, 't', side); g.restore(); };
     if (F) { if (!still) leaf('back'); }
-    else this.drawGRingMotes(g, q, o, true);
+    else if (!r.calm) this.drawGRingMotes(g, q, o, true);
     const TX = window.TerrainX;
     if (this.terrainCache && TX && TX.on && TX._painted) {
       const TL = CFG.TILE, ex = q.rx * 1.25 + 4, x0 = Math.max(0, Math.floor(q.cx - ex)), y0 = Math.max(0, Math.floor(q.cy - q.ry - TL * 1.3));
@@ -14871,7 +14910,7 @@ const R = {
       }
     }
     if (F) { if (!still) leaf('front'); }
-    else this.drawGRingMotes(g, q, o, false);
+    else if (!r.calm) this.drawGRingMotes(g, q, o, false);
   },
   cardBldLooks() {
     if (!window.Deck) return null;

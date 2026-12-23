@@ -746,7 +746,7 @@ const Prologue = {
   /* an idle hand's work: the good the goal is shortest of, counting the hands
      already on each — so three idle hands spread over food, wood and stone
      rather than crowding one bush */
-  spread(u) {
+  spread(u, tiles) {
     // a beat that FEEDS (game 1's hall, build 257) keeps its pickers on the berries while the town has room
     const fb = this.beat();
     if (fb && fb.feed && this.room() && this.gatherers('food').length < fb.feed && (!u || this.workFor(u, 'food'))) return 'food';
@@ -754,7 +754,7 @@ const Prologue = {
     let best = null, bw = 0;
     for (const k of ['food', 'wood', 'stone']) {
       const c = cost && cost[k]; if (!c) continue;
-      if (u && !this.workFor(u, k)) continue;   // a good across the water is no work for this hand
+      if (u && !this.workFor(u, k, tiles)) continue;   // a good across the water is no work for this hand
       const miss = 1 - Math.min(1, (S.res[k] || 0) / c);
       const w = miss / (1 + this.gatherers(k).length);
       if (w > bw) { bw = w; best = k; }
@@ -791,8 +791,9 @@ const Prologue = {
     const tc = this.tc(); let best = null, bd = 1e9;
     for (const u of this.vils()) {
       if (u === not || !this.isIdle(u) || this.busy(u)) continue;
-      const r = res || this.spread(u);
-      if (!r || !this.workFor(u, r)) continue;
+      // a named good may be sent for at its station; a hand merely idle is pointed at open ground alone
+      const r = res || this.spread(u, true);
+      if (!r || !this.workFor(u, r, !res)) continue;
       const d = tc ? (u.x - Bld.cx(tc)) ** 2 + (u.y - Bld.cy(tc)) ** 2 : 0;
       if (d < bd) { bd = d; best = u; }
     }
@@ -802,7 +803,7 @@ const Prologue = {
      SIDE of the town's own wall when that side holds any (operator, build 191: "this
      instruction sends someone to build north of the wall we just created (that's no good);
      redesign so we send them to one of the bushes inside the players territory") */
-  workFor(u, res) {
+  workFor(u, res, tiles) {
     res = res || this.need();
     const W = CFG.W, H = CFG.H, ter = S.map.terrain, amt = S.map.resAmount, ex = S.map.explored;
     // never a tile the lesson keeps the hands off (Scenarios.mayGather): the ring would promise a refusal
@@ -822,10 +823,12 @@ const Prologue = {
       if (d < bd) { bd = d; best = { x: x + 0.5, y: y + 0.5, r: 0.8 }; }
       if (home && d < nd && (home[i - 1] || home[i + 1] || home[i - W] || home[i + W])) { nd = d; near = { x: x + 0.5, y: y + 0.5, r: 0.8 }; }
     }
-    return near || best || this.stationFor(u, res, lab, um);
+    return near || best || (tiles ? null : this.stationFor(u, res, lab, um));
   },
   /* no tile of the good left that this hand can stand beside: a station of the player's that
-     makes it and has a place free (build 289 — the rocks broken bare, the quarry unmanned) */
+     makes it and has a place free (build 289 — the rocks broken bare, the quarry unmanned).
+     Only for a good that is really asked for: pointed at in a quiet moment, an idle hand
+     filled game 2's quarry and its stone came in before the grey Upgrade was taught */
   stationFor(u, res, lab, um) {
     let best = null, bd = 1e9;
     for (const b of S.buildings) {
@@ -1324,8 +1327,10 @@ const Prologue = {
           goal: () => P.wallGoal(),
           when: () => P.afford('wall') || P.laidOnLine() >= 2, hold: (c) => P.needLine('A wall', null, c),
           ring: P.lineRing('wall', () => P.nextLineTile()), taps: () => R1(P.lineRing('wall', () => P.nextLineTile())()),
-          ack: () => P.laidOnLine() >= 2, site: () => P.lineSite(),
-          done: () => (P.laidOnLine() >= 2 || P.lineDone()) && !P.lineSite(), praise: () => P.lineDone() ? 'The bridge is closed!' : 'Good!' },
+          // the last one asked for (the tower on the neck is the third) is waited for till it STANDS: the
+          // scout came while it was still going up and cut down its builder, out in front of it (build 289)
+          ack: () => P.laidOnLine() >= 2, site: () => P.lineSite(), wait: 'The wall is going up.',
+          done: () => P.lineNeed() < 3 ? P.lineDone() : (P.laidOnLine() >= 2 || P.lineDone()) && !P.lineSite(), praise: () => P.lineDone() ? 'The bridge is closed!' : 'Good!' },
         { id: 'wall3', face: 'point', text: 'And one more to close the bridge.', key: 'wall',
           goal: () => P.wallGoal(),
           skipIf: () => P.lineNeed() < 3,
@@ -2695,7 +2700,7 @@ const Prologue = {
       else if (!idleOnly && !this.onRes(sel, need)) { const t = this.workFor(sel, need); if (t) return t; }
     }
     const iv = this.idleFor(named ? need : null, sel);
-    if (iv) return this.withWork(iv, named ? need : this.spread(iv));
+    if (iv) return this.withWork(iv, named ? need : this.spread(iv, true));
     // hands on it, and it is really coming in (build 289: a picker who gathers less than the clan eats is not enough)
     if (idleOnly || (this.gatherers(need).length && this.rising(need))) return null;
     const h = this.spareHand(need);
@@ -3482,7 +3487,7 @@ const Prologue = {
       if (to) out.push({ raw: { x: to.x, y: to.y, r: this._gr.raw.r }, a: e * 0.85, s: 1 + 0.24 * (1 - e), seed: this._gr.seed + 31 });
       // …and a hand's ring rings the good it is wanted at as well (withWork, build 289)
       const al = this._gr.raw.also;
-      if (al) out.push({ raw: { x: al.x, y: al.y, r: al.r || 0.8 }, a: e, s: 1 + 0.24 * (1 - e), seed: this._gr.seed + 47 });
+      if (al) out.push({ raw: { x: al.x, y: al.y, r: al.r || 0.8 }, a: e, s: 1 + 0.24 * (1 - e), seed: this._gr.seed + 47, calm: true });
     }
     this._grOut = this._grOut.filter(o => now - o.t1 < G.fadeOut && now >= o.t1);
     for (const o of this._grOut) {

@@ -2820,8 +2820,11 @@ than the clan eats is not enough, and with every hand at a station one is asked
 for, the last resort; a good with no tile left to reach is sent for at the station
 that makes it. The follower fails a game whose ring ever stands on a grey button
 (`andItNeverRangAGreyButton`), and the sweep says every priced line of the three
-games, takes each of its goods away in turn, and wants it back on that good. **A
-new beat that asks for a purchase, an order or a unit carries `when` and `hold`,
+games, takes each of its goods away in turn, and wants it back on that good. **THE
+SCOUT WAITS FOR THE WALL** (game 2's `wall2`): the last section asked for is waited
+for till it stands. Said on the order, the scout came while it was still going up
+and cut down its builder, out in front of it — on the live build too — so no wall
+was left to mend. **A new beat that asks for a purchase, an order or a unit carries `when` and `hold`,
 and `trains: 1` if it trains somebody.**
 
 **THE FIRST FIRE IS FIVE MINUTES; ITS OLD MIDDLE OPENS GAME 2** (build 256 —
@@ -3092,8 +3095,13 @@ they go — gold thinned over grass goes brown — and a breath of light);
 `R.onNewGame`). **A RING AT REST IS A BLIT**: its band never changes, so it
 is drawn once per size into a picture (`_gPic`, the last 24 sizes) and laid
 at a whole device pixel; only the glint is drawn live — thirty in hand cost
-a tenth of five plain strokes each (measured against that twin). **THE
-JOURNEY'S RING IS THE RENDERER'S** (`Prologue._ringTo` → `_gSet`): a world
+a tenth of five plain strokes each (measured against that twin). **SO IS THE
+GUIDE'S** (build 289, `_gGuidePic`: the band, the halo and the ripple, hue and lift
+apart, drawn once for the ring's size and laid breathing): its fourteen strokes a
+frame, each laid as a filled outline since build 288, were 9 ms of a 4x-slow
+phone's frame a ring, all through the journey; a frame with one went 83 ms → 67,
+and a second costs almost nothing. A guide ring that throws nothing is `calm`: the
+good a hand is wanted at (`Prologue.withWork`). **THE JOURNEY'S RING IS THE RENDERER'S** (`Prologue._ringTo` → `_gSet`): a world
 target (a unit, a tile, a building under a mark) is ringed on the ground,
 fading in where the line points (`fadeIn` 0.42 s, from 1.24×) and out where
 it pointed (`fadeOut` 0.3 s); `#proRing` stays exactly where it was, unseen
