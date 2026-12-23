@@ -503,7 +503,7 @@
       const wA = core.makeNoiseTex(P_, 6, 701), wB = core.makeNoiseTex(P_, 6, 702), br = core.makeNoiseTex(P_, 4, 703);
       for (let f = 0; f < K; f++) {
         const t = f / K * 6.283, sh = Math.round(f * P_ / K), c2 = document.createElement('canvas'); c2.width = P_; c2.height = P_;
-        const g = c2.getContext('2d'), id = g.createImageData(P_, P_), d = id.data;
+        const g = c2.getContext('2d', window.Pictures && Pictures.GPU), id = g.createImageData(P_, P_), d = id.data;   // a pattern's tile stays on the chip (js/pictures.js)
         const P2 = pts.map(([x, y, r, ph, dir]) => [x + Math.cos(t * dir + ph) * r, y + Math.sin(t * dir + ph) * r]);
         for (let y = 0; y < P_; y++) for (let x = 0; x < P_; x++) {
           const wx = x + (core.tex(wA, x + sh, y) - 0.5) * 7, wy = y + (core.tex(wB, x, y - sh) - 0.5) * 7;
@@ -537,7 +537,7 @@
       const q = v => v > 0.78 ? 1 : v > 0.5 ? 0.7 : v > 0.25 ? 0.42 : v > 0.08 ? 0.2 : 0;   // a few hard alpha steps
       for (let f = 0; f < K; f++) {
         const c = document.createElement('canvas'); c.width = P_; c.height = P_;
-        const g = c.getContext('2d'), id = g.createImageData(P_, P_), d = id.data;
+        const g = c.getContext('2d', window.Pictures && Pictures.GPU), id = g.createImageData(P_, P_), d = id.data;
         const put = (x, y, r, gg, b, a) => { if (a <= 0) return; x = ((x % P_) + P_) % P_; y = ((y % P_) + P_) % P_; const i = (y * P_ + x) * 4; if (d[i + 3] >= a * 255) return; d[i] = r; d[i + 1] = gg; d[i + 2] = b; d[i + 3] = a * 255; };
         for (const [x, y, L, ph, b0] of site) {
           // a wavelet shows where a group is cresting; its own clock only breaks the line up
@@ -574,13 +574,13 @@
     // animation frame turns or the grid box moves; otherwise last frame's is drawn again.
     _scr(n) { const k = '_s' + n; return this[k] || (this[k] = document.createElement('canvas')); },
     _cut(dst, frames, fi, ox, oy, bx, by, w, h, masks, key, mk) {
-      const g = dst.getContext('2d'), T = frames[0].width;
+      const g = dst.getContext('2d', window.Pictures && Pictures.GPU), T = frames[0].width;   // working surfaces, all of them (js/pictures.js)
       g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, w, h);
       const pat = g.createPattern(frames[fi], 'repeat'); pat.setTransform(new DOMMatrix([1, 0, 0, 1, -(((bx - ox) % T) + T) % T, -(((by - oy) % T) + T) % T])); g.fillStyle = pat;
       /* the water's mask is the same picture until the box moves or a chunk's
          water changes (`mk`, the box and the mask generation): one per layer,
          drawn once and kept, never redrawn for every frame of a ripple */
-      const M = this._scr('m' + key), mg = M.getContext('2d');
+      const M = this._scr('m' + key), mg = M.getContext('2d', window.Pictures && Pictures.GPU);
       if (M._mk !== mk || mk == null) {
         if (M.width < w || M.height < h) { M.width = Math.max(M.width, w); M.height = Math.max(M.height, h); }
         mg.clearRect(0, 0, w, h);
@@ -641,8 +641,12 @@
         // two layers, two caches: the ripples turn at 8 frames a second, the caustic net (slow light
         // on the bed) at 4; when both are due in one frame only one is redone, so a frame pays at
         // most one composite. Each is drawn straight onto the ground: no third canvas.
-        const fr = Math.floor(t * 8) % this.rip.length, fc = Math.floor(t * 4) % this.caus.length;
-        const wind = this.opt.wind || [2.2, 0.9], tq = Math.floor(t * 8) / 8, wx = Math.round(tq * wind[0]), wy = Math.round(tq * wind[1]);
+        /* …AT HALF THAT WITH THE WHOLE VALLEY IN VIEW (build 288): zoomed out the water in view is
+           several screens' worth of it and a ripple is a pixel long, so it was the dearest thing in
+           the frame for the least to see — two in three of its milliseconds on a real canvas */
+        const far = z < 0.95 ? 2 : 1;
+        const fr = Math.floor(t * 8 / far) * far % this.rip.length, fc = Math.floor(t * 4 / far) * far % this.caus.length;
+        const wind = this.opt.wind || [2.2, 0.9], tq = Math.floor(t * 8 / far) * far / 8, wx = Math.round(tq * wind[0]), wy = Math.round(tq * wind[1]);
         const bk = box.join(',') + '|' + (this._maskGen | 0), kA = bk + '|' + fr + ',' + wx + ',' + wy, kB = bk + '|' + fc;
         const A = this._scr('a'), B = this._scr('b'), boxChanged = bk !== this._lifeBK;
         const size = c => { if (c.width < box[2] || c.height < box[3]) { c.width = Math.max(c.width, box[2]); c.height = Math.max(c.height, box[3]); } };
@@ -653,7 +657,7 @@
         if (go && kB !== this._kB && (boxChanged || !did)) { this._cut(B, this.caus, fc, 0, 0, box[0], box[1], box[2], box[3], list, 'cm', bk); this._kB = kB; did = did ? 'ab' : 'b'; }
         if (did) { this._lastDid = did; this._lastCompose = now; this.stats.lifeComposes = (this.stats.lifeComposes || 0) + 1;
           // the two laid together once, so the screen takes one draw a frame
-          const pg = P_.getContext('2d'), [, , w, h] = box; pg.clearRect(0, 0, w, h);
+          const pg = P_.getContext('2d', window.Pictures && Pictures.GPU), [, , w, h] = box; pg.clearRect(0, 0, w, h);
           const lay = (c, k) => { for (const [x, y, rw, rh] of (this._scr('m' + k)._rs || [])) pg.drawImage(c, x, y, rw, rh, x, y, rw, rh); };
           pg.globalAlpha = this.opt.causticA || 0.32; lay(B, 'cm');
           pg.globalAlpha = this.opt.rippleA || 0.9; lay(A, 'sm'); pg.globalAlpha = 1; }
@@ -669,29 +673,25 @@
       // more than 2.2 px off its point (its normal is a unit vector), so a point
       // past the view by that and the cull's own 4 px is passed over before its
       // sine is asked (the smoothness gate): the same marks, in the same order
-      const SM = 4 + 2.2 + 0.01, ga = g.globalAlpha;
-      /* one colour, its strength the alpha: a string per mark ('rgba(…,0.12)')
-         had the canvas parse a colour for every mark on screen, which was most
-         of the living water's time in a frame (the smoothness gate). And ONE
-         FILL A STRENGTH (the design port's gate): five fillRects a mark were a
-         third of the town's whole frame, the canvas recording ~350 of them a
-         draw. The marks are gathered by their strength (the same hundredths
-         the alpha always took) and each strength is one path of the same
-         half-pixel squares: one colour laid at several strengths composites
-         the same in any order, so the picture is the old one (a square that
-         rounds onto a cell already laid at its strength goes in a second path,
-         laid twice as it always was). */
-      g.fillStyle = 'rgb(222,236,230)';
-      /* …AND THE PATHS ARE KEPT A TWELFTH OF A SECOND: a mark slides under a
-         pixel a second and its strength a hundredth or two in that time, so
-         its paths are made again only when that clock ticks, the chunks in
-         view change or the view leaves the box they were made for (the view
-         and MG_ px round it) — the frames between lay the kept paths alone */
-      const qt = Math.floor(t * 12), MG_ = 48, sc = this._swC;
-      const same = sc && sc.qt === qt && sc.list.length === list.length && sc.list.every((e, i) => e === list[i][2]) &&
+      const SM = 4 + 2.2 + 0.01;
+      /* THE FOAM IS PAINTED ONTO A SURFACE OF ITS OWN, TWELVE TIMES A SECOND, AND
+         THE FRAME TAKES ONE PICTURE OF IT (build 288). It was up to ninety fills
+         a frame, one a strength, each a path scattered over the whole screen — and
+         a real graphics chip draws a path that size by sampling every pixel of the
+         canvas four times (js/pictures.js, Pictures.ink): with the shore in view
+         the frame cost three times what it does without. A mark slides under a
+         pixel a second and its strength a hundredth or two in a twelfth of one, so
+         nothing is lost by the wait. The same half-pixel squares, the same colour,
+         the same strengths, at two pixels a world pixel; with the whole valley in
+         view (`far`) one, half as often. Painted again when the clock ticks, the
+         chunks in view change, or the view leaves the box it was made for. */
+      const fz = z < 0.95, FS = fz ? 1 : 2;
+      const qt = Math.floor(t * (fz || slow ? 6 : 12)), MG_ = 48, sc = this._swC;
+      const same = sc && sc.qt === qt && sc.FS === FS && sc.list.length === list.length && sc.list.every((e, i) => e === list[i][2]) &&
         sc.x0 <= vx0 - SM && sc.y0 <= vy0 - SM && sc.x1 >= vx1 + SM && sc.y1 >= vy1 + SM;
       if (!same) {
-        const x0 = vx0 - SM - MG_, y0 = vy0 - SM - MG_, x1 = vx1 + SM + MG_, y1 = vy1 + SM + MG_, tq = qt / 12, paths = [], cells = [];
+        const x0 = Math.floor(vx0 - SM - MG_), y0 = Math.floor(vy0 - SM - MG_), x1 = Math.ceil(vx1 + SM + MG_), y1 = Math.ceil(vy1 + SM + MG_), tq = qt / (fz || slow ? 6 : 12);
+        const marks = []; let mx0 = 1e9, my0 = 1e9, mx1 = -1e9, my1 = -1e9;
         for (const [X0, Y0, a] of list) {
           const W_ = a.swash;
           for (let i = 0; i < W_.length; i += 5) {
@@ -699,21 +699,32 @@
             if (px_ < x0 || px_ > x1 || py_ < y0 || py_ > y1) continue;
             const ph = (Math.sin(tq * 0.8 + W_[i + 4]) + 1) / 2; if (ph < 0.35) continue;
             const k = Math.round((ph - 0.35) / 0.65 * 34); if (k <= 0) continue;
-            const off = (1 - ph) * 2.2, nx = W_[i + 2], ny = W_[i + 3], tx = -ny, ty = nx, cx_ = W_[i] + nx * off, cy_ = W_[i + 1] + ny * off;
-            const Ls = paths[k] || (paths[k] = []), seen = cells[k] || (cells[k] = new Map());
-            for (let s_ = -2; s_ <= 2; s_++) {
-              const bow = (s_ * s_) * 0.12, qx = Math.round((cx_ + tx * s_ * 0.5 - nx * bow) * 2), qy = Math.round((cy_ + ty * s_ * 0.5 - ny * bow) * 2);
-              // a square laid on a cell twice was laid twice (the old fillRects): its second goes in a path of its own
-              const key = qx * 65536 + qy, n = seen.get(key) || 0; seen.set(key, n + 1);
-              (Ls[n] || (Ls[n] = new Path2D())).rect(qx / 2, qy / 2, 0.5, 0.5);
-            }
+            marks.push(W_, i, ph, k);
+            if (px_ < mx0) mx0 = px_; if (px_ > mx1) mx1 = px_; if (py_ < my0) my0 = py_; if (py_ > my1) my1 = py_;
           }
         }
-        this._swC = { qt, x0, y0, x1, y1, list: list.map(e => e[2]), paths };
+        const c = this._scr('f'); let w = 0, h = 0, ox = 0, oy = 0;
+        if (marks.length) {
+          ox = Math.floor(mx0) - 5; oy = Math.floor(my0) - 5; w = Math.ceil((mx1 - ox + 6) * FS); h = Math.ceil((my1 - oy + 6) * FS);
+          if (c.width < w || c.height < h) { c.width = Math.max(c.width, w); c.height = Math.max(c.height, h); }
+          const q = c.getContext('2d', window.Pictures && Pictures.GPU); q.clearRect(0, 0, c.width, c.height); q.fillStyle = 'rgb(222,236,230)';
+          for (let j = 0; j < marks.length; j += 4) {
+            const W_ = marks[j], i = marks[j + 1], ph = marks[j + 2], off = (1 - ph) * 2.2, nx = W_[i + 2], ny = W_[i + 3], tx = -ny, ty = nx, cx_ = W_[i] + nx * off, cy_ = W_[i + 1] + ny * off;
+            q.globalAlpha = marks[j + 3] / 100 * (FS > 1 ? 1 : 0.5);
+            for (let s_ = -2; s_ <= 2; s_ += FS > 1 ? 1 : 2) {
+              const bow = (s_ * s_) * 0.12;
+              q.fillRect(Math.round((cx_ + tx * s_ * 0.5 - nx * bow - ox) * FS), Math.round((cy_ + ty * s_ * 0.5 - ny * bow - oy) * FS), 1, 1);
+            }
+          }
+          q.globalAlpha = 1;
+        }
+        this._swC = { qt, FS, x0, y0, x1, y1, list: list.map(e => e[2]), c, w, h, ox, oy };
       }
-      const paths = this._swC.paths;
-      for (let k = 1; k < paths.length; k++) { const Ls = paths[k]; if (!Ls) continue; g.globalAlpha = ga * k / 100; for (const P of Ls) g.fill(P); }
-      g.globalAlpha = ga;
+      const F = this._swC;
+      if (F.w) {                           // only the part in view goes on the screen
+        const sx = Math.max(0, Math.floor((vx0 - F.ox) * FS)), sy = Math.max(0, Math.floor((vy0 - F.oy) * FS)), sw = Math.min(F.w - sx, Math.ceil((vx1 - vx0) * FS) + 2), sh = Math.min(F.h - sy, Math.ceil((vy1 - vy0) * FS) + 2);
+        if (sw > 0 && sh > 0) { const sm = g.imageSmoothingEnabled; g.imageSmoothingEnabled = false; g.drawImage(F.c, sx, sy, sw, sh, F.ox + sx / FS, F.oy + sy / FS, sw / FS, sh / FS); g.imageSmoothingEnabled = sm; }
+      }
     },
 
     // ---- edits ---------------------------------------------------------------------------

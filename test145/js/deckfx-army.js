@@ -825,7 +825,11 @@ Object.assign(Deck, {
     let c = L[i];
     if (!c) { c = L[i] = document.createElement('canvas'); c.width = c.height = 128; }
     if (c.width < w || c.height < h) { c.width = Math.max(c.width, w); c.height = Math.max(c.height, h); c._pat = null; }
-    const q = c.getContext('2d');
+    /* in ordinary memory (js/pictures.js): everything laid on it is a picture
+       kept there, its dither is a repeating tile kept there too — on the chip, a
+       pattern whose tile is not stops the page at every one of a ghost's fifty
+       strips, and fifteen ghosts were 100 ms of script a frame */
+    const q = c.getContext('2d', window.Pictures && Pictures.CPU);
     q.setTransform(1, 0, 0, 1, 0, 0); q.globalCompositeOperation = 'source-over'; q.globalAlpha = 1;
     q.clearRect(0, 0, w, h);
     return q;

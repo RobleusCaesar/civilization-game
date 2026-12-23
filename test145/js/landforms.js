@@ -220,7 +220,7 @@ const Landforms = window.Landforms = {
   // the panel's picture is the place itself, cut from the ground as it is painted
   icon(x, y) {
     const c = document.createElement('canvas'); c.width = c.height = 128;
-    const g = c.getContext('2d'), TX = window.TerrainX, px = Math.max(0, x - 0.5), py = Math.max(0, y - 0.5);
+    const g = c.getContext('2d', window.Pictures && Pictures.GPU), TX = window.TerrainX, px = Math.max(0, x - 0.5), py = Math.max(0, y - 0.5);
     let any = false;
     if (TX && TX.on && TX.chunks) for (let cy = Math.floor(py / 8); cy <= Math.floor((py + 2) / 8); cy++) for (let cx = Math.floor(px / 8); cx <= Math.floor((px + 2) / 8); cx++) {
       const ch = TX.chunks.get(cx + ',' + cy); if (!ch || !ch.img) continue;
