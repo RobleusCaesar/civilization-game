@@ -47,6 +47,11 @@
         down, and through the acts of cards.
      §10 A LINE LAID AS A FILL IS THE LINE: every cap, join, dash and curve against
         the browser's own stroke; a great shape in pieces against the whole.
+     §11 THE PICTURE KEEPS THE DEVICE'S PACE (R.keepPace): a device that stays
+        under 24 frames a second has the world drawn a step coarser, keeps the
+        step only if it helped, never goes under one pixel a CSS pixel, and a
+        device that keeps up, a world still opening and an automated browser are
+        left alone.
 
    Run after touching: js/pictures.js, js/lookout.js draw, R.relayCache,
    R.redrawFog, R.resTopAt / floorAt, R.watchCache, TerrainX.drawWaterLife,
@@ -218,7 +223,7 @@ ck('noLineIsStrokedAndNoGreatShapeLaidWhole', all.every(([, r]) => r.dear.n === 
 const s10 = await p.evaluate(() => {
   const TAU = Math.PI * 2, L = {
     hair: g => { g.lineWidth = 1; g.moveTo(5, 5); g.lineTo(70, 60); }, round: g => { g.lineWidth = 9; g.lineCap = g.lineJoin = 'round'; g.moveTo(10, 60); g.lineTo(35, 12); g.lineTo(65, 60); }, square: g => { g.lineWidth = 9; g.lineCap = 'square'; g.moveTo(15, 60); g.lineTo(35, 15); g.lineTo(60, 60); }, bevel: g => { g.lineWidth = 9; g.lineJoin = 'bevel'; g.moveTo(10, 60); g.lineTo(35, 15); g.lineTo(65, 60); }, closed: g => { g.lineWidth = 5; g.moveTo(10, 60); g.lineTo(35, 15); g.lineTo(65, 60); g.closePath(); },
-    circle: g => { g.lineWidth = 4; g.arc(40, 40, 28, 0, TAU); }, arc: g => { g.lineWidth = 4; g.lineCap = 'round'; g.arc(40, 40, 28, 1, 4); }, back: g => { g.lineWidth = 4; g.arc(40, 40, 28, 1, 4, true); }, ellipse: g => { g.lineWidth = 3; g.ellipse(40, 40, 34, 14, 0.5, 0, TAU); }, squashed: g => { g.lineWidth = 3; g.save(); g.translate(40, 40); g.scale(1, 0.5); g.arc(0, 0, 30, 0, TAU); g.restore(); }, rrect: g => { g.lineWidth = 2; g.roundRect(12, 12, 50, 40, [2, 20, 5, 12]); }, bezier: g => { g.lineWidth = 4; g.moveTo(8, 60); g.bezierCurveTo(80, 0, 0, 0, 68, 60); }, dash: g => { g.lineWidth = 3; g.setLineDash([7, 4]); g.lineDashOffset = 3; g.arc(40, 40, 28, 0, TAU); }, faint: g => { g.lineWidth = 10; g.globalAlpha = 0.4; g.lineJoin = 'round'; g.moveTo(10, 60); g.lineTo(35, 15); g.lineTo(65, 60); g.lineTo(12, 30); }, pie: g => { g.lineWidth = 2; g.moveTo(40, 40); g.arc(40, 40, 28, 0, 1.2); g.closePath(); }, none: g => { g.lineWidth = 9; g.lineCap = 'round'; g.moveTo(40, 40); g.lineTo(40, 40); },
+    circle: g => { g.lineWidth = 4; g.arc(40, 40, 28, 0, TAU); }, arc: g => { g.lineWidth = 4; g.lineCap = 'round'; g.arc(40, 40, 28, 1, 4); }, back: g => { g.lineWidth = 4; g.arc(40, 40, 28, 1, 4, true); }, ellipse: g => { g.lineWidth = 3; g.ellipse(40, 40, 34, 14, 0.5, 0, TAU); }, squashed: g => { g.lineWidth = 3; g.save(); g.translate(40, 40); g.scale(1, 0.5); g.arc(0, 0, 30, 0, TAU); g.restore(); }, rrect: g => { g.lineWidth = 2; g.roundRect(12, 12, 50, 40, [2, 20, 5, 12]); }, bezier: g => { g.lineWidth = 4; g.moveTo(8, 60); g.bezierCurveTo(80, 0, 0, 0, 68, 60); }, dash: g => { g.lineWidth = 3; g.setLineDash([7, 4]); g.lineDashOffset = 3; g.arc(40, 40, 28, 0, TAU); }, faint: g => { g.lineWidth = 10; g.globalAlpha = 0.4; g.lineJoin = 'round'; g.moveTo(10, 60); g.lineTo(35, 15); g.lineTo(65, 60); g.lineTo(12, 30); }, pie: g => { g.lineWidth = 2; g.moveTo(40, 40); g.arc(40, 40, 28, 0, 1.2); g.closePath(); },
     'fill ring': g => { g.arc(38, 38, 34, 0, TAU); g.arc(38, 38, 26, TAU, 0, true); }, 'fill star': g => { for (let i = 0; i < 10; i++) g.lineTo(38 + Math.cos(i * 0.628) * (i % 2 ? 14 : 36), 38 + Math.sin(i * 0.628) * (i % 2 ? 14 : 36)); }, 'fill hole': g => { g.rect(4, 4, 68, 68); g.arc(38, 38, 24, 0, TAU); } };
   const lay = (ink) => { const c = document.createElement('canvas'); c.width = 960; c.height = 400; const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#4c6b32'; g.fillRect(0, 0, 960, 400); if (ink) Pictures.ink(g); let i = 0; for (const k in L) { g.save(); g.translate((i % 8) * 120 + 15, (i >> 3) * 120 + 15); g.scale(1.3, 1.3); g.strokeStyle = g.fillStyle = '#ffd45e'; g.beginPath(); L[k](g); if (k.startsWith('fill')) g.fill(k === 'fill hole' ? 'evenodd' : 'nonzero'); else g.stroke(); g.restore(); i++; } return g.getImageData(0, 0, 960, 400).data; };
   const A = lay(false), was = Pictures.AREA; Pictures.AREA = 3000; const B = lay(true); Pictures.AREA = was; const out = {}; let i = 0;
@@ -226,6 +231,22 @@ const s10 = await p.evaluate(() => {
   return out;
 });
 ck('aLineLaidAsAFillIsTheLine', Object.values(s10).every(([o, n]) => o <= Math.max(3, n * 0.025)), Object.entries(s10).map(([k, [o, n]]) => k + ' ' + o + '/' + n).join(', ') + ' pixels a quarter off, of the shape\'s own');
+
+// ─── §11 the picture keeps the device's pace ───────────────────────────────
+const s11 = await p.evaluate(() => {
+  const own = S, w0 = R.cv.width, d0 = R.dpr, out = {};
+  const drive = (ms, secs, at) => { let t = at; for (const end = at + secs * 1000; t < end;) { t += typeof ms === 'function' ? ms() : ms; R.keepPace(t); } return t; };
+  const fresh = () => { R._pace = null; R.resK = 1; R.resize(); R.keepPace(1000); R._pace.done = false; R._pace.world = null; };
+  R._pace = null; R.keepPace(1000); out.automated = R._pace.done; drive(90, 40, 1000); out.leftAlone = R.dpr === d0;
+  fresh(); drive(20, 60, 1000); out.quick = R.dpr;
+  fresh(); let t = drive(80, 8.5, 1000); out.opening = R.dpr;
+  fresh(); t = drive(() => (R.dpr < d0 ? 48 : 80), 40, 1000); out.helped = [R.dpr, R.cv.width];
+  fresh(); t = drive(80, 40, 1000); out.noHelp = [R.dpr, R._pace.done];
+  fresh(); t = drive(() => (R.dpr < d0 ? 25 : 80), 40, 1000); out.once = R.dpr;
+  R._pace = null; R.resK = 1; R.resize(); R.draw(0); out.back = R.cv.width === w0 && R.dpr === d0 && S === own; return { ...out, d0 };
+});
+ck('aSlowChipHasFewerPixelsToFill', s11.d0 === 2 && s11.helped[0] === 1.5 && s11.once === 1.5 && s11.noHelp[0] === 2 && s11.noHelp[1], JSON.stringify(s11));
+ck('andEveryoneElseIsLeftAlone', s11.automated && s11.leftAlone && s11.quick === 2 && s11.opening === 2 && s11.back, 'a device that keeps up, a world opening, an automated browser');
 
 // ─── §8 the counters see ───────────────────────────────────────────────────
 const s8 = await p.evaluate(() => {

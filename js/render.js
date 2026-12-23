@@ -765,7 +765,8 @@ const R = {
   },
 
   resize() {
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const own = Math.min(window.devicePixelRatio || 1, 2);
+    this.dpr = own > 1 ? Math.max(1, own * (this.resK || 1)) : own;
     /* SIZE FROM THE PAGE BOX, NOT THE WINDOW (the bottom-band report): the
        boot block pins html/body to the MEASURED fixed-position viewport —
        the box a `position:fixed; inset:0` element actually gets, which is
@@ -778,6 +779,38 @@ const R = {
     this.cv.height = Math.round(h * this.dpr);
   },
 
+  /* THE PICTURE KEEPS THE DEVICE'S PACE (build 288, tests/gpu-canvas.mjs §11).
+     A frame that is slow because the graphics chip is behind is slow by its
+     PIXELS, and no test here knows a player's chip. So a device that has played
+     `secs` with its middle frame past `slow` ms (under 24 frames a second) has
+     the world drawn a step coarser (three quarters of its pixels a side, then
+     six tenths; never coarser than one a CSS pixel), and the step is KEPT only
+     if it bought an eighth of the frame: if not, the script is what is slow, the
+     picture goes back as it was and nothing is tried again. The words, the bars
+     and every button are the page's own and stay sharp. For the session alone,
+     never while a world opens, never in an automated browser (?pace=1 asks). */
+  PACE: { slow: 42, secs: 5, wait: 9, steps: [1, 0.75, 0.6], gain: 0.88 },
+  resK: 1,
+  _pace: null,
+  keepPace(now) {
+    let P = this._pace;
+    if (!P) P = this._pace = { i: 0, from: now, last: now, g: [], tried: 0, done: !!(typeof navigator !== 'undefined' && navigator.webdriver && !/[?&]pace=1(?:&|$)/.test(location.search)) };
+    const gap = now - P.last; P.last = now;
+    if (P.done) return;
+    if (P.world !== S) { P.world = S; P.from = now + this.PACE.wait * 1000; P.g = []; return; }   // a world opening is slow for its own reasons
+    if (gap > 1000 || gap <= 0) { P.from = now; P.g = []; return; }                                  // the page was away
+    if (now < P.from) return;
+    P.g.push(gap);
+    if (now - P.from < this.PACE.secs * 1000 || P.g.length < 20) return;
+    const g = P.g.sort((a, b) => a - b), mid = g[g.length >> 1]; P.g = []; P.from = now;
+    if (P.tried) {
+      if (mid > P.tried * this.PACE.gain) { this.resK = this.PACE.steps[--P.i]; this.resize(); P.done = true; return; }
+      P.tried = 0;
+    }
+    if (mid <= this.PACE.slow) return;
+    if (P.i >= this.PACE.steps.length - 1 || this.dpr <= 1) { P.done = true; return; }
+    P.tried = mid; this.resK = this.PACE.steps[++P.i]; this.resize();
+  },
   _drawFlock(g, a, ax, ay) { WildAmbient.flock(g, a, ax, ay); },
   _drawCritter(g, a, ax, ay) { WildAmbient.critter(g, a, ax, ay); },
 
