@@ -311,7 +311,7 @@ const GoldFX = {
     const cw = Math.ceil(W) + 2, ch = Math.ceil(H) + 2;
     const c = this._sh || (this._sh = document.createElement('canvas'));
     if (c.width < cw || c.height < ch) { c.width = Math.max(c.width, cw); c.height = Math.max(c.height, ch); }
-    const x = c.getContext('2d'), ox = X - Math.floor(X), oy = Y - Math.floor(Y);
+    const x = c.getContext('2d', window.Pictures && Pictures.GPU), ox = X - Math.floor(X), oy = Y - Math.floor(Y);
     x.setTransform(1, 0, 0, 1, 0, 0);
     x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
     x.clearRect(0, 0, cw, ch);

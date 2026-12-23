@@ -741,7 +741,8 @@ const R = {
 
   init() {
     this.cv = document.getElementById('c');
-    this.g = this.cv.getContext('2d');
+    this.g = this.cv.getContext('2d', window.Pictures && Pictures.GPU);
+    if (window.Pictures && Pictures.ink) Pictures.ink(this.g);   // a line on the screen is filled, never stroked
     this.mini = document.getElementById('mini');
     this.mg = this.mini.getContext('2d');
     /* THE VIEW'S FRAME RIDES ITS OWN LAYER (build 211, R.drawMiniView): a
@@ -764,7 +765,8 @@ const R = {
   },
 
   resize() {
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const own = Math.min(window.devicePixelRatio || 1, 2);
+    this.dpr = own > 1 ? Math.max(1, own * (this.resK || 1)) : own;
     /* SIZE FROM THE PAGE BOX, NOT THE WINDOW (the bottom-band report): the
        boot block pins html/body to the MEASURED fixed-position viewport —
        the box a `position:fixed; inset:0` element actually gets, which is
@@ -777,6 +779,38 @@ const R = {
     this.cv.height = Math.round(h * this.dpr);
   },
 
+  /* THE PICTURE KEEPS THE DEVICE'S PACE (build 288, tests/gpu-canvas.mjs §11).
+     A frame that is slow because the graphics chip is behind is slow by its
+     PIXELS, and no test here knows a player's chip. So a device that has played
+     `secs` with its middle frame past `slow` ms (under 24 frames a second) has
+     the world drawn a step coarser (three quarters of its pixels a side, then
+     six tenths; never coarser than one a CSS pixel), and the step is KEPT only
+     if it bought an eighth of the frame: if not, the script is what is slow, the
+     picture goes back as it was and nothing is tried again. The words, the bars
+     and every button are the page's own and stay sharp. For the session alone,
+     never while a world opens, never in an automated browser (?pace=1 asks). */
+  PACE: { slow: 42, secs: 5, wait: 9, steps: [1, 0.75, 0.6], gain: 0.88 },
+  resK: 1,
+  _pace: null,
+  keepPace(now) {
+    let P = this._pace;
+    if (!P) P = this._pace = { i: 0, from: now, last: now, g: [], tried: 0, done: !!(typeof navigator !== 'undefined' && navigator.webdriver && !/[?&]pace=1(?:&|$)/.test(location.search)) };
+    const gap = now - P.last; P.last = now;
+    if (P.done) return;
+    if (P.world !== S) { P.world = S; P.from = now + this.PACE.wait * 1000; P.g = []; return; }   // a world opening is slow for its own reasons
+    if (gap > 1000 || gap <= 0) { P.from = now; P.g = []; return; }                                  // the page was away
+    if (now < P.from) return;
+    P.g.push(gap);
+    if (now - P.from < this.PACE.secs * 1000 || P.g.length < 20) return;
+    const g = P.g.sort((a, b) => a - b), mid = g[g.length >> 1]; P.g = []; P.from = now;
+    if (P.tried) {
+      if (mid > P.tried * this.PACE.gain) { this.resK = this.PACE.steps[--P.i]; this.resize(); P.done = true; return; }
+      P.tried = 0;
+    }
+    if (mid <= this.PACE.slow) return;
+    if (P.i >= this.PACE.steps.length - 1 || this.dpr <= 1) { P.done = true; return; }
+    P.tried = mid; this.resK = this.PACE.steps[++P.i]; this.resize();
+  },
   _drawFlock(g, a, ax, ay) { WildAmbient.flock(g, a, ax, ay); },
   _drawCritter(g, a, ax, ay) { WildAmbient.critter(g, a, ax, ay); },
 
@@ -6927,7 +6961,7 @@ const R = {
       if (!this.terrainCache) this.terrainCache = document.createElement('canvas');
       if (window.NearLand) NearLand.reset();
       this.terrainCache.width = px; this.terrainCache.height = px;
-      g = this.terrainCache.getContext('2d');
+      g = this.terrainCache.getContext('2d'); this._tcBase = ++this._tcV; this._tcAt = null;
       g.imageSmoothingEnabled = false;
       // the art revision this bake composes with (Assets._onIdle reads it)
       this._bakedArtRev = (window.Assets && Assets.artRev) || 0;
@@ -7250,7 +7284,7 @@ const R = {
       const now = isTail ? grew : this.splitGrow(grew);
       if (now) list = list.concat(now);
     }
-    const g = this.terrainCache.getContext('2d');
+    const g = this.terrainCache.getContext('2d'); this._tcV++;
     const terr = S.map.seenTerrain || S.map.terrain;
     this.hillHeight();                       // re-key the hill field ONCE for this repaint
     /* THE GROUND RESET REACHES groundRing() TILES, THE DECAL RESTAMP ONE
@@ -7289,6 +7323,7 @@ const R = {
     // the ground pass is clipped to its own tiles too: a painter that strays a
     // pixel past its box is covered by its neighbour in the bake's full sweep,
     // but an incremental repaint has no later neighbour coming to cover it
+    this.tcStamp(groundL);
     this.clipTiles(g, groundL, () => {
       for (const k of groundL) this.drawTile(g, k % W, (k / W) | 0);
     });
@@ -7352,7 +7387,7 @@ const R = {
       this.drawTilesAt(now, true);     // the change is already consumed above
       return;
     }
-    const g = this.terrainCache.getContext('2d');
+    const g = this.terrainCache.getContext('2d'); this._tcV++;
     const terr = S.map.seenTerrain || S.map.terrain;
     this.hillHeight();                       // re-key the hill field ONCE for this repaint
     // ground reset groundRing(), decals one ring further, everything clipped
@@ -7363,6 +7398,7 @@ const R = {
     const inner5 = [];
     for (let oy = -GR - GN; oy <= GR; oy++) for (let ox = -GR; ox <= GR; ox++)
       if (MapGen.inB(x + ox, y + oy)) inner5.push((y + oy) * CFG.W + (x + ox));
+    this.tcStamp(inner5);
     this.clipTiles(g, inner5, () => {
       for (const k of inner5) this.drawTile(g, k % CFG.W, (k / CFG.W) | 0);
     });
@@ -7377,7 +7413,8 @@ const R = {
        (the day-108 lakeland report; see drawTilesAt). Reset once, composite
        once: the shore blit covers the same ground and nothing outside it. */
     this.clipBoard(g, () => {
-      this.clipTiles(g, inner5, () => {         // …only the ground this call erased
+      this.tcStamp(inner5);
+    this.clipTiles(g, inner5, () => {         // …only the ground this call erased
         for (let oy = -DR - GN; oy <= DR; oy++) for (let ox = -DR; ox <= DR; ox++) {
           const nx = x + ox, ny = y + oy;
           if (MapGen.inB(nx, ny)) this.grassCover(g, nx, ny, terr);
@@ -7435,7 +7472,7 @@ const R = {
   },
 
   drawTileOnly(x, y) {
-    if (this.terrainCache) this.drawTile(this.terrainCache.getContext('2d'), x, y);
+    if (this.terrainCache) { this._tcV++; this.tcStamp([y * CFG.W + x]); this.drawTile(this.terrainCache.getContext('2d'), x, y); }
   },
 
   /* A WORLD BEING ASSEMBLED IS NOT A WORLD BEING LOOKED AT.
@@ -7470,8 +7507,13 @@ const R = {
      is wrapped because a tainted canvas throws rather than answering. The
      revive drops the keys of every layer that went with it, or blitShore would
      happily composite a shore layer whose pixels are gone and the coast would
-     be missing instead. */
-  CACHE_WATCH_MS: 1000,
+     be missing instead.
+     TWELVE SECONDS, NOT ONE (build 288, tests/gpu-canvas.mjs): on a real device
+     the cache lives on the graphics chip, and reading one pixel of it stops the
+     page until the chip has drawn everything it was given — a 20-120 ms hitch
+     every second of every game, for an accident that happens in the background
+     (coming back to the tab asks at once, cacheReturned). */
+  CACHE_WATCH_MS: 12000,
   _cacheCheckAt: 0,
   /* 'ok' | 'lost' | 'unknown'. THE THIRD ANSWER IS THE IMPORTANT ONE: drawing
      a PNG into a canvas TAINTS it when the art is not same-origin (every
@@ -7678,16 +7720,19 @@ const R = {
 
   redrawFog() {
     const g = this.fogG;
-    g.clearRect(0, 0, CFG.W, CFG.H);
-    for (let y = 0; y < CFG.H; y++) for (let x = 0; x < CFG.W; x++) {
-      const i = MapGen.idx(x, y);
-      if (!S.map.explored[i]) {
-        g.fillStyle = '#0d0b08';               // never seen: black
-        g.fillRect(x, y, 1, 1);
-      } else if (!(G.vis && G.vis[i])) {
-        g.fillStyle = 'rgba(16,16,22,0.45)';   // remembered but out of sight: grey
-        g.fillRect(x, y, 1, 1);
-      }
+    /* WRITTEN AS NUMBERS, NEVER DRAWN AND READ BACK (build 288): the base fog
+       is one value a tile, and it used to be painted onto a canvas of the
+       graphics chip a tile at a time and read straight back for the blur —
+       several times a second while anybody walks, each read a wait for the
+       chip to finish the frame (js/pictures.js) */
+    const fogN = CFG.W * CFG.H, exp = S.map.explored, vis = G.vis;
+    let fogI = this._fogI;
+    if (!fogI || fogI.width !== CFG.W || fogI.height !== CFG.H) fogI = this._fogI = g.createImageData(CFG.W, CFG.H);
+    const fd = fogI.data;
+    for (let i = 0, j = 0; i < fogN; i++, j += 4) {
+      if (!exp[i]) { fd[j] = 13; fd[j + 1] = 11; fd[j + 2] = 8; fd[j + 3] = 255; }              // never seen: black (#0d0b08)
+      else if (!(vis && vis[i])) { fd[j] = 16; fd[j + 1] = 16; fd[j + 2] = 22; fd[j + 3] = 115; }   // remembered, out of sight: grey, 0.45
+      else fd[j] = fd[j + 1] = fd[j + 2] = fd[j + 3] = 0;
     }
     /* Feather the reveal edge. The fog is one pixel per tile, so a straight
        upscale leaves a blocky per-tile staircase where lit meets unexplored —
@@ -7724,7 +7769,7 @@ const R = {
        free; only round count costs anything, and this buffer is at most
        65×65 (xlarge, CFG.SIZES) either way — 3 rounds here measured under
        0.5ms, against the 1.5s+ the player waits for a bake at that size. */
-    this._boxBlurPremul(g, CFG.W, CFG.H, 3, 3);
+    this._boxBlurPremul(g, CFG.W, CFG.H, 3, 3, fogI);
     /* …AND THE FEATHER RUNS OUTWARD ONLY (operator report, day 100: "the
        area where troops or villagers are is not as bright… still a bit
        foggy"). A blur that wide is symmetric, so it pulled the fog INTO
@@ -7807,8 +7852,10 @@ const R = {
   // separable box blur on premultiplied alpha — the engine-proof feather
   // redrawFog leans on. Radius r px; `rounds` repeats both passes inside ONE
   // ImageData round-trip (get/putImageData is the real cost at this size).
-  _boxBlurPremul(ctx2, w, h, r, rounds) {
-    const img = ctx2.getImageData(0, 0, w, h), d = img.data, n = w * h;
+  // `src`: the picture as an ImageData already in hand (redrawFog writes the fog
+  // straight into one); without it the canvas is read.
+  _boxBlurPremul(ctx2, w, h, r, rounds, src) {
+    const img = src || ctx2.getImageData(0, 0, w, h), d = img.data, n = w * h;
     // premultiply into a working float-free copy (Uint16 to keep precision)
     const pm = new Uint16Array(n * 4);
     for (let i = 0, j = 0; i < n; i++, j += 4) {
@@ -8844,7 +8891,7 @@ const R = {
      own)? Grass, water and the grass-floored resources are transparent
      ground by construction and are never read (a pixel read stalls a
      phone's frame); anything else is read off the cache like resTopAt, kept
-     per tile for RES_BEHIND.MS. A cache the page cannot read (a page from
+     per tile until that ground is painted again (tcWhen). A cache the page cannot read (a page from
      disk taints it) answers by the floors the painter lays. */
   _floors: null,
   floorAt(tx, ty, x0, x1) {
@@ -8858,9 +8905,9 @@ const R = {
        over a man its earth would still bury his legs */
     if (t === T.BARREN) return true;
     if (!this._floorBad) {
-      const cache = this._floors || (this._floors = new Map()), now = performance.now();
+      const cache = this._floors || (this._floors = new Map());
       let e = cache.get(i);
-      if (!e || now - e.t > this.RES_BEHIND.MS || e.c !== c) {
+      if (!e || e.v !== this.tcWhen(i) || e.c !== c) {
         const h = Math.max(1, Math.round((1 - F.OVER) * TL));
         let d = null;
         try { d = c.getContext('2d').getImageData(tx * TL, ty * TL, TL, h).data; }
@@ -8869,7 +8916,7 @@ const R = {
           const m = new Uint8Array(TL * h);
           for (let k = 0; k < m.length; k++) m[k] = d[k * 4 + 3] > 200 ? 1 : 0;
           if (cache.size > 256) cache.clear();
-          cache.set(i, e = { t: now, c, h, m });
+          cache.set(i, e = { v: this.tcWhen(i), c, h, m });
         }
       }
       if (!this._floorBad && e) {
@@ -9036,7 +9083,18 @@ const R = {
       const bx0 = Math.max(0, Math.round(a * x0 + e)), bx1 = Math.min(cw, Math.round(a * x1 + e));
       const by0 = Math.max(0, Math.round(d * y0 + f)), by1 = Math.min(ch, Math.round(d * y1 + f));
       if (bx1 <= bx0 || by1 <= by0) return false;
-      const P = new Path2D(), sx = mask.w / rr.w, sy = mask.h / rr.h, off = rr.off, xs = rr.xs;
+      /* …IN BANDS A HAND HIGH (build 288). A clip whose shape is more than 128
+         by 128 device pixels of box has the graphics chip sample the whole
+         screen four times over (js/pictures.js, Pictures.ink): one rider behind
+         a tree tripled the frame, and up close so did anyone. His rows are cut
+         into bands (`CB` rows: as many as his width leaves), counted from his
+         feet so the shadow there lies in one of them, and the trees are laid
+         through each in turn. The rows are whole device pixels, so the bands
+         meet without a seam. */
+      const sx = mask.w / rr.w, sy = mask.h / rr.h, off = rr.off, xs = rr.xs, sh = mask.shadow;
+      const cx = sh ? a * sh.x + e : 0, cy = sh ? d * sh.y + f : 0, rx = sh ? Math.abs(a) * sh.rx : 0, ry = sh ? Math.abs(d) * sh.ry : 0;
+      const foot = Math.max(Math.round(d * (mask.y + mask.h) + f), cy + ry), bands = [];
+      const CB = Math.max(12, Math.floor(15500 / Math.max(8, Math.abs(a) * mask.w)) - Math.ceil(Math.abs(d) * sy));
       let any = false;
       for (let y = 0; y < rr.h; y++) {
         const o0 = off[y], o1 = off[y + 1];
@@ -9045,22 +9103,21 @@ const R = {
         if (ry1 <= ry0 || ry1 <= by0 || ry0 >= by1) continue;
         for (let k = o0; k < o1; k += 2) {
           const rx0 = Math.round(a * (mask.x + xs[k] * sx) + e), rx1 = Math.round(a * (mask.x + xs[k + 1] * sx) + e);
-          if (rx1 > rx0) { P.rect(rx0, ry0, rx1 - rx0, ry1 - ry0); any = true; }
+          if (rx1 > rx0) { const q = Math.max(0, Math.floor((foot - ry0) / CB)); (bands[q] || (bands[q] = new Path2D())).rect(rx0, ry0, rx1 - rx0, ry1 - ry0); any = true; }
         }
       }
-      const sh = mask.shadow;
-      if (sh) {
-        const cx = a * sh.x + e, cy = d * sh.y + f, rx = Math.abs(a) * sh.rx, ry = Math.abs(d) * sh.ry;
-        if (rx > 0 && ry > 0) { P.moveTo(cx + rx, cy); P.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); any = true; }
-      }
+      if (rx > 0 && ry > 0) { const P = bands[0] || (bands[0] = new Path2D()); P.moveTo(cx + rx, cy); P.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); any = true; }
       if (!any) return false;
-      g.save();
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.beginPath(); g.rect(bx0, by0, bx1 - bx0, by1 - by0); g.clip();
-      g.clip(P);
-      g.setTransform(m);
-      lay(g);
-      g.restore();
+      for (const P of bands) {
+        if (!P) continue;
+        g.save();
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.beginPath(); g.rect(bx0, by0, bx1 - bx0, by1 - by0); g.clip();
+        g.clip(P);
+        g.setTransform(m);
+        lay(g);
+        g.restore();
+      }
       return true;
     }
     const cw = g.canvas.width, ch = g.canvas.height;
@@ -9071,7 +9128,7 @@ const R = {
     let sc = this._treeScr;
     if (!sc) sc = this._treeScr = document.createElement('canvas');
     if (sc.width < w || sc.height < h) { sc.width = Math.max(sc.width, w, 64); sc.height = Math.max(sc.height, h, 64); }
-    const s = sc.getContext('2d');
+    const s = sc.getContext('2d', window.Pictures && Pictures.GPU);   // a working surface (js/pictures.js)
     s.setTransform(1, 0, 0, 1, 0, 0);
     s.globalCompositeOperation = 'source-over'; s.globalAlpha = 1;
     s.clearRect(0, 0, w, h);
@@ -9085,7 +9142,7 @@ const R = {
       let mc = this._treeMsk;
       if (!mc) mc = this._treeMsk = document.createElement('canvas');
       if (mc.width < w || mc.height < h) { mc.width = Math.max(mc.width, w, 64); mc.height = Math.max(mc.height, h, 64); }
-      const q = mc.getContext('2d');
+      const q = mc.getContext('2d', window.Pictures && Pictures.GPU);
       q.setTransform(1, 0, 0, 1, 0, 0);
       q.clearRect(0, 0, w, h);
       q.setTransform(m.a, 0, 0, m.d, m.e - dx0, m.f - dy0);
@@ -9416,6 +9473,21 @@ const R = {
     }
     return false;
   },
+  _tcV: 1,                                             // steps every time the terrain cache is painted (relayCache's kept copies)
+  /* …and WHERE it was painted, a tile at a time: what is read off the cache (the
+     art a gatherer stands behind, the floor under him) is read once and kept
+     until that very ground is painted again, never on a clock — a read of the
+     cache stops the page until the graphics chip has caught up (js/pictures.js),
+     and every hand working from the north of a stone asked for one every second
+     and a half (build 288). */
+  _tcBase: 1, _tcAt: null,
+  tcStamp(list) {
+    const n = CFG.W * CFG.H;
+    if (!this._tcAt || this._tcAt.length !== n) this._tcAt = new Uint32Array(n);
+    for (const k of list) this._tcAt[k] = this._tcV;
+  },
+  tcWhen(i) { const a = this._tcAt; return Math.max(this._tcBase, a && i >= 0 && i < a.length ? a[i] : 0); },
+  _relays: null,
   relayCache(g, sx, sy, sw, sh) {
     const C = this.terrainCache;
     if (!C || sw <= 0 || sh <= 0) return;
@@ -9424,17 +9496,33 @@ const R = {
        back as on a flat world. The relay (five copies of the rect) for every gatherer in view on every
        terraced world was the smoothness gate's +0.1 ms a frame */
     if (!(S && S.map && S.map.tiered) || !this._washUnder(sx, sy, sw, sh)) { g.drawImage(C, sx, sy, sw, sh, sx, sy, sw, sh); return; }
-    let s = this._relayC;
-    if (!s) { s = this._relayC = document.createElement('canvas'); s.width = s.height = 1; this._relayG = s.getContext('2d'); }
-    if (s.width < sw || s.height < sh) { s.width = Math.max(s.width, sw); s.height = Math.max(s.height, sh); }
-    const q = this._relayG;
-    q.setTransform(1, 0, 0, 1, 0, 0); q.globalAlpha = 1; q.imageSmoothingEnabled = false;
-    q.globalCompositeOperation = 'source-over'; q.clearRect(0, 0, sw, sh);
-    q.drawImage(C, sx, sy, sw, sh, 0, 0, sw, sh);
-    q.globalCompositeOperation = 'destination-in';
-    for (let k = 0; k < 3; k++) q.drawImage(s, 0, 0, sw, sh, 0, 0, sw, sh);
-    q.globalCompositeOperation = 'source-over';
-    g.drawImage(s, 0, 0, sw, sh, sx, sy, sw, sh);
+    /* …AND EACH PLACE'S COPY IS KEPT UNTIL THE GROUND IS PAINTED AGAIN (build
+       288, tests/gpu-canvas.mjs): one scratch served every gatherer on high
+       ground, so on a graphics chip each of them, every frame, stopped the
+       frame's own drawing, changed a surface it was already drawing from, five
+       copies over, and started it again. A man works one spot for minutes. */
+    // (whole tiles, so a man walking past asks for the same copy all the way across one)
+    const TL = CFG.TILE, X = Math.floor(sx / TL) * TL, Y = Math.floor(sy / TL) * TL;
+    const w = Math.ceil((sx + sw) / TL) * TL - X, h = Math.ceil((sy + sh) / TL) * TL - Y;
+    const key = X + ',' + Y + ',' + w + ',' + h, L = this._relays || (this._relays = new Map());
+    let v = 0; for (let y = Y / TL; y < (Y + h) / TL; y++) for (let x = X / TL; x < (X + w) / TL; x++) v = Math.max(v, this.tcWhen(x < 0 || y < 0 || x >= CFG.W ? -1 : y * CFG.W + x));
+    let e = L.get(key);
+    if (!e || e.v !== v || e.C !== C) {
+      if (!e) {
+        if (L.size >= 60) { const k0 = L.keys().next().value; e = L.get(k0); L.delete(k0); }        // the oldest one's surface serves again
+        else { const c = document.createElement('canvas'); c.width = c.height = 1; e = { c, q: c.getContext('2d', window.Pictures && Pictures.GPU), v: 0, C: null }; }
+        L.set(key, e);
+      }
+      const s = e.c, q = e.q; e.v = v; e.C = C;
+      if (s.width < w || s.height < h) { s.width = Math.max(s.width, w); s.height = Math.max(s.height, h); }
+      q.setTransform(1, 0, 0, 1, 0, 0); q.globalAlpha = 1; q.imageSmoothingEnabled = false;
+      q.globalCompositeOperation = 'source-over'; q.clearRect(0, 0, w, h);
+      q.drawImage(C, X, Y, w, h, 0, 0, w, h);
+      q.globalCompositeOperation = 'destination-in';
+      for (let k = 0; k < 3; k++) q.drawImage(s, 0, 0, w, h, 0, 0, w, h);
+      q.globalCompositeOperation = 'source-over';
+    }
+    g.drawImage(e.c, sx - X, sy - Y, sw, sh, sx, sy, sw, sh);
   },
   /* WHAT STANDS IN FRONT IS PAINTED IN FRONT (the wall sandbox). The
      building pass draws every building before the units and the mountain
@@ -13624,23 +13712,13 @@ const R = {
     const lift = u => A.l * Math.pow(Math.max(0, 1 - u), pw);
     // the white-hot core is light too: the hue is tied to the two together
     const kc = o.core || 0, ca = Math.min(1, A.l * 1.3), core = u => kc && u < kc ? ca * (1 - (u / kc) * (u / kc)) : 0;
-    g.save();
-    g.translate(x, y);
-    if (sq !== 1) g.scale(1, sq);
-    const disc = rr => { g.beginPath(); g.arc(0, 0, rr, 0, Math.PI * 2); };
-    g.globalCompositeOperation = 'color';
-    const hue = g.globalCompositeOperation === 'color';
-    if (hue) { g.fillStyle = this._fxStops(g.createRadialGradient(0, 0, 0, 0, 0, r), 24, u => [T.hue, Math.min(1, K * (lift(u) + core(u)))]); disc(r); g.fill(); }
-    g.globalCompositeOperation = 'screen';
-    g.fillStyle = this._fxStops(g.createRadialGradient(0, 0, 0, 0, 0, r), 10, u => [this._fxRamp(T, u), lift(u) * (hue ? 1 : 0.7)]);
-    disc(r); g.fill();
-    if (kc) {
-      g.globalCompositeOperation = 'source-over';
-      const cr = r * kc;
-      g.fillStyle = this._fxStops(g.createRadialGradient(0, 0, 0, 0, 0, cr), 6, u => [this._fxMix(T.hot, T.ramp[3], u), ca * (1 - u * u)]);
-      disc(cr); g.fill();
-    }
-    g.restore();
+    this._light(g, { m: g.getTransform(), ga: g.globalAlpha, bx: x, by: y, rx: r, ry: r * sq, lay: (g, d, op, hue) => {
+      g.translate(x, y); if (sq !== 1) g.scale(1, sq);
+      const disc = rr => { g.beginPath(); g.arc(0, 0, rr, 0, Math.PI * 2); g.fill(); };
+      if (op === 'color') { g.fillStyle = this._fxStops(g.createRadialGradient(0, 0, 0, 0, 0, r), 24, u => [T.hue, Math.min(1, K * (lift(u) + core(u)))]); disc(r); }
+      else if (op === 'screen') { g.fillStyle = this._fxStops(g.createRadialGradient(0, 0, 0, 0, 0, r), 10, u => [this._fxRamp(T, u), lift(u) * (hue ? 1 : 0.7)]); disc(r); }
+      else if (kc) { const cr = r * kc; g.fillStyle = this._fxStops(g.createRadialGradient(0, 0, 0, 0, 0, cr), 6, u => [this._fxMix(T.hot, T.ramp[3], u), ca * (1 - u * u)]); disc(cr); }
+    } });
   },
   /* A FAN OF RAYS from (x, y): o = { n, r0, r1 (where each ray starts and how
      far the longest reaches, caller units), a, tone, dir (the fan's middle,
@@ -13667,7 +13745,7 @@ const R = {
       const len = r0 + (o.r1 - r0) * (1 - vary * (k % 2 ? 0.55 + 0.45 * h2 : h2 * 0.4));
       rays.push({ th, len, sh: 0.72 + 0.28 * Math.sin(t * 1.9 + k * 2.7 + h1 * 6) });
     }
-    const quad = (r, wf) => {
+    const quad = (g, r, wf) => {
       const cs = Math.cos(r.th), sn = Math.sin(r.th), nx = -sn, ny = cs;
       const ax = x + cs * r0, ay = y + sn * r0, bx = x + cs * r.len, by = y + sn * r.len, p = w0 * wf, q = w1 * wf;
       g.beginPath();
@@ -13675,23 +13753,21 @@ const R = {
       g.lineTo(bx - nx * q, by - ny * q); g.lineTo(ax - nx * p, ay - ny * p); g.closePath();
       return g.createLinearGradient(ax, ay, bx, by);
     };
-    const lift = (r, s) => A.l * r.sh * Math.pow(Math.max(0, 1 - s), o.fall || 1.6);
-    g.save();
-    g.globalCompositeOperation = 'color';
-    // (the hue reaches a device pixel past the light's own edge: an
-    // antialiased rim scales both passes by its coverage, and a hue already
-    // full cannot scale up to keep the tie — the rim went olive)
-    if (g.globalCompositeOperation === 'color') for (const r of rays) {
-      g.fillStyle = g.strokeStyle = this._fxStops(quad(r, 1), 6, s => [T.hue, Math.min(1, K * 1.2 * lift(r, s))]);
-      g.lineWidth = 2.4 * this.fxDev(g); g.lineJoin = 'round';
-      g.fill(); g.stroke();
-    }
-    g.globalCompositeOperation = 'screen';
-    for (const r of rays) {
-      g.fillStyle = this._fxStops(quad(r, 1), 6, s => [this._fxRamp(T, 0.15 + s * 0.85), 0.45 * lift(r, s)]); g.fill();
-      g.fillStyle = this._fxStops(quad(r, 0.42), 6, s => [this._fxRamp(T, s * 0.8), 0.75 * lift(r, s)]); g.fill();
-    }
-    g.restore();
+    const lift = (r, s) => A.l * r.sh * Math.pow(Math.max(0, 1 - s), o.fall || 1.6), R1 = o.r1 + w1 + w0;
+    this._light(g, { m: g.getTransform(), ga: g.globalAlpha, bx: x, by: y, rx: R1, ry: R1, many: n, lay: (g, d, op) => {
+      // (the hue reaches a device pixel past the light's own edge: an
+      // antialiased rim scales both passes by its coverage, and a hue already
+      // full cannot scale up to keep the tie — the rim went olive)
+      if (op === 'color') for (const r of rays) {
+        g.fillStyle = g.strokeStyle = this._fxStops(quad(g, r, 1), 6, s => [T.hue, Math.min(1, K * 1.2 * lift(r, s))]);
+        g.lineWidth = 2.4 * this.fxDev(g); g.lineJoin = 'round';
+        g.fill(); g.stroke();
+      }
+      else if (op === 'screen') for (const r of rays) {
+        g.fillStyle = this._fxStops(quad(g, r, 1), 6, s => [this._fxRamp(T, 0.15 + s * 0.85), 0.45 * lift(r, s)]); g.fill();
+        g.fillStyle = this._fxStops(quad(g, r, 0.42), 6, s => [this._fxRamp(T, s * 0.8), 0.75 * lift(r, s)]); g.fill();
+      }
+    } });
   },
   /* a soft light profile drawn ONCE into a small canvas in one colour and
      stretched with smoothing — a 2-D falloff a single gradient cannot give
@@ -13769,20 +13845,32 @@ const R = {
     const r0 = Math.max(0, r - hw), r1 = r + hw, mid = (r - r0) / (r1 - r0);
     // across the band: 0 at its inner and outer edges, 1 on the ring
     const lift = u => A.l * Math.pow(Math.max(0, 1 - Math.abs(u - mid) / (u < mid ? mid : 1 - mid)), 1.5);
-    g.save();
-    g.translate(x, y);
-    if (sq !== 1) g.scale(1, sq);
-    const band = () => {
-      g.beginPath(); g.arc(0, 0, r1, 0, Math.PI * 2);
-      if (r0 > 0) g.arc(0, 0, r0, 0, Math.PI * 2, true);
-      g.fill();
-    };
-    g.globalCompositeOperation = 'color';
-    if (g.globalCompositeOperation === 'color') { g.fillStyle = this._fxStops(g.createRadialGradient(0, 0, r0, 0, 0, r1), 8, u => [T.hue, Math.min(1, K * lift(u))]); band(); }
-    g.globalCompositeOperation = 'screen';
-    g.fillStyle = this._fxStops(g.createRadialGradient(0, 0, r0, 0, 0, r1), 8, u => [this._fxRamp(T, 0.1 + 0.6 * Math.abs(u - mid) * 2), lift(u)]);
-    band();
-    g.restore();
+    // (a run of rings is laid together, R._light: every hue, then every lift)
+    this._light(g, { m: g.getTransform(), ga: g.globalAlpha, bx: x, by: y, rx: r1, ry: r1 * sq, many: r1 / this.fxPx(g) > 30 ? 5 : 1, lay: (g, d, op) => {
+      if (op === 'source-over') return;
+      g.translate(x, y); if (sq !== 1) g.scale(1, sq);
+      const gr = g.createRadialGradient(0, 0, r0, 0, 0, r1);
+      g.fillStyle = op === 'color' ? this._fxStops(gr, 8, u => [T.hue, Math.min(1, K * lift(u))])
+        : this._fxStops(gr, 8, u => [this._fxRamp(T, 0.1 + 0.6 * Math.abs(u - mid) * 2), lift(u)]);
+      const M = g.getTransform();
+      if (Math.abs(M.a) * r1 < 60 || M.b || M.c) {
+        g.beginPath(); g.arc(0, 0, r1, 0, Math.PI * 2);
+        if (r0 > 0) g.arc(0, 0, r0, 0, Math.PI * 2, true);
+        g.fill();
+        return;
+      }
+      // a wide one is laid in rows of plain rectangles round its band (the
+      // light is nothing at the band's two edges, so what they cover beyond it
+      // is clear): its own shape, that size, is what a graphics chip draws
+      // dearest (js/pictures.js, Pictures.ink). The rows meet on whole pixels.
+      const row = (x0, y0, x1, y1) => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y0); g.lineTo(x1, y1); g.lineTo(x0, y1); g.closePath(); g.fill(); };
+      const Y0 = Math.max(0, Math.floor(M.f - r1 * M.d)), Y1 = Math.min(g.canvas.height, Math.ceil(M.f + r1 * M.d)), st = Math.max(8, Math.ceil((Y1 - Y0) / 28));
+      for (let Y = Y0; Y < Y1; Y += st) {
+        const a0 = (Y - M.f) / M.d, a1 = (Math.min(Y1, Y + st) - M.f) / M.d, near = a0 <= 0 && a1 >= 0 ? 0 : Math.min(Math.abs(a0), Math.abs(a1)), far = Math.max(Math.abs(a0), Math.abs(a1));
+        const out = Math.sqrt(Math.max(0, r1 * r1 - near * near)) + 1 / M.a, inn = far < r0 ? Math.sqrt(r0 * r0 - far * far) - 1 / M.a : 0;
+        if (inn > 2 / M.a) { row(-out, a0, -inn, a1); row(inn, a0, out, a1); } else row(-out, a0, out, a1);
+      }
+    } });
   },
   /* A GLINT: a four-point star of light — a roof catching the sun, a spark
      off a blow, a twinkle in the sky — its arms `s` CSS px long and hair-
@@ -13796,27 +13884,26 @@ const R = {
     if (!(a > 0.01) || !(s > 0)) return;
     const T = this.fxTone(tone), cp = this.fxPx(g), L = s * cp, w = Math.max(0.6 * cp, L * 0.1), tie = o.tie || 1;
     a = Math.min(1, a);
-    g.save();
     this.fxGlow(g, x, y, L * 0.62, a, T, { soft: 2.4, tie });
-    g.translate(x, y);
-    if (o.rot) g.rotate(o.rot);
-    const arm = (len, wid) => {
-      g.beginPath(); g.moveTo(-len, 0); g.lineTo(0, -wid); g.lineTo(len, 0); g.lineTo(0, wid); g.closePath(); g.fill();
-      g.beginPath(); g.moveTo(0, -len); g.lineTo(wid, 0); g.lineTo(0, len); g.lineTo(-wid, 0); g.closePath(); g.fill();
-    };
-    const arms = (kl, kw) => {
-      arm(L * kl, w * kw);
-      if (o.diag) { g.rotate(Math.PI / 4); arm(L * 0.42 * kl, w * 0.85 * kw); g.rotate(-Math.PI / 4); }
-    };
-    // the arms' own hue first, a little broader and longer than they are —
-    // so the cream lands on gold, never on the bare meadow
-    g.globalCompositeOperation = 'color';
-    if (g.globalCompositeOperation === 'color') { g.globalAlpha = Math.min(1, a * (tie > 1 ? 14 : 2)); g.fillStyle = T.hue; arms(1.12, 2.6); }
-    g.globalCompositeOperation = 'source-over';
-    g.globalAlpha = a;
-    g.fillStyle = T.ramp[3]; arms(1, 1);
-    g.fillStyle = T.hot; g.beginPath(); g.arc(0, 0, w * 1.25, 0, Math.PI * 2); g.fill();
-    g.restore();
+    this._light(g, { m: g.getTransform(), ga: 1, bx: x, by: y, rx: L * 1.2, ry: L * 1.2, lay: (g, d, op) => {
+      if (op === 'screen') return;
+      g.translate(x, y);
+      if (o.rot) g.rotate(o.rot);
+      const arm = (len, wid) => {
+        g.beginPath(); g.moveTo(-len, 0); g.lineTo(0, -wid); g.lineTo(len, 0); g.lineTo(0, wid); g.closePath(); g.fill();
+        g.beginPath(); g.moveTo(0, -len); g.lineTo(wid, 0); g.lineTo(0, len); g.lineTo(-wid, 0); g.closePath(); g.fill();
+      };
+      const arms = (kl, kw) => {
+        arm(L * kl, w * kw);
+        if (o.diag) { g.rotate(Math.PI / 4); arm(L * 0.42 * kl, w * 0.85 * kw); g.rotate(-Math.PI / 4); }
+      };
+      // the arms' own hue first, a little broader and longer than they are —
+      // so the cream lands on gold, never on the bare meadow
+      if (op === 'color') { g.globalAlpha = Math.min(1, a * (tie > 1 ? 14 : 2)); g.fillStyle = T.hue; arms(1.12, 2.6); return; }
+      g.globalAlpha = a;
+      g.fillStyle = T.ramp[3]; arms(1, 1);
+      g.fillStyle = T.hot; g.beginPath(); g.arc(0, 0, w * 1.25, 0, Math.PI * 2); g.fill();
+    } });
   },
   /* A MOTE: a small soft bead of light, `rc` CSS px — a grain of gold
      rising off a roof, a speck of dust in a beam: a glow a few pixels
@@ -13824,8 +13911,110 @@ const R = {
      R.fxGlow's o.tie. */
   fxDot(g, x, y, rc, a, tone, tie) {
     if (!(a > 0.01) || !(rc > 0)) return;
-    const r = rc * this.fxPx(g);
-    this.fxGlow(g, x, y, r * 2.2, Math.min(1, a), tone, { soft: 1.6, core: 0.42, tie: tie || 1 });
+    const r = rc * this.fxPx(g) * 2.2, d = { m: g.getTransform(), x, y, r, bx: x, by: y, rx: r, ry: r, a: Math.min(1, a), T: this.fxTone(tone), tie: tie || 1, ga: g.globalAlpha };
+    // on the screen's own context a run of motes is laid together (js/pictures.js, `later`)
+    d.lay = this._layDot || (this._layDot = (c, d, op) => { const s = d.s || (d.s = this._dotSpr(d.T, d.tie, d.a, 2 * d.r * (Math.hypot(d.m.a, d.m.b) || 1))); c.drawImage(s[op], d.x - d.r, d.y - d.r, d.r * 2, d.r * 2); });
+    this._light(g, d);
+  },
+  /* MOTES ARE LAID TOGETHER, OUT OF PICTURES (build 288). One mote is three
+     lights over each other — its hue ('color'), its lift ('screen'), its cream
+     heart — and laid one mote at a time the graphics chip must stop and take the
+     picture under each before the next: eighteen motes over a wheat field were
+     50 ms of a frame, a festival's three hundred 100, for as long as the card
+     ran. So a run of them is laid pass by pass: every hue, then every lift, then
+     every heart. And each pass is a small picture of that light (the same
+     profile R.fxGlow makes of forty gradient stops, sampled at 24 strengths),
+     where a festival made nine hundred gradients a frame. */
+  _dotC: null, _dotN: 0,
+  _dotSpr(T, tie, a, px) {
+    const q = Math.max(1, Math.round(a * 24)), n = px <= 14 ? 16 : px <= 30 ? 32 : 64, C = this._dotC || (this._dotC = new Map());
+    let t = C.get(T); if (!t) C.set(T, t = {});
+    const key = n + ',' + q + ',' + tie; if (t[key]) return t[key];
+    if (++this._dotN > 600) { C.clear(); C.set(T, t = {}); this._dotN = 1; }
+    const l = this.fxA(q / 24).l, K = this.FX_TIE * tie, kc = 0.42, ca = Math.min(1, l * 1.3), hue = this._fxRgb(T.hue), out = {};
+    const lift = u => l * Math.pow(Math.max(0, 1 - u), 1.6), core = u => (u < kc ? ca * (1 - (u / kc) * (u / kc)) : 0);
+    const F = {
+      color: u => [hue, Math.min(1, K * (lift(u) + core(u)))],
+      screen: u => [this._fxRgb(this._fxRamp(T, u)), lift(u)],
+      'source-over': u => (u < kc ? [this._fxRgb(this._fxMix(T.hot, T.ramp[3], u / kc)), core(u)] : null),
+    };
+    for (const op in F) {
+      const c = document.createElement('canvas'); c.width = c.height = n;
+      const g = c.getContext('2d'), im = g.createImageData(n, n), d = im.data;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const u = Math.hypot(i + 0.5 - n / 2, j + 0.5 - n / 2) / (n / 2); if (u >= 1) continue;
+        const v = F[op](u); if (!v) continue;
+        const k = (j * n + i) * 4; d[k] = v[0][0]; d[k + 1] = v[0][1]; d[k + 2] = v[0][2]; d[k + 3] = Math.round(255 * v[1]);
+      }
+      g.putImageData(im, 0, 0); out[op] = c;
+    }
+    return (t[key] = out);
+  },
+  /* A LIGHT WAITS ITS TURN (build 288). `d.lay(g, d, op)` lays one of its three
+     passes ('color' its hue, 'screen' its lift, 'source-over' its heart) under
+     d.m at d.ga, inside the box (bx ± rx, by ± ry). On the screen's own context
+     the lights laid one after another are kept (js/pictures.js, `later`) and
+     laid together the moment anything else is drawn: every hue, then every lift,
+     then every heart. AND A CROWD OF THEM GOES THROUGH A SHEET: a 'color' laid
+     over anything has the graphics chip stop and copy the picture beneath it, so
+     Golden Age's hundred rays took most of a second a frame. Hues laid over each
+     other on a clear sheet and that sheet laid once in 'color' is the same
+     picture (a hue changes no brightness, so the second finds what the first
+     found), and so are lifts gathered in 'screen'. */
+  _light(g, d) {
+    if (g.later) g.later(this._lights || (this._lights = (c, l) => this._layLights(c, l)), d);
+    else this._layLights(g, [d]);
+  },
+  _lightC: [],
+  _lightSheet(i, w, h) {
+    let c = this._lightC[i];
+    if (!c) c = this._lightC[i] = document.createElement('canvas');
+    if (c.width < w || c.height < h) { c.width = Math.max(c.width, w); c.height = Math.max(c.height, h); }
+    const g = c.getContext('2d', window.Pictures && Pictures.GPU);
+    if (window.Pictures && Pictures.ink) { Pictures.ink(g); g.later = null; }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, w, h);
+    return g;
+  },
+  _layLights(g, list) {
+    g.save(); g.imageSmoothingEnabled = true;
+    g.globalCompositeOperation = 'color';
+    const hue = g.globalCompositeOperation === 'color', cv = g.canvas; let n = 0;
+    for (const d of list) n += d.many || 1;
+    if (hue && n > 4 && g.later && cv) {
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, lit = 0;
+      for (const d of list) {
+        const m = d.m, X = m.a * d.bx + m.c * d.by + m.e, Y = m.b * d.bx + m.d * d.by + m.f, w = Math.abs(m.a) * d.rx + Math.abs(m.c) * d.ry, h = Math.abs(m.b) * d.rx + Math.abs(m.d) * d.ry;
+        if (X - w < x0) x0 = X - w; if (X + w > x1) x1 = X + w; if (Y - h < y0) y0 = Y - h; if (Y + h > y1) y1 = Y + h; lit += 4 * w * h * (d.many || 1);
+      }
+      x0 = Math.max(0, Math.floor(x0) - 2); y0 = Math.max(0, Math.floor(y0) - 2); x1 = Math.min(cv.width, Math.ceil(x1) + 2); y1 = Math.min(cv.height, Math.ceil(y1) + 2);
+      const w = x1 - x0, h = y1 - y0;
+      // (a few specks scattered over the whole view are laid where they are: they
+      // hardly meet, and a sheet that size costs more than they do)
+      const sparse = w * h > 250000 && lit < w * h * 0.2;
+      if (w > 0 && h > 0 && sparse) for (const op of ['color', 'screen']) {
+        g.globalCompositeOperation = op;
+        for (const d of list) { g.save(); g.setTransform(d.m); g.globalAlpha = d.ga; d.lay(g, d, op, hue); g.restore(); }
+      }
+      else if (w > 0 && h > 0) {
+        const H = this._lightSheet(0, w, h), L = this._lightSheet(1, w, h); L.globalCompositeOperation = 'screen';
+        for (const [q, op] of [[H, 'color'], [L, 'screen']]) for (const d of list) {
+          const m = d.m; q.save(); q.imageSmoothingEnabled = true; q.setTransform(m.a, m.b, m.c, m.d, m.e - x0, m.f - y0); q.globalAlpha = d.ga; d.lay(q, d, op, hue); q.restore();
+        }
+        g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.imageSmoothingEnabled = false;
+        g.drawImage(H.canvas, 0, 0, w, h, x0, y0, w, h);
+        g.globalCompositeOperation = 'screen';
+        g.drawImage(L.canvas, 0, 0, w, h, x0, y0, w, h);
+      }
+      g.globalCompositeOperation = 'source-over';
+      for (const d of list) { g.save(); g.setTransform(d.m); g.globalAlpha = d.ga; g.imageSmoothingEnabled = true; d.lay(g, d, 'source-over', hue); g.restore(); }
+      g.restore();
+      return;
+    }
+    for (const op of ['color', 'screen', 'source-over']) {
+      g.globalCompositeOperation = op; if (g.globalCompositeOperation !== op) continue;
+      for (const d of list) { g.save(); g.setTransform(d.m); g.globalAlpha = d.ga; d.lay(g, d, op, hue); g.restore(); }
+    }
+    g.restore();
   },
   /* MOTES RISING off a point (x, y): o = { n, t (render time), seed, rise
      (how high one climbs, caller units), spread (how wide they start),
@@ -13926,24 +14115,52 @@ const R = {
     // most, too little to read as olive, and its hue laid there full was a
     // drab grey ring round every billow and a grey smudge where it settled)
     const T = this.fxTone(tone || this.DUST), K = tie || this.DUST_TIE;
-    g.save();
+    /* EACH PUFF IS A SMALL PICTURE, THE CLOUD A SHEET (build 288): a war band's
+       landing is three hundred and seventy puffs, each two gradients of its own
+       laid over the last, 200 ms a frame on a real canvas. A puff's body and its
+       hue depend on its strength alone (32 of them) and its few settings, and
+       bodies gathered in 'screen' on a clear sheet, hues over each other on
+       another, are the same cloud laid in two draws (R._light). */
+    if (g.flushLater) g.flushLater();
+    const sprOf = d => {
+      const q = Math.max(1, Math.round(Math.min(1, d.a) * 32)), key = [q, d.soft || 0, d.pale || 0, d.edge || 0, d.lit || 0, d.lift || 0, d.thin || 0, K].join();
+      const C = this._dustC || (this._dustC = new Map()); let t = C.get(T); if (!t) C.set(T, t = new Map());
+      let e = t.get(key); if (e) return e; if (t.size > 400) t.clear();
+      const a = q / 32, L = this.fxA(a).l * (d.lift || 1), pw = d.soft || 0.95, pl = d.pale || 0.2, ed = d.edge || 0, lit = d.lit || 0, N = 96, r = N / 2; e = {};
+      const prof = ed ? u => { const v = Math.max(0, (u - (1 - ed)) / ed); return v >= 1 ? 0 : 1 - v * v * (3 - 2 * v); }
+        : u => Math.pow(Math.max(0, 1 - u), pw);
+      for (const pass of ['screen', 'color']) {
+        const c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d');
+        x.translate(r, r);
+        x.fillStyle = this._fxStops(x.createRadialGradient(-lit * r, -lit * r, 0, 0, 0, r), 16, pass === 'screen'
+          ? u => [this._fxRamp(T, pl + (1 - pl) * u), L * prof(u)]
+          : u => { const l = L * prof(u), v = d.thin ? Math.min(1, l / d.thin) : 1; return [T.hue, Math.min(1, K * l) * v * v * (3 - 2 * v)]; });
+        x.beginPath(); x.arc(0, 0, r, 0, Math.PI * 2); x.fill(); e[pass] = c;
+      }
+      t.set(key, e); return e;
+    };
+    const m = g.getTransform(), cv = g.canvas, puffs = list.map(d => { const r = d.r * (0.5 + 0.5 * Math.min(1, d.a)); return { s: sprOf(d), x: d.x - r, y: d.y - r * (d.sq || 0.7), w: 2 * r, h: 2 * r * (d.sq || 0.7) }; });
+    g.save(); g.imageSmoothingEnabled = true;
+    if (puffs.length > 3 && g.later && cv && !m.b && !m.c) {
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (const q of puffs) { x0 = Math.min(x0, m.a * q.x + m.e); y0 = Math.min(y0, m.d * q.y + m.f); x1 = Math.max(x1, m.a * (q.x + q.w) + m.e); y1 = Math.max(y1, m.d * (q.y + q.h) + m.f); }
+      x0 = Math.max(0, Math.floor(x0) - 1); y0 = Math.max(0, Math.floor(y0) - 1); x1 = Math.min(cv.width, Math.ceil(x1) + 1); y1 = Math.min(cv.height, Math.ceil(y1) + 1);
+      const w = x1 - x0, h = y1 - y0;
+      g.globalCompositeOperation = 'color';
+      if (w > 0 && h > 0 && g.globalCompositeOperation === 'color') {
+        const H = this._lightSheet(0, w, h), L = this._lightSheet(1, w, h); L.globalCompositeOperation = 'screen';
+        for (const [q, op] of [[L, 'screen'], [H, 'color']]) { q.imageSmoothingEnabled = true; q.setTransform(m.a, 0, 0, m.d, m.e - x0, m.f - y0); for (const f of puffs) q.drawImage(f.s[op], f.x, f.y, f.w, f.h); }
+        g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = false;
+        g.globalCompositeOperation = 'screen'; g.drawImage(L.canvas, 0, 0, w, h, x0, y0, w, h);
+        g.globalCompositeOperation = 'color'; g.drawImage(H.canvas, 0, 0, w, h, x0, y0, w, h);
+        g.restore(); return;
+      }
+      if (!(w > 0 && h > 0)) { g.restore(); return; }
+    }
     for (const pass of ['screen', 'color']) {
       g.globalCompositeOperation = pass;
       if (g.globalCompositeOperation !== pass) continue;   // (no 'color': the body alone)
-      for (const d of list) {
-        const a = Math.min(1, d.a), L = this.fxA(a).l * (d.lift || 1), r = d.r * (0.5 + 0.5 * a), pw = d.soft || 0.95, pl = d.pale || 0.2;
-        const ed = d.edge || 0, lit = d.lit || 0;
-        const prof = ed ? u => { const v = Math.max(0, (u - (1 - ed)) / ed); return v >= 1 ? 0 : 1 - v * v * (3 - 2 * v); }
-          : u => Math.pow(Math.max(0, 1 - u), pw);
-        g.save();
-        g.translate(d.x, d.y); g.scale(1, d.sq || 0.7);
-        g.fillStyle = this._fxStops(g.createRadialGradient(-lit * r, -lit * r, 0, 0, 0, r), 16, pass === 'screen'
-          ? u => [this._fxRamp(T, pl + (1 - pl) * u), L * prof(u)]
-          : u => { const l = L * prof(u), v = d.thin ? Math.min(1, l / d.thin) : 1; return [T.hue, Math.min(1, K * l) * v * v * (3 - 2 * v)]; });
-        g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2);
-        g.fill();
-        g.restore();
-      }
+      for (const f of puffs) g.drawImage(f.s[pass], f.x, f.y, f.w, f.h);
     }
     g.restore();
   },
@@ -15048,7 +15265,7 @@ const R = {
     if (this.terrainCache) {
       ground = document.createElement('canvas');
       ground.width = sz * TL; ground.height = sz * TL;
-      ground.getContext('2d').drawImage(this.terrainCache,
+      ground.getContext('2d', window.Pictures && Pictures.GPU).drawImage(this.terrainCache,
         b.x * TL, b.y * TL, sz * TL, sz * TL, 0, 0, sz * TL, sz * TL);
     }
     this.collapses.push({
@@ -16425,7 +16642,7 @@ const R = {
     if (this.terrainCache) {
       ground = document.createElement('canvas');
       ground.width = sz * TL; ground.height = sz * TL;
-      ground.getContext('2d').drawImage(this.terrainCache, b.x * TL, b.y * TL, sz * TL, sz * TL, 0, 0, sz * TL, sz * TL);
+      ground.getContext('2d', window.Pictures && Pictures.GPU).drawImage(this.terrainCache, b.x * TL, b.y * TL, sz * TL, sz * TL, 0, 0, sz * TL, sz * TL);
     }
     const nF = (fall.width / fall.height) | 0;
     this._groundHold = new Set();
@@ -17056,7 +17273,7 @@ const R = {
      time only, like every lean: the sim, the taps and the pathing are
      untouched. The profile is kept per tile for `MS` (a mined pile wears
      down, so it is read again). */
-  RES_BEHIND: { DEPTH: 0.3, UP: 0.15, DOWN: 0.45, BODY: 5, WIDE: 5, MS: 1500 },
+  RES_BEHIND: { DEPTH: 0.3, UP: 0.15, DOWN: 0.45, BODY: 5, WIDE: 5 },
   _resTops: null,
   resBehind(u, tx, ty) {
     const top = this.resTopAt(tx, ty, u.x * CFG.TILE);
@@ -17072,9 +17289,9 @@ const R = {
     const TX = window.TerrainX, c = this.terrainCache;
     if (!c || !TX || !TX.on || !TX._painted || this._resTopBad) return null;
     const TL = CFG.TILE, F = this.RES_FRONT, K = this.RES_BEHIND, i = ty * CFG.W + tx;
-    const cache = this._resTops || (this._resTops = new Map()), now = performance.now();
+    const cache = this._resTops || (this._resTops = new Map()), v = Math.max(this.tcWhen(i), this.tcWhen(i - CFG.W));
     let e = cache.get(i);
-    if (!e || now - e.t > K.MS || e.c !== c) {
+    if (!e || e.v !== v || e.c !== c) {
       const x0 = tx * TL, y0 = Math.max(0, Math.round((ty - F.OVER) * TL)), h = (ty + 1) * TL - y0;
       let d;
       try { d = c.getContext('2d').getImageData(x0, y0, TL, h).data; }
@@ -17082,7 +17299,7 @@ const R = {
       const m = new Uint8Array(TL * h);
       for (let k = 0; k < m.length; k++) m[k] = d[k * 4 + 3] > 200 ? 1 : 0;
       if (cache.size > 256) cache.clear();
-      cache.set(i, e = { t: now, c, x0, y0, h, m });
+      cache.set(i, e = { v, c, x0, y0, h, m });
     }
     /* the top is the first row where the art spans WIDE across his body,
        two rows running — a scree pebble or a fern tip is a speck, and
@@ -18094,7 +18311,7 @@ const R = {
       if (!sh || (!sh.x && !sh.y)) return this._draw(dt);
       this.cam.x += sh.x; this.cam.y += sh.y;
       try { return this._draw(dt); } finally { this.cam.x -= sh.x; this.cam.y -= sh.y; }
-    } finally { this._drawing = false; }
+    } finally { this._drawing = false; if (this.g.flushLater) this.g.flushLater(); }
   },
   _drawN: 0,                                  // a count of world draws (Wildlife paces its new frames by it)
   _drawing: false,                            // inside a world draw: only there does Wildlife hold new frames back

@@ -412,7 +412,7 @@ const Lookout = {
      a broken rail shows the man behind it. Cached per profile; no pixel is
      read. */
   _clips: new Map(),
-  _scr: null,                                        // the scratch layer the men are cut on (render state)
+  _cuts: new Map(), _ids: new WeakMap(), _idN: 0,    // each manned tower's men, cut and kept (render state)
   frontClip(P, W, H, cut) {
     const key = (P ? P.front : 'proc:' + cut) + '|' + W + 'x' + H;
     let path = this._clips.get(key);
@@ -530,29 +530,55 @@ const Lookout = {
     const dx0 = Math.floor(m.a * x0 + m.e) - 2, dy0 = Math.floor(m.d * y0 + m.f) - 2;
     const w = Math.ceil(m.a * x1 + m.e) + 2 - dx0, h = Math.ceil(m.d * y1 + m.f) + 2 - dy0;
     if (pics.length && w > 0 && h > 0 && w < 4096 && h < 4096) {
-      const c = this._scr || (this._scr = document.createElement('canvas'));
-      if (c.width < w) c.width = w;
-      if (c.height < h) c.height = h;
-      const q = c.getContext('2d');
-      q.setTransform(1, 0, 0, 1, 0, 0);
-      q.globalCompositeOperation = 'source-over';
-      q.clearRect(0, 0, w + 1, h + 1);
-      q.setTransform(m.a, m.b, m.c, m.d, m.e - dx0, m.f - dy0);
-      for (const [img, x, y, D] of pics) {
-        // a frame shrunk onto the platform is resampled, never decimated (R.blitBld's rule)
-        const down = img.width > D * 1.02;
-        q.imageSmoothingEnabled = down; if (down) q.imageSmoothingQuality = 'high';
-        q.drawImage(img, x, y, D, D);
+      /* CUT ONCE, KEPT WHILE NOTHING MOVES (build 288, tests/gpu-canvas.mjs —
+         operator: "the games I played are so so so slow"). This picture was
+         made again at every asking — by the building pass, and by every
+         mountain strip and every man behind the tower that lays the tower back
+         over himself (R._redrawPic), eight times a frame in a day-80 town — on
+         ONE scratch surface of the graphics chip that the frame was already
+         drawing from. On a chip each of those is a stop, a new surface and a
+         fresh start of the screen's own drawing: two manned towers were FOUR
+         FIFTHS of the whole frame (92 ms, 18 without them), and no test on a
+         software canvas could see it. Now a tower's men are cut on a picture of
+         their own, in ordinary memory (js/pictures.js), and made again only
+         when a frame of theirs turns, the tower's picture changes or the view
+         moves by a part of a pixel; every other asking lays the one kept. */
+      const id = o => { let n = this._ids.get(o); if (!n) this._ids.set(o, n = ++this._idN); return n; };
+      const n4 = v => Math.round(v * 1e4);
+      let key = n4(m.a) + ',' + n4(m.d) + ',' + n4(m.e - dx0) + ',' + n4(m.f - dy0) + ',' + w + ',' + h + '|' +
+        id(f.spr) + (f.spr._fireScr ? ':' + f.spr._f : '') + ',' + (f.P ? id(f.P) : 0) + ',' + n4(f.r.x) + ',' + n4(f.r.y) + ',' + n4(f.r.w) + ',' + n4(f.r.h) + ',' + n4(f.bx) + ',' + n4(f.by) + ',' + n4(f.bw);
+      for (const [img, x, y, D] of pics) key += '|' + id(img) + ',' + n4(x) + ',' + n4(y) + ',' + n4(D);
+      let e = this._cuts.get(b.id);
+      if (!e) {
+        if (this._cuts.size > 60) this._cuts.clear();
+        this._cuts.set(b.id, e = { key: '', c: document.createElement('canvas') });
       }
-      // the tower's front, cut out of them: its own picture, through its front's clip
-      const W = f.spr.width, H = f.spr.height, k = f.r.w / W;
-      q.save();
-      q.globalCompositeOperation = 'destination-out';
-      q.translate(f.r.x, f.r.y); q.scale(k, f.r.h / H);
-      q.clip(this.frontClip(f.P, W, H, Math.round(this.PROC.cy * H)));
-      q.scale(1 / k, H / f.r.h); q.translate(-f.r.x, -f.r.y);
-      R.blitBld(q, f.spr, f.bx, f.by, f.bw, f.bw);
-      q.restore();
+      const c = e.c;
+      if (e.key !== key) {
+        e.key = key;
+        if (c.width < w) c.width = w;
+        if (c.height < h) c.height = h;
+        const q = c.getContext('2d', { willReadFrequently: true });
+        q.setTransform(1, 0, 0, 1, 0, 0);
+        q.globalCompositeOperation = 'source-over';
+        q.clearRect(0, 0, w + 1, h + 1);
+        q.setTransform(m.a, m.b, m.c, m.d, m.e - dx0, m.f - dy0);
+        for (const [img, x, y, D] of pics) {
+          // a frame shrunk onto the platform is resampled, never decimated (R.blitBld's rule)
+          const down = img.width > D * 1.02;
+          q.imageSmoothingEnabled = down; if (down) q.imageSmoothingQuality = 'high';
+          q.drawImage(img, x, y, D, D);
+        }
+        // the tower's front, cut out of them: its own picture, through its front's clip
+        const W = f.spr.width, H = f.spr.height, k = f.r.w / W;
+        q.save();
+        q.globalCompositeOperation = 'destination-out';
+        q.translate(f.r.x, f.r.y); q.scale(k, f.r.h / H);
+        q.clip(this.frontClip(f.P, W, H, Math.round(this.PROC.cy * H)));
+        q.scale(1 / k, H / f.r.h); q.translate(-f.r.x, -f.r.y);
+        R.blitBld(q, f.spr, f.bx, f.by, f.bw, f.bw);
+        q.restore();
+      }
       g.save();
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.drawImage(c, 0, 0, w, h, dx0, dy0, w, h);

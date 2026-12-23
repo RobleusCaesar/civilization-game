@@ -2179,6 +2179,23 @@ const Assets = {
   _tryLoadUnit(kind, dir, pose) {
     this._stripLoad(kind, dir, pose, this.unitUrl(kind, dir, pose), undefined, true, false);   // the LATE tier — see _track
   },
+  // one frame of a strip, cut, dyed and its opaque runs taken from the same read
+  _cutFrame(img, i, F, tunic) {
+    const c = document.createElement('canvas');
+    c.width = F; c.height = F;
+    const g = c.getContext('2d');
+    g.drawImage(img, i * F, 0, F, F, 0, 0, F, F);
+    c._cfFrame = true;
+    if (tunic && this._dyes(tunic)) {
+      try {
+        const d = g.getImageData(0, 0, F, F);
+        this._swapTunic(d.data, tunic);
+        g.putImageData(d, 0, 0);
+        if (typeof R !== 'undefined' && R.runsFrom) { c._cfRuns = R.runsFrom(d.data, F, 0, F, F); c._cfFrame = false; }
+      } catch (e) { /* tainted (file://): it keeps the key colours */ }
+    }
+    return c;
+  },
   setUnitFrames(kind, dir, pose, img, tunic, shipped = false) {
     if (!img || !img.height) return false;
     const fh = img.height, n = Math.floor(img.width / fh);
@@ -2192,32 +2209,47 @@ const Assets = {
       }
       return false;
     }
-    // villager variants bake their faction's tunic at install — once,
-    // here, and never again (the recolor-exactly-once rule) — on the whole
-    // strip before it is cut, so the dye costs one read, not one per frame
+    // villager variants bake their faction's tunic once and never again (the
+    // recolor-exactly-once rule)
     this._dyePx = null;
-    const src = (tunic && this._dyeStrip(img, tunic)) || img;
-    /* EACH FRAME KNOWS ITS OPAQUE PIXELS (build 276): its row runs, from the
-       one read of the strip the dye already made (or one read of an undyed
-       strip on the CPU scratch), so the tall wood laid over a man and the
-       cover he is drawn with never read a frame back from its canvas — a
-       readback per new frame was a spike every time an army turned or
-       struck (R.runsOf, R._layThrough) */
-    /* An UNDYED strip (a beast, a hull, a war band) is read only when one of
-       its frames is first laid under the wood, that frame alone (R.runsOf,
-       `_cfFrame`): read at install it doubled the cost of the background
-       tier's every beast and hull in the journey's first minute, for frames
-       most never stand behind a tree in */
-    const px = this._dyePx;
-    this._dyePx = null;
-    const frames = [], lazy = !px;
-    for (let i = 0; i < n; i++) {
-      const c = document.createElement('canvas');
-      c.width = fh; c.height = fh;
-      c.getContext('2d').drawImage(src, i * fh, 0, fh, fh, 0, 0, fh, fh);
-      if (px && typeof R !== 'undefined' && R.runsFrom) c._cfRuns = R.runsFrom(px, img.width, i * fh, fh, fh);
-      else if (lazy) c._cfFrame = true;
-      frames.push(c);
+    const frames = [];
+    /* A FRAME IS CUT THE FIRST TIME IT IS SHOWN (build 288 — operator: "so so so
+       slow"). A town of day 80 had cut and dyed 9,742 frames, two hundred
+       megabytes of them, and had drawn a few hundred: every facing of every
+       pose of every kind either tribe might raise. The strip is kept as the
+       picture it came as (a few kilobytes), and each frame is cut and dyed when
+       the draw first asks for that one (a tenth of a millisecond), so the first
+       minute no longer spends a twentieth of every second cutting frames nobody
+       sees, and a phone holds what it shows. To every reader it is the same
+       array of canvases. A strip that is no image file (a test's canvas, the
+       ?dev=1 preview) may be painted over after this, and is cut at once. */
+    if (shipped && typeof HTMLImageElement !== 'undefined' && img instanceof HTMLImageElement) {
+      const self = this;
+      frames._made = 0;
+      for (let i = 0; i < n; i++) Object.defineProperty(frames, i, { configurable: true, enumerable: true,
+        get() {
+          const c = self._cutFrame(img, i, fh, tunic);
+          frames._made++;
+          Object.defineProperty(frames, i, { value: c, writable: true, configurable: true, enumerable: true });
+          return c;
+        } });
+    } else {
+      // on the whole strip before it is cut, so the dye costs one read, not one a frame
+      const src = (tunic && this._dyeStrip(img, tunic)) || img, px = this._dyePx;
+      this._dyePx = null;
+      for (let i = 0; i < n; i++) {
+        const c = document.createElement('canvas');
+        c.width = fh; c.height = fh;
+        c.getContext('2d').drawImage(src, i * fh, 0, fh, fh, 0, 0, fh, fh);
+        /* EACH FRAME KNOWS ITS OPAQUE PIXELS (build 276): its row runs, from the
+           read the dye already made, so the tall wood laid over a man never
+           reads his frame back (R.runsOf, R._layThrough); an undyed one (a
+           beast, a hull, a war band) is read once, alone, the first time it
+           stands behind a tree (`_cfFrame`) */
+        if (px && typeof R !== 'undefined' && R.runsFrom) c._cfRuns = R.runsFrom(px, img.width, i * fh, fh, fh);
+        else c._cfFrame = true;
+        frames.push(c);
+      }
     }
     const ua = this.unitArt[kind] || (this.unitArt[kind] = { dirs: {} });
     const d = ua.dirs[dir] || (ua.dirs[dir] = {});

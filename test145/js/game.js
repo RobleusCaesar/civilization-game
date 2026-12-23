@@ -3839,7 +3839,8 @@ const G = {
   },
   frame(t) {
     const f0 = performance.now(), gap = t - G.lastT;
-    const dt = Math.min(0.1, gap / 1000 || 0.016);
+    // (never backwards: a frame stamped before the clock it is measured from would run every animation in reverse)
+    const dt = Math.max(0, Math.min(0.1, gap / 1000 || 0.016));
     G.lastT = t;
     if (G._founding) G._founding = false;   // a founding that threw (G.newGame) never holds the art asks
     if (S && !S.paused && !S.over) {
@@ -3903,6 +3904,8 @@ const G = {
         else if (performance.now() - (G._shellDrawT || 0) < (S.paused && !(window.Screens && Screens._demo) ? G.SHELL_STILL_MS : G.SHELL_DRAW_MS)) skip = true;
         else G._shellDrawT = performance.now();
       }
+      // (before the draw: a step coarser clears the screen, and this draw fills it)
+      if (!skip && R.keepPace && window.Screens && Screens.current === 'playing') R.keepPace(performance.now());
       if (!skip) G._safe(() => R.draw(dt), 'render');
       /* THE GROUND IS READY WHEN THE WORLD OPENS (tests/terrain-v4.mjs §12):
          the V4 ground's chunks are asked for from R.draw alone, which does not

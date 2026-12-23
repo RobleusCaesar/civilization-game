@@ -211,20 +211,21 @@ const GrowthArt = {
     if (a <= .01) return;
     g.save();
     g.translate(x, y);
-    // Confine the leaf tips to the swept rim even at the start of the cast.
-    g.beginPath();
-    g.arc(0, 0, rad + 3.2, 0, Math.PI * 2);
-    g.arc(0, 0, Math.max(.1, rad - 3.2), 0, Math.PI * 2, true);
-    g.clip('evenodd');
     g.rotate(p * .7);
     for (let i = 0; i < 18; i++) {
       g.rotate(Math.PI / 9);
       const f = .85 + .15 * Math.sin(p * 18 + i * 3);
       const span = 11 * f * a;
+      // The leaf tips are confined to the swept rim, each pair in its own short
+      // stretch of it: one clip the shape of the whole ring had the graphics
+      // chip sample the screen four times over (js/pictures.js, Pictures.ink).
+      g.save();
+      g.beginPath(); g.rect(rad - 3.2, -13, 6.4, 24); g.clip();
       for (let dir = -1; dir <= 1; dir += 2) {
         this.stamp(g, 'sprig', rad + dir * 1.65, 3, span, span, Math.PI * .75 - dir * .48, a);
         this.stamp(g, 'sprig', rad + dir * 1.65, -4, span * .76, span * .76, Math.PI * .75 - dir * .51, a);
       }
+      g.restore();
       R.fxDot(g, rad, -8, 1.3, a, 'gold');
     }
     g.restore();
@@ -782,18 +783,26 @@ Object.assign(Deck.FX, {
       ms: 2000, layer: 'world',
       draw(g, s, p) {
         const TL = CFG.TILE, F = GrowFX, vp = F.viewPx(1);
+        // the lights of every spot together, then what stands in them: laid spot by
+        // spot, the chip took the picture under each light before the next
+        const on = [];
         for (let i = 0; i < s.spots.length; i++) {
           const sp = s.spots[i], d0 = (i % 9) * 0.035, q = (p - d0) / (1 - d0);
           if (q <= 0 || q >= 1) continue;
           const cx = sp.x * TL, foot = sp.y * TL;
           if (cx < vp.x0 || cx > vp.x1 || foot < vp.y0 || foot > vp.y1 + TL) continue;
+          on.push([i, sp, q, cx, foot]);
           F.ring(g, cx, foot, TL * (0.25 + sp.sz * 0.8 * F.ease(q / 0.7)), 'bronze', (1 - q) * 0.9, 2, 0.5);
+        }
+        for (const [i, sp, q, cx, foot] of on) {
           for (let k = 0; k < 10; k++) {
             const h1 = F.hash(i * 31 + k, 7), h2 = F.hash(k, i * 13 + 3);
             const a = -Math.PI / 2 + (h1 - 0.5) * 1.6, v = TL * (2.2 + h2 * 1.4), t = q * 1.15;
             const x = cx + Math.cos(a) * v * t, y = foot - TL * 0.4 * sp.sz + Math.sin(a) * v * t + 0.5 * TL * 5.2 * t * t;
             F.mote(g, x, y, k % 3 ? '#ffcc40' : '#fff1b8', '#7a4a0a', q < 0.7 ? 1 : (1 - q) / 0.3);
           }
+        }
+        for (const [i, sp, q, cx, foot] of on) {
           // The crop rises above each field, leaving room for the hands on it.
           if (sp.sz >= 1 || (i === 0 && s.spots.length === 1))
             GrowthArt.grain(g, cx, foot - TL * .82 * sp.sz, q, i);
