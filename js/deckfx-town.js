@@ -306,18 +306,14 @@
       o = o || {};
       if (!(a > 0.003)) return;
       const T = R.fxTone(tone || 'gold'), A = R.fxA(a), dv = R.fxDev(g), w = (o.css || 1.6) * R.fxPx(g), K = R.FX_TIE * Math.max(1.5, this.tie(tone));
+      const st = (g, col, al, lw) => { g.globalAlpha = Math.min(1, al); g.strokeStyle = col; g.lineWidth = lw; path(g); g.stroke(); };
+      const light = g => { st(g, T.ramp[2], A.l * 0.3, w * 3); st(g, T.ramp[3], A.l * 0.75, w); st(g, T.hot, A.l, Math.max(dv, w * 0.36)); };
+      const hue = g => { st(g, T.hue, K * A.l * 0.3, w * 3 + 2 * dv); st(g, T.hue, K * A.l, w + 2 * dv); };
       g.save();
       g.lineCap = 'round'; g.lineJoin = 'round';
-      g.globalCompositeOperation = 'screen';
-      const st = (col, al, lw) => { g.globalAlpha = Math.min(1, al); g.strokeStyle = col; g.lineWidth = lw; path(g); g.stroke(); };
-      st(T.ramp[2], A.l * 0.3, w * 3);
-      st(T.ramp[3], A.l * 0.75, w);
-      st(T.hot, A.l, Math.max(dv, w * 0.36));
+      g.globalCompositeOperation = 'screen'; light(g);
       g.globalCompositeOperation = 'color';
-      if (g.globalCompositeOperation === 'color') {
-        st(T.hue, K * A.l * 0.3, w * 3 + 2 * dv);
-        st(T.hue, K * A.l, w + 2 * dv);
-      }
+      if (g.globalCompositeOperation === 'color') hue(g);
       g.restore();
     },
     /* A TAPERED SHAFT OF LIGHT from (x, y0) to (x, y1), `w0` wide at y0 and
@@ -371,14 +367,14 @@
        size and device px per world px — or null. */
     _dev: {},
     DEV_MAX: 640,
-    dev(g, a, slot) {
+    dev(g, a, slot, keep) {
       if (!a || !a.spr || !(a.spr.width > 0)) return null;
       const m = g.getTransform ? g.getTransform() : null, k = m ? Math.hypot(m.a, m.b) || 1 : 1;
       const W = Math.max(1, Math.min(this.DEV_MAX, Math.ceil(a.rc.w * k))), H = Math.max(1, Math.min(this.DEV_MAX, Math.ceil(a.rc.h * k)));
-      let c = this._dev[slot || 'a'];
+      let c = keep ? document.createElement('canvas') : this._dev[slot || 'a'];
       if (!c) c = this._dev[slot || 'a'] = document.createElement('canvas');
-      if (c.width < W || c.height < H) { c.width = Math.max(c.width, W); c.height = Math.max(c.height, H); }
-      const x = c.getContext('2d', window.Pictures && Pictures.GPU);   // a working surface (js/pictures.js)
+      if (c.width < W || c.height < H || keep) { c.width = keep ? W : Math.max(c.width, W); c.height = keep ? H : Math.max(c.height, H); }
+      const x = c.getContext('2d', window.Pictures && (keep ? Pictures.CPU : Pictures.GPU));   // a working surface; one that is KEPT is a picture (js/pictures.js)
       x.setTransform(1, 0, 0, 1, 0, 0);
       x.globalAlpha = 1; x.globalCompositeOperation = 'copy';
       x.imageSmoothingEnabled = a.spr.width > W * 1.02;
@@ -2091,8 +2087,46 @@
          `sheen` (0..1, or null) runs a smooth diagonal band of light across
          the stone. One shared scratch for every building (rule 7). */
       stone(g, b, a, top, keep, floor, sheen) {
-        const d = TX.dev(g, a, 'stone');
+        const calm = keep === 1 && floor == null && !(Bld.burnPhase && Bld.burnPhase(b) >= 0), s = calm ? this._skinOf(g, b, a, top) : null;
+        if (s && sheen == null) { TX.devBlit(g, a, s); return s; }
+        const d = TX.dev(g, s ? { spr: s.c, rc: a.rc } : a, 'stone');
         if (!d) return null;
+        if (s) this._sheenOn(d, a, top, sheen); else this._carve(d, b, a, top, keep, floor, sheen);
+        TX.devBlit(g, a, d);
+        return d;
+      },
+      /* THE SKIN IS CUT ONCE (build 288). For the card's eight days every
+         building in view was turned to stone again every frame: ten layers of
+         blending each, 100 ms a frame in a grown town. A building standing
+         still keeps its own stone picture, cut again only when its art, its
+         level or the zoom moves; the sheen crosses a copy of it. (A burning
+         one's picture changes under it, so it is cut as it was.) */
+      _skins: new Map(), _sprN: new WeakMap(), _sprI: 0,
+      _skinOf(g, b, a, top) {
+        if (!a || !a.spr) return null;
+        const m = g.getTransform ? g.getTransform() : null, k = m ? Math.hypot(m.a, m.b) || 1 : 1;
+        let id = this._sprN.get(a.spr); if (!id) this._sprN.set(a.spr, id = ++this._sprI);
+        const key = id + '|' + k.toFixed(3) + '|' + top.toFixed(4) + '|' + a.rc.w + 'x' + a.rc.h, C = this._skins, was = C.get(b);
+        if (was && was.key === key) return was.d;
+        const d = TX.dev(g, a, 'skin', true);
+        if (!d) return null;
+        this._carve(d, b, a, top, 1, null, null);
+        C.delete(b); C.set(b, { key, d }); if (C.size > 60) C.delete(C.keys().next().value);
+        return d;
+      },
+      _sheenOn(d, a, top, sheen) {
+        if (sheen == null || !(sheen >= 0 && sheen <= 1)) return;
+        const y = d.x, W = d.W, H = d.H, k = W / Math.max(1e-6, a.rc.w);
+        y.globalCompositeOperation = 'source-atop';
+        const L = a.box.l * W, Rr = a.box.r * W, ys = top * H - 3 * k, span = (Rr - L) + (a.box.b * H - ys);
+        const c = L - (a.box.b * H - ys) * 0.4 + sheen * span * 1.3, bw = 5 * k;
+        const gr = y.createLinearGradient(c - bw, ys + bw, c + bw, ys - bw);
+        gr.addColorStop(0, 'rgba(217,223,231,0)'); gr.addColorStop(0.42, 'rgba(217,223,231,0.85)');
+        gr.addColorStop(0.5, 'rgba(244,247,251,0.95)'); gr.addColorStop(0.58, 'rgba(217,223,231,0.85)'); gr.addColorStop(1, 'rgba(217,223,231,0)');
+        y.fillStyle = gr; y.fillRect(0, 0, W, H);
+        y.globalCompositeOperation = 'source-over';
+      },
+      _carve(d, b, a, top, keep, floor, sheen) {
         const y = d.x, W = d.W, H = d.H, ST = this.STONE, k = W / Math.max(1e-6, a.rc.w);
         y.globalCompositeOperation = 'saturation'; y.fillStyle = '#808080'; y.fillRect(0, 0, W, H);
         y.globalCompositeOperation = 'color'; y.globalAlpha = 0.55;
@@ -2136,17 +2170,8 @@
         for (const [x0, e] of crest) if (e >= 0 && e < H) y.rect(x0 - lw * 0.35, e, lw * 0.7, Math.min(H - e, 3.2 * k));
         y.fill();
         // the sheen: one smooth band of pale light crossing the stone on the diagonal
-        if (sheen != null && sheen >= 0 && sheen <= 1) {
-          const L = a.box.l * W, Rr = a.box.r * W, ys = top * H - 3 * k, span = (Rr - L) + (a.box.b * H - ys);
-          const c = L - (a.box.b * H - ys) * 0.4 + sheen * span * 1.3, bw = 5 * k;
-          const gr = y.createLinearGradient(c - bw, ys + bw, c + bw, ys - bw);
-          gr.addColorStop(0, 'rgba(217,223,231,0)'); gr.addColorStop(0.42, 'rgba(217,223,231,0.85)');
-          gr.addColorStop(0.5, 'rgba(244,247,251,0.95)'); gr.addColorStop(0.58, 'rgba(217,223,231,0.85)'); gr.addColorStop(1, 'rgba(217,223,231,0)');
-          y.fillStyle = gr; y.fillRect(0, 0, W, H);
-        }
+        this._sheenOn(d, a, top, sheen);
         y.globalCompositeOperation = 'source-over';
-        TX.devBlit(g, a, d);
-        return d;
       },
       // the sleeve's top on this building, as a fraction of its art
       _sleeve(a) { return a.box.b - (a.box.b - a.box.t) * this.SLEEVE; },

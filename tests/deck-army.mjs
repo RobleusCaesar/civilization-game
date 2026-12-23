@@ -2424,7 +2424,9 @@ await p.evaluate(({ ARMY }) => {
       let rects = 0, blits = 0, changes = 0, onGrid = 0, br = 0, ol = 0, dark = 0, far = 0, cone = 0, left = 0;
       const alphas = new Set(), G2 = Math.round(2 * K);
       P2.fillRect = function () { if (this === g) rects++; return fr0.apply(this, arguments); };
-      P2.drawImage = function () { if (this === g) blits++; return di0.apply(this, arguments); };
+      // (a puff is a small smooth PICTURE of itself now, build 288 — R.fxDust — so
+      // only a hard, nearest-neighbour blit is the chunky dust this check is for)
+      P2.drawImage = function () { if (this === g && !this.imageSmoothingEnabled) blits++; return di0.apply(this, arguments); };
       try {
         for (const f of frames) {
           // alone, on a clear canvas

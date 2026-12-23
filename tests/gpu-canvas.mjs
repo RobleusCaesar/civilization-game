@@ -36,6 +36,17 @@
      §7 A FRAME IS CUT WHEN IT IS SHOWN: a town holds what it has drawn, not every
         facing of every pose of every kind it might raise.
      §8 THE COUNTERS SEE: each habit, done on purpose, is counted.
+     §9 NOTHING TURNS THE WHOLE FRAME DEAR (js/pictures.js, Pictures.ink). The chip
+        has no short cut for a stroked path, nor for an intricate fill or clip whose
+        box is past 128 x 128 pixels: ONE of either anywhere and it draws the whole
+        screen with every pixel sampled four times. Six one-pixel frames round six
+        numbers took a battle from 38 ms a frame to 95, one rider behind a tree a
+        march to three times itself, the gold thread round a watched tower the same.
+        So no line on the screen is stroked and no great shape is laid whole: in a
+        town, in a wood, over a fight, with a tower in hand, a building being set
+        down, and through the acts of cards.
+     §10 A LINE LAID AS A FILL IS THE LINE: every cap, join, dash and curve against
+        the browser's own stroke; a great shape in pieces against the whole.
 
    Run after touching: js/pictures.js, js/lookout.js draw, R.relayCache,
    R.redrawFog, R.resTopAt / floorAt, R.watchCache, TerrainX.drawWaterLife,
@@ -72,11 +83,33 @@ await p.addInitScript(() => {
   const onChip = ctx => kind.get(ctx.canvas) !== false;
   const who = () => { const l = []; for (const s of (new Error().stack || '').split('\n').slice(3, 11)) { const m = s.match(/at (?:new )?(?:Object\.)?([\w.$]+) .*\/([a-z0-9-]+)\.js/); if (m && !/drawImage|^P\./.test(m[1]) && l.length < 3) l.push(m[1] + '@' + m[2]); } return l.join(' < '); };
   const add = (k) => { const w = k + '  ' + who(); Q.m[w] = (Q.m[w] || 0) + 1; };
+  // a path's own box and what it is made of: the context's current one, and a Path2D's
+  const box = new WeakMap(), SHAPE = { moveTo: 'M', lineTo: 'L', quadraticCurveTo: 'Q', bezierCurveTo: 'C', rect: 'r', roundRect: 'R', arc: 'A', ellipse: 'E' };
+  const pts = { moveTo: a => [a[0], a[1]], lineTo: a => [a[0], a[1]], quadraticCurveTo: a => a, bezierCurveTo: a => a, rect: a => [a[0], a[1], a[0] + a[2], a[1] + a[3]], roundRect: a => [a[0], a[1], a[0] + a[2], a[1] + a[3]], arc: a => [a[0] - a[2], a[1] - a[2], a[0] + a[2], a[1] + a[2]], ellipse: a => { const r = a[4] ? Math.max(a[2], a[3]) : 0; return [a[0] - (r || a[2]), a[1] - (r || a[3]), a[0] + (r || a[2]), a[1] + (r || a[3])]; } };
+  for (const T of [P, Path2D.prototype]) for (const k in SHAPE) {
+    const o = T[k]; T[k] = function (...a) {
+      if (Q.on || T !== P) {
+        let e = box.get(this); if (!e) box.set(this, e = { b: [1e9, 1e9, -1e9, -1e9], k: '' }); const m = T === P ? this.getTransform() : null, q = pts[k](a);
+        for (let i = 0; i < q.length; i += 2) { const X = m ? m.a * q[i] + m.c * q[i + 1] + m.e : q[i], Y = m ? m.b * q[i] + m.d * q[i + 1] + m.f : q[i + 1]; e.b[0] = Math.min(e.b[0], X); e.b[1] = Math.min(e.b[1], Y); e.b[2] = Math.max(e.b[2], X); e.b[3] = Math.max(e.b[3], Y); }
+        if (e.k.length < 40) e.k += SHAPE[k];
+      }
+      return o.apply(this, a);
+    };
+  }
+  const bp = P.beginPath; P.beginPath = function () { box.delete(this); return bp.call(this); };
+  Q.dear = (ctx, f, a) => {
+    if (f === 'stroke') return 'DEAR';
+    const own2 = a[0] instanceof Path2D, e = box.get(own2 ? a[0] : ctx); if (!e || /^M?[rRAE]$/.test(e.k) || /^ML{0,4}$|^L{1,5}$/.test(e.k)) return '';
+    const m = own2 ? ctx.getTransform() : { a: 1, d: 1 }, w = Math.ceil((e.b[2] - e.b[0]) * Math.abs(m.a)), h = Math.ceil((e.b[3] - e.b[1]) * Math.abs(m.d));
+    return w * h > 16384 || Math.max(w, h) > 1024 ? 'DEAR' : '';
+  };
+  const cl = P.clip; P.clip = function (...a) { if (Q.on && this.canvas.id === 'c' && Q.dear(this, 'clip', a)) add('DEAR'); return cl.apply(this, a); };
   for (const f of ['fill', 'stroke', 'fillRect', 'strokeRect', 'clearRect', 'putImageData', 'fillText', 'strokeText', 'drawImage', 'getImageData']) {
     const o = P[f];
     P[f] = function (...a) {
       if (Q.on) {
         const c = this.canvas, chip = onChip(this);
+        if ((f === 'fill' || f === 'stroke') && c.id === 'c' && Q.dear(this, f, a)) add('DEAR');
         if (f === 'getImageData') { if (chip) add('READ'); }
         else {
           if (f === 'drawImage' && a[0] && a[0].getContext) {
@@ -146,7 +179,7 @@ const play = (spec) => p.evaluate(async ({ at, z, n }) => {
   for (let i = 0; i < n; i++) { G.simStep(0.04, 0.04); __q.frame++; __q.last = R.cv; __q.on = true; try { R.draw(0.04); } finally { __q.on = false; } for (const [id, e] of Lookout._cuts) { if (ks.get(id) !== e.key) { ks.set(id, e.key); cuts++; } } await wait(12); }
   Lookout.draw = ld; R.watchCache = gone; const m = __q.m; __q.m = {};
   const sum = k => { let s = 0; const l = []; for (const q in m) if (q.startsWith(k + '  ')) { s += m[q]; l.push([m[q], q.slice(k.length + 2)]); } l.sort((a, b) => b[0] - a[0]); return { n: s, top: l.slice(0, 3).map(x => x[0] + 'x ' + x[1]).join('; ') }; };
-  return { read: sum('READ'), byDraw: sum('READ-BY-DRAW'), changed: sum('CHANGED'), sw: sum('SWITCH'), cuts, asked, n };
+  return { read: sum('READ'), byDraw: sum('READ-BY-DRAW'), changed: sum('CHANGED'), sw: sum('SWITCH'), dear: sum('DEAR'), cuts, asked, n };
 }, spec);
 const home = await play({ at: town.tc, z: 1.7, n: 60 }), woods = await play({ at: town.wood || town.tc, z: 1.7, n: 40 }), out = await play({ at: town.tc, z: 0.75, n: 30 });
 const all = [['home', home], ['the woods', woods], ['zoomed out', out]];
@@ -165,14 +198,45 @@ const s7 = await p.evaluate(() => { let strips = 0, frames = 0, made = 0, lazy =
 ck('aFrameIsCutWhenItIsShown', s7.lazy > 100 && s7.made < s7.frames * 0.35, s7.made + ' of ' + s7.frames + ' frames cut, over ' + s7.strips + ' strips');
 ck('andIsTheSameFrameEverAfter', s7.isCanvas && s7.same && s7.count === 1 && s7.length, JSON.stringify(s7));
 
+// ─── §9 nothing turns the whole frame dear ─────────────────────────────────
+const s9 = await p.evaluate(async () => {
+  const wait = ms => new Promise(r => setTimeout(r, ms)), out = {}, tc = Bld.tcOf('P'); R.cam.z = 1.7; R.centerOn(tc.x + 1, tc.y + 1);
+  const run = async (n, name) => { __q.m = {}; for (let i = 0; i < n; i++) { S.paused = false; G.simStep(0.04, 0.04); __q.frame++; __q.last = R.cv; __q.on = true; try { R.draw(0.04); } finally { __q.on = false; } await wait(1); } const l = Object.entries(__q.m).filter(([k]) => k.startsWith('DEAR')).sort((a, b) => b[1] - a[1]); out[name] = { n: l.reduce((s, x) => s + x[1], 0), top: l.slice(0, 3).map(x => x[1] + 'x ' + x[0].slice(6)).join('; ') }; __q.m = {}; };
+  const tw = S.buildings.find(b => b.key === 'tower' && b.owner === 'P'); UI.sel = { type: 'bld', id: tw.id }; await run(12, 'a tower in hand');
+  const men = S.units.filter(u => u.owner === 'P' && Units.isMilitary(u) && !u.perch).slice(0, 12); men.forEach((u, i) => { u.x = tc.x - 1 + (i % 4); u.y = tc.y + 3.4 + (i >> 2) * 0.6; u.path = null; u.task = null; }); UI.sel = { type: 'group', ids: men.map(u => u.id) }; await run(12, 'soldiers in hand');
+  men[0].hp = 5; UI.sel = { type: 'unit', id: men[0].id }; await run(8, 'a hurt man in hand');
+  UI.sel = null; try { UI.enterPlacement('tower'); await run(10, 'setting down a tower'); } finally { UI.exitPlacement(); }
+  for (let i = 0; i < 12; i++) { const u = Units.spawn(['raider', 'brute'][i % 2], 'R', tc.x + 0.5 + (i % 3), tc.y + 5.5); if (u) { u.tribe = 'wolf'; } } await run(60, 'a fight');
+  S.units = S.units.filter(u => u.owner !== 'R');
+  Deck.run(); for (const id of ['harvest_festival', 'bountiful_land', 'war_band', 'watchfires', 'stone_skin', 'golden_age']) { let ok = false; try { ok = Deck.FX[id].apply(null).ok; } catch (e) { out[id] = { n: -1, top: String(e) }; continue; } if (!ok) { out[id] = { n: -1, top: 'not played' }; continue; } await run(75, id); }
+  return out;
+});
+ck('noLineIsStrokedAndNoGreatShapeLaidWhole', all.every(([, r]) => r.dear.n === 0), say('dear'));
+{ const bad = Object.entries(s9).filter(([, v]) => v.n !== 0); ck('norInAFightOrInHandOrThroughACard', !bad.length, bad.length ? bad.map(([k, v]) => k + ': ' + v.n + ' (' + v.top + ')').join(' | ') : Object.keys(s9).join(', ')); }
+
+// ─── §10 a line laid as a fill is the line ─────────────────────────────────
+const s10 = await p.evaluate(() => {
+  const TAU = Math.PI * 2, L = {
+    hair: g => { g.lineWidth = 1; g.moveTo(5, 5); g.lineTo(70, 60); }, round: g => { g.lineWidth = 9; g.lineCap = g.lineJoin = 'round'; g.moveTo(10, 60); g.lineTo(35, 12); g.lineTo(65, 60); }, square: g => { g.lineWidth = 9; g.lineCap = 'square'; g.moveTo(15, 60); g.lineTo(35, 15); g.lineTo(60, 60); }, bevel: g => { g.lineWidth = 9; g.lineJoin = 'bevel'; g.moveTo(10, 60); g.lineTo(35, 15); g.lineTo(65, 60); }, closed: g => { g.lineWidth = 5; g.moveTo(10, 60); g.lineTo(35, 15); g.lineTo(65, 60); g.closePath(); },
+    circle: g => { g.lineWidth = 4; g.arc(40, 40, 28, 0, TAU); }, arc: g => { g.lineWidth = 4; g.lineCap = 'round'; g.arc(40, 40, 28, 1, 4); }, back: g => { g.lineWidth = 4; g.arc(40, 40, 28, 1, 4, true); }, ellipse: g => { g.lineWidth = 3; g.ellipse(40, 40, 34, 14, 0.5, 0, TAU); }, squashed: g => { g.lineWidth = 3; g.save(); g.translate(40, 40); g.scale(1, 0.5); g.arc(0, 0, 30, 0, TAU); g.restore(); }, rrect: g => { g.lineWidth = 2; g.roundRect(12, 12, 50, 40, [2, 20, 5, 12]); }, bezier: g => { g.lineWidth = 4; g.moveTo(8, 60); g.bezierCurveTo(80, 0, 0, 0, 68, 60); }, dash: g => { g.lineWidth = 3; g.setLineDash([7, 4]); g.lineDashOffset = 3; g.arc(40, 40, 28, 0, TAU); }, faint: g => { g.lineWidth = 10; g.globalAlpha = 0.4; g.lineJoin = 'round'; g.moveTo(10, 60); g.lineTo(35, 15); g.lineTo(65, 60); g.lineTo(12, 30); }, pie: g => { g.lineWidth = 2; g.moveTo(40, 40); g.arc(40, 40, 28, 0, 1.2); g.closePath(); }, none: g => { g.lineWidth = 9; g.lineCap = 'round'; g.moveTo(40, 40); g.lineTo(40, 40); },
+    'fill ring': g => { g.arc(38, 38, 34, 0, TAU); g.arc(38, 38, 26, TAU, 0, true); }, 'fill star': g => { for (let i = 0; i < 10; i++) g.lineTo(38 + Math.cos(i * 0.628) * (i % 2 ? 14 : 36), 38 + Math.sin(i * 0.628) * (i % 2 ? 14 : 36)); }, 'fill hole': g => { g.rect(4, 4, 68, 68); g.arc(38, 38, 24, 0, TAU); } };
+  const lay = (ink) => { const c = document.createElement('canvas'); c.width = 960; c.height = 400; const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#4c6b32'; g.fillRect(0, 0, 960, 400); if (ink) Pictures.ink(g); let i = 0; for (const k in L) { g.save(); g.translate((i % 8) * 120 + 15, (i >> 3) * 120 + 15); g.scale(1.3, 1.3); g.strokeStyle = g.fillStyle = '#ffd45e'; g.beginPath(); L[k](g); if (k.startsWith('fill')) g.fill(k === 'fill hole' ? 'evenodd' : 'nonzero'); else g.stroke(); g.restore(); i++; } return g.getImageData(0, 0, 960, 400).data; };
+  const A = lay(false), was = Pictures.AREA; Pictures.AREA = 3000; const B = lay(true); Pictures.AREA = was; const out = {}; let i = 0;
+  for (const k in L) { const x0 = (i % 8) * 120, y0 = (i >> 3) * 120; let off = 0, ink = 0; for (let y = y0; y < y0 + 120; y++) for (let x = x0; x < x0 + 120; x++) { const q = (y * 960 + x) * 4; if (Math.abs(A[q] - B[q]) > 45) off++; if (Math.abs(A[q] - 0x4c) > 8) ink++; } out[k] = [off, ink]; i++; }
+  return out;
+});
+ck('aLineLaidAsAFillIsTheLine', Object.values(s10).every(([o, n]) => o <= Math.max(3, n * 0.025)), Object.entries(s10).map(([k, [o, n]]) => k + ' ' + o + '/' + n).join(', ') + ' pixels a quarter off, of the shape\'s own');
+
 // ─── §8 the counters see ───────────────────────────────────────────────────
 const s8 = await p.evaluate(() => {
   const c = document.createElement('canvas'); c.width = c.height = 32; const q = c.getContext('2d', Pictures.GPU), pic = document.createElement('canvas'); pic.width = pic.height = 32; const pg = pic.getContext('2d');
   __q.m = {}; __q.frame++; __q.last = R.cv; __q.on = true;
-  q.fillRect(0, 0, 4, 4); R.g.drawImage(c, 0, 0); q.fillRect(1, 1, 4, 4); q.getImageData(0, 0, 1, 1); pg.drawImage(c, 0, 0); __q.on = false;
-  const keys = Object.keys(__q.m).map(k => k.split('  ')[0]); __q.m = {}; return keys;
+  q.fillRect(0, 0, 4, 4); R.g.drawImage(c, 0, 0); q.fillRect(1, 1, 4, 4); q.getImageData(0, 0, 1, 1); pg.drawImage(c, 0, 0);
+  { const ink = Pictures.INK; Pictures.INK = false; R.g.beginPath(); R.g.moveTo(5, 5); R.g.lineTo(9, 14); R.g.stroke(); R.g.beginPath(); R.g.arc(300, 300, 200, 0, 7); R.g.arc(300, 300, 190, 7, 0, true); R.g.fill(); Pictures.INK = ink; } __q.on = false;
+  const dear = Object.entries(__q.m).filter(([k]) => k.startsWith('DEAR')).reduce((s, x) => s + x[1], 0);
+  const keys = Object.keys(__q.m).map(k => k.split('  ')[0]); __q.m = {}; if (dear === 2) keys.push('DEAR x2'); return keys;
 });
-ck('theCountersSeeEachHabit', ['SWITCH', 'CHANGED', 'READ', 'READ-BY-DRAW'].every(k => s8.includes(k)), s8.join(', '));
+ck('theCountersSeeEachHabit', ['SWITCH', 'CHANGED', 'READ', 'READ-BY-DRAW', 'DEAR x2'].every(k => s8.includes(k)), s8.join(', '));
 ck('noPageErrors', errs.length === 0, errs.slice(0, 2).join(' | '));
 await b.close(); srv.close();
 console.log(fail ? `\n${fail} FAILURE(S)` : '\nall good');

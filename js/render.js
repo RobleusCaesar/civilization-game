@@ -742,6 +742,7 @@ const R = {
   init() {
     this.cv = document.getElementById('c');
     this.g = this.cv.getContext('2d', window.Pictures && Pictures.GPU);
+    if (window.Pictures && Pictures.ink) Pictures.ink(this.g);   // a line on the screen is filled, never stroked
     this.mini = document.getElementById('mini');
     this.mg = this.mini.getContext('2d');
     /* THE VIEW'S FRAME RIDES ITS OWN LAYER (build 211, R.drawMiniView): a
@@ -9049,7 +9050,18 @@ const R = {
       const bx0 = Math.max(0, Math.round(a * x0 + e)), bx1 = Math.min(cw, Math.round(a * x1 + e));
       const by0 = Math.max(0, Math.round(d * y0 + f)), by1 = Math.min(ch, Math.round(d * y1 + f));
       if (bx1 <= bx0 || by1 <= by0) return false;
-      const P = new Path2D(), sx = mask.w / rr.w, sy = mask.h / rr.h, off = rr.off, xs = rr.xs;
+      /* …IN BANDS A HAND HIGH (build 288). A clip whose shape is more than 128
+         by 128 device pixels of box has the graphics chip sample the whole
+         screen four times over (js/pictures.js, Pictures.ink): one rider behind
+         a tree tripled the frame, and up close so did anyone. His rows are cut
+         into bands (`CB` rows: as many as his width leaves), counted from his
+         feet so the shadow there lies in one of them, and the trees are laid
+         through each in turn. The rows are whole device pixels, so the bands
+         meet without a seam. */
+      const sx = mask.w / rr.w, sy = mask.h / rr.h, off = rr.off, xs = rr.xs, sh = mask.shadow;
+      const cx = sh ? a * sh.x + e : 0, cy = sh ? d * sh.y + f : 0, rx = sh ? Math.abs(a) * sh.rx : 0, ry = sh ? Math.abs(d) * sh.ry : 0;
+      const foot = Math.max(Math.round(d * (mask.y + mask.h) + f), cy + ry), bands = [];
+      const CB = Math.max(12, Math.floor(15500 / Math.max(8, Math.abs(a) * mask.w)) - Math.ceil(Math.abs(d) * sy));
       let any = false;
       for (let y = 0; y < rr.h; y++) {
         const o0 = off[y], o1 = off[y + 1];
@@ -9058,22 +9070,21 @@ const R = {
         if (ry1 <= ry0 || ry1 <= by0 || ry0 >= by1) continue;
         for (let k = o0; k < o1; k += 2) {
           const rx0 = Math.round(a * (mask.x + xs[k] * sx) + e), rx1 = Math.round(a * (mask.x + xs[k + 1] * sx) + e);
-          if (rx1 > rx0) { P.rect(rx0, ry0, rx1 - rx0, ry1 - ry0); any = true; }
+          if (rx1 > rx0) { const q = Math.max(0, Math.floor((foot - ry0) / CB)); (bands[q] || (bands[q] = new Path2D())).rect(rx0, ry0, rx1 - rx0, ry1 - ry0); any = true; }
         }
       }
-      const sh = mask.shadow;
-      if (sh) {
-        const cx = a * sh.x + e, cy = d * sh.y + f, rx = Math.abs(a) * sh.rx, ry = Math.abs(d) * sh.ry;
-        if (rx > 0 && ry > 0) { P.moveTo(cx + rx, cy); P.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); any = true; }
-      }
+      if (rx > 0 && ry > 0) { const P = bands[0] || (bands[0] = new Path2D()); P.moveTo(cx + rx, cy); P.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); any = true; }
       if (!any) return false;
-      g.save();
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.beginPath(); g.rect(bx0, by0, bx1 - bx0, by1 - by0); g.clip();
-      g.clip(P);
-      g.setTransform(m);
-      lay(g);
-      g.restore();
+      for (const P of bands) {
+        if (!P) continue;
+        g.save();
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.beginPath(); g.rect(bx0, by0, bx1 - bx0, by1 - by0); g.clip();
+        g.clip(P);
+        g.setTransform(m);
+        lay(g);
+        g.restore();
+      }
       return true;
     }
     const cw = g.canvas.width, ch = g.canvas.height;
@@ -13668,23 +13679,13 @@ const R = {
     const lift = u => A.l * Math.pow(Math.max(0, 1 - u), pw);
     // the white-hot core is light too: the hue is tied to the two together
     const kc = o.core || 0, ca = Math.min(1, A.l * 1.3), core = u => kc && u < kc ? ca * (1 - (u / kc) * (u / kc)) : 0;
-    g.save();
-    g.translate(x, y);
-    if (sq !== 1) g.scale(1, sq);
-    const disc = rr => { g.beginPath(); g.arc(0, 0, rr, 0, Math.PI * 2); };
-    g.globalCompositeOperation = 'color';
-    const hue = g.globalCompositeOperation === 'color';
-    if (hue) { g.fillStyle = this._fxStops(g.createRadialGradient(0, 0, 0, 0, 0, r), 24, u => [T.hue, Math.min(1, K * (lift(u) + core(u)))]); disc(r); g.fill(); }
-    g.globalCompositeOperation = 'screen';
-    g.fillStyle = this._fxStops(g.createRadialGradient(0, 0, 0, 0, 0, r), 10, u => [this._fxRamp(T, u), lift(u) * (hue ? 1 : 0.7)]);
-    disc(r); g.fill();
-    if (kc) {
-      g.globalCompositeOperation = 'source-over';
-      const cr = r * kc;
-      g.fillStyle = this._fxStops(g.createRadialGradient(0, 0, 0, 0, 0, cr), 6, u => [this._fxMix(T.hot, T.ramp[3], u), ca * (1 - u * u)]);
-      disc(cr); g.fill();
-    }
-    g.restore();
+    this._light(g, { m: g.getTransform(), ga: g.globalAlpha, bx: x, by: y, rx: r, ry: r * sq, lay: (g, d, op, hue) => {
+      g.translate(x, y); if (sq !== 1) g.scale(1, sq);
+      const disc = rr => { g.beginPath(); g.arc(0, 0, rr, 0, Math.PI * 2); g.fill(); };
+      if (op === 'color') { g.fillStyle = this._fxStops(g.createRadialGradient(0, 0, 0, 0, 0, r), 24, u => [T.hue, Math.min(1, K * (lift(u) + core(u)))]); disc(r); }
+      else if (op === 'screen') { g.fillStyle = this._fxStops(g.createRadialGradient(0, 0, 0, 0, 0, r), 10, u => [this._fxRamp(T, u), lift(u) * (hue ? 1 : 0.7)]); disc(r); }
+      else if (kc) { const cr = r * kc; g.fillStyle = this._fxStops(g.createRadialGradient(0, 0, 0, 0, 0, cr), 6, u => [this._fxMix(T.hot, T.ramp[3], u), ca * (1 - u * u)]); disc(cr); }
+    } });
   },
   /* A FAN OF RAYS from (x, y): o = { n, r0, r1 (where each ray starts and how
      far the longest reaches, caller units), a, tone, dir (the fan's middle,
@@ -13711,7 +13712,7 @@ const R = {
       const len = r0 + (o.r1 - r0) * (1 - vary * (k % 2 ? 0.55 + 0.45 * h2 : h2 * 0.4));
       rays.push({ th, len, sh: 0.72 + 0.28 * Math.sin(t * 1.9 + k * 2.7 + h1 * 6) });
     }
-    const quad = (r, wf) => {
+    const quad = (g, r, wf) => {
       const cs = Math.cos(r.th), sn = Math.sin(r.th), nx = -sn, ny = cs;
       const ax = x + cs * r0, ay = y + sn * r0, bx = x + cs * r.len, by = y + sn * r.len, p = w0 * wf, q = w1 * wf;
       g.beginPath();
@@ -13719,23 +13720,21 @@ const R = {
       g.lineTo(bx - nx * q, by - ny * q); g.lineTo(ax - nx * p, ay - ny * p); g.closePath();
       return g.createLinearGradient(ax, ay, bx, by);
     };
-    const lift = (r, s) => A.l * r.sh * Math.pow(Math.max(0, 1 - s), o.fall || 1.6);
-    g.save();
-    g.globalCompositeOperation = 'color';
-    // (the hue reaches a device pixel past the light's own edge: an
-    // antialiased rim scales both passes by its coverage, and a hue already
-    // full cannot scale up to keep the tie — the rim went olive)
-    if (g.globalCompositeOperation === 'color') for (const r of rays) {
-      g.fillStyle = g.strokeStyle = this._fxStops(quad(r, 1), 6, s => [T.hue, Math.min(1, K * 1.2 * lift(r, s))]);
-      g.lineWidth = 2.4 * this.fxDev(g); g.lineJoin = 'round';
-      g.fill(); g.stroke();
-    }
-    g.globalCompositeOperation = 'screen';
-    for (const r of rays) {
-      g.fillStyle = this._fxStops(quad(r, 1), 6, s => [this._fxRamp(T, 0.15 + s * 0.85), 0.45 * lift(r, s)]); g.fill();
-      g.fillStyle = this._fxStops(quad(r, 0.42), 6, s => [this._fxRamp(T, s * 0.8), 0.75 * lift(r, s)]); g.fill();
-    }
-    g.restore();
+    const lift = (r, s) => A.l * r.sh * Math.pow(Math.max(0, 1 - s), o.fall || 1.6), R1 = o.r1 + w1 + w0;
+    this._light(g, { m: g.getTransform(), ga: g.globalAlpha, bx: x, by: y, rx: R1, ry: R1, many: n, lay: (g, d, op) => {
+      // (the hue reaches a device pixel past the light's own edge: an
+      // antialiased rim scales both passes by its coverage, and a hue already
+      // full cannot scale up to keep the tie — the rim went olive)
+      if (op === 'color') for (const r of rays) {
+        g.fillStyle = g.strokeStyle = this._fxStops(quad(g, r, 1), 6, s => [T.hue, Math.min(1, K * 1.2 * lift(r, s))]);
+        g.lineWidth = 2.4 * this.fxDev(g); g.lineJoin = 'round';
+        g.fill(); g.stroke();
+      }
+      else if (op === 'screen') for (const r of rays) {
+        g.fillStyle = this._fxStops(quad(g, r, 1), 6, s => [this._fxRamp(T, 0.15 + s * 0.85), 0.45 * lift(r, s)]); g.fill();
+        g.fillStyle = this._fxStops(quad(g, r, 0.42), 6, s => [this._fxRamp(T, s * 0.8), 0.75 * lift(r, s)]); g.fill();
+      }
+    } });
   },
   /* a soft light profile drawn ONCE into a small canvas in one colour and
      stretched with smoothing — a 2-D falloff a single gradient cannot give
@@ -13813,20 +13812,32 @@ const R = {
     const r0 = Math.max(0, r - hw), r1 = r + hw, mid = (r - r0) / (r1 - r0);
     // across the band: 0 at its inner and outer edges, 1 on the ring
     const lift = u => A.l * Math.pow(Math.max(0, 1 - Math.abs(u - mid) / (u < mid ? mid : 1 - mid)), 1.5);
-    g.save();
-    g.translate(x, y);
-    if (sq !== 1) g.scale(1, sq);
-    const band = () => {
-      g.beginPath(); g.arc(0, 0, r1, 0, Math.PI * 2);
-      if (r0 > 0) g.arc(0, 0, r0, 0, Math.PI * 2, true);
-      g.fill();
-    };
-    g.globalCompositeOperation = 'color';
-    if (g.globalCompositeOperation === 'color') { g.fillStyle = this._fxStops(g.createRadialGradient(0, 0, r0, 0, 0, r1), 8, u => [T.hue, Math.min(1, K * lift(u))]); band(); }
-    g.globalCompositeOperation = 'screen';
-    g.fillStyle = this._fxStops(g.createRadialGradient(0, 0, r0, 0, 0, r1), 8, u => [this._fxRamp(T, 0.1 + 0.6 * Math.abs(u - mid) * 2), lift(u)]);
-    band();
-    g.restore();
+    // (a run of rings is laid together, R._light: every hue, then every lift)
+    this._light(g, { m: g.getTransform(), ga: g.globalAlpha, bx: x, by: y, rx: r1, ry: r1 * sq, many: r1 / this.fxPx(g) > 30 ? 5 : 1, lay: (g, d, op) => {
+      if (op === 'source-over') return;
+      g.translate(x, y); if (sq !== 1) g.scale(1, sq);
+      const gr = g.createRadialGradient(0, 0, r0, 0, 0, r1);
+      g.fillStyle = op === 'color' ? this._fxStops(gr, 8, u => [T.hue, Math.min(1, K * lift(u))])
+        : this._fxStops(gr, 8, u => [this._fxRamp(T, 0.1 + 0.6 * Math.abs(u - mid) * 2), lift(u)]);
+      const M = g.getTransform();
+      if (Math.abs(M.a) * r1 < 60 || M.b || M.c) {
+        g.beginPath(); g.arc(0, 0, r1, 0, Math.PI * 2);
+        if (r0 > 0) g.arc(0, 0, r0, 0, Math.PI * 2, true);
+        g.fill();
+        return;
+      }
+      // a wide one is laid in rows of plain rectangles round its band (the
+      // light is nothing at the band's two edges, so what they cover beyond it
+      // is clear): its own shape, that size, is what a graphics chip draws
+      // dearest (js/pictures.js, Pictures.ink). The rows meet on whole pixels.
+      const row = (x0, y0, x1, y1) => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y0); g.lineTo(x1, y1); g.lineTo(x0, y1); g.closePath(); g.fill(); };
+      const Y0 = Math.max(0, Math.floor(M.f - r1 * M.d)), Y1 = Math.min(g.canvas.height, Math.ceil(M.f + r1 * M.d)), st = Math.max(8, Math.ceil((Y1 - Y0) / 28));
+      for (let Y = Y0; Y < Y1; Y += st) {
+        const a0 = (Y - M.f) / M.d, a1 = (Math.min(Y1, Y + st) - M.f) / M.d, near = a0 <= 0 && a1 >= 0 ? 0 : Math.min(Math.abs(a0), Math.abs(a1)), far = Math.max(Math.abs(a0), Math.abs(a1));
+        const out = Math.sqrt(Math.max(0, r1 * r1 - near * near)) + 1 / M.a, inn = far < r0 ? Math.sqrt(r0 * r0 - far * far) - 1 / M.a : 0;
+        if (inn > 2 / M.a) { row(-out, a0, -inn, a1); row(inn, a0, out, a1); } else row(-out, a0, out, a1);
+      }
+    } });
   },
   /* A GLINT: a four-point star of light — a roof catching the sun, a spark
      off a blow, a twinkle in the sky — its arms `s` CSS px long and hair-
@@ -13840,27 +13851,26 @@ const R = {
     if (!(a > 0.01) || !(s > 0)) return;
     const T = this.fxTone(tone), cp = this.fxPx(g), L = s * cp, w = Math.max(0.6 * cp, L * 0.1), tie = o.tie || 1;
     a = Math.min(1, a);
-    g.save();
     this.fxGlow(g, x, y, L * 0.62, a, T, { soft: 2.4, tie });
-    g.translate(x, y);
-    if (o.rot) g.rotate(o.rot);
-    const arm = (len, wid) => {
-      g.beginPath(); g.moveTo(-len, 0); g.lineTo(0, -wid); g.lineTo(len, 0); g.lineTo(0, wid); g.closePath(); g.fill();
-      g.beginPath(); g.moveTo(0, -len); g.lineTo(wid, 0); g.lineTo(0, len); g.lineTo(-wid, 0); g.closePath(); g.fill();
-    };
-    const arms = (kl, kw) => {
-      arm(L * kl, w * kw);
-      if (o.diag) { g.rotate(Math.PI / 4); arm(L * 0.42 * kl, w * 0.85 * kw); g.rotate(-Math.PI / 4); }
-    };
-    // the arms' own hue first, a little broader and longer than they are —
-    // so the cream lands on gold, never on the bare meadow
-    g.globalCompositeOperation = 'color';
-    if (g.globalCompositeOperation === 'color') { g.globalAlpha = Math.min(1, a * (tie > 1 ? 14 : 2)); g.fillStyle = T.hue; arms(1.12, 2.6); }
-    g.globalCompositeOperation = 'source-over';
-    g.globalAlpha = a;
-    g.fillStyle = T.ramp[3]; arms(1, 1);
-    g.fillStyle = T.hot; g.beginPath(); g.arc(0, 0, w * 1.25, 0, Math.PI * 2); g.fill();
-    g.restore();
+    this._light(g, { m: g.getTransform(), ga: 1, bx: x, by: y, rx: L * 1.2, ry: L * 1.2, lay: (g, d, op) => {
+      if (op === 'screen') return;
+      g.translate(x, y);
+      if (o.rot) g.rotate(o.rot);
+      const arm = (len, wid) => {
+        g.beginPath(); g.moveTo(-len, 0); g.lineTo(0, -wid); g.lineTo(len, 0); g.lineTo(0, wid); g.closePath(); g.fill();
+        g.beginPath(); g.moveTo(0, -len); g.lineTo(wid, 0); g.lineTo(0, len); g.lineTo(-wid, 0); g.closePath(); g.fill();
+      };
+      const arms = (kl, kw) => {
+        arm(L * kl, w * kw);
+        if (o.diag) { g.rotate(Math.PI / 4); arm(L * 0.42 * kl, w * 0.85 * kw); g.rotate(-Math.PI / 4); }
+      };
+      // the arms' own hue first, a little broader and longer than they are —
+      // so the cream lands on gold, never on the bare meadow
+      if (op === 'color') { g.globalAlpha = Math.min(1, a * (tie > 1 ? 14 : 2)); g.fillStyle = T.hue; arms(1.12, 2.6); return; }
+      g.globalAlpha = a;
+      g.fillStyle = T.ramp[3]; arms(1, 1);
+      g.fillStyle = T.hot; g.beginPath(); g.arc(0, 0, w * 1.25, 0, Math.PI * 2); g.fill();
+    } });
   },
   /* A MOTE: a small soft bead of light, `rc` CSS px — a grain of gold
      rising off a roof, a speck of dust in a beam: a glow a few pixels
@@ -13868,8 +13878,110 @@ const R = {
      R.fxGlow's o.tie. */
   fxDot(g, x, y, rc, a, tone, tie) {
     if (!(a > 0.01) || !(rc > 0)) return;
-    const r = rc * this.fxPx(g);
-    this.fxGlow(g, x, y, r * 2.2, Math.min(1, a), tone, { soft: 1.6, core: 0.42, tie: tie || 1 });
+    const r = rc * this.fxPx(g) * 2.2, d = { m: g.getTransform(), x, y, r, bx: x, by: y, rx: r, ry: r, a: Math.min(1, a), T: this.fxTone(tone), tie: tie || 1, ga: g.globalAlpha };
+    // on the screen's own context a run of motes is laid together (js/pictures.js, `later`)
+    d.lay = this._layDot || (this._layDot = (c, d, op) => { const s = d.s || (d.s = this._dotSpr(d.T, d.tie, d.a, 2 * d.r * (Math.hypot(d.m.a, d.m.b) || 1))); c.drawImage(s[op], d.x - d.r, d.y - d.r, d.r * 2, d.r * 2); });
+    this._light(g, d);
+  },
+  /* MOTES ARE LAID TOGETHER, OUT OF PICTURES (build 288). One mote is three
+     lights over each other — its hue ('color'), its lift ('screen'), its cream
+     heart — and laid one mote at a time the graphics chip must stop and take the
+     picture under each before the next: eighteen motes over a wheat field were
+     50 ms of a frame, a festival's three hundred 100, for as long as the card
+     ran. So a run of them is laid pass by pass: every hue, then every lift, then
+     every heart. And each pass is a small picture of that light (the same
+     profile R.fxGlow makes of forty gradient stops, sampled at 24 strengths),
+     where a festival made nine hundred gradients a frame. */
+  _dotC: null, _dotN: 0,
+  _dotSpr(T, tie, a, px) {
+    const q = Math.max(1, Math.round(a * 24)), n = px <= 14 ? 16 : px <= 30 ? 32 : 64, C = this._dotC || (this._dotC = new Map());
+    let t = C.get(T); if (!t) C.set(T, t = {});
+    const key = n + ',' + q + ',' + tie; if (t[key]) return t[key];
+    if (++this._dotN > 600) { C.clear(); C.set(T, t = {}); this._dotN = 1; }
+    const l = this.fxA(q / 24).l, K = this.FX_TIE * tie, kc = 0.42, ca = Math.min(1, l * 1.3), hue = this._fxRgb(T.hue), out = {};
+    const lift = u => l * Math.pow(Math.max(0, 1 - u), 1.6), core = u => (u < kc ? ca * (1 - (u / kc) * (u / kc)) : 0);
+    const F = {
+      color: u => [hue, Math.min(1, K * (lift(u) + core(u)))],
+      screen: u => [this._fxRgb(this._fxRamp(T, u)), lift(u)],
+      'source-over': u => (u < kc ? [this._fxRgb(this._fxMix(T.hot, T.ramp[3], u / kc)), core(u)] : null),
+    };
+    for (const op in F) {
+      const c = document.createElement('canvas'); c.width = c.height = n;
+      const g = c.getContext('2d'), im = g.createImageData(n, n), d = im.data;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const u = Math.hypot(i + 0.5 - n / 2, j + 0.5 - n / 2) / (n / 2); if (u >= 1) continue;
+        const v = F[op](u); if (!v) continue;
+        const k = (j * n + i) * 4; d[k] = v[0][0]; d[k + 1] = v[0][1]; d[k + 2] = v[0][2]; d[k + 3] = Math.round(255 * v[1]);
+      }
+      g.putImageData(im, 0, 0); out[op] = c;
+    }
+    return (t[key] = out);
+  },
+  /* A LIGHT WAITS ITS TURN (build 288). `d.lay(g, d, op)` lays one of its three
+     passes ('color' its hue, 'screen' its lift, 'source-over' its heart) under
+     d.m at d.ga, inside the box (bx ± rx, by ± ry). On the screen's own context
+     the lights laid one after another are kept (js/pictures.js, `later`) and
+     laid together the moment anything else is drawn: every hue, then every lift,
+     then every heart. AND A CROWD OF THEM GOES THROUGH A SHEET: a 'color' laid
+     over anything has the graphics chip stop and copy the picture beneath it, so
+     Golden Age's hundred rays took most of a second a frame. Hues laid over each
+     other on a clear sheet and that sheet laid once in 'color' is the same
+     picture (a hue changes no brightness, so the second finds what the first
+     found), and so are lifts gathered in 'screen'. */
+  _light(g, d) {
+    if (g.later) g.later(this._lights || (this._lights = (c, l) => this._layLights(c, l)), d);
+    else this._layLights(g, [d]);
+  },
+  _lightC: [],
+  _lightSheet(i, w, h) {
+    let c = this._lightC[i];
+    if (!c) c = this._lightC[i] = document.createElement('canvas');
+    if (c.width < w || c.height < h) { c.width = Math.max(c.width, w); c.height = Math.max(c.height, h); }
+    const g = c.getContext('2d', window.Pictures && Pictures.GPU);
+    if (window.Pictures && Pictures.ink) { Pictures.ink(g); g.later = null; }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, w, h);
+    return g;
+  },
+  _layLights(g, list) {
+    g.save(); g.imageSmoothingEnabled = true;
+    g.globalCompositeOperation = 'color';
+    const hue = g.globalCompositeOperation === 'color', cv = g.canvas; let n = 0;
+    for (const d of list) n += d.many || 1;
+    if (hue && n > 4 && g.later && cv) {
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, lit = 0;
+      for (const d of list) {
+        const m = d.m, X = m.a * d.bx + m.c * d.by + m.e, Y = m.b * d.bx + m.d * d.by + m.f, w = Math.abs(m.a) * d.rx + Math.abs(m.c) * d.ry, h = Math.abs(m.b) * d.rx + Math.abs(m.d) * d.ry;
+        if (X - w < x0) x0 = X - w; if (X + w > x1) x1 = X + w; if (Y - h < y0) y0 = Y - h; if (Y + h > y1) y1 = Y + h; lit += 4 * w * h * (d.many || 1);
+      }
+      x0 = Math.max(0, Math.floor(x0) - 2); y0 = Math.max(0, Math.floor(y0) - 2); x1 = Math.min(cv.width, Math.ceil(x1) + 2); y1 = Math.min(cv.height, Math.ceil(y1) + 2);
+      const w = x1 - x0, h = y1 - y0;
+      // (a few specks scattered over the whole view are laid where they are: they
+      // hardly meet, and a sheet that size costs more than they do)
+      const sparse = w * h > 250000 && lit < w * h * 0.2;
+      if (w > 0 && h > 0 && sparse) for (const op of ['color', 'screen']) {
+        g.globalCompositeOperation = op;
+        for (const d of list) { g.save(); g.setTransform(d.m); g.globalAlpha = d.ga; d.lay(g, d, op, hue); g.restore(); }
+      }
+      else if (w > 0 && h > 0) {
+        const H = this._lightSheet(0, w, h), L = this._lightSheet(1, w, h); L.globalCompositeOperation = 'screen';
+        for (const [q, op] of [[H, 'color'], [L, 'screen']]) for (const d of list) {
+          const m = d.m; q.save(); q.imageSmoothingEnabled = true; q.setTransform(m.a, m.b, m.c, m.d, m.e - x0, m.f - y0); q.globalAlpha = d.ga; d.lay(q, d, op, hue); q.restore();
+        }
+        g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.imageSmoothingEnabled = false;
+        g.drawImage(H.canvas, 0, 0, w, h, x0, y0, w, h);
+        g.globalCompositeOperation = 'screen';
+        g.drawImage(L.canvas, 0, 0, w, h, x0, y0, w, h);
+      }
+      g.globalCompositeOperation = 'source-over';
+      for (const d of list) { g.save(); g.setTransform(d.m); g.globalAlpha = d.ga; g.imageSmoothingEnabled = true; d.lay(g, d, 'source-over', hue); g.restore(); }
+      g.restore();
+      return;
+    }
+    for (const op of ['color', 'screen', 'source-over']) {
+      g.globalCompositeOperation = op; if (g.globalCompositeOperation !== op) continue;
+      for (const d of list) { g.save(); g.setTransform(d.m); g.globalAlpha = d.ga; d.lay(g, d, op, hue); g.restore(); }
+    }
+    g.restore();
   },
   /* MOTES RISING off a point (x, y): o = { n, t (render time), seed, rise
      (how high one climbs, caller units), spread (how wide they start),
@@ -13970,24 +14082,52 @@ const R = {
     // most, too little to read as olive, and its hue laid there full was a
     // drab grey ring round every billow and a grey smudge where it settled)
     const T = this.fxTone(tone || this.DUST), K = tie || this.DUST_TIE;
-    g.save();
+    /* EACH PUFF IS A SMALL PICTURE, THE CLOUD A SHEET (build 288): a war band's
+       landing is three hundred and seventy puffs, each two gradients of its own
+       laid over the last, 200 ms a frame on a real canvas. A puff's body and its
+       hue depend on its strength alone (32 of them) and its few settings, and
+       bodies gathered in 'screen' on a clear sheet, hues over each other on
+       another, are the same cloud laid in two draws (R._light). */
+    if (g.flushLater) g.flushLater();
+    const sprOf = d => {
+      const q = Math.max(1, Math.round(Math.min(1, d.a) * 32)), key = [q, d.soft || 0, d.pale || 0, d.edge || 0, d.lit || 0, d.lift || 0, d.thin || 0, K].join();
+      const C = this._dustC || (this._dustC = new Map()); let t = C.get(T); if (!t) C.set(T, t = new Map());
+      let e = t.get(key); if (e) return e; if (t.size > 400) t.clear();
+      const a = q / 32, L = this.fxA(a).l * (d.lift || 1), pw = d.soft || 0.95, pl = d.pale || 0.2, ed = d.edge || 0, lit = d.lit || 0, N = 96, r = N / 2; e = {};
+      const prof = ed ? u => { const v = Math.max(0, (u - (1 - ed)) / ed); return v >= 1 ? 0 : 1 - v * v * (3 - 2 * v); }
+        : u => Math.pow(Math.max(0, 1 - u), pw);
+      for (const pass of ['screen', 'color']) {
+        const c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d');
+        x.translate(r, r);
+        x.fillStyle = this._fxStops(x.createRadialGradient(-lit * r, -lit * r, 0, 0, 0, r), 16, pass === 'screen'
+          ? u => [this._fxRamp(T, pl + (1 - pl) * u), L * prof(u)]
+          : u => { const l = L * prof(u), v = d.thin ? Math.min(1, l / d.thin) : 1; return [T.hue, Math.min(1, K * l) * v * v * (3 - 2 * v)]; });
+        x.beginPath(); x.arc(0, 0, r, 0, Math.PI * 2); x.fill(); e[pass] = c;
+      }
+      t.set(key, e); return e;
+    };
+    const m = g.getTransform(), cv = g.canvas, puffs = list.map(d => { const r = d.r * (0.5 + 0.5 * Math.min(1, d.a)); return { s: sprOf(d), x: d.x - r, y: d.y - r * (d.sq || 0.7), w: 2 * r, h: 2 * r * (d.sq || 0.7) }; });
+    g.save(); g.imageSmoothingEnabled = true;
+    if (puffs.length > 3 && g.later && cv && !m.b && !m.c) {
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      for (const q of puffs) { x0 = Math.min(x0, m.a * q.x + m.e); y0 = Math.min(y0, m.d * q.y + m.f); x1 = Math.max(x1, m.a * (q.x + q.w) + m.e); y1 = Math.max(y1, m.d * (q.y + q.h) + m.f); }
+      x0 = Math.max(0, Math.floor(x0) - 1); y0 = Math.max(0, Math.floor(y0) - 1); x1 = Math.min(cv.width, Math.ceil(x1) + 1); y1 = Math.min(cv.height, Math.ceil(y1) + 1);
+      const w = x1 - x0, h = y1 - y0;
+      g.globalCompositeOperation = 'color';
+      if (w > 0 && h > 0 && g.globalCompositeOperation === 'color') {
+        const H = this._lightSheet(0, w, h), L = this._lightSheet(1, w, h); L.globalCompositeOperation = 'screen';
+        for (const [q, op] of [[L, 'screen'], [H, 'color']]) { q.imageSmoothingEnabled = true; q.setTransform(m.a, 0, 0, m.d, m.e - x0, m.f - y0); for (const f of puffs) q.drawImage(f.s[op], f.x, f.y, f.w, f.h); }
+        g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = false;
+        g.globalCompositeOperation = 'screen'; g.drawImage(L.canvas, 0, 0, w, h, x0, y0, w, h);
+        g.globalCompositeOperation = 'color'; g.drawImage(H.canvas, 0, 0, w, h, x0, y0, w, h);
+        g.restore(); return;
+      }
+      if (!(w > 0 && h > 0)) { g.restore(); return; }
+    }
     for (const pass of ['screen', 'color']) {
       g.globalCompositeOperation = pass;
       if (g.globalCompositeOperation !== pass) continue;   // (no 'color': the body alone)
-      for (const d of list) {
-        const a = Math.min(1, d.a), L = this.fxA(a).l * (d.lift || 1), r = d.r * (0.5 + 0.5 * a), pw = d.soft || 0.95, pl = d.pale || 0.2;
-        const ed = d.edge || 0, lit = d.lit || 0;
-        const prof = ed ? u => { const v = Math.max(0, (u - (1 - ed)) / ed); return v >= 1 ? 0 : 1 - v * v * (3 - 2 * v); }
-          : u => Math.pow(Math.max(0, 1 - u), pw);
-        g.save();
-        g.translate(d.x, d.y); g.scale(1, d.sq || 0.7);
-        g.fillStyle = this._fxStops(g.createRadialGradient(-lit * r, -lit * r, 0, 0, 0, r), 16, pass === 'screen'
-          ? u => [this._fxRamp(T, pl + (1 - pl) * u), L * prof(u)]
-          : u => { const l = L * prof(u), v = d.thin ? Math.min(1, l / d.thin) : 1; return [T.hue, Math.min(1, K * l) * v * v * (3 - 2 * v)]; });
-        g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2);
-        g.fill();
-        g.restore();
-      }
+      for (const f of puffs) g.drawImage(f.s[pass], f.x, f.y, f.w, f.h);
     }
     g.restore();
   },
@@ -18138,7 +18278,7 @@ const R = {
       if (!sh || (!sh.x && !sh.y)) return this._draw(dt);
       this.cam.x += sh.x; this.cam.y += sh.y;
       try { return this._draw(dt); } finally { this.cam.x -= sh.x; this.cam.y -= sh.y; }
-    } finally { this._drawing = false; }
+    } finally { this._drawing = false; if (this.g.flushLater) this.g.flushLater(); }
   },
   _drawN: 0,                                  // a count of world draws (Wildlife paces its new frames by it)
   _drawing: false,                            // inside a world draw: only there does Wildlife hold new frames back

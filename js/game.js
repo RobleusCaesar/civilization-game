@@ -3839,7 +3839,8 @@ const G = {
   },
   frame(t) {
     const f0 = performance.now(), gap = t - G.lastT;
-    const dt = Math.min(0.1, gap / 1000 || 0.016);
+    // (never backwards: a frame stamped before the clock it is measured from would run every animation in reverse)
+    const dt = Math.max(0, Math.min(0.1, gap / 1000 || 0.016));
     G.lastT = t;
     if (G._founding) G._founding = false;   // a founding that threw (G.newGame) never holds the art asks
     if (S && !S.paused && !S.over) {
