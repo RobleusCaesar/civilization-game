@@ -438,7 +438,7 @@ const AI = {
       const rng = CFG.UNITS[u.kind].rng || 0;
       if (!rng) continue;
       const d = Math.hypot(u.x - g.x, u.y - g.y);
-      if (d <= rng) { u.task = null; continue; }               // in range already — it fires by itself
+      if (d <= rng && Combat.ridgeClear(u.x, u.y, g.x + 0.5, g.y + 0.5)) { u.task = null; continue; }               // in range already — it fires by itself
       // the farthest firing step we can actually stand on
       let best = null, bd = -1;
       const R0 = Math.ceil(rng);
@@ -447,6 +447,7 @@ const AI = {
         if (!MapGen.onBoard(x, y)) continue;
         const dd = Math.hypot(dx, dy);
         if (dd > rng - 0.4) continue;
+        if (dd > bd && !Combat.ridgeClear(x + 0.5, y + 0.5, g.x + 0.5, g.y + 0.5)) continue;   // no stone goes over a mountain
         if (!Path.passable(x, y, 'A', naval ? 'water' : Units.domain(u))) continue;
         if (!naval && Bld.at(x, y)) continue;
         if (dd > bd) { bd = dd; best = { x, y }; }

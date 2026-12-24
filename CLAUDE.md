@@ -417,6 +417,7 @@ node tests/build-cancel.mjs    # works can be called off until they finish — e
 node tests/board-post.mjs      # every victory goes on the world board — the name box is on the scene, leaving still posts, the cloud gets a second chance, file:// never touches the cloud; a card-assisted win asks a board not asked yet and goes up marked
 node tests/worked-ground.mjs   # a station stands only on ground its own resource was taken out of
 node tests/high-ground.mjs    # a shot off a plateau at anything lower lands a quarter harder and flies red, whoever looses it (every bow, rider and engine of either tribe, the rival's tower), never level, uphill, from the slope or on a flat world; the panel reads it beside the ATK while he stands there; a man up there sees a tile farther, a tower and its bows two, the rival's the same
+node tests/ridge-shots.mjs     # nothing is shot over a mountain: every ranged kind of either tribe, the rival's towers, a War Camp, a bow on a platform, at men and at works; a clipped corner is a shot, a diagonal range has no pinholes; an ordered shooter walks round to clear ground, finds it where no road leads to the mark, or the order ends in words; a blade never asks
 node tests/spent-ground.mjs    # picked-bare soil is the round scars of its bushes, never a square, and the repaint is the rebake; a tap on spent ground (or a killing ground while its remains lie) says what it is and offers its station on that tile, its Build starting the works there at once (no ghost, no ✓), a unit in hand still takes an order; nothing is planted on it (no stake or flag); the hover says the same
 node tests/crisp-landscape.mjs # the ore, gold, berries, apple trees and the Wonder's stages are drawn at two real pixels a world pixel (never a doubled 1x grid), the wood at its own; the close-up plate paints the remembered resource, goes with a harvested one and stays under its 8 MiB
 node tests/forage-patches.mjs  # wild food in patches (CFG.FORAGE.PATCHES) of 2-6 tiles, never over 8, on 133 worlds: a world's food and the food within 14 tiles of each hall to the unit, no fewer patches near a hall, a reachable minimum
@@ -11554,6 +11555,35 @@ array every frame. Measured on a 611-mountain-tile xlarge: first bake 216ms
 against the phase-2 composite's 256ms (the mountains left the bake), repeat
 bake 211ms, terrain edit p95 0.7ms, frame med 0.1ms / p95 0.3ms at play zoom
 with the whole massif on screen.
+
+**A MOUNTAIN STANDS IN THE WAY** (build 291 — operator, with two phone shots of
+a coastal range: "Characters can walk under / around this mountain, which seems
+like a glitch… archers on this plateau are shooting over the mountain… Archers,
+siege, horse archers etc. shouldn't be able to shoot over mountains"). **A NARROW
+WAY PAST THE ROCK IS SEEN** (`R.mtnNeck` / `_mtnNeck`, `MTN.NECK` 3, `NORTH_LIP`
+12, `LIE_MAX` 0.05, `R._mtnLie` / `_mtnSweep`; tests/mountain.mjs): a drawn piece
+may rise `PAD_UP` tiles over the ground north of its rock, and in the open that is
+a peak a man goes behind; where that ground is the only way (three tiles or fewer
+between the rock and the sea, a cliff, another range or the wild ground nobody
+crosses, north or side to side) it hid the way itself and people walked under the
+mountain (42 tiles on 23 of 28 worlds, none now). There the rock keeps to its own
+ground and a lip as high as a man's shins, a piece the cut would slice is passed
+over for a smaller one, and a scrap the cut leaves adrift is swept. A PICTURE ONLY:
+no tile, rule or save moved, so an old game wears it too. The first cut held every
+mountain to its own ground, and the small massifs in the open came out as humps:
+keep it to the narrow ways. It is read off what can never move, off the TRUE
+ground, so a felled wood repaints no mountain. **NOTHING IS SHOT OVER A MOUNTAIN**
+(`Combat.ridgeClear` / `shotClear` / `shotClearBld` / `shotStep` / `onShotStep`,
+`u.fireAt`; tests/ridge-shots.mjs): a line crossing T.MOUNTAIN (ranges, crags, the
+Twin Kings) for more than `RIDGE_CLIP` (0.4) of a tile is closed to every arrow,
+bolt, stone and shell of anybody, towers, War Camps and a perched bow included (a
+wall he still shoots over). A shooter takes no mark for himself across it; one he
+already had, or was ordered to, he follows round it, shooting the moment the line
+clears; where the road ends with the rock still between them he walks to the
+nearest ground with a clear shot (a bounded flood), and with none the player's
+order ends in words. A bow on a platform lets it go, and an ORDER takes the stairs
+down. Blades never ask, and within 1.6 tiles nobody does. The rival's batteries
+(`AI.answerTheGuns`) pick only firing steps with a clear line.
 
 **A BUILDING WITH NO MOUNTAIN BELOW IT STANDS IN FRONT OF THE ROCK**
 (`R.frontOfRock`, the `rockAbove` flag msFlush passes `redrawFront`;

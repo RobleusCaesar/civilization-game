@@ -302,8 +302,97 @@ const Combat = {
     }
     return true;
   },
+  /* NOTHING IS SHOT OVER A MOUNTAIN (tests/ridge-shots.mjs — operator, build
+     290, archers on a plateau's tower striking men on the far shore of a range:
+     "Archers, siege, horse archers etc. shouldn't be able to shoot over
+     mountains"). A line that crosses a T.MOUNTAIN tile (a range, a crag, the
+     Twin Kings' own rock) is closed to every arrow, bolt, stone and shell of
+     either tribe and of the wild, a tower's and a War Camp's volley and a bow
+     on a platform included: a mountain stands higher than any of them. A shot
+     may CLIP the ragged edge of the rock (RIDGE_CLIP of a tile in all), never
+     slip between two tiles of it that meet at a corner; and within a blade's
+     reach the rock is asked nothing, so two men round the end of a crag fight.
+     Blades never ask: this is the shot's line, not the eye's. Read off the
+     ground itself, so there is no grid to go stale. */
+  RIDGE_CLIP: 0.4,
+  ridgeClear(ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy);
+    if (len <= 1.6) return true;
+    const W = CFG.W, H = CFG.H, t = S.map.terrain;
+    const rock = (x, y) => x >= 0 && y >= 0 && x < W && y < H && t[y * W + x] === T.MOUNTAIN;
+    let x = Math.floor(ax), y = Math.floor(ay);
+    const ex = Math.floor(bx), ey = Math.floor(by);
+    const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1;
+    const tdx = dx !== 0 ? Math.abs(1 / dx) : Infinity, tdy = dy !== 0 ? Math.abs(1 / dy) : Infinity;
+    let tmx = dx !== 0 ? (sx > 0 ? (x + 1 - ax) : (ax - x)) * tdx : Infinity;
+    let tmy = dy !== 0 ? (sy > 0 ? (y + 1 - ay) : (ay - y)) * tdy : Infinity;
+    let t0 = 0, through = 0, last = 0;               // last: the step that led into this tile, 1 across, 2 down
+    for (let k = 0; k < 2 * (W + H) && (x !== ex || y !== ey); k++) {
+      const px = x, py = y, inRock = rock(x, y), corner = Math.abs(tmx - tmy) < 1e-9, t1 = Math.min(tmx, tmy);
+      if (inRock) { through += (t1 - t0) * len; if (through > this.RIDGE_CLIP) return false; }
+      if (corner) {
+        if (rock(x + sx, y) && rock(x, y + sy)) return false;
+        x += sx; y += sy; tmx += tdx; tmy += tdy; last = 0;
+      } else if (tmx < tmy) {
+        // in from above and out across: the tile over that corner, if it is rock too, shuts the gap
+        if (inRock && last === 2 && rock(px + sx, py - sy)) return false;
+        x += sx; tmx += tdx; last = 1;
+      } else {
+        if (inRock && last === 1 && rock(px - sx, py + sy)) return false;
+        y += sy; tmy += tdy; last = 2;
+      }
+      t0 = t1;
+    }
+    return true;
+  },
+  shoots(u) { const c = CFG.UNITS[u.kind]; return !!(c && (c.rng || c.proj)); },
+  // is this shooter's line to a unit, or to any part of a building, clear of the mountains?
+  shotClear(u, o) { return !this.shoots(u) || this.ridgeClear(u.x, u.y, o.x, o.y); },
+  shotClearBld(u, b, ux, uy) {
+    if (!this.shoots(u)) return true;
+    const ax = ux === undefined ? u.x : ux, ay = uy === undefined ? u.y : uy;
+    if (this.ridgeClear(ax, ay, Bld.cx(b), Bld.cy(b))) return true;
+    const n = Bld.size(b);
+    if (n > 1) for (let y = b.y; y < b.y + n; y++) for (let x = b.x; x < b.x + n; x++) if (this.ridgeClear(ax, ay, x + 0.5, y + 0.5)) return true;
+    return false;
+  },
+  /* THE NEAREST GROUND THE SHOT IS CLEAR FROM: a flood from where the shooter
+     stands (its own domain, its own gates), the first tile within `reach` of the
+     mark that `clear` answers for. Bounded; null when there is none. Kept on the
+     unit (fireAt) while he walks to it, or the road to the mark itself, which
+     led him behind the rock, would call him back at every repath. */
+  SHOT_FLOOD: 1400,
+  shotStep(u, mark, tx, ty, reach, clear) {
+    const W = CFG.W, dom = Units.domain(u), sx = u.x | 0, sy = u.y | 0;
+    const seen = new Set([sy * W + sx]), q = [sx, sy];
+    for (let h = 0; h < q.length && h < this.SHOT_FLOOD * 2; h += 2) {
+      const x = q[h], y = q[h + 1];
+      if (h && Math.hypot(x + 0.5 - tx, y + 0.5 - ty) <= reach - 0.2 && clear(x + 0.5, y + 0.5)) {
+        u.fireAt = { x, y, mark, tx, ty };
+        Units.setPath(u, x, y);
+        return u.fireAt;
+      }
+      for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = x + ox, ny = y + oy, k = ny * W + nx;
+        if (seen.has(k) || !Path.passable(nx, ny, u.owner, dom)) continue;
+        seen.add(k); q.push(nx, ny);
+      }
+    }
+    return null;
+  },
+  // still on his way to the ground he was sent to shoot from? (a mark that has moved off it ends it)
+  onShotStep(u, mark, tx, ty) {
+    const f = u.fireAt;
+    if (!f) return false;
+    if (f.mark !== mark || Math.hypot(f.tx - tx, f.ty - ty) > 1.5 || Math.hypot(f.x + 0.5 - u.x, f.y + 0.5 - u.y) < 0.3) { u.fireAt = null; return false; }
+    return true;
+  },
   sees(u, o) {
     if (!u || !o) return true;
+    if (!this.shotClear(u, o)) return false;   // a shooter marks nobody over a mountain, from a platform either
+    return this.seesOverWalls(u, o);
+  },
+  seesOverWalls(u, o) {
     if (u.perch || o.perch) return true;     // up on a tower's platform: over the wall, both ways
     return this.losClear(u.x, u.y, o.x, o.y);
   },
@@ -600,7 +689,7 @@ const Combat = {
       if (u.climb) continue;             // on a tower's stairs: out of sight for the climb (js/lookout.js)
       if (u.perch) {                     // up on a tower's platform: its doubled reach, over any wall
         const e = this.nearestUnit(u.x, u.y, this.reachOf(u), o => this.hostileUnits(u, o) &&
-          !Units.isPassive(o) && this.canEngage(u, o) && !this.easedPrey(u, o) && this.perchSees(u, o));
+          !Units.isPassive(o) && this.canEngage(u, o) && !this.easedPrey(u, o) && this.perchSees(u, o), u);
         if (e) u.tUnit = e.id;
         continue;
       }
@@ -1562,7 +1651,7 @@ const Combat = {
         // of its doubled reach the mark is let go — an ORDERED one takes the
         // stairs down and the order with it (js/lookout.js)
         if (u.perch) {
-          if (d > this.reachOf(u) || !this.canEngage(u, tgt) || !this.perchSees(u, tgt)) {
+          if (d > this.reachOf(u) || !this.canEngage(u, tgt) || !this.perchSees(u, tgt) || !this.shotClear(u, tgt)) {
             if (u.task && u.task.type === 'attack' && window.Lookout && this.canEngage(u, tgt)) Lookout.down(u, { tUnit: tgt.id });
             else u.tUnit = 0;
             continue;
@@ -1621,7 +1710,7 @@ const Combat = {
           // itself would then crawl off after the runner at 1.0 speed.
           if ((Units.isSiege(u) || u.kind === 'ballista') && !u.assault &&
               !(u.task && (u.task.type === 'raid' || u.task.type === 'attack')) &&
-              d > (CFG.UNITS[u.kind].rng || CFG.MELEE_RANGE) + 0.6) { u.tUnit = 0; continue; }
+              (d > (CFG.UNITS[u.kind].rng || CFG.MELEE_RANGE) + 0.6 || !this.shotClear(u, tgt))) { u.tUnit = 0; continue; }
           // guards give up long chases and go home; wild animals lose interest even
           // sooner. Player-ordered attacks are exempt — no leash yanks a soldier
           // back home mid-charge while the rest of the party fights.
@@ -1645,8 +1734,12 @@ const Combat = {
            go; one the PLAYER ordered is walked to — round through a gate or a
            breach — until the line clears, and given up (in words) only when
            there is no nearer ground to try from. */
-        const los = this.sees(u, tgt);
-        if (!los && !(u.owner === 'P' && u.task && u.task.type === 'attack')) { u.tUnit = 0; u.path = null; continue; }
+        const seen = this.seesOverWalls(u, tgt);
+        if (!seen && !(u.owner === 'P' && u.task && u.task.type === 'attack')) { u.tUnit = 0; u.path = null; continue; }
+        /* …AND A MOUNTAIN BLOCKS THE SHOT (ridgeClear): a mark that has gone
+           behind the rock is followed round it, under the same leashes, and
+           shot at the moment the line clears */
+        const over = !this.shotClear(u, tgt), los = seen && !over;
         const reach = this.reachOf(u);
         if (d > reach || !los) {
           /* at close range steer straight at the target — grid waypoints can't
@@ -1668,10 +1761,25 @@ const Combat = {
             u.x = nx; u.y = ny; u.path = null;
           } else {
             if (this.repathOk(u)) {
-              u.repathT = 0.5; Units.setPath(u, tgt.x | 0, tgt.y | 0);
+              u.repathT = 0.5;
+              const step1 = this.onShotStep(u, tgt.id, tgt.x, tgt.y);
+              if (step1) Units.setPath(u, u.fireAt.x, u.fireAt.y);
+              else Units.setPath(u, tgt.x | 0, tgt.y | 0);
+              // the road ends with the rock still between them (a hull off the far shore): the nearest ground with a clear shot
+              if (over && !step1) {
+                const e = u.path && u.path.length ? u.path[u.path.length - 1] : { x: u.x | 0, y: u.y | 0 };
+                if (!(Math.hypot(e.x + 0.5 - tgt.x, e.y + 0.5 - tgt.y) <= reach + 0.4 && this.ridgeClear(e.x + 0.5, e.y + 0.5, tgt.x, tgt.y)) &&
+                    !this.shotStep(u, tgt.id, tgt.x, tgt.y, reach, (x, y) => this.ridgeClear(x, y, tgt.x, tgt.y))) {
+                  u.repathT = 2.4;
+                  if (u.owner === 'P') {
+                    if (u.task && u.task.type === 'attack') { u.task = null; G.log('The mountain is in the way, with no clear shot from any ground they can reach', true, undefined, true); }
+                    u.tUnit = 0; u.path = null; continue;
+                  }
+                }
+              }
               // an ordered strike at someone behind the wall, with no nearer
               // ground to try from: say so and stand (no silent failure)
-              if (!los && (!u.path || u.path.length < 2) && !Units.moving(u)) {
+              if (!seen && (!u.path || u.path.length < 2) && !Units.moving(u)) {
                 u.tUnit = 0; u.task = null; u.path = null;
                 if (u.owner === 'P') G.log('A wall stands between them — no line to shoot or strike', true, undefined, true);
                 continue;
@@ -1681,7 +1789,7 @@ const Combat = {
               // across the lane) abandons the chase instead of staring at
               // prey it can never touch; its own seek picks a reachable mark
               // on the next scan. Player units keep their explicit orders.
-              if (u.owner === 'R' || u.owner === 'A') {
+              if ((u.owner === 'R' || u.owner === 'A') && !(u.fireAt && u.fireAt.mark === tgt.id)) {
                 const end = u.path && u.path.length ? u.path[u.path.length - 1] : { x: u.x | 0, y: u.y | 0 };
                 if (Math.hypot(end.x + 0.5 - tgt.x, end.y + 0.5 - tgt.y) > reach + 1) { u.tUnit = 0; continue; }
               }
@@ -1789,7 +1897,8 @@ const Combat = {
         // a gate just sat there, forever a hair out of reach, never landing a blow.
         const bReach = this.bldReach(u, b);
         if (u.climb) { u.tBld = 0; continue; }
-        if (u.perch && (d > bReach || !this.perchSeesBld(u, b))) {
+        const overB = !this.shotClearBld(u, b);       // a mountain between him and the works (ridgeClear)
+        if (u.perch && (d > bReach || overB || !this.perchSeesBld(u, b))) {
           // an archer on a tower never walks off it after a mark: an ORDER past
           // the doubled reach (or into the dark — perchSeesBld) takes the stairs
           // down and goes; anything else drops
@@ -1797,11 +1906,21 @@ const Combat = {
           else u.tBld = 0;
           continue;
         }
-        if (d > bReach) {
+        if (d > bReach || overB) {
           if (this.repathOk(u)) {
-            u.repathT = 0.8; Units.setPath(u, b.x, b.y);
+            u.repathT = 0.8;
+            const step1 = this.onShotStep(u, b.id, Bld.cx(b), Bld.cy(b));
+            if (step1) Units.setPath(u, u.fireAt.x, u.fireAt.y);
+            else Units.setPath(u, b.x, b.y);
             const end = u.path && u.path.length ? u.path[u.path.length - 1] : { x: u.x | 0, y: u.y | 0 };
             const landed = Math.hypot(end.x + 0.5 - Bld.cx(b), end.y + 0.5 - Bld.cy(b)) <= bReach + 0.6;
+            // the road ends in reach but behind a mountain: the nearest ground with a clear shot, or none and said so
+            if (landed && !step1 && this.shoots(u) && !this.shotClearBld(u, b, end.x + 0.5, end.y + 0.5) &&
+                !this.shotStep(u, b.id, Bld.cx(b), Bld.cy(b), bReach, (x, y) => this.shotClearBld(u, b, x, y))) {
+              if (u.owner === 'P' && u.task && u.task.type === 'attackBld') G.log('The mountain is in the way, with no clear shot from any ground they can reach', true, undefined, true);
+              if (u.owner === 'P' || !(u.task && u.task.type === 'raid')) { u.tBld = 0; u.path = null; if (u.task && u.task.type === 'attackBld') u.task = null; continue; }
+              u.repathT = 2.4;
+            }
             if (!landed) {
               // barbarians that can no longer reach their mark (the bridge they
               // crossed is gone) give up the siege and leave, not shuffle forever
@@ -1881,7 +2000,7 @@ const Combat = {
         if (foe) { u.tUnit = foe.id; continue; }
         const bx = br.x + 0.5, by = br.y + 0.5, d = Math.hypot(bx - u.x, by - u.y);
         const reach = this.bridgeReach(u);
-        if (d > reach) {
+        if (d > reach || (this.shoots(u) && !this.ridgeClear(u.x, u.y, bx, by))) {
           if (this.repathOk(u)) { u.repathT = 0.8; const s = this.tileAdjOpen(br.x, br.y, u.owner); if (s) Units.setPath(u, s.x, s.y); else { u.tBridge = null; continue; } }
           Units.followPath(u, dt);
         } else {
@@ -1930,7 +2049,8 @@ const Combat = {
       const wfR = window.Deck && Deck.mult ? Deck.mult('towerRange', b.owner, b) : 1;
       const tgt = this.nearestUnit(cx, cy, lv.range * wfR,
         o => this.hostileToBld(b, o) && !Units.isPassive(o) && o.kind !== 'siegetower' && !o.climb &&
-          (b.owner !== 'P' || wfR === 1 || Math.hypot(o.x - cx, o.y - cy) <= lv.range || G.visibleAt(o.x | 0, o.y | 0)));
+          (b.owner !== 'P' || wfR === 1 || Math.hypot(o.x - cx, o.y - cy) <= lv.range || G.visibleAt(o.x | 0, o.y | 0)) &&
+          this.ridgeClear(cx, cy, o.x, o.y));       // nor does a tower shoot over a mountain
       if (tgt) {
         b.cd = 1.4;
         const wfA = window.Deck && Deck.mult ? Deck.mult('towerAtk', b.owner, b) : 1;

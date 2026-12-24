@@ -712,6 +712,15 @@ const MTN = {
   KIT_TEAR: 16,
   CUT_ALLOW_FILL: 4,     // px a fill piece's cut edge may stand past honest ground at most (well inside OUT_MAX)
   CUT_ALLOW_BAN: 3,      // px a piece may reach into the shore gap it is banned from
+  /* A NARROW WAY PAST A MOUNTAIN IS SEEN (R.mtnNeck, tests/mountain.mjs). In
+     the open a peak rises over the ground behind it and a man walking there
+     goes behind it; where that ground is the ONLY way past (NECK tiles or
+     fewer between the rock and the shore, a cliff, another mountain) the rock
+     hid the way itself and people walked "under" the mountain. There a piece
+     rises NORTH_LIP px over the way (the shins of a man on it) and no further. */
+  NECK: 3,
+  NORTH_LIP: 12,
+  LIE_MAX: 0.05,         // share of a chained piece's rock the lip may cut away; more, and a smaller piece is tried
   CUT_WANDER: 10,        // px the cut edge wanders INWARD, on a slow smooth noise, so it is never a ruler line           // px of the piece's own left/right/bottom edge torn away
   KIT_COVER_MIN: 0.5,    // share of a tile the rock must hide before a unit on it is ghosted
   KIT_SHORE_GAP: 1,      // tiles of grass kept between the art and any water
@@ -5237,6 +5246,7 @@ const R = {
       if (!pinRegion || r.cells.length > pinRegion.cells.length) pinRegion = r;
     if (!haveFormations && window.Assets && Assets.terrainImg(T.MOUNTAIN, 0)) return;   // supplied tile art wins
     this.landLattices();
+    this._neckC = new Map();
     const terr = R.mtnTerr();
     for (const r of regions) {
       let art = (r === pinRegion) ? Formations.pinnedStrips(r, pin.stem) : null;
@@ -5279,6 +5289,7 @@ const R = {
       } else for (const k of r.cells) this._mtnShow[k] = 1;   // the extrusion dresses every cell
     }
     this._mtnStrips.sort((a, b) => a.row - b.row);
+    this._neckC = null;
     // the borrowed pixel buffers go back now the layer is built
     if (typeof Assets !== 'undefined' && Assets.releaseMtnPx) Assets.releaseMtnPx();
   },
@@ -5505,6 +5516,8 @@ const R = {
               if (!ok) { grounded = false; break; }
             }
           if (!grounded) continue;
+          // …and it is not one a narrow way behind it would slice (a smaller piece steps in)
+          if (this._mtnLie(cand, x, fy + 1, liftPx, isMt) > MTN.LIE_MAX) continue;
           /* THE LOW BANDS HUG THE ROCK, and stand at the FRONTMOST rock
              they touch — the rock a low piece belongs to is the only thing
              that can tell it where the ground is.
@@ -5681,6 +5694,83 @@ const R = {
     pc._tg = { cells, span: Math.ceil((bb.x1 + 1) / TL), rows: Math.ceil((bb.y1 - bb.y0 + 1) / TL) + 1 };
     return pc._tg;
   },
+  /* A NARROW WAY PAST THE ROCK: ground within the lift of a mountain south of it
+     (MTN.PAD_UP rows) with no more than MTN.NECK tiles of land between that rock
+     and whatever shuts it in to the north, or across it from side to side. Read
+     off what can never move (the rock, the sea, a cliff, the wild ground nobody
+     crosses, the board's rim), so felling a wood or raising a house repaints no
+     mountain; the true ground, since where the shore lies past the fog shows in
+     nothing but how high the rock behind it is drawn. */
+  mtnNeck(x, y) {
+    const c = this._neckC;                         // asked thousands of times in one build of the layer
+    if (!c) return this._mtnNeck(x, y);
+    const k = y * CFG.W + x;
+    let v = c.get(k);
+    if (v === undefined) c.set(k, v = this._mtnNeck(x, y));
+    return v;
+  },
+  _mtnNeck(x, y) {
+    const W = CFG.W, H = CFG.H, t = S.map.terrain;
+    const shut = (a, b) => {
+      if (a < 1 || b < 1 || a >= W - 1 || b >= H - 1) return true;
+      const v = t[b * W + a];
+      return v === T.WATER || v === T.MOUNTAIN || v === T.CLIFF || v === T.MARSH || v === T.BOG || v === T.SINK;
+    };
+    if (shut(x, y)) return false;
+    let k = 1;
+    while (k <= MTN.PAD_UP && !(y + k < H && t[(y + k) * W + x] === T.MOUNTAIN)) { if (shut(x, y + k)) return false; k++; }
+    if (k > MTN.PAD_UP) return false;
+    let n = k;                                             // the ground from the rock up to this tile…
+    while (n <= MTN.NECK && !shut(x, y + k - n - 1)) n++;  // …and on north of it
+    if (n <= MTN.NECK) return true;
+    let w = 1;
+    for (let q = 1; w <= MTN.NECK && !shut(x - q, y); q++) w++;
+    for (let q = 1; w <= MTN.NECK && !shut(x + q, y); q++) w++;
+    return w <= MTN.NECK;
+  },
+  /* clear what the cut left adrift: every island of the piece that touches the cut
+     and is under an eighth of its largest one (a pebble the tear left at its foot
+     touches no cut and stays) */
+  _mtnSweep(d, sw, w, h, cutAway) {
+    const lab = new Int32Array(w * h), sizes = [0], cut = [false], st = [];
+    let n = 0;
+    for (let i0 = 0; i0 < w * h; i0++) {
+      if (lab[i0] || d[(((i0 / w) | 0) * sw + (i0 % w)) * 4 + 3] < 128) continue;
+      n++; sizes.push(0); cut.push(false); lab[i0] = n; st.push(i0);
+      while (st.length) {
+        const i = st.pop(), x = i % w, y = (i / w) | 0;
+        sizes[n]++;
+        for (let q = 0; q < 4; q++) {
+          const a = x + (q === 0 ? 1 : q === 1 ? -1 : 0), b = y + (q === 2 ? 1 : q === 3 ? -1 : 0);
+          if (a < 0 || b < 0 || a >= w || b >= h) continue;
+          const j = b * w + a;
+          if (cutAway[j]) { cut[n] = true; continue; }
+          if (lab[j] || d[(b * sw + a) * 4 + 3] < 128) continue;
+          lab[j] = n; st.push(j);
+        }
+      }
+    }
+    const top = Math.max(...sizes) / 8;
+    for (let i = 0; i < w * h; i++) {
+      const l = lab[i];
+      if (l && cut[l] && sizes[l] < top) { d[(((i / w) | 0) * sw + (i % w)) * 4 + 3] = 0; cutAway[i] = 0; }
+    }
+  },
+  /* the share of a piece's rock the cut would take off a narrow way behind it,
+     off the piece's tile grid (0 in the open, where nothing is taken) */
+  _mtnLie(pc, tx, fy, liftPx, isMt) {
+    const TL = CFG.TILE, tg = this._mtnTileGrid(pc);
+    if (!tg.all) { tg.all = 0; for (const c of tg.cells) tg.all += c.v; }
+    // a lifted piece straddles two rows: its rock is shared between them
+    const up = liftPx / TL, lo = Math.floor(up), f = up - lo;
+    let lie = 0;
+    for (const c of tg.cells) for (const [dy, w] of [[lo, 1 - f], [lo + 1, f]]) {
+      if (!w) continue;
+      const x = tx + c.dc, y = fy + c.dr - dy;
+      if (!isMt(x, y) && this.mtnNeck(x, y)) lie += c.v * w * (isMt(x, y + 1) ? 1 - MTN.NORTH_LIP / TL : 1);
+    }
+    return tg.all ? lie / tg.all : 0;
+  },
   mtnFillPlan(r, plan, seen) {
     const kit = Assets.mtnKit, TL = CFG.TILE, W = CFG.W, H = CFG.H;
     const terr = R.mtnTerr();
@@ -5701,8 +5791,10 @@ const R = {
       return v;
     };
     // walkable ground the rock may legitimately rise over: rock within
-    // PAD_UP rows below it (the north lift the whole layer already allows)
+    // PAD_UP rows below it (the north lift the whole layer already allows),
+    // but for a narrow way past it, where the cut leaves only the lip
     const behind = (x, y) => { for (let k = 1; k <= MTN.PAD_UP; k++) if (isMt(x, y + k)) return true; return false; };
+    const lieOf = (x, y) => !behind(x, y) ? 1 : this.mtnNeck(x, y) ? (isMt(x, y + 1) ? 1 - MTN.NORTH_LIP / TL : 1) : 0;
     const hits = new Map();
     const lift = q => (q.kind === 'peak' || q.kind === 'saddle') ? (MTN.KIT_HUG_DROP | 0) : 0;
     const stamp = (pc, tx, fy, lf) => {
@@ -5740,7 +5832,7 @@ const R = {
                 gain += (Math.min(need, h0 + c.v) - Math.min(need, h0)) / need;
                 if (k === tk) hitsTarget += c.v;
               } else if (wetAt(x, y)) wet += c.v;
-              else if (!behind(x, y)) lie += c.v;
+              else lie += c.v * lieOf(x, y);
             }
             if ((hits.get(tk) || 0) + hitsTarget < need) continue;   // must dress the tile it came for
             // …and the tile it came for SOLIDLY — the estimate cannot see the
@@ -5793,11 +5885,13 @@ const R = {
        lift every mountain has, PAD_UP rows): a fill piece is five tiles of
        art dressing a ragged edge, and what spills sideways or south of the
        rock is a mountain drawn over open meadow — the other lie, just as
-       bad as the invisible wall it was placed to cure */
+       bad as the invisible wall it was placed to cure. A NARROW WAY past the
+       rock (mtnNeck) takes no lift at all but the lip below. */
+    const rockAt = (tx, ty) => tx >= 0 && ty >= 0 && tx < W && ty < H && terrK[ty * W + tx] === T.MOUNTAIN;
     const honest = (tx, ty) => {
       if (tx < 0 || ty < 0 || tx >= W || ty >= H) return false;
-      for (let k = 0; k <= MTN.PAD_UP; k++)
-        if (ty + k < H && terrK[(ty + k) * W + tx] === T.MOUNTAIN) return true;
+      if (rockAt(tx, ty)) return true;
+      for (let k = 1; k <= MTN.PAD_UP; k++) if (rockAt(tx, ty + k)) return !this.mtnNeck(tx, ty);
       return false;
     };
     const fillCut = (tx, ty) => wetOnly(tx, ty) || !honest(tx, ty);
@@ -5895,7 +5989,18 @@ const R = {
         const bad = q.p.kind === 'fill' ? fillCut : (x,y) => banned(x,y) || !honest(x,y), allow = q.p.kind === 'fill' ? MTN.CUT_ALLOW_FILL : MTN.CUT_ALLOW_BAN;
         const cutAway = new Uint8Array(pc.w * pc.h), tileCut = new Map();
         let anyCut = false;
-        const cutAt = (wx, wy) => {
+        // the lip over a narrow way: a pixel just north of the rock is asked as if it stood NORTH_LIP lower
+        const wetHere = q.p.kind === 'fill' ? wetOnly : banned, lipPx = MTN.NORTH_LIP | 0;
+        let neckCut = false;
+        const cutAt = (wx, wy, green) => {
+          if (!cutOwn(wx, wy)) return false;
+          const tx = Math.floor(wx / TL), ty = Math.floor(wy / TL);
+          const lip = !rockAt(tx, ty) && rockAt(tx, ty + 1) && this.mtnNeck(tx, ty);
+          if (lip) neckCut = true;
+          if (!lip || green || wetHere(tx, ty)) return true;     // a skirt of grass over the way is ground, not rock
+          return cutOwn(wx, wy + lipPx);
+        };
+        const cutOwn = (wx, wy) => {
           const tx = Math.floor(wx / TL), ty = Math.floor(wy / TL), tk = ty * 4096 + tx;
           let c = tileCut.get(tk);
           if (c === undefined) { c = this._mtnCutTile(tx, ty, bad); tileCut.set(tk, c); }
@@ -5922,10 +6027,12 @@ const R = {
              rounds the corners, and still never reaches more than the
              allowance past the ground it stands on (the honesty bound). */
           const wx = q.x + sx, wy = q.y + sy;
-          if (cutAt(wx, wy)) { cutAway[sy * pc.w + sx] = 1; anyCut = true; continue; }
+          if (cutAt(wx, wy, this._mtnRockW(sp, so) < 1)) { cutAway[sy * pc.w + sx] = 1; anyCut = true; continue; }
           const oo = (sy * sw + sx) * 4;
           d[oo] = sp[so]; d[oo + 1] = sp[so + 1]; d[oo + 2] = sp[so + 2]; d[oo + 3] = 255;
         }
+        // a scrap the cut left standing by itself beside a narrow way is no mountain
+        if (neckCut) this._mtnSweep(d, sw, pc.w, pc.h, cutAway);
         /* …and the cut is INKED as the art's own silhouette is: the surviving
            rim takes the piece's darkest colour, the ring inside it a shade,
            so a cut reads as where the rock ends, not where the sprite does */
@@ -16838,7 +16945,7 @@ const R = {
       if (!Units.moving(u)) return vil ? 'guard' : 'fight';
       const ft = Units.get(u.tUnit);
       const rng = (CFG.UNITS[u.kind].rng || CFG.MELEE_RANGE || 1.5) + 0.3;
-      if (!ft || Math.hypot(ft.x - u.x, ft.y - u.y) <= rng)
+      if (!ft || (Math.hypot(ft.x - u.x, ft.y - u.y) <= rng && Combat.shotClear(u, ft)))   // walking round a mountain for a clear shot is a walk
         return vil ? 'guard' : 'fight';
       return walk;
     }
@@ -16854,7 +16961,7 @@ const R = {
     if (fb) {
       const reach = (typeof Combat !== 'undefined' && Combat.bldReach) ? Combat.bldReach(u, fb)
         : Math.max(1.55, (CFG.UNITS[u.kind].rng || 0)) + Bld.reach(fb);
-      if (Math.hypot(Bld.cx(fb) - u.x, Bld.cy(fb) - u.y) <= reach + 0.05) return vil ? 'guard' : 'fight';
+      if (Math.hypot(Bld.cx(fb) - u.x, Bld.cy(fb) - u.y) <= reach + 0.05 && (!Units.moving(u) || Combat.shotClearBld(u, fb))) return vil ? 'guard' : 'fight';
     }
     // …and a span being cut down (Combat's tBridge branch) is a fight too
     if (u.tBridge && !Units.moving(u)) {

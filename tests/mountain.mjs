@@ -634,6 +634,45 @@ const ck = (name, ok, info) => { res[name] = (ok ? 'PASS' : 'FAIL') + (info ? ' 
   await p.close();
 }
 
+/* A NARROW WAY PAST A MOUNTAIN IS SEEN (R.mtnNeck, MTN.NECK / NORTH_LIP — operator, build 290,
+   with a picture of a shore path behind a range: "Characters can walk under / around this
+   mountain, which seems like a glitch"). Where the way between the rock and the sea, a cliff or
+   another range is three tiles or less, the rock rises over no more than a man's shins of it;
+   the open ground behind a range keeps its peaks. The control stands the rule down. */
+{
+  const p = await page();
+  const v = await p.evaluate(() => {
+    Boot.force(); Screens._demo = false; G.frame = () => {};
+    const TL = 32, look = () => {
+      const W = CFG.W, H = CFG.H, t = S.map.terrain, c = document.createElement('canvas'); c.width = W * TL; c.height = H * TL;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      R._mtnDirty = true; R._mtnLayerKey = null; R._mtnArt = null;
+      for (const s of R.mtnStrips()) g.drawImage(s.c, s.x, s.y);
+      const d = g.getImageData(0, 0, W * TL, H * TL).data; let ways = 0, hid = 0, most = 0, bare = 0;
+      const cov = (x, y) => { let n = 0; for (let yy = 0; yy < TL; yy++) for (let xx = 0; xx < TL; xx++) if (d[((y * TL + yy) * W * TL + x * TL + xx) * 4 + 3] >= 200) n++; return n / (TL * TL); };
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+        if (t[y * W + x] === T.MOUNTAIN) { if (cov(x, y) < 0.1) bare++; continue; }
+        if (!rule(x, y) || !Path.passable(x, y, 'P')) continue;
+        const k = cov(x, y); ways++; if (k > 0.5) hid++; if (k > most) most = k;
+      }
+      return { ways, hid, most: +most.toFixed(2), bare };
+    };
+    const rule = (x, y) => own.call(R, x, y), own = R._mtnNeck;
+    const now = { ways: 0, hid: 0, most: 0, bare: 0 }, old = { ways: 0, hid: 0, most: 0, bare: 0 };
+    const add = (a, o) => { a.ways += o.ways; a.hid += o.hid; a.bare += o.bare; a.most = Math.max(a.most, o.most); };
+    for (const s of ['mtn7', 'mtn13', 'mtn19', 'mtn21', 'mtn28', 'mtn5']) {
+      G.newGame(s, 'moderate', 'medium'); S.paused = true;
+      for (let i = 0; i < S.map.terrain.length; i++) { S.map.explored[i] = 1; S.map.seenTerrain[i] = S.map.terrain[i]; }
+      add(now, look()); R._mtnNeck = () => false; add(old, look()); R._mtnNeck = own;
+    }
+    return { now, old };
+  });
+  ck('aNarrowWayPastAMountainIsSeen', v.now.ways > 40 && v.now.hid === 0, JSON.stringify(v.now));
+  ck('andNoRockIsLeftBareForIt', v.now.bare <= v.old.bare, `${v.now.bare} bare against ${v.old.bare}`);
+  ck('andTheProbeSeesTheWaysItUsedToHide', v.old.hid > 5, JSON.stringify(v.old));
+  await p.close();
+}
+
 console.log(JSON.stringify(res, null, 1));
 console.log(fails.length ? 'FAILURES: ' + fails.join(', ') : 'ALL MOUNTAIN CHECKS PASS');
 await b.close();

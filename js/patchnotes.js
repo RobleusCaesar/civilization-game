@@ -22,6 +22,14 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 291, date: '2026-12-24', title: 'Mountains stand in the way',
+    items: [
+      'Nobody can shoot over a mountain any more. It stops arrows, bolts, stones and warship fire, from you, the rival and the raiders alike, and archers on a tower are no exception.',
+      'Order a shot with a mountain in the way and your archers and siege engines walk to the nearest ground with a clear one. If there is none, they tell you.',
+      'A narrow path between a mountain and the shore can now be seen. People used to vanish under the rock on it.',
+    ],
+  },
+  {
     build: 289, date: '2026-12-23', title: 'Hold the high ground',
     items: [
       'Archers, horse archers and siege engines on a plateau now hit a quarter harder at anyone below. Those shots fly red, and so does the number they strike for.',
