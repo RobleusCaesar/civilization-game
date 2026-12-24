@@ -225,15 +225,35 @@ const Tiers = {
   /* (v10) THE HIGH GROUND SEES FARTHER (operator, v10: "Strategic elevated positions and sightlines, where compatible
      with existing combat systems"; the proposal's lowest-risk rule): a unit or a finished building standing on raised
      ground (never a slope) lights HIGH_SIGHT more tiles of the fog round it — both tribes alike (G.updateVisibility,
-     AI.updateVision and its glance). Sight only: no blow, reach or pace moves, a bow on a tower keeps the reach its
-     platform gives it. A flat world answers 0 everywhere. */
+     AI.updateVision and its glance). A flat world answers 0 everywhere. A WATCHTOWER UP THERE SEES HIGH_TOWER
+     (build 289 — the operator: "All units on plateaus should be able to see an extra tile further.
+     Towers should be able to see two tiles further"), and so do the bows on its platform; what
+     they see they may shoot, inside their own doubled reach (Lookout.sightOf's rule). */
   HIGH_SIGHT: 1,
-  sightUp(x, y) {
-    if (!(this.HIGH_SIGHT > 0) || typeof S === 'undefined' || !S || !S.map || !S.map.tiered || !S.map.elev) return 0;
+  HIGH_TOWER: 2,
+  sightUp(x, y, tower) { const n = tower ? this.HIGH_TOWER : this.HIGH_SIGHT; return n > 0 && this.onHigh(x, y) ? n : 0; },
+  // standing on a plateau's top: raised ground, never the slope up to it
+  onHigh(x, y) { const h = this.heightAt(x, y); return h > 0 && h === Math.floor(h); },
+  /* how high the ground stands under a point, in tiers: a slope half a tier under the top it
+     climbs to, water and a flat world 0 */
+  heightAt(x, y) {
+    if (typeof S === 'undefined' || !S || !S.map || !S.map.tiered || !S.map.elev) return 0;
+    x |= 0; y |= 0;
     if (x < 0 || y < 0 || x >= CFG.W || y >= CFG.H) return 0;
-    const i = y * CFG.W + x, e = S.map.elev, k = typeof e === 'string' ? e.charCodeAt(i) - 48 : e[i];
-    return k > 0 && S.map.terrain[i] !== T.RAMP ? this.HIGH_SIGHT : 0;
+    const i = y * CFG.W + x, e = S.map.elev, k = typeof e === 'string' ? e.charCodeAt(i) - 48 : e[i], t = S.map.terrain[i];
+    if (!(k > 0) || t === T.WATER || t === T.MOAT) return 0;
+    return t === T.RAMP ? k - 0.5 : k;
   },
+  /* THE HIGH GROUND SHOOTS DOWN (build 289 — the operator: "When ranged military units are on a
+     plateau (archers, horse archers, and siege), if they shoot at people off the plateau, turn
+     their arrows or material they're shooting red, and increase hit points by 25% against the
+     units down below. This goes the same for the enemy village"): a shot loosed from a plateau's
+     top at anything standing lower — a man, a hull, a wall, a man still climbing the slope —
+     lands HIGH_SHOT of its blow, whoever looses it: a bow, a rider's, an engine, the rival's
+     tower. Combat.highShot asks it where every shot is loosed; the picture reads the shot's `hi`.
+     Never level with the top, never up at it, never from the slope. */
+  HIGH_SHOT: 1.25,
+  shotMult(x1, y1, x2, y2) { return this.HIGH_SHOT > 1 && this.onHigh(x1, y1) && this.heightAt(x2, y2) < this.heightAt(x1, y1) ? this.HIGH_SHOT : 1; },
   /* WHO GETS THEM. ?tiers=1 / ?tiers=0 choose for this device (remembered until
      ?tiers=auto), ?tiers=all terraces EVERY world that can take them (a tester's
      link); otherwise the live game does (CFG.TIERS.ON, build 277) and so does a test

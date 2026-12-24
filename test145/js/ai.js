@@ -438,7 +438,7 @@ const AI = {
       const rng = CFG.UNITS[u.kind].rng || 0;
       if (!rng) continue;
       const d = Math.hypot(u.x - g.x, u.y - g.y);
-      if (d <= rng) { u.task = null; continue; }               // in range already — it fires by itself
+      if (d <= rng && Combat.ridgeClear(u.x, u.y, g.x + 0.5, g.y + 0.5)) { u.task = null; continue; }               // in range already — it fires by itself
       // the farthest firing step we can actually stand on
       let best = null, bd = -1;
       const R0 = Math.ceil(rng);
@@ -447,6 +447,7 @@ const AI = {
         if (!MapGen.onBoard(x, y)) continue;
         const dd = Math.hypot(dx, dy);
         if (dd > rng - 0.4) continue;
+        if (dd > bd && !Combat.ridgeClear(x + 0.5, y + 0.5, g.x + 0.5, g.y + 0.5)) continue;   // no stone goes over a mountain
         if (!Path.passable(x, y, 'A', naval ? 'water' : Units.domain(u))) continue;
         if (!naval && Bld.at(x, y)) continue;
         if (dd > bd) { bd = dd; best = { x, y }; }
@@ -2074,10 +2075,10 @@ const AI = {
       }
     };
     // (v10) the high ground sees a tile farther, for this tribe as for the player's (Tiers.sightUp)
-    const hiSight = (x, y) => typeof Tiers !== 'undefined' && Tiers.sightUp ? Tiers.sightUp(x, y) : 0;
+    const hiSight = (x, y, tower) => typeof Tiers !== 'undefined' && Tiers.sightUp ? Tiers.sightUp(x, y, tower) : 0;
     for (const b of Bld.list('A')) {
       if (b.key === 'wall' || b.key === 'gate') continue;
-      mark(Bld.cx(b) | 0, Bld.cy(b) | 0, Bld.done(b) ? G.sightIn((Bld.lv(b).vision || 4) + hiSight(b.x, b.y), b, 'A') : 2);
+      mark(Bld.cx(b) | 0, Bld.cy(b) | 0, Bld.done(b) ? G.sightIn((Bld.lv(b).vision || 4) + hiSight(b.x, b.y, b.key === 'tower'), b, 'A') : 2);
     }
     // the swallowed sun blinds both tribes alike (G.sightIn) — and a card's
     // sun (js/deckfx-rival.js) blinds this tribe alone, hence the owner

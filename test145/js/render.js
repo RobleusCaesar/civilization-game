@@ -712,6 +712,15 @@ const MTN = {
   KIT_TEAR: 16,
   CUT_ALLOW_FILL: 4,     // px a fill piece's cut edge may stand past honest ground at most (well inside OUT_MAX)
   CUT_ALLOW_BAN: 3,      // px a piece may reach into the shore gap it is banned from
+  /* A NARROW WAY PAST A MOUNTAIN IS SEEN (R.mtnNeck, tests/mountain.mjs). In
+     the open a peak rises over the ground behind it and a man walking there
+     goes behind it; where that ground is the ONLY way past (NECK tiles or
+     fewer between the rock and the shore, a cliff, another mountain) the rock
+     hid the way itself and people walked "under" the mountain. There a piece
+     rises NORTH_LIP px over the way (the shins of a man on it) and no further. */
+  NECK: 3,
+  NORTH_LIP: 12,
+  LIE_MAX: 0.05,         // share of a chained piece's rock the lip may cut away; more, and a smaller piece is tried
   CUT_WANDER: 10,        // px the cut edge wanders INWARD, on a slow smooth noise, so it is never a ruler line           // px of the piece's own left/right/bottom edge torn away
   KIT_COVER_MIN: 0.5,    // share of a tile the rock must hide before a unit on it is ghosted
   KIT_SHORE_GAP: 1,      // tiles of grass kept between the art and any water
@@ -5237,6 +5246,7 @@ const R = {
       if (!pinRegion || r.cells.length > pinRegion.cells.length) pinRegion = r;
     if (!haveFormations && window.Assets && Assets.terrainImg(T.MOUNTAIN, 0)) return;   // supplied tile art wins
     this.landLattices();
+    this._neckC = new Map();
     const terr = R.mtnTerr();
     for (const r of regions) {
       let art = (r === pinRegion) ? Formations.pinnedStrips(r, pin.stem) : null;
@@ -5279,6 +5289,7 @@ const R = {
       } else for (const k of r.cells) this._mtnShow[k] = 1;   // the extrusion dresses every cell
     }
     this._mtnStrips.sort((a, b) => a.row - b.row);
+    this._neckC = null;
     // the borrowed pixel buffers go back now the layer is built
     if (typeof Assets !== 'undefined' && Assets.releaseMtnPx) Assets.releaseMtnPx();
   },
@@ -5505,6 +5516,8 @@ const R = {
               if (!ok) { grounded = false; break; }
             }
           if (!grounded) continue;
+          // …and it is not one a narrow way behind it would slice (a smaller piece steps in)
+          if (this._mtnLie(cand, x, fy + 1, liftPx, isMt) > MTN.LIE_MAX) continue;
           /* THE LOW BANDS HUG THE ROCK, and stand at the FRONTMOST rock
              they touch — the rock a low piece belongs to is the only thing
              that can tell it where the ground is.
@@ -5681,6 +5694,83 @@ const R = {
     pc._tg = { cells, span: Math.ceil((bb.x1 + 1) / TL), rows: Math.ceil((bb.y1 - bb.y0 + 1) / TL) + 1 };
     return pc._tg;
   },
+  /* A NARROW WAY PAST THE ROCK: ground within the lift of a mountain south of it
+     (MTN.PAD_UP rows) with no more than MTN.NECK tiles of land between that rock
+     and whatever shuts it in to the north, or across it from side to side. Read
+     off what can never move (the rock, the sea, a cliff, the wild ground nobody
+     crosses, the board's rim), so felling a wood or raising a house repaints no
+     mountain; the true ground, since where the shore lies past the fog shows in
+     nothing but how high the rock behind it is drawn. */
+  mtnNeck(x, y) {
+    const c = this._neckC;                         // asked thousands of times in one build of the layer
+    if (!c) return this._mtnNeck(x, y);
+    const k = y * CFG.W + x;
+    let v = c.get(k);
+    if (v === undefined) c.set(k, v = this._mtnNeck(x, y));
+    return v;
+  },
+  _mtnNeck(x, y) {
+    const W = CFG.W, H = CFG.H, t = S.map.terrain;
+    const shut = (a, b) => {
+      if (a < 1 || b < 1 || a >= W - 1 || b >= H - 1) return true;
+      const v = t[b * W + a];
+      return v === T.WATER || v === T.MOUNTAIN || v === T.CLIFF || v === T.MARSH || v === T.BOG || v === T.SINK;
+    };
+    if (shut(x, y)) return false;
+    let k = 1;
+    while (k <= MTN.PAD_UP && !(y + k < H && t[(y + k) * W + x] === T.MOUNTAIN)) { if (shut(x, y + k)) return false; k++; }
+    if (k > MTN.PAD_UP) return false;
+    let n = k;                                             // the ground from the rock up to this tile…
+    while (n <= MTN.NECK && !shut(x, y + k - n - 1)) n++;  // …and on north of it
+    if (n <= MTN.NECK) return true;
+    let w = 1;
+    for (let q = 1; w <= MTN.NECK && !shut(x - q, y); q++) w++;
+    for (let q = 1; w <= MTN.NECK && !shut(x + q, y); q++) w++;
+    return w <= MTN.NECK;
+  },
+  /* clear what the cut left adrift: every island of the piece that touches the cut
+     and is under an eighth of its largest one (a pebble the tear left at its foot
+     touches no cut and stays) */
+  _mtnSweep(d, sw, w, h, cutAway) {
+    const lab = new Int32Array(w * h), sizes = [0], cut = [false], st = [];
+    let n = 0;
+    for (let i0 = 0; i0 < w * h; i0++) {
+      if (lab[i0] || d[(((i0 / w) | 0) * sw + (i0 % w)) * 4 + 3] < 128) continue;
+      n++; sizes.push(0); cut.push(false); lab[i0] = n; st.push(i0);
+      while (st.length) {
+        const i = st.pop(), x = i % w, y = (i / w) | 0;
+        sizes[n]++;
+        for (let q = 0; q < 4; q++) {
+          const a = x + (q === 0 ? 1 : q === 1 ? -1 : 0), b = y + (q === 2 ? 1 : q === 3 ? -1 : 0);
+          if (a < 0 || b < 0 || a >= w || b >= h) continue;
+          const j = b * w + a;
+          if (cutAway[j]) { cut[n] = true; continue; }
+          if (lab[j] || d[(b * sw + a) * 4 + 3] < 128) continue;
+          lab[j] = n; st.push(j);
+        }
+      }
+    }
+    const top = Math.max(...sizes) / 8;
+    for (let i = 0; i < w * h; i++) {
+      const l = lab[i];
+      if (l && cut[l] && sizes[l] < top) { d[(((i / w) | 0) * sw + (i % w)) * 4 + 3] = 0; cutAway[i] = 0; }
+    }
+  },
+  /* the share of a piece's rock the cut would take off a narrow way behind it,
+     off the piece's tile grid (0 in the open, where nothing is taken) */
+  _mtnLie(pc, tx, fy, liftPx, isMt) {
+    const TL = CFG.TILE, tg = this._mtnTileGrid(pc);
+    if (!tg.all) { tg.all = 0; for (const c of tg.cells) tg.all += c.v; }
+    // a lifted piece straddles two rows: its rock is shared between them
+    const up = liftPx / TL, lo = Math.floor(up), f = up - lo;
+    let lie = 0;
+    for (const c of tg.cells) for (const [dy, w] of [[lo, 1 - f], [lo + 1, f]]) {
+      if (!w) continue;
+      const x = tx + c.dc, y = fy + c.dr - dy;
+      if (!isMt(x, y) && this.mtnNeck(x, y)) lie += c.v * w * (isMt(x, y + 1) ? 1 - MTN.NORTH_LIP / TL : 1);
+    }
+    return tg.all ? lie / tg.all : 0;
+  },
   mtnFillPlan(r, plan, seen) {
     const kit = Assets.mtnKit, TL = CFG.TILE, W = CFG.W, H = CFG.H;
     const terr = R.mtnTerr();
@@ -5701,8 +5791,10 @@ const R = {
       return v;
     };
     // walkable ground the rock may legitimately rise over: rock within
-    // PAD_UP rows below it (the north lift the whole layer already allows)
+    // PAD_UP rows below it (the north lift the whole layer already allows),
+    // but for a narrow way past it, where the cut leaves only the lip
     const behind = (x, y) => { for (let k = 1; k <= MTN.PAD_UP; k++) if (isMt(x, y + k)) return true; return false; };
+    const lieOf = (x, y) => !behind(x, y) ? 1 : this.mtnNeck(x, y) ? (isMt(x, y + 1) ? 1 - MTN.NORTH_LIP / TL : 1) : 0;
     const hits = new Map();
     const lift = q => (q.kind === 'peak' || q.kind === 'saddle') ? (MTN.KIT_HUG_DROP | 0) : 0;
     const stamp = (pc, tx, fy, lf) => {
@@ -5740,7 +5832,7 @@ const R = {
                 gain += (Math.min(need, h0 + c.v) - Math.min(need, h0)) / need;
                 if (k === tk) hitsTarget += c.v;
               } else if (wetAt(x, y)) wet += c.v;
-              else if (!behind(x, y)) lie += c.v;
+              else lie += c.v * lieOf(x, y);
             }
             if ((hits.get(tk) || 0) + hitsTarget < need) continue;   // must dress the tile it came for
             // …and the tile it came for SOLIDLY — the estimate cannot see the
@@ -5793,11 +5885,13 @@ const R = {
        lift every mountain has, PAD_UP rows): a fill piece is five tiles of
        art dressing a ragged edge, and what spills sideways or south of the
        rock is a mountain drawn over open meadow — the other lie, just as
-       bad as the invisible wall it was placed to cure */
+       bad as the invisible wall it was placed to cure. A NARROW WAY past the
+       rock (mtnNeck) takes no lift at all but the lip below. */
+    const rockAt = (tx, ty) => tx >= 0 && ty >= 0 && tx < W && ty < H && terrK[ty * W + tx] === T.MOUNTAIN;
     const honest = (tx, ty) => {
       if (tx < 0 || ty < 0 || tx >= W || ty >= H) return false;
-      for (let k = 0; k <= MTN.PAD_UP; k++)
-        if (ty + k < H && terrK[(ty + k) * W + tx] === T.MOUNTAIN) return true;
+      if (rockAt(tx, ty)) return true;
+      for (let k = 1; k <= MTN.PAD_UP; k++) if (rockAt(tx, ty + k)) return !this.mtnNeck(tx, ty);
       return false;
     };
     const fillCut = (tx, ty) => wetOnly(tx, ty) || !honest(tx, ty);
@@ -5895,7 +5989,18 @@ const R = {
         const bad = q.p.kind === 'fill' ? fillCut : (x,y) => banned(x,y) || !honest(x,y), allow = q.p.kind === 'fill' ? MTN.CUT_ALLOW_FILL : MTN.CUT_ALLOW_BAN;
         const cutAway = new Uint8Array(pc.w * pc.h), tileCut = new Map();
         let anyCut = false;
-        const cutAt = (wx, wy) => {
+        // the lip over a narrow way: a pixel just north of the rock is asked as if it stood NORTH_LIP lower
+        const wetHere = q.p.kind === 'fill' ? wetOnly : banned, lipPx = MTN.NORTH_LIP | 0;
+        let neckCut = false;
+        const cutAt = (wx, wy, green) => {
+          if (!cutOwn(wx, wy)) return false;
+          const tx = Math.floor(wx / TL), ty = Math.floor(wy / TL);
+          const lip = !rockAt(tx, ty) && rockAt(tx, ty + 1) && this.mtnNeck(tx, ty);
+          if (lip) neckCut = true;
+          if (!lip || green || wetHere(tx, ty)) return true;     // a skirt of grass over the way is ground, not rock
+          return cutOwn(wx, wy + lipPx);
+        };
+        const cutOwn = (wx, wy) => {
           const tx = Math.floor(wx / TL), ty = Math.floor(wy / TL), tk = ty * 4096 + tx;
           let c = tileCut.get(tk);
           if (c === undefined) { c = this._mtnCutTile(tx, ty, bad); tileCut.set(tk, c); }
@@ -5922,10 +6027,12 @@ const R = {
              rounds the corners, and still never reaches more than the
              allowance past the ground it stands on (the honesty bound). */
           const wx = q.x + sx, wy = q.y + sy;
-          if (cutAt(wx, wy)) { cutAway[sy * pc.w + sx] = 1; anyCut = true; continue; }
+          if (cutAt(wx, wy, this._mtnRockW(sp, so) < 1)) { cutAway[sy * pc.w + sx] = 1; anyCut = true; continue; }
           const oo = (sy * sw + sx) * 4;
           d[oo] = sp[so]; d[oo + 1] = sp[so + 1]; d[oo + 2] = sp[so + 2]; d[oo + 3] = 255;
         }
+        // a scrap the cut left standing by itself beside a narrow way is no mountain
+        if (neckCut) this._mtnSweep(d, sw, pc.w, pc.h, cutAway);
         /* …and the cut is INKED as the art's own silhouette is: the surviving
            rim takes the piece's darkest colour, the ring inside it a shade,
            so a cut reads as where the rock ends, not where the sprite does */
@@ -10410,7 +10517,7 @@ const R = {
     const progress = fall ? Math.min(1, (fall.t - .32) / .35) : 1;
     if (progress <= 0) return;
     ell(cx, cy, rx, ry * .8, 'rgba(18,14,8,' + .24 * progress + ')');
-    if (st < 2 && Wildlife.has(c.kind) && (!window.BattleFX || (BattleFX.ON && !BattleFX.wetAt(c.x,c.y)))) {
+    if (st < 2 && Wildlife.bleeds(c.kind) && (!window.BattleFX || (BattleFX.ON && !BattleFX.wetAt(c.x,c.y)))) {
       const seed = Math.imul(Math.floor(c.x * 97), 31) ^ Math.floor(c.y * 113);
       Wildlife.blood(g, c.kind, cx, cy, seed, st === 1, progress);
     }
@@ -10863,7 +10970,7 @@ const R = {
     const lvDef = d.levels[Math.min(lv, d.levels.length) - 1];
     // the player's towers shoot only through the bows posted on them (build
     // 148), so a tower's ring is how far those bows reach from its platform
-    if (key === 'tower' && window.Lookout && Lookout.postReach) rings.push(Lookout.postReach('P'));
+    if (key === 'tower' && window.Lookout && Lookout.postReach) rings.push(Lookout.postReach('P', gh.x, gh.y));
     else if (lvDef && lvDef.range) rings.push(lvDef.range);
     if (d.near && d.near.radius) rings.push(d.near.radius);
     if (key === 'warcamp') rings.push(CFG.BUILD_RANGE);
@@ -14571,7 +14678,7 @@ const R = {
     const W = g.canvas ? g.canvas.width : 1e9, H = g.canvas ? g.canvas.height : 1e9, pad = hx * 0.7 + 14 * u;
     if (sx + hx + pad < 0 || sx - hx - pad > W || sy + hy * fy + pad < 0 || sy - hy * fy - pad > H) return;
     const path = f => { g.beginPath(); g.ellipse(0, 0, Math.max(0.5, hx * f), Math.max(0.5, hy * f), 0, 0, Math.PI * 2); };
-    const T = this.LIGHT.TONE.gold, K = this.FX_TIE;
+    const T = this.LIGHT.TONE.gold;
     // the glint runs round a ring of our own — never a crowd's (a crowd in hand is calm),
     // nor a ring that only points (an order's mark, a work's hands: o.calm, js/feel.js)
     const glint = !o.calm && !foe && !still && !!g.createConicGradient && (guide || this._gSel.size <= G.glintMax);
@@ -14590,33 +14697,41 @@ const R = {
       g.restore();
       return;
     }
+    /* THE GUIDE'S RING IS A PICTURE TOO (build 289, _gGuidePic): its halo, its ripple and its
+       band are the same few strokes every frame at another size, and a stroke is laid as its
+       filled outline (js/pictures.js) — fourteen of them a ring were 9 ms of a slow phone's
+       frame, all through the journey. They are drawn once for the ring's size and laid breathing;
+       the glint alone runs live. */
+    if (guide && !(o.flash > 0.01)) {
+      const P = this._gGuidePic(q.rx * k, q.ry * k / fy, bw, ink, fy);
+      const lay = (c, f) => { const w = c.width * f, h = c.height * f; g.drawImage(c, sx - w / 2, sy - h / 2, w, h); };
+      g.imageSmoothingEnabled = true;
+      const light = (hu, li, f, al) => {
+        g.globalCompositeOperation = 'color';
+        const hue = g.globalCompositeOperation === 'color';
+        if (hue) { g.globalAlpha = Math.min(1, al); lay(hu, f); }
+        g.globalCompositeOperation = 'screen'; g.globalAlpha = Math.min(1, al * (hue ? 1 : 0.7)); lay(li, f);
+        g.globalCompositeOperation = 'source-over';
+      };
+      light(P.hue, P.lift, sc, a * (0.8 + 0.2 * beat));
+      if (!still && !o.calm) {
+        const p = (((t / G.pulseS + seed * 0.137 + 0.25) % 1) + 1) % 1, f = Math.pow(1 - p, 1.7) * a;
+        if (f > 0.02) light(P.rHue, P.rLift, sc * (1 + 0.42 * p), f);
+      }
+      g.globalAlpha = a; lay(P.band, sc);
+      if (glint) { g.translate(sx, sy); g.scale(1, fy); this._gGlint(g, path, t, seed, true, bw); }
+      g.restore();
+      return;
+    }
     g.translate(sx, sy);
     g.scale(1, fy);                        // the stroke lies on the ground too: thinner at its front and back
     g.lineJoin = 'round';
-    // 1 THE GUIDE'S LIGHT — a halo round the band and a ripple rolling out of
-    // it each breath: light (its hue tied to its lift, R.FX_TIE), never paint
-    if (guide) {
-      const light = (f, widths, lifts) => {
-        g.globalCompositeOperation = 'color';
-        const hue = g.globalCompositeOperation === 'color';
-        if (hue) for (let i = 0; i < widths.length; i++) { g.globalAlpha = Math.min(1, K * lifts[i]); g.strokeStyle = T.hue; g.lineWidth = widths[i]; path(f); g.stroke(); }
-        g.globalCompositeOperation = 'screen';
-        for (let i = 0; i < widths.length; i++) { g.globalAlpha = Math.min(1, lifts[i] * (hue ? 1 : 0.7)); g.strokeStyle = T.ramp[3]; g.lineWidth = widths[i] * 0.8; path(f); g.stroke(); }
-        g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
-      };
-      const br = 0.8 + 0.2 * beat;
-      light(1, [bw * 5.4, bw * 3.4, bw * 2], [0.035 * a * br, 0.065 * a * br, 0.11 * a * br]);
-      if (!still) {
-        const p = (((t / G.pulseS + seed * 0.137 + 0.25) % 1) + 1) % 1, f = Math.pow(1 - p, 1.7) * a;
-        if (f > 0.02) light(1 + 0.42 * p, [bw * 2.6, bw * 1.3], [0.06 * f, 0.13 * f]);
-      }
-    }
-    // 2–3 THE INK AND THE BAND
+    // 1–2 THE INK AND THE BAND
     g.globalAlpha = a;
     this._gBand(g, path, foe, bw, ink);
-    // 4 THE GLINT: a white-hot head running round a ring of our own, its tail behind it
+    // 3 THE GLINT: a white-hot head running round a ring of our own, its tail behind it
     if (glint) this._gGlint(g, path, t, seed, guide, bw);
-    // 5 A RING JUST TAKEN burns white along its crest as it lands
+    // 4 A RING JUST TAKEN burns white along its crest as it lands
     if (o.flash > 0.01) { g.globalAlpha = a * Math.min(1, o.flash); g.strokeStyle = 'rgba(' + this.rgbOf(T.hot) + ',0.95)'; g.lineWidth = bw * 0.5; path(1); g.stroke(); }
     g.restore();
   },
@@ -14666,6 +14781,36 @@ const R = {
     this._gPics.set(key, c);
     if (this._gPics.size > 24) this._gPics.delete(this._gPics.keys().next().value);
     return c;
+  },
+  /* THE GUIDE'S RING, DRAWN ONCE FOR ITS SIZE: its band; the halo round it and the ripple that
+     rolls out of it each breath, each as two pictures — its hue (laid 'color') and its lift
+     (laid 'screen'), the hue tied to the lift (R.FX_TIE): light, never paint */
+  _gGuidePic(hx, hy, bw, ink, fy) {
+    const M = this._gGuideP || (this._gGuideP = new Map());
+    const key = Math.round(hx * 2) + ',' + Math.round(hy * 2) + ',' + Math.round(bw * 8) + ',' + Math.round(ink * 8);
+    let P = M.get(key);
+    if (P) { M.delete(key); M.set(key, P); return P; }
+    const T = this.LIGHT.TONE.gold, K = this.FX_TIE;
+    const make = (half, draw) => {
+      const c = document.createElement('canvas');
+      c.width = 2 * Math.ceil(hx + half); c.height = 2 * Math.ceil((hy + half) * fy);
+      const x = c.getContext('2d');
+      x.translate(c.width / 2, c.height / 2); x.scale(1, fy); x.lineJoin = 'round';
+      draw(x, f => { x.beginPath(); x.ellipse(0, 0, Math.max(0.5, hx * f), Math.max(0.5, hy * f), 0, 0, Math.PI * 2); });
+      return c;
+    };
+    const rings = (widths, lifts, hue) => make(widths[0] / 2 + 2, (x, path) => {
+      for (let i = 0; i < widths.length; i++) {
+        x.globalAlpha = Math.min(1, lifts[i] * (hue ? K : 1)); x.strokeStyle = hue ? T.hue : T.ramp[3];
+        x.lineWidth = widths[i] * (hue ? 1 : 0.8); path(1); x.stroke();
+      }
+    });
+    const W = [bw * 5.4, bw * 3.4, bw * 2], L = [0.035, 0.065, 0.11], RW = [bw * 2.6, bw * 1.3], RL = [0.06, 0.13];
+    P = { band: make(bw / 2 + ink + 2, (x, path) => this._gBand(x, path, false, bw, ink)),
+      hue: rings(W, L, true), lift: rings(W, L, false), rHue: rings(RW, RL, true), rLift: rings(RW, RL, false) };
+    M.set(key, P);
+    if (M.size > 8) M.delete(M.keys().next().value);
+    return P;
   },
   /* THE GUIDE'S MOTES rising off ring q toward the sky — `back` true: those
      whose foot is on the ring's far side (drawn before what stands in it, so
@@ -14852,12 +14997,13 @@ const R = {
      back over it, so the ring runs behind them as it runs behind a man. Under
      the classic painters the cache is opaque ground: nothing is laid back. */
   drawGRingTile(g, r, now) {
-    const raw = r.raw, q = this.gringOfTile(raw.x, raw.y, raw.r), o = { a: r.a, s: r.s, t: now, seed: r.seed || 0 };
+    const raw = r.raw, q = this.gringOfTile(raw.x, raw.y, raw.r), o = { a: r.a, s: r.s, t: now, seed: r.seed || 0, calm: !!r.calm };
     this.drawGRing(g, q, 'guide', o);
-    const F = window.GoldFX && GoldFX.flakes ? GoldFX : null, still = this._gStill();
+    // the good a hand is wanted at (Prologue.withWork) breathes with him, but throws no leaf: he is the one to tap
+    const F = window.GoldFX && GoldFX.flakes ? GoldFX : null, still = this._gStill() || !!r.calm;
     const leaf = side => { g.save(); this._gClip(g); F.flakes(g, q, null, null, o, 't', side); g.restore(); };
     if (F) { if (!still) leaf('back'); }
-    else this.drawGRingMotes(g, q, o, true);
+    else if (!r.calm) this.drawGRingMotes(g, q, o, true);
     const TX = window.TerrainX;
     if (this.terrainCache && TX && TX.on && TX._painted) {
       const TL = CFG.TILE, ex = q.rx * 1.25 + 4, x0 = Math.max(0, Math.floor(q.cx - ex)), y0 = Math.max(0, Math.floor(q.cy - q.ry - TL * 1.3));
@@ -14871,7 +15017,7 @@ const R = {
       }
     }
     if (F) { if (!still) leaf('front'); }
-    else this.drawGRingMotes(g, q, o, false);
+    else if (!r.calm) this.drawGRingMotes(g, q, o, false);
   },
   cardBldLooks() {
     if (!window.Deck) return null;
@@ -16799,7 +16945,7 @@ const R = {
       if (!Units.moving(u)) return vil ? 'guard' : 'fight';
       const ft = Units.get(u.tUnit);
       const rng = (CFG.UNITS[u.kind].rng || CFG.MELEE_RANGE || 1.5) + 0.3;
-      if (!ft || Math.hypot(ft.x - u.x, ft.y - u.y) <= rng)
+      if (!ft || (Math.hypot(ft.x - u.x, ft.y - u.y) <= rng && Combat.shotClear(u, ft)))   // walking round a mountain for a clear shot is a walk
         return vil ? 'guard' : 'fight';
       return walk;
     }
@@ -16815,7 +16961,7 @@ const R = {
     if (fb) {
       const reach = (typeof Combat !== 'undefined' && Combat.bldReach) ? Combat.bldReach(u, fb)
         : Math.max(1.55, (CFG.UNITS[u.kind].rng || 0)) + Bld.reach(fb);
-      if (Math.hypot(Bld.cx(fb) - u.x, Bld.cy(fb) - u.y) <= reach + 0.05) return vil ? 'guard' : 'fight';
+      if (Math.hypot(Bld.cx(fb) - u.x, Bld.cy(fb) - u.y) <= reach + 0.05 && (!Units.moving(u) || Combat.shotClearBld(u, fb))) return vil ? 'guard' : 'fight';
     }
     // …and a span being cut down (Combat's tBridge branch) is a fight too
     if (u.tBridge && !Units.moving(u)) {
@@ -18539,6 +18685,7 @@ const R = {
         const fall = window.BattleFX && BattleFX.falls.length && BattleFX.fallAt(c.x, c.y);
         if (fall) {
           if (Wildlife.has(c.kind) && fall.t > .32) this.drawCarcass(g, c, null, fall);
+          else if (fall.t > .32 && window.Assets && Assets.carcass && Assets.carcass[c.kind]) this.drawCarcass(g, c, Assets.carcass[c.kind], fall);
           continue;
         }
         // the drawn carcass (W12) when its strip has landed; the procedural
@@ -19374,7 +19521,7 @@ const R = {
         const sx = s.x1 * TL, sy = s.y1 * TL;
         g.save();
         g.globalAlpha = .9 * (1 - q);
-        g.fillStyle = s.fire ? '#ffbb41' : '#ffeebe';
+        g.fillStyle = s.hi ? '#ff7a5a' : s.fire ? '#ffbb41' : '#ffeebe';
         for (const hand of [-1, 1]) {
           for (let i = 0; i < 4; i++) {
             const along = 2 + q * 4 - i * .67, across = hand * (1 + i + 3 * q);
@@ -19389,8 +19536,9 @@ const R = {
       g.fillRect((s.x1 + dx * k) * TL - 2, (s.y1 + dy * k) * TL, 4, 2);
       // a short fading wake behind the head, not the old full-length tracer
       const kb = Math.max(0, k - 0.2);
-      g.strokeStyle = s.fire ? 'rgba(242,150,58,0.5)' : 'rgba(240,210,122,0.4)';
-      g.lineWidth = 1.5;
+      // a shot off the high ground flies RED (Combat.highShot): its wake, its shaft, its head
+      g.strokeStyle = s.hi ? 'rgba(255,52,30,0.72)' : s.fire ? 'rgba(242,150,58,0.5)' : 'rgba(240,210,122,0.4)';
+      g.lineWidth = s.hi ? 2.2 : 1.5;
       g.beginPath();
       g.moveTo((s.x1 + dx * kb) * TL, (s.y1 + dy * kb - Math.sin(kb * Math.PI) * arc) * TL);
       g.lineTo(px, py);
@@ -19399,23 +19547,23 @@ const R = {
       // in the y term) — wood-dark, 6px, with a bone fletch at the tail
       const vy = dy - Math.cos(k * Math.PI) * Math.PI * arc;
       const vl = Math.hypot(dx, vy) || 1, ux = dx / vl, uy = vy / vl;
-      g.strokeStyle = ART.PALETTE.wood[1]; g.lineWidth = 2;
+      g.strokeStyle = s.hi ? '#a81c12' : ART.PALETTE.wood[1]; g.lineWidth = 2;
       g.beginPath(); g.moveTo(px - ux * 6, py - uy * 6); g.lineTo(px, py); g.stroke();
-      g.fillStyle = ART.PALETTE.bone[1];
+      g.fillStyle = s.hi ? '#ff9a80' : ART.PALETTE.bone[1];
       g.fillRect(px - ux * 6 - 1, py - uy * 6 - 1, 2, 2);
       if (s.fire) {
         // three lagged embers trail the burning head down the arc
         for (let j = 1; j <= 3; j++) {
           const kk = Math.max(0, k - j * 0.07);
           const es = 4 - j;
-          g.fillStyle = 'rgba(232,138,58,' + (0.55 - j * 0.14) + ')';
+          g.fillStyle = (s.hi ? 'rgba(255,58,32,' : 'rgba(232,138,58,') + (0.55 - j * 0.14) + ')';
           g.fillRect((s.x1 + dx * kk) * TL - es / 2,
                      (s.y1 + dy * kk - Math.sin(kk * Math.PI) * arc) * TL - es / 2, es, es);
         }
-        g.fillStyle = 'rgba(255,200,80,0.9)'; g.fillRect(px - 2.5, py - 2.5, 5, 5);
+        g.fillStyle = s.hi ? 'rgba(255,62,34,0.95)' : 'rgba(255,200,80,0.9)'; g.fillRect(px - 2.5, py - 2.5, 5, 5);
         g.fillStyle = ART.PALETTE.fire[3];    g.fillRect(px - 1.5, py - 1.5, 3, 3);
       } else {
-        g.fillStyle = ART.PALETTE.stone[4];   // flint head
+        g.fillStyle = s.hi ? '#ff3a22' : ART.PALETTE.stone[4];   // flint head
         g.fillRect(px - 1.5, py - 1.5, 3, 3);
       }
     }
@@ -19457,13 +19605,14 @@ const R = {
         g.fillStyle = ART.PALETTE.fire[3]; g.fillRect(px - 2 * big, py - 3 * big, 3 * big, 3 * big);   // hot core
       } else if (p.kind === 'bolt') {
         const dx = p.x2 - p.x1, dy = p.y2 - p.y1, dl = Math.hypot(dx, dy) || 1;
-        g.strokeStyle = ART.PALETTE.wood[2]; g.lineWidth = 2;
+        g.strokeStyle = p.hi ? '#c22414' : ART.PALETTE.wood[2]; g.lineWidth = p.hi ? 2.6 : 2;
         g.beginPath(); g.moveTo(px - dx / dl * 7, py - dy / dl * 7); g.lineTo(px, py); g.stroke();
-        g.fillStyle = ART.PALETTE.stone[4]; g.fillRect(px - 1.5, py - 1.5, 3, 3);   // iron head
+        g.fillStyle = p.hi ? '#ff5a3c' : ART.PALETTE.stone[4]; g.fillRect(px - 1.5, py - 1.5, 3, 3);   // iron head
       } else {                                                       // stone boulder
-        g.fillStyle = ART.PALETTE.stone[1]; g.fillRect(px - 3, py - 3, 6, 6);
-        g.fillStyle = ART.PALETTE.stone[3]; g.fillRect(px - 3, py - 3, 3, 3);       // lit top-left
-        g.fillStyle = ART.PALETTE.stone[0]; g.fillRect(px + 1, py + 1, 2, 2);       // shaded
+        const SR = p.hi && window.BattleFX && BattleFX.HI_STONE ? BattleFX.HI_STONE : ART.PALETTE.stone;
+        g.fillStyle = SR[1]; g.fillRect(px - 3, py - 3, 6, 6);
+        g.fillStyle = SR[3]; g.fillRect(px - 3, py - 3, 3, 3);       // lit top-left
+        g.fillStyle = SR[0]; g.fillRect(px + 1, py + 1, 2, 2);       // shaded
       }
     }
 

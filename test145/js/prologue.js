@@ -526,7 +526,7 @@ const Prologue = {
       const v = this.selVil();
       if (v || this.sent(t)) return t;
       const iv = this.idleVil(t);
-      return iv ? { u: iv.id } : t;
+      return iv ? (t ? { u: iv.id, also: { x: t.x, y: t.y, r: t.r } } : { u: iv.id }) : t;
     };
   },
   sendTaps(target) {
@@ -746,7 +746,7 @@ const Prologue = {
   /* an idle hand's work: the good the goal is shortest of, counting the hands
      already on each — so three idle hands spread over food, wood and stone
      rather than crowding one bush */
-  spread(u) {
+  spread(u, tiles) {
     // a beat that FEEDS (game 1's hall, build 257) keeps its pickers on the berries while the town has room
     const fb = this.beat();
     if (fb && fb.feed && this.room() && this.gatherers('food').length < fb.feed && (!u || this.workFor(u, 'food'))) return 'food';
@@ -754,7 +754,7 @@ const Prologue = {
     let best = null, bw = 0;
     for (const k of ['food', 'wood', 'stone']) {
       const c = cost && cost[k]; if (!c) continue;
-      if (u && !this.workFor(u, k)) continue;   // a good across the water is no work for this hand
+      if (u && !this.workFor(u, k, tiles)) continue;   // a good across the water is no work for this hand
       const miss = 1 - Math.min(1, (S.res[k] || 0) / c);
       const w = miss / (1 + this.gatherers(k).length);
       if (w > bw) { bw = w; best = k; }
@@ -772,8 +772,9 @@ const Prologue = {
   // the hand to move: the selected one, else the nearest gatherer of another good, else any villager
   // a hand at a works or a station stays there: the guide never pulls one off
   busy(u) { return !!(u && u.task && (u.task.type === 'build' || u.task.type === 'work' || u.task.type === 'claim')); },
-  spareHand() {
-    const need = this.need(), sel = this.selVil();
+  spareHand(need) {
+    need = need || this.need();
+    const sel = this.selVil();
     if (sel && !this.busy(sel) && !this.onRes(sel, need) && this.workFor(sel, need)) return sel;
     let best = null, bd = 1e9;
     for (const u of this.vils()) {
@@ -790,8 +791,9 @@ const Prologue = {
     const tc = this.tc(); let best = null, bd = 1e9;
     for (const u of this.vils()) {
       if (u === not || !this.isIdle(u) || this.busy(u)) continue;
-      const r = res || this.spread(u);
-      if (!r || !this.workFor(u, r)) continue;
+      // a named good may be sent for at its station; a hand merely idle is pointed at open ground alone
+      const r = res || this.spread(u, true);
+      if (!r || !this.workFor(u, r, !res)) continue;
       const d = tc ? (u.x - Bld.cx(tc)) ** 2 + (u.y - Bld.cy(tc)) ** 2 : 0;
       if (d < bd) { bd = d; best = u; }
     }
@@ -801,7 +803,7 @@ const Prologue = {
      SIDE of the town's own wall when that side holds any (operator, build 191: "this
      instruction sends someone to build north of the wall we just created (that's no good);
      redesign so we send them to one of the bushes inside the players territory") */
-  workFor(u, res) {
+  workFor(u, res, tiles) {
     res = res || this.need();
     const W = CFG.W, H = CFG.H, ter = S.map.terrain, amt = S.map.resAmount, ex = S.map.explored;
     // never a tile the lesson keeps the hands off (Scenarios.mayGather): the ring would promise a refusal
@@ -821,7 +823,22 @@ const Prologue = {
       if (d < bd) { bd = d; best = { x: x + 0.5, y: y + 0.5, r: 0.8 }; }
       if (home && d < nd && (home[i - 1] || home[i + 1] || home[i - W] || home[i + W])) { nd = d; near = { x: x + 0.5, y: y + 0.5, r: 0.8 }; }
     }
-    return near || best;
+    return near || best || (tiles ? null : this.stationFor(u, res, lab, um));
+  },
+  /* no tile of the good left that this hand can stand beside: a station of the player's that
+     makes it and has a place free (build 289 — the rocks broken bare, the quarry unmanned).
+     Only for a good that is really asked for: pointed at in a quiet moment, an idle hand
+     filled game 2's quarry and its stone came in before the grey Upgrade was taught */
+  stationFor(u, res, lab, um) {
+    let best = null, bd = 1e9;
+    for (const b of S.buildings) {
+      if (b.owner !== 'P' || !Bld.done(b) || b.upgrading > 0 || !Bld.def(b.key).needsWorker || !(Bld.lv(b).out || {})[res]) continue;
+      if (Bld.workersAssigned(b) >= Bld.maxWorkers(b)) continue;
+      if (um >= 0 && this._massAt(lab, b.x, b.y) !== um) continue;
+      const d = (Bld.cx(b) - u.x) ** 2 + (Bld.cy(b) - u.y) ** 2;
+      if (d < bd) { bd = d; best = { x: Bld.cx(b), y: Bld.cy(b), r: 1, station: b.key }; }
+    }
+    return best;
   },
   /* THE LAND A HAND STANDS ON: every tile a villager could walk, labelled by its
      mass (4-connected) — kept until the day or the block grid moves */
@@ -978,7 +995,7 @@ const Prologue = {
       const d = Math.hypot(u.x - t.x, u.y - t.y) + (this.isIdle(u) ? 0 : 1e6);
       if (d < bd) { bd = d; best = u; }
     }
-    return best ? { u: best.id } : t;
+    return best ? { u: best.id, also: { x: t.x, y: t.y, r: t.r } } : t;
   },
   /* the tip's words (build 199): train, and where to send them — the goods the hall
      is still short of, the scarcest first ("stone and wood"); never food, which the
@@ -1002,8 +1019,13 @@ const Prologue = {
   },
   // the train beat held: why a villager, and what to gather for one (naming the good, so the ring agrees)
   trainLine(coming) {
-    const r = this.naming(this.need());
+    if (this.roomShort() || this.yardBusy()) return this.needLine('A villager', null, coming);
+    const r = this.naming(this.need()), w = coming ? null : this.srcOf(r);
+    if (w && w.station) return 'We need ' + r + ' to train a villager. Send someone to ' + this.stationName(w.station) + '.';
+    // the line already asked for him once: the clan has eaten what was saved (build 289)
+    const again = S.pro.said[(this.beat() || {}).id];
     return coming ? 'More hands gather more. The ' + r + ' for a new villager is coming in.'
+      : again ? 'We need more ' + r + ' to train a villager. Gather it at ' + (this.WHERE[r] || 'the hills') + '.'
       : 'Next, gather ' + r + ' at ' + (this.WHERE[r] || 'the hills') + ' to train a new villager.';
   },
   // the newest villager, where the newcomer beat looks
@@ -1120,7 +1142,8 @@ const Prologue = {
            nearest hand is sent the moment the Upgrade is ordered (raiseHands), so the
            order is the lesson and the hall rises on it */
         { id: 'raise', face: 'excited', text: 'Tap the hall, then Upgrade. A bigger hall, a stronger clan.',
-          goal: 'Raise the hall', ring: P.hallRing('#panel [data-act="upgrade"]'),
+          when: () => P.canRaise(2), hold: (c) => P.needLine('Our hall', null, c),
+          goal: () => 'Raise the hall' + (P.canRaise(2) ? '' : ': ' + P.hallNeeds()), ring: P.hallRing('#panel [data-act="upgrade"]'),
           taps: () => { const r = P.hallRing('#panel [data-act="upgrade"]')(); return r ? [r] : []; },
           ack: () => { const tc = P.tc(); const up = !!tc && (tc.level >= 2 || tc.upgrading > 0); if (up) P.raiseHands(); return up; },
           site: () => P.tcWorks(), hands: 1, handsText: 'Send villagers to build it. Many hands, quick work.',
@@ -1184,7 +1207,7 @@ const Prologue = {
         { id: 'road', face: 'point', text: 'Drag a road from the camp to the quarry. Roads make work faster.', key: 'road',
           goal: () => 'Lay a road' + (Bld.canAfford(P.roadCost(), S.res) ? '' : ': ' + P.priceLine(P.roadCost())),
           cost: () => P.roadCost(),
-          when: () => Bld.canAfford(P.roadCost(), S.res) || P.roadLeft().length < P.roadLine().length, hold: (c) => P.needLine('The road', null, c),
+          when: () => P.canRoad(), hold: (c) => P.needLine('The road', null, c),
           on: () => Scenarios.unlock('road'),
           ring: () => P.roadRing(), taps: () => R1(P.roadRing()),
           ack: () => P.roadLaid(), site: () => P.siteOf('road'), wait: 'The road is going down.',
@@ -1284,8 +1307,10 @@ const Prologue = {
           done: () => P.has('tower', true), praise: 'A tower!' },
         // the tower shoots only through the bows posted on it (the game's rule since build 148)
         { id: 'man', face: 'point', text: 'A tower shoots only with archers on it. Send your archer up.',
-          goal: 'Send the archer up the tower',
-          when: () => P.has('tower', true) && !!(P.bow() || P.manned()),
+          goal: 'Send the archer up the tower', trains: 1,
+          // no archer left to send (a wolf, a scout): one is trained first, never a line about nobody
+          cost: () => P.bow() || P.manned() ? null : P.priceAt('range', 'archer'),
+          when: () => P.has('tower', true) && !!(P.bow() || P.manned()), hold: (c) => P.bowHold(c), holdRing: () => P.bowRing(),
           ring: () => P.manRing(), taps: () => P.manTaps(),
           done: () => P.manned(), praise: 'Sharp eyes up there!' },
         /* THE WALL, THE SCOUT AND THE GATE (build 187): three sections across the land
@@ -1302,8 +1327,10 @@ const Prologue = {
           goal: () => P.wallGoal(),
           when: () => P.afford('wall') || P.laidOnLine() >= 2, hold: (c) => P.needLine('A wall', null, c),
           ring: P.lineRing('wall', () => P.nextLineTile()), taps: () => R1(P.lineRing('wall', () => P.nextLineTile())()),
-          ack: () => P.laidOnLine() >= 2, site: () => P.lineSite(),
-          done: () => (P.laidOnLine() >= 2 || P.lineDone()) && !P.lineSite(), praise: () => P.lineDone() ? 'The bridge is closed!' : 'Good!' },
+          // the last one asked for (the tower on the neck is the third) is waited for till it STANDS: the
+          // scout came while it was still going up and cut down its builder, out in front of it (build 289)
+          ack: () => P.laidOnLine() >= 2, site: () => P.lineSite(), wait: 'The wall is going up.',
+          done: () => P.lineNeed() < 3 ? P.lineDone() : (P.laidOnLine() >= 2 || P.lineDone()) && !P.lineSite(), praise: () => P.lineDone() ? 'The bridge is closed!' : 'Good!' },
         { id: 'wall3', face: 'point', text: 'And one more to close the bridge.', key: 'wall',
           goal: () => P.wallGoal(),
           skipIf: () => P.lineNeed() < 3,
@@ -1344,7 +1371,7 @@ const Prologue = {
           ack: () => P.has('dock'), site: () => P.siteOf('dock'), hands: 2, handsText: 'Send villagers to build it. Many hands, quick work.',
           wait: 'The dock is going up.',
           done: () => P.has('dock', true), praise: 'A dock!' },
-        { id: 'fishboat', face: 'point', text: 'Boats catch fish for food. Train a fishing boat at the dock.',
+        { id: 'fishboat', trains: 1, face: 'point', text: 'Boats catch fish for food. Train a fishing boat at the dock.',
           cost: () => P.priceAt('dock', 'fishboat'), goal: () => P.trainGoal('dock', 'fishboat', 'Train a fishing boat'),
           when: () => P.canTrainAt('dock', 'fishboat') || P.coming('dock', 'fishboat') > 0,
           hold: (c) => P.needLine('A boat', null, c), look: () => P.bldView('dock'),
@@ -1360,7 +1387,7 @@ const Prologue = {
         { id: 'fish', face: 'point', text: 'Select the boat, then tap a spot in the water to start fishing.',
           goal: 'Send the boat fishing', ring: () => P.fishRing(), taps: () => P.fishTaps(),
           done: () => P.units('fishboat').some(u => u.task && u.task.type === 'fish'), praise: 'Fresh fish for the clan!' },
-        { id: 'transport', face: 'thinking', text: 'Now a transport. It carries our people across the water.',
+        { id: 'transport', trains: 1, face: 'thinking', text: 'Now a transport. It carries our people across the water.',
           cost: () => P.priceAt('dock', 'transport'), goal: () => P.trainGoal('dock', 'transport', 'Train a transport'),
           when: () => P.canTrainAt('dock', 'transport') || P.coming('dock', 'transport') > 0,
           hold: (c) => P.needLine('A transport', null, c), look: () => P.bldView('dock'),
@@ -1397,7 +1424,8 @@ const Prologue = {
           done: () => { const tc = P.tc(); return !!tc && (tc.level >= 3 || tc.upgrading > 0 || Bld.canUpgrade(tc).ok); },
           praise: 'We have enough!' },
         { id: 'raise', face: 'excited', text: 'Raise the hall!',
-          goal: 'Raise the hall', ring: P.hallRing('#panel [data-act="upgrade"]'),
+          when: () => P.canRaise(3), hold: (c) => P.needLine('Our hall', null, c),
+          goal: () => 'Raise the hall' + (P.canRaise(3) ? '' : ': ' + P.hallNeeds()), ring: P.hallRing('#panel [data-act="upgrade"]'),
           taps: () => R1(P.hallRing('#panel [data-act="upgrade"]')()),
           ack: () => { const tc = P.tc(); return !!tc && (tc.level >= 3 || tc.upgrading > 0); },
           site: () => P.tcWorks(), hands: 2, handsText: 'Send villagers to build it. Many hands, quick work.',
@@ -1457,7 +1485,9 @@ const Prologue = {
            is out a while, so the stable rises while it travels */
         { id: 'trade', face: 'thinking', hint: 'new', text: 'Stone runs short on our bank. Trade wood for more at the trading post.',
           goal: 'Trade wood for stone', look: () => P.bldView('trade'),
-          when: () => P.canTradeFor('stone') || P.caravanFor('stone'), hold: (c) => P.needLine('The caravan', 'wood', c),
+          when: () => P.canTradeFor('stone') || P.caravanFor('stone'),
+          hold: (c) => P.caravanOut() ? 'Our caravan is out. It trades again when it comes home.' : P.needLine('The caravan', 'wood', c),
+          holdRing: () => P.caravanOut() ? null : P.gatherRing(false, 'wood'),
           ring: () => P.tradeRing('stone', 'wood'), taps: () => R1(P.tradeRing('stone', 'wood')),
           done: () => P.caravanFor('stone'), praise: 'The caravan rides out!' },
         { id: 'stable', face: 'point', text: 'While it travels, build a stable. Riders strike fast.', key: 'stable',
@@ -1468,7 +1498,7 @@ const Prologue = {
           ack: () => P.has('stable'), site: () => P.siteOf('stable'), hands: 2,
           handsText: 'Send villagers to build it. Many hands, quick work.', wait: 'The stable is going up.',
           done: () => P.has('stable', true), praise: 'A stable!' },
-        { id: 'riders', face: 'point', text: 'Train two riders at the stable.',
+        { id: 'riders', trains: 1, face: 'point', text: 'Train two riders at the stable.',
           cost: () => P.priceAt('stable', 'rider'), goal: () => 'Riders ' + Math.min(2, P.coming('stable', 'rider')) + '/2',
           when: () => P.canTrainAt('stable', 'rider') || P.coming('stable', 'rider') >= 2,
           hold: (c) => P.needLine('A rider', null, c), look: () => P.bldView('stable'),
@@ -1491,7 +1521,7 @@ const Prologue = {
           goal: () => 'Longbows ' + Math.min(3, P.units('longbow').length) + '/3',
           ring: () => P.rankRing('archer', 'range'), taps: () => R1(P.rankRing('archer', 'range')),
           done: () => P.units('longbow').length >= 3 || !P.rankable('archer'), praise: 'Longbows reach farther!' },
-        { id: 'catapult', face: 'point', text: 'Train a catapult at the workshop. Its stones break walls.',
+        { id: 'catapult', trains: 1, face: 'point', text: 'Train a catapult at the workshop. Its stones break walls.',
           cost: () => P.priceAt('siege', 'catapult'), goal: () => P.trainGoal('siege', 'catapult', 'Train a catapult'),
           when: () => P.canTrainAt('siege', 'catapult') || P.coming('siege', 'catapult') > 0,
           hold: (c) => P.stoneHold(c), holdRing: () => P.stoneRing(), look: () => P.bldView('siege'),
@@ -1499,7 +1529,7 @@ const Prologue = {
           done: () => P.coming('siege', 'catapult') > 0, praise: 'A catapult!' },
         /* THE RIVER HAS ONE NARROWS (build 196: water as a natural defence, seen from the
            other side): a sapper spans it (the Bridge tool, the camp's second level) */
-        { id: 'sapper', face: 'point', text: "The river stops our march. Train a sapper at the sappers' camp.",
+        { id: 'sapper', trains: 1, face: 'point', text: "The river stops our march. Train a sapper at the sappers' camp.",
           cost: () => P.priceAt('sapper', 'sapper'), goal: () => P.trainGoal('sapper', 'sapper', 'Train a sapper'),
           when: () => P.canTrainAt('sapper', 'sapper') || P.coming('sapper', 'sapper') > 0 || P.bridged(),
           hold: (c) => P.needLine('A sapper', null, c), look: () => P.bldView('sapper'),
@@ -1508,7 +1538,8 @@ const Prologue = {
           done: () => P.units('sapper').length > 0 || P.bridged(), praise: 'A sapper!' },
         { id: 'bridge', face: 'point', hint: 'new', text: "Select the sapper, tap Bridge, then the river's narrow water.", cost: () => Object.assign({}, CFG.TERRAFORM.bridgeCost),
           goal: 'Bridge the river', look: () => P.mark('narrows'),
-          when: () => P.canBridge() || P.bridging() || P.bridged(), hold: (c) => P.stoneHold(c, 'A bridge'), holdRing: () => P.stoneRing(),
+          when: () => (P.canBridge() && P.units('sapper').length > 0) || P.bridging() || P.bridged(),
+          hold: (c) => P.canBridge() ? P.sapperHold(c) : P.stoneHold(c, 'A bridge'), holdRing: () => P.canBridge() ? P.sapperRing() : P.stoneRing(),
           ring: () => P.bridgeRing(), taps: () => R1(P.bridgeRing()),
           ack: () => P.bridging() || P.bridged(), wait: 'The sapper builds the bridge.',
           done: () => P.bridged(), praise: 'The river is ours to cross!' },
@@ -1552,7 +1583,7 @@ const Prologue = {
           done: () => P.champsHome(), praise: 'The army stands together!' },
         { id: 'group', face: 'point', text: () => P.champs().length ? 'Now the whole army: select a soldier, then tap Group nearby.' : 'Gather the army: select a soldier on the field, then tap Group nearby.',
           goal: 'Group the army', look: () => P.mark('muster'),
-          when: () => !P.training() && (!P.champs().length || P.champsHome()),
+          once: 1, when: () => !P.training() && (!P.champs().length || P.champsHome()),
           hold: () => P.training() ? 'Our new soldiers are nearly ready.' : 'The champions are on their way.', holdRing: () => null,
           ring: () => P.groupRing(), taps: () => R1(P.groupRing()),
           done: () => P.grouped() || P.army(1).length > 0, praise: 'The whole army, in hand!' },
@@ -1574,6 +1605,7 @@ const Prologue = {
            us, then their hall — Strike. Each under ⚔ Tactics on the army's panel */
         { id: 'sally', still: true, face: 'surprised', hint: 'new', text: 'They march out to fight! Open Tactics and choose Chaos.',
           goal: () => 'Beat their soldiers: ' + P.sallyLeft() + ' left',
+          cost: () => P.armyCost(), trains: 1, when: () => P.armyUp(), hold: (c) => P.armyHold(c), holdRing: () => P.armyRing(),
           ring: () => P.tacticsRing('chaos'), taps: () => R1(P.tacticsRing('chaos')),
           ack: () => P.armed('chaos'), wait: 'Chaos! They fall on every enemy in reach.', waitFace: 'determined',
           done: () => P.sallyBeaten(), praise: 'Their soldiers are beaten!' },
@@ -1582,17 +1614,22 @@ const Prologue = {
         { id: 'heal', face: 'thinking', hint: 'new', text: 'Hurt soldiers mend by the war camp. Select one, then tap Heal.',
           goal: 'Heal a soldier',
           // passed over only before it is said (nothing to mend, or no camp): once said, it waits for the deed
-          skipIf: () => !S.pro.said.heal && (!P.has('warcamp', true) || !P.hurtArmy().length),
+          // (build 289) …and whenever the larder cannot pay for one, or the camp is gone: a lesson, never a wall
+          skipIf: () => (!S.pro.said.heal && !P.hurtArmy().length) || !P.has('warcamp', true) || (P.hurtArmy().length > 0 && !P.canHeal()),
           ring: () => P.healRing(), taps: () => R1(P.healRing()),
           done: () => (P._healAt || 0) > (P._beatT0 || 0) || !P.hurtArmy().length, praise: 'Mended!' },
-        { id: 'siege', still: true, face: 'point', hint: 'new', text: 'Now their wall. Choose Siege, then tap the wall beside the tower.',
+        { id: 'siege', still: true, face: 'point', hint: 'new',
+          // Siege wants engines or bows to lay it: with blades alone the wall is Struck
+          text: () => P.canSiege() ? 'Now their wall. Choose Siege, then tap the wall beside the tower.' : 'Now their wall. Choose Strike, then tap the wall beside the tower.',
+          cost: () => P.armyCost(), trains: 1, when: () => P.armyUp(), hold: (c) => P.armyHold(c), holdRing: () => P.armyRing(),
           goal: 'Break their wall', on: () => { S.pro.wall1 = P.foeForts('wall').length + P.foeForts('gate').length; },
-          ring: () => P.tacticsRing('siege', () => P.breachWall()), taps: () => R1(P.tacticsRing('siege', () => P.breachWall())),
-          ack: () => P.sieging(), wait: 'The line shields the catapult while it breaks the wall.', waitFace: 'determined',
+          ring: () => P.tacticsRing(P.canSiege() ? 'siege' : 'strike', () => P.breachWall()), taps: () => R1(P.tacticsRing(P.canSiege() ? 'siege' : 'strike', () => P.breachWall())),
+          ack: () => P.sieging() || (!P.canSiege() && P.striking('wall')), wait: () => P.canSiege() ? 'The line shields the catapult while it breaks the wall.' : 'Bring that wall down!', waitFace: 'determined',
           // a breach counted from its own line (S.pro.wall1): a section lost before it is said never passes it over
           done: () => !!S.pro.said.siege && S.pro.wall1 != null && P.foeForts('wall').length + P.foeForts('gate').length < S.pro.wall1, praise: 'The wall is down!' },
         { id: 'strike', still: true, face: 'determined', hint: 'new', text: 'Their tower shoots at us. Choose Strike, then tap the tower.',
           goal: 'Bring down a tower', skipIf: () => !P.foeForts('tower').length,
+          cost: () => P.armyCost(), trains: 1, when: () => P.armyUp(), hold: (c) => P.armyHold(c), holdRing: () => P.armyRing(),
           ring: () => P.tacticsRing('strike', () => P.nearTower()), taps: () => R1(P.tacticsRing('strike', () => P.nearTower())),
           ack: () => P.striking('tower'), wait: 'Everyone on that tower!', waitFace: 'determined',
           done: () => P.towersDown() >= 1, praise: 'The tower falls!' },
@@ -1603,17 +1640,72 @@ const Prologue = {
            took the whole army from behind — the doctrine's price, not the lesson's) */
         { id: 'yard', still: true, face: 'determined', text: 'Their barracks trains their soldiers. Strike it before their hall.',
           goal: 'Bring down their barracks', skipIf: () => !P.foeBld('barracks'),
+          cost: () => P.armyCost(), trains: 1, when: () => P.armyUp(), hold: (c) => P.armyHold(c), holdRing: () => P.armyRing(),
           ring: () => P.tacticsRing('strike', () => P.foeBld('barracks')), taps: () => R1(P.tacticsRing('strike', () => P.foeBld('barracks'))),
           ack: () => P.striking('barracks'), wait: 'Bring it down! No more soldiers will come.', waitFace: 'determined',
           done: () => !P.foeBld('barracks'), praise: 'Their barracks burns!' },
         { id: 'hall', still: true, face: 'excited', text: 'Destroy their hall! Protect our clan for good and secure our valley home.',
           goal: 'Raze their hall',
+          cost: () => P.armyCost(), trains: 1, when: () => P.armyUp(), hold: (c) => P.armyHold(c), holdRing: () => P.armyRing(),
           ring: () => P.tacticsRing('strike', () => P.foeHall()), taps: () => R1(P.tacticsRing('strike', () => P.foeHall())),
           ack: () => P.striking('tc'), wait: () => 'Bring it down, ' + P.hail() + '!', waitFace: 'determined',
           done: () => !Bld.tcOf('A') },
       ];
     },
   },
+  /* ================= WHAT CAN BE DONE (build 289) =================
+     The reads the lines above ask before they ask the player for anything: the hall's
+     storey still payable, the road's line, an archer to send, a sapper to build, an army
+     to give an order to — and, when one is missing, what to do about it. */
+  canRaise(lv) {
+    const tc = this.tc(); if (!tc) return true;
+    const nx = CFG.BUILDINGS.tc.levels[tc.level];
+    return tc.level >= lv || tc.upgrading > 0 || !nx || Bld.canAfford(Bld.upgradeCost ? Bld.upgradeCost(tc) : nx.cost, S.res);
+  },
+  // the whole line's price, or — with some of it down — at least the next stretch's
+  canRoad() {
+    if (this.roadLaid() || Bld.canAfford(this.roadCost(), S.res)) return true;
+    return this.roadLeft().length < this.roadLine().length && Bld.canAfford(Bld.effCost('P', 'road'), S.res);
+  },
+  onTheWay(key, unit) { return this.coming(key, unit) > this.units(unit).length; },
+  bowHold(c) {
+    if (this.onTheWay('range', 'archer')) return 'Our archer is nearly ready.';
+    return this.canTrainAt('range', 'archer') ? 'We need an archer. Train one at the range.' : this.needLine('An archer', null, c);
+  },
+  bowRing() {
+    if (this.onTheWay('range', 'archer')) return null;
+    if (this.canTrainAt('range', 'archer')) return this.yardRing('range', '#panel [data-act="train"][data-unit="archer"]')();
+    return this.lackRing();
+  },
+  sapperHold(c) {
+    if (this.onTheWay('sapper', 'sapper')) return 'The sapper is on the way.';
+    return this.canTrainAt('sapper', 'sapper') ? "We need a sapper to build it. Train one at the sappers' camp." : 'A new sapper needs more ' + this.shortAt('sapper', 'sapper') + '.';
+  },
+  sapperRing() {
+    if (this.onTheWay('sapper', 'sapper')) return null;
+    if (this.canTrainAt('sapper', 'sapper')) return this.yardRing('sapper', '#panel [data-act="train"][data-unit="sapper"]')();
+    return this.shortRing(this.shortAt('sapper', 'sapper'));
+  },
+  // the good a yard's unit is shortest of (food, when nothing is)
+  shortAt(key, unit) {
+    const c = this.priceAt(key, unit) || {};
+    return ['food', 'wood', 'stone', 'gold'].filter(k => (c[k] || 0) > (S.res[k] || 0)).sort((a, b) => (S.res[a] || 0) / c[a] - (S.res[b] || 0) / c[b])[0] || 'food';
+  },
+  /* AN ARMY TO GIVE THE ORDER TO (game 3's battle): two soldiers on their feet; fallen to
+     fewer, new ones are trained before the next order is asked for */
+  armyUp() { return this.armyUnits().filter(u => u.kind !== 'sapper').length >= 2; },
+  armyCost() { return this.armyUp() ? null : this.priceAt('barracks', 'defender'); },
+  armyHold(c) {
+    if (this.onTheWay('barracks', 'defender')) return 'New soldiers are on the way.';
+    return this.canTrainAt('barracks', 'defender') ? 'Too few soldiers stand. Train more at the barracks.' : this.needLine('A new soldier', null, c);
+  },
+  armyRing() {
+    if (this.canTrainAt('barracks', 'defender')) return this.yardRing('barracks', '#panel [data-act="train"][data-unit="defender"]')();
+    return this.onTheWay('barracks', 'defender') ? null : this.lackRing();
+  },
+  canSiege() { const a = this.armyUnits().filter(u => u.kind !== 'sapper'); return !Units.siegeArtillery || Units.siegeArtillery(a).length > 0; },
+  canHeal() { return this.hurtArmy().some(u => (S.res.food || 0) >= (UI.healCost ? UI.healCost(u) : CFG.HEAL_FOOD[u.kind] || 0)); },
+
   /* ================= GAMES 2 AND 3's LESSONS (build 196) =================
      Every one a read of the world (never a write), but the three a beat's own
      words promise: game 3's yards rally to the muster field (_rallyYards), the
@@ -1781,9 +1873,20 @@ const Prologue = {
   stoneShort() { const c = this.goalCost() || {}; return (S.res.stone || 0) < (c.stone || 0); },
   stoneHold(c, what) {
     if (!this.stoneShort()) return this.needLine(what || 'A catapult', null, c);
-    return this.caravanFor('stone') ? 'The caravan brings our stone soon.' : (what || 'A catapult') + ' needs more stone. Trade wood for it at the trading post.';
+    if (this.caravanFor('stone')) return 'The caravan brings our stone soon.';
+    const w = (what || 'A catapult') + ' needs more stone. ';
+    return this.caravanOut() ? w + 'Our caravan is out. It trades again soon.' : this.canTradeFor('stone') || !this.yard('trade') ? w + 'Trade wood for it at the trading post.' : w + 'Cut wood to trade for it.';
   },
-  stoneRing() { if (!this.stoneShort()) return this.gatherRing(false, true); return this.caravanFor('stone') ? null : this.tradeRing('stone', 'wood'); },
+  stoneRing() {
+    if (!this.stoneShort()) return this.lackRing();
+    if (this.caravanOut()) return null;
+    // no wood to pay the caravan with: the trees, never a grey trade (build 289)
+    return this.canTradeFor('stone') || !this.yard('trade') ? this.tradeRing('stone', 'wood') : this.gatherRing(false, 'wood');
+  },
+  // the ring for whatever the beat's price lacks: a home, the gold (its post, or nothing), else the hands
+  lackRing() { return this.shortRing(this.roomShort() || this.yardBusy() ? null : this.lackGood()); },
+  lackGood() { return !this.gatherShort() && this.goldShort() ? 'gold' : this.need(); },
+  caravanOut() { const b = this.yard('trade'); return !!(b && b.caravan); },
   /* THE BRIDGE: the sapper, his Bridge tool armed (UI.terraMode), the narrows spanned */
   bridged() { const m = this.mark('narrows'); return !!(m && Bld.bridgeAt && Bld.bridgeAt(m.x | 0, m.y | 0)); },
   bridging() { return this.units('sapper').some(u => u.task && u.task.type === 'terraform' && u.task.job === 'bridge'); },
@@ -2525,14 +2628,51 @@ const Prologue = {
   howGet(r, coming) {
     if (this.byTrade(r)) return this.caravanFor(r) ? 'The caravan brings it soon.' : 'Trade ' + this.payFor(r) + ' for it at the trading post.';
     if (r === 'gold') return this.has('mine', true) ? 'Our gold mine brings it in.' : 'Our hall makes a little each day.';
-    return coming ? 'It is coming in.' : 'Gather it at ' + (this.WHERE[r] || 'the hills') + '.';
+    return coming ? 'It is coming in.' : this.sendWords(r);
   },
+  /* where a hand is sent for a good, as the ring sends it: its tiles, or — with none left to
+     reach — the station that makes it */
+  sendWords(r) {
+    const w = this.srcOf(r);
+    return w && w.station ? 'Send a villager to ' + this.stationName(w.station) + '.' : 'Gather it at ' + (this.WHERE[r] || 'the hills') + '.';
+  },
+  srcOf(r) {
+    let w = null;
+    for (const u of this.vils()) { const t = this.workFor(u, r); if (t && !t.station) return t; w = w || t; }
+    return w;
+  },
+  stationName(key) { const d = CFG.BUILDINGS[key]; return 'the ' + (d && d.name ? d.name.toLowerCase() : key); },
   needLine(thing, res, coming) {
-    const r = this.naming(res || (!this.gatherShort() && this.goldShort() ? 'gold' : this.need()));
+    // the goods are in and there is nobody's bed free: a house is what is missing
+    if (!res && this.roomShort()) { this._said = null; return this.siteOf('house') ? 'Our homes are full. The new house will make room.' : 'Our homes are full. Build another house first.'; }
+    if (!res && this.yardBusy()) { this._said = null; return thing + ' must wait. That building is busy.'; }
+    const r = this.naming(res || this.lackGood());
     return thing + ' needs more ' + r + '. ' + this.howGet(r, coming);
+  },
+  /* THE TOWN IS FULL (build 289): a beat that trains somebody (`unit`, `trains`) with its
+     price in hand and no room for one more — the yard's button is grey for want of a home */
+  roomShort(b) {
+    b = b || this.beat();
+    if (!b || !(b.unit || b.trains) || this.gatherShort() || this.goldShort()) return false;
+    return typeof Units !== 'undefined' && !!Units.popUsed && Units.popUsed('P') + this.queued() >= Bld.popCap('P');
+  },
+  // …or the yard itself is taken: its masons in, its queue full. Nothing to gather, nothing to ring
+  yardBusy(b) {
+    b = b || this.beat();
+    return !!b && !!(b.unit || b.trains) && !!this.goalCost(b) && !this.gatherShort() && !this.goldShort() && !this.roomShort(b);
+  },
+  queued() { return S.buildings.reduce((n, b) => n + (b.owner === 'P' && Array.isArray(b.queue) ? b.queue.length : 0), 0); },
+  houseRing() {
+    const w = this.siteOf('house');
+    if (w) return this.builders(w).length ? null : this.handsRing({ site: () => w });
+    if (UI.placing === 'house') return this.vis('#placeOk') ? { sel: '#placeOk' } : null;
+    const card = '.bbtn[data-key="house"]';
+    return this.vis(card) ? { sel: card } : this.buildDoor();
   },
   // what a held line's ring points at: the trading post for a good bought there, nothing for the hall's gold, else the hands
   shortRing(good, taps) {
+    if (!good && this.roomShort()) { const t = this.houseRing(); return taps ? (t ? [t] : []) : t; }
+    if (!good && this.yardBusy()) return taps ? [] : null;
     if (good && this.byTrade(good)) { const t = this.caravanFor(good) ? null : this.tradeRing(good, this.payFor(good)); return taps ? (t ? [t] : []) : t; }
     if (good === 'gold') return taps ? [] : null;
     return taps ? this.gatherTaps(false, good || false) : this.gatherRing(false, good || false);
@@ -2543,7 +2683,8 @@ const Prologue = {
     if ((sel && this.isIdle(sel)) || (!sel && iv && this.isIdle(iv))) return 'A villager is idle. Put them to work.';
     const r = this.naming(this.need()), fb = this.beat();
     if (r === 'food' && fb && fb.feed) return 'Food trains villagers. Send someone to the berries.';
-    return 'We need ' + r + '. Send someone to ' + (this.WHERE[r] || 'gather it') + '.';
+    const w = this.srcOf(r);
+    return 'We need ' + r + '. Send someone to ' + (w && w.station ? this.stationName(w.station) : this.WHERE[r] || 'gather it') + '.';
   },
   /* THE HAND TO MOVE while the goal waits on goods, and then its work: the
      selected hand when it is idle (to the good the hands are fewest on — or,
@@ -2559,11 +2700,44 @@ const Prologue = {
       else if (!idleOnly && !this.onRes(sel, need)) { const t = this.workFor(sel, need); if (t) return t; }
     }
     const iv = this.idleFor(named ? need : null, sel);
-    if (iv) return { u: iv.id };
-    if (idleOnly || this.gatherers(need).length) return null;
-    const h = this.spareHand();
+    if (iv) return this.withWork(iv, named ? need : this.spread(iv, true));
+    // hands on it, and it is really coming in (build 289: a picker who gathers less than the clan eats is not enough)
+    if (idleOnly || (this.gatherers(need).length && this.rising(need))) return null;
+    const h = this.spareHand(need);
     // never the hand already in hand: a tap on it again would only let it go
-    return h && h !== sel ? { u: h.id } : null;
+    if (h) return h !== sel ? this.withWork(h, need) : null;
+    if (this.rising(need)) return null;
+    // every hand is at a station and the good is not coming in: one of them is asked, the last resort
+    const l = this.lastHand(need, sel);
+    return !l ? null : l === sel ? this.workFor(l, need) : this.withWork(l, need);
+  },
+  /* THE HAND, AND THE GOOD IT IS WANTED FOR (build 289 — "it needs to be highlighting the
+     food sources, instead of the Town Center"): the ring stands on the hand to tap, and a
+     second on the bush, the tree or the rock it is wanted at (`also`, groundRings) */
+  withWork(u, res) {
+    const t = this.workFor(u, res);
+    return t ? { u: u.id, also: { x: t.x, y: t.y, r: t.r } } : { u: u.id };
+  },
+  /* is a good really coming in: what every hand sent and every crewed station brings a day
+     (UI.incomePerDay, counted from the order on), less what the clan eats of the food */
+  rising(res) {
+    if (typeof UI === 'undefined' || !UI.incomePerDay) return true;
+    try {
+      const inc = UI.incomePerDay(res).total - (res === 'food' && Units.foodUpkeep ? Units.foodUpkeep('P') : 0);
+      return inc > 0.5;
+    } catch (e) { return true; }
+  },
+  // a hand off a station of another good (never a builder, never one already bringing this good in): the one in hand first
+  lastHand(res, sel) {
+    let best = null, bd = 1e9;
+    for (const u of this.vils()) {
+      const wb = u.task && u.task.type === 'work' ? Bld.get(u.task.id) : null;
+      if (!wb || (Bld.lv(wb).out || {})[res]) continue;
+      const t = this.workFor(u, res); if (!t) continue;
+      const d = (u === sel ? -1e6 : 0) + (u.x - t.x) ** 2 + (u.y - t.y) ** 2;
+      if (d < bd) { bd = d; best = u; }
+    }
+    return best;
   },
   gatherTaps(idleOnly, named) {
     const r = this.gatherRing(idleOnly, named);
@@ -2745,7 +2919,7 @@ const Prologue = {
   },
   _phaseOf(b) {
     // waiting on goods: 'held' while a hand can still be sent, 'gwait' once every hand is on it
-    if (b.when && !S.pro.said[b.id] && !b.when.call(this)) return b.hold ? (b.holdRing || this.gatherRing(false, true) ? 'held' : 'gwait') : 'silent';
+    if (this._waits(b)) return b.hold ? (b.holdRing || this.roomShort(b) || this.yardBusy(b) || this.gatherRing(false, true) ? 'held' : 'gwait') : 'silent';
     if (this._acked(b)) {
       if (b.site && this._needsHands(b)) return 'hands';
       if (b.wait) return 'wait';
@@ -2761,6 +2935,22 @@ const Prologue = {
     }
     return 'ask';
   },
+  /* A LINE NEVER ASKS FOR WHAT CANNOT BE DONE (build 289 — the operator, on game 1's
+     train line standing over a larder of 23: "the game is highlighting the town center,
+     and the 'Train Villager' button, however, there isn't actually enough food … All levels
+     1, 2 and 3 need to be smarter and not tell you to do something if you physically can't,
+     new players could get stuck here, it needs to tell you what needs to be done"). A beat's
+     `when` was asked once, before its line was first said: the price in hand that morning,
+     eaten by nightfall, left her pointing at a grey button for good. It is asked every tick
+     now — a line already said goes back to its `hold` line (the good that is short, its
+     hands and its source ringed) while the deed cannot be paid for, and is said again the
+     moment it can. Never once the order is given (ack) or the deed done; `once` keeps a
+     beat whose `when` is a cue and not a means (the army's grouping) to the old rule. */
+  _waits(b) {
+    if (!b.when || b.when.call(this)) return false;
+    if (!S.pro.said[b.id]) return true;
+    return !!b.hold && !b.once && !this._acked(b) && !(b.done && b.done.call(this));
+  },
   // the line a phase says, and what it rings (a view: the bot, the frame and the hand all read it)
   _viewOf(b, ph) {
     const P = this, base = { id: b.id, beat: b, phase: ph, goal: b.goal };
@@ -2773,7 +2963,7 @@ const Prologue = {
       ring: b.holdRing, taps: () => { const r = b.holdRing.call(P); return r ? [r] : []; } });
     if (ph === 'held') return named({ face: b.holdFace || 'thinking', text: () => txt(b.hold) });
     // every hand is on it: said at once, so a tap that sent the last one is answered
-    if (ph === 'gwait') return named({ face: 'pleased', text: () => b.hold && !S.pro.said[b.id] ? b.hold.call(P, true) : txt(b.gwait) });
+    if (ph === 'gwait') return named({ face: 'pleased', text: () => b.hold && b.when ? b.hold.call(P, true) : txt(b.gwait) });
     if (ph === 'hands') return Object.assign(base, { face: 'point', text: txt(b.handsText) || 'Now send a villager to build it.', ring: () => P.handsRing(b), taps: () => P.handsTaps(b) });
     // every hand at work and a hand to spare: the beat's tip, ringing what acts on it
     if (ph === 'tip') return Object.assign(base, { face: b.tip.face || 'point', text: txt(b.tip.text), ring: b.tip.ring, taps: () => { const r = b.tip.ring.call(P); return r ? [r] : []; } });
@@ -2793,7 +2983,7 @@ const Prologue = {
     return v && v.beat === b && v.phase === ph && v.good ? k + ':' + this.need() : k;
   },
   // a phase that waits on the beat's `when` (its line not yet asked)
-  _heldPh(b, ph) { return ph === 'held' || (ph === 'gwait' && !!b.when && !S.pro.said[b.id]); },
+  _heldPh(b, ph) { return ph === 'held' || (ph === 'gwait' && !!b.when); },
   // a line's reading time: the toast's own rule (UI.toast: 1.2 s and 0.26 s a word, 2.5 s at least)
   readMs(t) { const n = String(t || '').split(/\s+/).filter(Boolean).length; return Math.max(2500, 1200 + 260 * n); },
   _show(b, ph) {
@@ -2806,6 +2996,9 @@ const Prologue = {
     this._lastIn = Math.max(this._lastIn, now);   // the idle hand counts from the line
     this._hand = null;
     this._collapsed = false; this._acted = false;
+    // the goods went while a ghost stood waiting for its tap: it is put away, or a tap on the
+    // hand the held line rings would move the ghost and pick nobody up (set out again when it can be paid)
+    if (this._heldPh(b, ph) && P.said[b.id] && b.spot && this.sugOn(b.key) && UI.exitPlacement) { UI.exitPlacement(); this._sug = null; }
     if (!this._heldPh(b, ph) && !P.said[b.id]) {
       P.said[b.id] = 1;
       P.t[b.id] = Math.round(S.playtime || 0);
@@ -3292,6 +3485,9 @@ const Prologue = {
       // a drag rings its far end too (the gold dashes between are R's: dragHint)
       const to = this._gr.raw.to;
       if (to) out.push({ raw: { x: to.x, y: to.y, r: this._gr.raw.r }, a: e * 0.85, s: 1 + 0.24 * (1 - e), seed: this._gr.seed + 31 });
+      // …and a hand's ring rings the good it is wanted at as well (withWork, build 289)
+      const al = this._gr.raw.also;
+      if (al) out.push({ raw: { x: al.x, y: al.y, r: al.r || 0.8 }, a: e, s: 1 + 0.24 * (1 - e), seed: this._gr.seed + 47, calm: true });
     }
     this._grOut = this._grOut.filter(o => now - o.t1 < G.fadeOut && now >= o.t1);
     for (const o of this._grOut) {

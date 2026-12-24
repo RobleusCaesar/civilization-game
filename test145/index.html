@@ -1941,37 +1941,69 @@ body #scrSetx .sxCard h3{color:#ffe2a1}
 #panel .yard .ptitle, #panel .yard .psub { overflow-wrap: anywhere; }
 #panel .yard .ptitle span { white-space: nowrap; }
 
+#panel .psub .pf > i { font-style: normal; }
+#panel .abtn .bc .ri { margin-right: 3px; }   /* a price with a good short is spaced as the plain ones beside it */
+
 @media (max-width: 679px) {
-  /* On a phone the queue sits just below HP and the tools occupy both
-     lines beside it. Long status messages can grow without clipping. */
+  /* A YARD'S HEADER ON A PHONE (build 290 — the operator, on a level-3 hall whose
+     HP, income, room, road and bonus stood in one narrow column beside the buttons,
+     seven lines tall): its name and its queue beside the tools, and under them, the
+     width of the panel, what it does. A fact is never broken in two while it fits a
+     line; each dot stands in a box of its own at a fact's head, and the line is
+     clipped by one box at its left, so no line opens on a dot. */
   #panel .phead.yard {
-    grid-template-columns: 40px minmax(0, 1fr);
-    grid-template-rows: auto auto;
-    gap: 0 6px;
+    grid-template-columns: 40px minmax(0, 1fr) repeat(4, auto);
+    grid-template-rows: auto auto auto;
+    gap: 0;
   }
   #panel .yard #pIcon { width: 40px; height: 40px; }
   #panel .yard .ptools { display: contents; }
   #panel .yard #pIcon, #panel .yard button { grid-row: 1 / 3; }
-  #panel .yard .yardInfo { grid-area: 1 / 2; align-self: end; }
+  #panel .yard button.pchip[data-act], #panel .yard button.abtn.pkill, #panel .yard #panelClose { margin: 0 0 0 6px; }
+  #panel .yard .yardInfo { display: contents; }
+  #panel .yard .ptitle { grid-area: 1 / 2; align-self: end; margin-left: 8px; line-height: 1.15; }
+  #panel .yard .psub:not(#qLine) {
+    grid-area: 3 / 1 / 4 / 7;
+    margin: 6px 0 0 -14px;
+    clip-path: inset(0 0 0 14px);
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  #panel .yard .pf { display: inline-block; max-width: 100%; vertical-align: top; }
+  #panel .yard .pf:first-child { padding-left: 14px; }
+  #panel .yard .pf > i { display: inline-block; width: 14px; text-align: center; white-space: pre; }
   #panel .yard #qLine {
     grid-area: 2 / 2;
     align-self: start;
     padding: 0;
-    margin: 0;
+    margin: 0 0 0 8px;
     border: 0;
-    font-size: 11px;
+    /* the name and two of these stand inside the tools' own 44px, so a long
+       "Training Bronze Champion… 1/4" moves no button when it comes */
+    font-size: 11.5px;
+    line-height: 1.2;
+    text-wrap: balance;
   }
   #panel .yard .pchip { padding: 0 9px; font-size: 12px; }
-  #panel .yard .pchip[data-act="rally"] { margin-right: 0; }
 }
 @media (max-width: 465px) {
   #panel .yard .idleWords { display: none; }
   #panel .yard .pchip { min-width: 44px; padding: 0 7px; }
 }
-@media (max-width: 374px) {
-  #panel .phead.yard { grid-template-columns: 32px minmax(0, 1fr); column-gap: 4px; }
-  #panel .yard #pIcon { width: 32px; height: 32px; }
+/* THE NAME KEEPS TO ONE LINE, "Siege Workshop Lv 3" beside three buttons: the rally gives
+   up its flag, then on the smaller phones its words (they stay its name) for the flag */
+@media (max-width: 419px) {
   #panel .yard .flag { display: none; }
+}
+@media (max-width: 389px) {
+  #panel .yard .flag { display: inline; }
+  #panel .yard .rallyWords { display: none; }
+}
+@media (max-width: 374px) {
+  #panel .phead.yard { grid-template-columns: 32px minmax(0, 1fr) repeat(4, auto); }
+  #panel .yard #pIcon { width: 32px; height: 32px; }
+  #panel .yard .ptitle, #panel .yard #qLine { margin-left: 6px; }
+  #panel .yard .psub:not(#qLine) { font-size: 11.5px; }
   #panel .yard .ptitle { font-size: 12px; }
 }
 
@@ -2750,78 +2782,78 @@ body #scrSetx .sxNote, body #scrSetx .sxSaved { color: #d9c8a6; }
 
 </div>
 
-<script src="test145/js/pictures.js?v=288"></script>
-<script src="test145/js/feedback.js?v=288"></script>
-<script src="test145/js/config.js?v=288"></script>
-<script src="test145/js/audio.js?v=288"></script>
-<script src="test145/js/config.supabase.js?v=288"></script>
-<script src="test145/js/vendor/supabase.js?v=288"></script>
-<script src="test145/js/backend.js?v=288"></script>
-<script src="test145/js/competition.js?v=288"></script>
-<script src="test145/js/score.js?v=288"></script>
-<script src="test145/js/cards.js?v=288"></script>
-<script src="test145/js/deck.js?v=288"></script>
-<script src="test145/js/artstyle.js?v=288"></script>
-<script src="test145/js/meadow-art.js?v=288"></script>
-<script src="test145/js/hearth-trees.js?v=288"></script>
-<script src="test145/js/fruit-art.js?v=288"></script>
-<script src="test145/js/mineral-art.js?v=288"></script>
-<script src="test145/js/near-land.js?v=288"></script>
-<script src="test145/js/sprites.js?v=288"></script>
-<script src="test145/js/formations.js?v=288"></script>
-<script src="test145/js/relics.js?v=288"></script>
-<script src="test145/js/highland-art.js?v=288"></script>
-<script src="test145/js/crags.js?v=288"></script>
-<script src="test145/js/assets.js?v=288"></script>
-<script src="test145/js/dev.js?v=288"></script>
-<script src="test145/js/map.js?v=288"></script>
-<script src="test145/js/tiers-rock.js?v=288"></script>
-<script src="test145/js/landforms.js?v=288"></script>
-<script src="test145/js/tiers.js?v=288"></script>
-<script src="test145/js/buildings.js?v=288"></script>
-<script src="test145/js/units.js?v=288"></script>
-<script src="test145/js/combat.js?v=288"></script>
-<script src="test145/js/ai.js?v=288"></script>
-<script src="test145/js/wild-ambient.js?v=288"></script>
-<script src="test145/js/wildlife.js?v=288"></script>
-<script src="test145/js/dock-works.js?v=288"></script>
-<script src="test145/js/hearth-light.js?v=288"></script>
-<script src="test145/js/render.js?v=288"></script>
-<script src="test145/js/battlefx.js?v=288"></script>
-<script src="test145/js/goldfx.js?v=288"></script>
-<script src="test145/js/footing.js?v=288"></script>
-<script src="test145/js/ruins.js?v=288"></script>
-<script src="test145/js/roads.js?v=288"></script>
-<script src="test145/js/beasts.js?v=288"></script>
-<script src="test145/js/defeatart.js?v=288"></script>
-<script src="test145/js/victoryart.js?v=288"></script>
-<script src="test145/js/hearth-hud.js?v=288"></script>
-<script src="test145/js/ui.js?v=288"></script>
-<script src="test145/js/feel.js?v=288"></script>
-<script src="test145/js/lookout.js?v=288"></script>
-<script src="test145/js/screens.js?v=288"></script>
-<script src="test145/js/patchnotes.js?v=288"></script>
-<script src="test145/js/settings.js?v=288"></script>
-<script src="test145/js/board.js?v=288"></script>
-<script src="test145/js/pages.js?v=288"></script>
-<script src="test145/js/titlescreen.js?v=288"></script>
-<script src="test145/js/scenario-maps.js?v=288"></script>
-<script src="test145/js/scenarios.js?v=288"></script>
-<script src="test145/js/prologue.js?v=288"></script>
-<script src="test145/js/deckfx.js?v=288"></script>
-<script src="test145/js/deckfx-town.js?v=288"></script>
-<script src="test145/js/deckfx-army.js?v=288"></script>
-<script src="test145/js/deckfx-growth.js?v=288"></script>
-<script src="test145/js/deckfx-rival.js?v=288"></script>
-<script src="test145/js/deckui.js?v=288"></script>
-<script src="test145/js/deckscreens.js?v=288"></script>
-<script src="test145/js/gold.js?v=288"></script>
-<script src="test145/js/store.js?v=288"></script>
-<script src="test145/js/cardintro.js?v=288"></script>
-<script src="test145/js/game.js?v=288"></script>
-<script src="test145/js/speed.js?v=288"></script>
-<script src="test145/js/terrain-core.js?v=288"></script>
-<script src="test145/js/terrain.js?v=288"></script>
-<script src="test145/js/terrain-v5.js?v=288"></script>
+<script src="test145/js/pictures.js?v=292"></script>
+<script src="test145/js/feedback.js?v=292"></script>
+<script src="test145/js/config.js?v=292"></script>
+<script src="test145/js/audio.js?v=292"></script>
+<script src="test145/js/config.supabase.js?v=292"></script>
+<script src="test145/js/vendor/supabase.js?v=292"></script>
+<script src="test145/js/backend.js?v=292"></script>
+<script src="test145/js/competition.js?v=292"></script>
+<script src="test145/js/score.js?v=292"></script>
+<script src="test145/js/cards.js?v=292"></script>
+<script src="test145/js/deck.js?v=292"></script>
+<script src="test145/js/artstyle.js?v=292"></script>
+<script src="test145/js/meadow-art.js?v=292"></script>
+<script src="test145/js/hearth-trees.js?v=292"></script>
+<script src="test145/js/fruit-art.js?v=292"></script>
+<script src="test145/js/mineral-art.js?v=292"></script>
+<script src="test145/js/near-land.js?v=292"></script>
+<script src="test145/js/sprites.js?v=292"></script>
+<script src="test145/js/formations.js?v=292"></script>
+<script src="test145/js/relics.js?v=292"></script>
+<script src="test145/js/highland-art.js?v=292"></script>
+<script src="test145/js/crags.js?v=292"></script>
+<script src="test145/js/assets.js?v=292"></script>
+<script src="test145/js/dev.js?v=292"></script>
+<script src="test145/js/map.js?v=292"></script>
+<script src="test145/js/tiers-rock.js?v=292"></script>
+<script src="test145/js/landforms.js?v=292"></script>
+<script src="test145/js/tiers.js?v=292"></script>
+<script src="test145/js/buildings.js?v=292"></script>
+<script src="test145/js/units.js?v=292"></script>
+<script src="test145/js/combat.js?v=292"></script>
+<script src="test145/js/ai.js?v=292"></script>
+<script src="test145/js/wild-ambient.js?v=292"></script>
+<script src="test145/js/wildlife.js?v=292"></script>
+<script src="test145/js/dock-works.js?v=292"></script>
+<script src="test145/js/hearth-light.js?v=292"></script>
+<script src="test145/js/render.js?v=292"></script>
+<script src="test145/js/battlefx.js?v=292"></script>
+<script src="test145/js/goldfx.js?v=292"></script>
+<script src="test145/js/footing.js?v=292"></script>
+<script src="test145/js/ruins.js?v=292"></script>
+<script src="test145/js/roads.js?v=292"></script>
+<script src="test145/js/beasts.js?v=292"></script>
+<script src="test145/js/defeatart.js?v=292"></script>
+<script src="test145/js/victoryart.js?v=292"></script>
+<script src="test145/js/hearth-hud.js?v=292"></script>
+<script src="test145/js/ui.js?v=292"></script>
+<script src="test145/js/feel.js?v=292"></script>
+<script src="test145/js/lookout.js?v=292"></script>
+<script src="test145/js/screens.js?v=292"></script>
+<script src="test145/js/patchnotes.js?v=292"></script>
+<script src="test145/js/settings.js?v=292"></script>
+<script src="test145/js/board.js?v=292"></script>
+<script src="test145/js/pages.js?v=292"></script>
+<script src="test145/js/titlescreen.js?v=292"></script>
+<script src="test145/js/scenario-maps.js?v=292"></script>
+<script src="test145/js/scenarios.js?v=292"></script>
+<script src="test145/js/prologue.js?v=292"></script>
+<script src="test145/js/deckfx.js?v=292"></script>
+<script src="test145/js/deckfx-town.js?v=292"></script>
+<script src="test145/js/deckfx-army.js?v=292"></script>
+<script src="test145/js/deckfx-growth.js?v=292"></script>
+<script src="test145/js/deckfx-rival.js?v=292"></script>
+<script src="test145/js/deckui.js?v=292"></script>
+<script src="test145/js/deckscreens.js?v=292"></script>
+<script src="test145/js/gold.js?v=292"></script>
+<script src="test145/js/store.js?v=292"></script>
+<script src="test145/js/cardintro.js?v=292"></script>
+<script src="test145/js/game.js?v=292"></script>
+<script src="test145/js/speed.js?v=292"></script>
+<script src="test145/js/terrain-core.js?v=292"></script>
+<script src="test145/js/terrain.js?v=292"></script>
+<script src="test145/js/terrain-v5.js?v=292"></script>
 </body>
 </html>

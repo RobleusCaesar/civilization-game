@@ -688,16 +688,18 @@ const Lookout = {
     if (b) for (const u of S.units) if (u.perch === b.id) r = Math.max(r, Math.min((CFG.UNITS[u.kind].rng || 0) * this.cfg().rangeMult, this.sightOf(u)));
     return r;
   },
-  postReach(owner) {
+  postReach(owner, x, y) {
     let r = 0, k = this.cfg().kinds[0];
     for (const u of S.units) if (u.owner === owner && this.canMan(u) && (CFG.UNITS[u.kind].rng || 0) > r) { r = CFG.UNITS[u.kind].rng || 0; k = u.kind; }
     r = r || CFG.UNITS[k].rng || 0;
     // …pulled in to what a new (level 1) tower and a bow on it light
     const L = (CFG.BUILDINGS.tower.levels || [])[0] || {};
     const lit = Math.max((CFG.UNITS[k].vision || CFG.UNIT_VISION) * (this.cfg().sightMult || 1),
-      (L.vision || 4) + (window.Cards && Cards.towerSight ? Cards.towerSight(owner) : 0));
+      (L.vision || 4) + (window.Cards && Cards.towerSight ? Cards.towerSight(owner) : 0)) + this.highSight(x, y);
     return Math.min(r * this.cfg().rangeMult, lit);
   },
+  // a tower on a plateau lights two tiles more, and so do the bows on it (Tiers.HIGH_TOWER)
+  highSight(x, y) { return x != null && typeof Tiers !== 'undefined' && Tiers.sightUp ? Tiers.sightUp(x | 0, y | 0, true) : 0; },
   /* HE SHOOTS ONLY WHAT IS SEEN (build 151 — the operator: "archers in the
      tower can see beyond the lit area. Even with their extended view, they
      should only be able to shoot visible enemies. Pull in their range so
@@ -709,8 +711,9 @@ const Lookout = {
      Combat.perchSees refuses a mark on ground the player cannot see. */
   sightOf(u) {
     const k = CFG.UNITS[u.kind] || {}, b = u.perch ? Bld.get(u.perch) : null;
-    let r = G.sightIn((k.vision || CFG.UNIT_VISION) * (this.cfg().sightMult || 1), null, u.owner);
-    if (b && Bld.done(b)) r = Math.max(r, G.sightIn((Bld.lv(b).vision || 4) +
+    const up = b ? this.highSight(b.x, b.y) : 0;
+    let r = G.sightIn((k.vision || CFG.UNIT_VISION) * (this.cfg().sightMult || 1) + up, null, u.owner);
+    if (b && Bld.done(b)) r = Math.max(r, G.sightIn((Bld.lv(b).vision || 4) + up +
       (b.key === 'tower' && window.Cards && Cards.towerSight ? Cards.towerSight(b.owner) : 0), b, b.owner));
     return r;
   },
