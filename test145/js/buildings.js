@@ -2195,7 +2195,10 @@ const Bld = {
      unchecked `|| { x, y + 1 }` fallback. */
   spawnSpotAt(owner, kind, sx, sy, r) {
     const dom = (CFG.UNITS[kind] && CFG.UNITS[kind].naval) ? 'water' : 'land';
-    return MapGen.findNear(sx, sy, r || this.SPAWN_R,
+    // a hull is launched onto water no other hull holds (Units.hullOn), while there is any in reach
+    const free = dom === 'water' && MapGen.findNear(sx, sy, r || this.SPAWN_R,
+      (x, y) => this.spawnRoom(owner, dom, x, y) && !Units.hullOn(x, y));
+    return free || MapGen.findNear(sx, sy, r || this.SPAWN_R,
       (x, y) => this.spawnRoom(owner, dom, x, y));
   },
 
@@ -2792,7 +2795,7 @@ const Bld = {
     if (!tc || tc.level < S.wallLevel + 1)
       return { ok: false, why: `Needs Town Center Lv ${S.wallLevel + 1}` };
     const cost = this.wallUpgradeCost();
-    if (!this.canAfford(cost)) return { ok: false, why: 'Not enough resources' };
+    if (!this.canAfford(cost)) return { ok: false, why: 'Not enough resources', cost, short: this.shortfall(cost) };
     return { ok: true, cost };
   },
   // village-wide reinforcement isn't instant — the masons work for days while

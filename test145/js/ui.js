@@ -929,25 +929,34 @@ const UI = {
     this.placeGhost = { x, y, set: true };
     this.setMenuCollapsed(true, true);
     this._placeCheck();
-    this._suggest = { key, x, y, t0: performance.now(), ground: !!(opts && opts.ground) };
+    this._suggest = { key, x, y, t0: performance.now() };
     if (opts && opts.builder) this.builderFor = opts.builder;
     return true;
   },
 
-  /* the ground panel's Build: the station set out on the very tile tapped,
-     parked and breathing, a tap from built — the build card's own rules for
-     a price not yet in hand (placement opens amber and the bar points at what
-     is short, js/feel.js) */
+  /* the ground panel's Build BUILDS (build 289 — the operator: "the game shows the normal
+     silhouette of the building with the green checkmark, however you can't build anywhere else,
+     and you specifically already clicked that spot, and clicked build, adding a third
+     confirmation seems redundant. Just start building"). The tile was chosen by the tap that
+     opened the panel, so the works are laid on it at once — the one placement truth asked
+     afresh with everything on, as the ✓ asks it. A price not in hand is refused where it
+     stands: the goods short named, the bar pointing at them, the panel left open. */
   groundBuild(key, x, y) {
     const d = CFG.BUILDINGS[key], off = this.groundOffer(key, x, y);
     if (!off.ok) { this.toast(off.why, true); return; }
-    if (!off.afford && typeof Feel !== 'undefined' && Feel.short) Feel.short(off.cost, { kind: 'build', key, name: d.name });
-    if (window.Scenarios && Scenarios.seen) Scenarios.seen(key);
-    this.deselect();
-    if (this.suggestPlace(key, x, y, { ground: true })) {
-      this.toast(`Tap the ${d.name.toLowerCase()} to build it here, or drag it to move it`, 'note');
-      this.refreshMenu();
+    const r = Bld.canPlace('P', key, x, y);
+    if (!r.ok) {
+      const short = r.code === 'cost' && Bld.shortfall ? Bld.shortfall(off.cost) : '';
+      this.toast(short ? 'Not enough resources: still needs ' + short : r.why, true);
+      if (r.code === 'cost' && typeof Feel !== 'undefined' && Feel.short) Feel.short(off.cost, { kind: 'build', key, name: d.name });
+      return;
     }
+    if (window.Scenarios && Scenarios.seen) Scenarios.seen(key);
+    if (this.placing) this.exitPlacement();
+    this.deselect();
+    this.layWorks(key, x, y, r);
+    this.lastPlace = { key, sug: false, ground: true, moved: false, t: performance.now() };
+    this.refreshMenu();
   },
 
   /* the cached validity map: 0 = valid origin, 1 = invalid, 255 = draw no
@@ -1097,6 +1106,15 @@ const UI = {
       this._placeCheck();
       return;
     }
+    this.layWorks(key, g.x, g.y, r);
+    // what the journey's telemetry asks of a placement: by its suggested ghost, and where (UI.suggestPlace)
+    const sg = this._suggest && this._suggest.key === key ? this._suggest : null;
+    this.lastPlace = { key, sug: !!sg, ground: false, moved: !!(sg && (sg.x !== g.x || sg.y !== g.y)), t: performance.now() };
+    this.exitPlacement();
+  },
+  /* THE WORKS ARE LAID: a verdict of canPlace's (`r`) in hand, the site goes down — the ✓'s
+     and the ground panel's one road (confirmPlacement, groundBuild) */
+  layWorks(key, x, y, r) {
     /* MASTER BUILDERS (js/deckfx-town.js): with a charge in hand the works
        stand complete at once — so no builder is pulled off anything to walk
        to a site that is already finished; a station takes its hand from
@@ -1104,7 +1122,7 @@ const UI = {
     const mb = window.Deck && Deck.masterHand ? Deck.masterHand('P', key) : 0;
     // a party's Build sends every one of them (builderIds); one villager's, that one
     const crew = this.chosenBuilders();
-    const nb = Bld.place('P', key, g.x, g.y, mb ? { noAutoAssign: true }
+    const nb = Bld.place('P', key, x, y, mb ? { noAutoAssign: true }
       : crew.length > 1 ? { builderIds: crew.map(u => u.id) } : { builderId: crew.length ? crew[0].id : this.builderFor });
     if (mb && nb && Deck.masterRaise) Deck.masterRaise(nb, crew.length ? crew[0].id : this.builderFor);
     if (nb && window.Backend && Backend.step) Backend.step('building');   // the first minute
@@ -1112,12 +1130,9 @@ const UI = {
     // to shut their own people in, and the toast marks the moment they did
     if (r.warn === 'sealed') this.toast('Your town is walled in — only a gate lets your people out', true);
     // the materials land: a ring of dust billows out from under the new site
-    if (R.startPlacePoof) R.startPlacePoof(g.x, g.y, Bld.size(key));
+    if (R.startPlacePoof) R.startPlacePoof(x, y, Bld.size(key));
     this.cue('place');   // the voice that exists ('confirm' had none)
-    // what the journey's telemetry asks of a placement: by its suggested ghost, and where (UI.suggestPlace)
-    const sg = this._suggest && this._suggest.key === key ? this._suggest : null;
-    this.lastPlace = { key, sug: !!sg && !sg.ground, ground: !!(sg && sg.ground), moved: !!(sg && (sg.x !== g.x || sg.y !== g.y)), t: performance.now() };
-    this.exitPlacement();
+    return nb;
   },
   // ✗ / Esc: the ghost is discarded, the menu reopens with the selection
   // intact — one tap on the map tries again, one tap on the lit button quits
@@ -1326,6 +1341,8 @@ const UI = {
     // …and a Watchtower says, where the choice is made, that it is nothing
     // without its bows (operator, build 152 — the player's towers shoot only
     // through the archers posted on them; short enough for the 260px chip)
+    // (…and on a plateau what the height is worth, build 289)
+    else if (v && v.ok && this.placing === 'tower' && typeof Tiers !== 'undefined' && Tiers.onHigh && Tiers.onHigh(g.x, g.y)) { msg = '🏹 Needs archers · sees ' + Tiers.HIGH_TOWER + ' tiles farther here'; boon = true; }
     else if (v && v.ok && this.placing === 'tower') msg = '🏹 Shoots only with archers on it';
     // …and the road's tenth, said on the spot that would earn it (Bld.roadBoost)
     // (the homestead branch above has already answered no — the bond is not asked again)
@@ -1658,6 +1675,21 @@ const UI = {
     return best;
   },
 
+  /* ONE WAY TO SEND A HAND TO A GOOD (tests/stranded.mjs): the tile itself, the
+     nearest of its stand with somewhere to stand, and — when no road leads there —
+     the nearest one a road does lead to. False is a refusal, and whyNoGather says
+     which of the two it is. */
+  sendGather(u, x, y) {
+    const wk = this.gatherable(u, x, y) ? { x, y } : this.gatherFallback(u, x, y);
+    if (wk && Units.assignGather(u, wk.x, wk.y)) return true;
+    const k = wk && Units.gatherNear(u, x, y, S.map.terrain[MapGen.idx(x, y)], this.STAND_R);
+    return !!k && Units.assignGather(u, k.x, k.y);
+  },
+  whyNoGather(u, x, y) {
+    return this.gatherable(u, x, y) || this.gatherFallback(u, x, y)
+      ? 'No way through to that from here' : 'No clear ground to stand beside that resource';
+  },
+
   /* THE RALLY'S TARGET (tests/rally.mjs). What a trainee of `rb` could act
      on is what the tap may land on: an own transport under the finger, the
      building under it (or one a sliver off, when its trainees could do
@@ -1675,7 +1707,7 @@ const UI = {
   rallyPreview(rb, rally) {
     for (const k of this.rallyKinds(rb)) {
       const p = Units.rallyPlan(this.rallyStub(rb, k), rally);
-      if (p) return { act: p.act, label: p.label, room: p.room, who: this.plural(CFG.UNITS[k].name).toLowerCase() };
+      if (p) return { act: p.act, label: p.label, room: p.room, shut: p.shut, who: this.plural(CFG.UNITS[k].name).toLowerCase() };
     }
     return null;
   },
@@ -1704,6 +1736,11 @@ const UI = {
     }
     if (nb) return { x: nb.x, y: nb.y, bid: nb.id };
     if (!acts(plain)) {
+      /* THE CROWN IS ITS TREE HERE TOO (UI.treeTap, tests/stranded.mjs): it rises
+         over the open ground behind the trunk, and a rally tapped on it was set on
+         that ground — the new hand walked round behind the tree and stood there */
+      const tr = this.treeTap(wx, wy, this.CROWN_SLACK);
+      if (tr && acts(tr)) return { x: tr.x, y: tr.y };
       const gt = this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] && acts({ x, y }));
       if (gt) return { x: gt.x, y: gt.y };
     }
@@ -1715,8 +1752,16 @@ const UI = {
      own forest tile when it is a resource the selection could gather —
      explored, standing, and on the lesson's ground — else null. Asked only
      where the tapped tile is no resource of its own. wx, wy in tiles. */
-  treeTap(wx, wy) {
-    const t = typeof R !== 'undefined' && R.treeTileAt ? R.treeTileAt(wx * CFG.TILE, wy * CFG.TILE) : null;
+  /* …and a finger a sliver OFF the crown still means the tree (`slack`, in tiles,
+     tests/stranded.mjs): the snap forgives 0.45 of a tile from the tree's own
+     tile, and a crown rises up to 0.6 over the ground behind it — a tap on its
+     top edge was a walk to the grass at its back */
+  CROWN_SLACK: 0.25,
+  treeTap(wx, wy, slack = 0) {
+    if (typeof R === 'undefined' || !R.treeTileAt) return null;
+    let t = R.treeTileAt(wx * CFG.TILE, wy * CFG.TILE);
+    for (const r of slack ? [slack / 2, slack] : []) for (let k = 0; k < 8 && !t; k++)
+      t = R.treeTileAt((wx + Math.cos(k * Math.PI / 4) * r) * CFG.TILE, (wy + Math.sin(k * Math.PI / 4) * r) * CFG.TILE);
     if (!t) return null;
     const i = MapGen.idx(t.x, t.y);
     return S.map.explored[i] && CFG.GATHER[S.map.terrain[i]] && S.map.resAmount[i] > 0 && this.lessonOk(t.x, t.y) ? t : null;
@@ -2234,7 +2279,7 @@ const UI = {
     }
     if (!explored) return this.partyWalk(mem, o);
     // a resource — the tile itself, or the one the finger clearly aimed at
-    const gt = CFG.GATHER[tT] ? tile : this.treeTap(wx, wy) || this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] &&
+    const gt = CFG.GATHER[tT] ? tile : this.treeTap(wx, wy, this.CROWN_SLACK) || this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] &&
       CFG.GATHER[S.map.terrain[MapGen.idx(x, y)]] && S.map.resAmount[MapGen.idx(x, y)] > 0 && this.lessonOk(x, y), o.drag ? 0.42 : undefined);
     if (gt) return this.partyGather(mem, gt);
     if (!o.drag && Bld.seamAt(tile.x, tile.y)) return this.partySeam(mem, tile);
@@ -2664,13 +2709,12 @@ const UI = {
       // walk below — the drag is movement-first, and the work is impossible)
       let rt = CFG.GATHER[S.map.terrain[MapGen.idx(tile.x, tile.y)]] && S.map.resAmount[MapGen.idx(tile.x, tile.y)] > 0
         ? { x: tile.x, y: tile.y }
-        : this.treeTap(wx, wy) || this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] &&
+        : this.treeTap(wx, wy, this.CROWN_SLACK) || this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] &&
             CFG.GATHER[S.map.terrain[MapGen.idx(x, y)]] && S.map.resAmount[MapGen.idx(x, y)] > 0 && this.lessonOk(x, y), 0.42);
       if (rt) {
-        const wk = this.gatherable(sel, rt.x, rt.y) ? rt : this.gatherFallback(sel, rt.x, rt.y);
-        if (wk && Units.assignGather(sel, wk.x, wk.y)) this.dispatchedWorker();
+        if (this.sendGather(sel, rt.x, rt.y)) this.dispatchedWorker();
         else if (this.lessonSend(sel, rt.x, rt.y)) this.dispatchedWorker();
-        else if (!this.lessonBars(rt.x, rt.y)) this.toast('No clear ground to stand beside that resource', true);
+        else if (!this.lessonBars(rt.x, rt.y)) this.toast(this.whyNoGather(sel, rt.x, rt.y), true);
         return;
       }
     }
@@ -2714,9 +2758,11 @@ const UI = {
         rb.rally = pick;
         this.settingRally = null;
         const plan = this.rallyPreview(rb, pick);
+        if (plan && plan.act === 'gather') pick.ter = S.map.terrain[MapGen.idx(pick.x, pick.y)];   // the good it names, once that tile is spent
         this.toast(plan
-          ? `Rally set — new ${plan.who} will ${plan.label}${plan.room ? '' : ' (full for now — they will wait beside it)'}`
-          : 'Rally point set — new units will head here');
+          ? `Rally set — new ${plan.who} will ${plan.label}${plan.room ? '' : plan.shut ? ' once there is a way to it' : ' (full for now — they will wait beside it)'}`
+          : 'Rally point set — new units will head here',
+          plan && !plan.room ? 'note' : undefined);   // …a rally nobody can work yet is said on the screen (a toast with no level is shown nowhere)
         // leave a brief flag flourish where it landed so the player sees it took,
         // then deselect — the marker plays on after the panel closes (see R.draw)
         const fp = Units.rallyPoint(pick);
@@ -2973,17 +3019,16 @@ const UI = {
           // the tapped tile itself, or — forgiving a sliver of a miss — the
           // nearest gatherable neighbour the finger clearly aimed at
           const gt = CFG.GATHER[S.map.terrain[MapGen.idx(tile.x, tile.y)]] ? tile
-            : this.treeTap(wx, wy) || this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] &&
+            : this.treeTap(wx, wy, this.CROWN_SLACK) || this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] &&
                 CFG.GATHER[S.map.terrain[MapGen.idx(x, y)]] && S.map.resAmount[MapGen.idx(x, y)] > 0 && this.lessonOk(x, y));
           if (gt) {
             if (this.levyBlocks(sel)) return;
             // the finger may have landed in the INTERIOR of the stand, where
             // there is nothing to stand on — take the nearest tile of the same
             // stand that can be worked before refusing (see gatherFallback)
-            const wk = this.gatherable(sel, gt.x, gt.y) ? gt : this.gatherFallback(sel, gt.x, gt.y);
-            if (wk && Units.assignGather(sel, wk.x, wk.y)) { this.toast('Gathering ' + sel.task.res); this.dispatchedWorker(); }
+            if (this.sendGather(sel, gt.x, gt.y)) { this.toast('Gathering ' + sel.task.res); this.dispatchedWorker(); }
             else if (this.lessonSend(sel, gt.x, gt.y)) this.dispatchedWorker();
-            else if (!this.lessonBars(gt.x, gt.y)) this.toast('No clear ground to stand beside that resource', true);
+            else if (!this.lessonBars(gt.x, gt.y)) this.toast(this.whyNoGather(sel, gt.x, gt.y), true);
             return;
           }
         }
@@ -3086,16 +3131,17 @@ const UI = {
         return;
       }
       const idle = S.units.find(u => u.owner === 'P' && Units.isVillager(u) && !u.task && !u.tUnit);
-      if (idle && Units.assignGather(idle, tile.x, tile.y)) {
+      if (idle && this.sendGather(idle, tile.x, tile.y)) {
         this.toast('Idle villager sent to gather');
         return;
       }
+      if (idle && S.map.resAmount[MapGen.idx(tile.x, tile.y)] > 0) { this.toast(this.whyNoGather(idle, tile.x, tile.y), true); return; }
     }
     // …and on a CROWN rising over the ground behind its tree (UI.treeTap)
     if (explored && !this.sel && !S.levy && !CFG.GATHER[S.map.terrain[MapGen.idx(tile.x, tile.y)]]) {
       const tr = this.treeTap(wx, wy);
       const idle = tr && S.units.find(u => u.owner === 'P' && Units.isVillager(u) && !u.task && !u.tUnit);
-      if (idle && Units.assignGather(idle, tr.x, tr.y)) { this.toast('Idle villager sent to gather'); return; }
+      if (idle && this.sendGather(idle, tr.x, tr.y)) { this.toast('Idle villager sent to gather'); return; }
     }
     // …and the same convenience on a gold seam nobody has claimed yet
     if (explored && !this.sel && Bld.seamAt(tile.x, tile.y) && !Bld.at(tile.x, tile.y)) {
@@ -3842,8 +3888,10 @@ const UI = {
       const u = Units.get(id);
       if (u) byKind[u.kind] = (byKind[u.kind] || 0) + 1;
     }
+    const up = ids.filter(id => this.shootsDown(Units.get(id))).length;
     return Object.entries(byKind)
-      .map(([k, n]) => `${n} ${this.plural(CFG.UNITS[k].name, n)}`).join(', ');
+      .map(([k, n]) => `${n} ${this.plural(CFG.UNITS[k].name, n)}`).join(', ') +
+      (up ? ` · <b class="hiAtk" style="color:${Combat.HIGH_COL}">${up} on high ground: +${this.highPct()}% ATK</b>` : '');
   },
   // a count reads as English (PX-56): 3 Axemen, 2 Longbowmen, 2 Wolves, 4 Deer
   plural(name, n) {
@@ -4001,13 +4049,14 @@ const UI = {
           if (!MapGen.onBoard(x, y) || (used[x + ',' + y] || 0) >= 2) continue;
           if (Math.hypot(x + 0.5 - z.x, y + 0.5 - z.y) > z.r - 0.6) continue;
           if (!Path.passable(x, y, 'P', dom) || (dom !== 'water' && Bld.at(x, y))) continue;
-          const dd = Math.hypot(x + 0.5 - ax, y + 0.5 - ay);
+          // a hull takes water no other holds while the healing ground has any (Units.hullOn)
+          const dd = Math.hypot(x + 0.5 - ax, y + 0.5 - ay) + (dom === 'water' && (used[x + ',' + y] || Units.hullOn(x, y, o)) ? 100 : 0);
           if (dd < bd) { bd = dd; best = { x, y }; }
         }
       if (!best) continue;
       used[best.x + ',' + best.y] = (used[best.x + ',' + best.y] || 0) + 1;
       o.strat = null; o.siegePost = null;   // a Defend stance is kept: the walk home is respected, and home is the ground it holds
-      Units.moveTo(o, best.x, best.y);
+      Units.moveTo(o, best.x, best.y, true);   // that tile and no other: it is the one that mends him
       o.healTrip = { x: best.x, y: best.y };
     }
   },
@@ -4231,7 +4280,7 @@ const UI = {
       const idle = S.units.filter(u => u.owner === 'P' && Units.isVillager(u) && !Units.isLevied(u) && !u.task && !u.tUnit).length;
       if (idle) tools += `<button class="pchip" data-act="callidle" aria-label="Call idle villagers" title="Call idle villagers">📣 <span class="idleWords">Call </span><span id="idleN">${idle}</span><span class="idleWords"> idle</span></button>`;
     }
-    tools += `<button class="pchip${b.rally ? ' on' : ''}" data-act="rally"><span class="flag" aria-hidden="true">🚩 </span>${b.rally ? 'Move rally' : 'Set rally'}</button></div>`;
+    tools += `<button class="pchip${b.rally ? ' on' : ''}" data-act="rally" aria-label="${b.rally ? 'Move rally' : 'Set rally'}"><span class="flag" aria-hidden="true">🚩 </span><span class="rallyWords">${b.rally ? 'Move rally' : 'Set rally'}</span></button></div>`;
     return tools;
   },
   /* THE TRAIN BUTTON SHOWS ITS WORK (operator, build 201: "when you click to
@@ -4338,7 +4387,11 @@ const UI = {
         lvN.textContent = `${lv} hand${lv === 1 ? ' takes' : 's take'} up arms — they eat like soldiers`;
       }
       const upw = panel.querySelector('[data-act="upwalls"]');
-      if (upw) upw.classList.toggle('cant', !Bld.canUpgradeWalls().ok);
+      if (upw) {
+        const can = Bld.canUpgradeWalls(), sm = upw.querySelector('small'), h = this.iconHtml(this.upgradePrice(can, Bld.wallUpgradeCost()));
+        upw.classList.toggle('cant', !can.ok);
+        if (sm && sm._h !== h && sm.innerHTML !== h) { sm._h = h; sm.innerHTML = h; }   // the red follows the stores
+      }
       // tick a Trading Post caravan's return countdown in place
       const carLeft = document.getElementById('carLeft');
       if (carLeft && b.caravan) {
@@ -4360,20 +4413,24 @@ const UI = {
       const b = Bld.get(this.sel.id);
       if (!b) return '';
       const lv = Bld.lv(b);
-      let sub = `HP ${Math.ceil(b.hp)}/${b.maxhp}`;
+      /* ONE FACT, ONE PIECE (build 290 — the operator, on a level-3 hall's panel: "clean up ui
+         for town center level 3 on mobile"): each is a .pf of its own, so on a phone, where a
+         yard's line runs the width of the panel (index.html, .phead.yard), it breaks between
+         facts and never inside one, and no line opens or ends on a dot. */
+      const fact = [`HP ${Math.ceil(b.hp)}/${b.maxhp}`];
       // days at the pace the works really go (a running card's quicker hands — Units.buildRate)
       if (b.construction > 0)
-        sub += ` — ${this.daysLeft(b.construction / Units.buildRate(b))}d of work left${this.waitWord(b)}${this.shareWord(b)}`;
+        fact.push(`${this.daysLeft(b.construction / Units.buildRate(b))}d of work left${this.waitWord(b)}${this.shareWord(b)}`);
       else if (b.upgrading > 0)
-        sub += ` — upgrading ${this.daysLeft(b.upgrading / Units.buildRate(b))}d left${this.waitWord(b)}`;
-      else if (b.hp < b.maxhp && Bld.hasWorker(b)) sub += ' — under repair';
-      else if (b.hp < b.maxhp && Bld.queued(b)) sub += ' — repair queued for a builder';
+        fact.push(`upgrading ${this.daysLeft(b.upgrading / Units.buildRate(b))}d left${this.waitWord(b)}`);
+      else if (b.hp < b.maxhp && Bld.hasWorker(b)) fact.push('under repair');
+      else if (b.hp < b.maxhp && Bld.queued(b)) fact.push('repair queued for a builder');
       if (b.owner === 'P' && !b.construction && Bld.def(b.key).needsWorker) {
         const w = Bld.workersActive(b), max = Bld.maxWorkers(b);
-        sub += w ? ` — 🧑‍🌾 ${w}/${max} working` : ' — ⚠️ NO WORKER, no production';
+        fact.push(w ? `🧑‍🌾 ${w}/${max} working` : '⚠️ NO WORKER, no production');
       }
       if (b.key === 'tc' && b.owner === 'P' && S.garrison.length)
-        sub += ` — 🛖 ${S.garrison.length} sheltered`;
+        fact.push(`🛖 ${S.garrison.length} sheltered`);
       else if (lv.out) {
         const crew = Bld.def(b.key).needsWorker ? Math.min(Bld.workersActive(b), Bld.maxWorkers(b)) : 1;
         const shown = Bld.def(b.key).needsWorker ? (crew || 1) : 1;   // preview per-worker rate when idle
@@ -4385,10 +4442,10 @@ const UI = {
         const cm = window.Deck && Deck.mult ? Deck.mult('produce', b.owner, b) : 1;
         // …and a road's tenth beside a station (Bld.roadBoost), never on top of the bond's
         const rm = Bld.roadMult(b, 'yield');
-        sub += ' — ' + Object.entries(lv.out).map(([k, v]) => `+${Math.round(v * shown * Bld.nearBonus(b) * hs * cm * rm * 10) / 10} ${k}/day`).join(', ');
-        if (!crew) sub += Bld.maxWorkers(b) > 1 ? ' (per worker)' : ' (once worked)';   // never a rate beside "no production" unexplained (build 254)
+        fact.push(Object.entries(lv.out).map(([k, v]) => `+${Math.round(v * shown * Bld.nearBonus(b) * hs * cm * rm * 10) / 10} ${k}/day`).join(', ') +
+          (crew ? '' : Bld.maxWorkers(b) > 1 ? ' (per worker)' : ' (once worked)'));   // never a rate beside "no production" unexplained (build 254)
       }
-      if (lv.pop) sub += ` — +${lv.pop} pop`;
+      if (lv.pop) fact.push(`+${lv.pop} pop`);
       /* THE HOMESTEAD, IN GOLD (tests/homestead.mjs). Both halves say what the
          bond is worth, in the colour the game reserves for something special,
          and both lines are DERIVED — raze either building and the text is gone
@@ -4400,7 +4457,7 @@ const UI = {
         const gain = b.key === 'farm'
           ? `+${Math.round((Bld.homesteadMult(b) - 1) * 100)}% food`
           : `+${Bld.homesteadPop(b)} villager${Bld.homesteadPop(b) > 1 ? 's' : ''}`;
-        sub += ` — <b style="color:var(--gold)">🌾 Homestead ${gain}</b>`;
+        fact.push(`<b style="color:var(--gold)">🌾 Homestead ${gain}</b>`);
       }
       /* THE ROAD, IN GOLD (tests/roads.mjs §10 — operator, build 153: "in the
          instructions for the building we should have some gold text
@@ -4408,21 +4465,36 @@ const UI = {
          rule: derived on every write, so a road built over or dug away takes
          the line with it. The ✦ is the twinkle the road made when it arrived. */
       const road = Bld.roadLine(b);
-      if (road) sub += ` — <b style="color:var(--gold)">✦ ${road}</b>`;
-      if (lv.bonus) sub += ` — ${lv.bonus}`;
+      if (road) fact.push(`<b style="color:var(--gold)">✦ ${road}</b>`);
+      if (lv.bonus) fact.push(`${lv.bonus}`);
       // the tower's lookout: who stands on the platform, or how to put them there
       if (b.key === 'tower' && b.owner === 'P' && window.Lookout && Lookout.towerLine) {
         const tl = Lookout.towerLine(b);
-        if (tl) sub += ' — ' + tl;
+        if (tl) fact.push(tl);
       }
-      return sub;
+      // a tower (or a war camp) on a plateau: how far it sees, and that it shoots down
+      if ((b.key === 'tower' || b.key === 'warcamp') && Bld.done(b) && typeof Tiers !== 'undefined' && Tiers.onHigh && Tiers.onHigh(b.x, b.y))
+        fact.push(`<b class="hiAtk" style="color:var(--gold)">▲ High ground: sees ${b.key === 'tower' ? Tiers.HIGH_TOWER + ' tiles' : Tiers.HIGH_SIGHT + ' tile'} farther, +${this.highPct()}% damage to anyone below</b>`);
+      return fact.map((t, i) => `<span class="pf">${i ? '<i> · </i>' : ''}${t}</span>`).join('');
     }
     if (this.sel.type === 'group') return this.groupClass(this.sel.ids) === 'mil'
       ? this.groupComposition(this.sel.ids) : this.partyLine(this.sel.ids);   // a party says what it is doing
     if (this.sel.type === 'bridge') { const br = Bld.bridgeAt(this.sel.x, this.sel.y); return br ? `HP ${Math.ceil(br.hp)}/${br.maxhp} · ${this.bridgeLine(br)}` : ''; }
     if (this.sel.type === 'ground') { const gu = Bld.groundUse(this.sel.x, this.sel.y), wg = !gu && this.wildGround(this.sel.x, this.sel.y); return gu ? `A ${gu.name} can stand here` : wg ? wg.sub : ''; }
     const u = Units.get(this.sel.id);
-    return u ? `HP ${Math.ceil(u.hp)}/${u.maxhp} · ATK ${this.atkShown(u)} · DEF ${Units.effDef(u)}` : '';
+    return u ? `HP ${Math.ceil(u.hp)}/${u.maxhp} · ATK ${this.atkShown(u)}${this.highAtk(u)} · DEF ${Units.effDef(u)}` : '';
+  },
+  /* THE HIGH GROUND, IN THE NUMBERS (build 289 — the operator: "update the ranged units attack
+     statistics in their menu when you click on them and show that they are currently getting a
+     damage boost being on the plateau"): a bow, a horse archer or an engine standing on a
+     plateau reads its share beside its ATK, in the red its shots fly in (Tiers.shotMult). Read
+     afresh by both of the panel's writers, so it comes and goes as he walks. */
+  shootsDown(u) {
+    return !!(u && CFG.UNITS[u.kind] && CFG.UNITS[u.kind].rng && typeof Tiers !== 'undefined' && Tiers.onHigh && Tiers.HIGH_SHOT > 1 && Tiers.onHigh(u.x, u.y));
+  },
+  highPct() { return Math.round((Tiers.HIGH_SHOT - 1) * 100); },
+  highAtk(u) {
+    return this.shootsDown(u) ? ` <b class="hiAtk" style="color:${Combat.HIGH_COL}" title="On high ground: ${this.highPct()}% more damage to anyone below">+${this.highPct()}% high ground</b>` : '';
   },
   // the blow a unit strikes with — a bow on a tower's platform strikes harder
   // (Lookout.atkMult: CFG.LOOKOUT.atk times as hard); both of the panel's writers read this one
@@ -4462,7 +4534,7 @@ const UI = {
         <button class="abtn" id="panelClose">✕</button></div>`;
       html += `<div class="psub" style="padding:2px 10px 6px;line-height:1.45">${gu.was}${gu.back ? ' ' + gu.back : ''}</div>`;
       html += '<div class="pactions">';
-      if (off.ok) html += `<button class="abtn" data-act="gbuild">🔨 Build ${gu.name} here<small>${this.costHtml(off.cost)}</small></button>`;
+      if (off.ok) html += `<button class="abtn ${off.afford ? '' : 'cant'}" data-act="gbuild">🔨 Build ${gu.name} here<small>${this.costHtml(off.cost)}</small></button>`;
       else html += `<span class="psub">${off.why}</span>`;
       html += '</div>';
       panel.innerHTML = this.iconHtml(html);
@@ -4645,7 +4717,7 @@ const UI = {
             });
           } else if ((S.wallLevel || 1) < 3 && Bld.forts().length) {
             const upw = Bld.canUpgradeWalls();
-            html += `<button class="abtn ${upw.ok ? '' : 'cant'}" data-act="upwalls">🧱 Upgrade all walls to Lv ${(S.wallLevel || 1) + 1}<small>${Bld.costStr(Bld.wallUpgradeCost())} — every wall & gate</small></button>`;
+            html += `<button class="abtn ${upw.ok ? '' : 'cant'}" data-act="upwalls">🧱 Walls & gates to Lv&nbsp;${(S.wallLevel || 1) + 1}<small>${this.upgradePrice(upw, Bld.wallUpgradeCost())}</small></button>`;
           }
         }
         if (b.key === 'wall' && !b.construction && !b.upgrading) {
@@ -4849,7 +4921,11 @@ const UI = {
           return;
         }
         else if (btn.dataset.act === 'upwalls') {
-          if (!Bld.upgradeWalls()) this.toast(Bld.canUpgradeWalls().why, true);
+          if (!Bld.upgradeWalls()) {   // named and pointed at, as a building's own upgrade is
+            const cu = Bld.canUpgradeWalls();
+            this.toast(cu.short ? 'Not enough resources: still needs ' + cu.short : cu.why, true);
+            if (cu.short && typeof Feel !== 'undefined' && Feel.short) Feel.short(cu.cost, null);
+          }
         }
         else if (btn.dataset.act === 'cancelwalls') {
           if (!(b2.wallUp > 0)) { this.confirmCancel = 0; this.renderPanel(); return; }
@@ -5168,7 +5244,7 @@ const UI = {
       const pn = own && Units.personName ? Units.personName(u) : null;
       html += `<div class="phead${(kill || rank) && helpBtn ? ' k3' : ''}"><canvas id="pIcon"></canvas><div>
         <div class="ptitle">${own ? '' : '☠ '}${pn ? pn + ` <span class="pkind">${nm}</span>` : nm}</div>
-        <div class="psub">HP ${Math.ceil(u.hp)}/${u.maxhp} · ATK ${this.atkShown(u)} · DEF ${Units.effDef(u)}${Units.isTransport(u) ? ' · Carries ' + CFG.UNITS[u.kind].cap : ''}</div>
+        <div class="psub">HP ${Math.ceil(u.hp)}/${u.maxhp} · ATK ${this.atkShown(u)}${this.highAtk(u)} · DEF ${Units.effDef(u)}${Units.isTransport(u) ? ' · Carries ' + CFG.UNITS[u.kind].cap : ''}</div>
         <div class="pwork" id="pWork">${own ? this.workLine(u) : ''}</div></div>
         ${helpBtn}${kill}${rank}<button class="abtn" id="panelClose">✕</button></div>
         <div class="pactions">${killArmed}${own && this.helpHidden ? '' : `<span class="psub">${hint}</span>`}`;

@@ -22,6 +22,36 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 292, date: '2026-12-24', title: 'Everyone in their place',
+    items: [
+      'Set a rally point on a tree and your new villagers chop it, wherever on the tree you tap. A tap on its top leaves used to send them to stand on the grass behind it.',
+      'A villager sent to the middle of a wood, to a tree that is full or to one that has just been felled now takes the nearest one beside it.',
+      'If the way is blocked on the road, people find another way round. If there is no way at all, they tell you instead of stopping without a word.',
+      'Ships no longer pile up on one spot. Each one leaves the dock, sails and anchors in water of its own, so you can count your fleet.',
+      'Villagers building together each take their own side of the site.',
+      'The bear is his old fierce self again.',
+    ],
+  },
+  {
+    build: 291, date: '2026-12-24', title: 'Mountains stand in the way',
+    items: [
+      'Nobody can shoot over a mountain any more. It stops arrows, bolts, stones and warship fire, from you, the rival and the raiders alike, and archers on a tower are no exception.',
+      'Order a shot with a mountain in the way and your archers and siege engines walk to the nearest ground with a clear one. If there is none, they tell you.',
+      'A narrow path between a mountain and the shore can now be seen. People used to vanish under the rock on it.',
+    ],
+  },
+  {
+    build: 289, date: '2026-12-23', title: 'Hold the high ground',
+    items: [
+      'Archers, horse archers and siege engines on a plateau now hit a quarter harder at anyone below. Those shots fly red, and so does the number they strike for.',
+      'The rival plays by the same rule, and so do its towers, so think twice before marching up to a plateau.',
+      'Select a unit on a plateau and its attack shows the bonus.',
+      'A tower built on a plateau sees two tiles farther. Everyone else up there sees one.',
+      'Building on cleared ground takes one step less. Tap the felled trees, broken rock or bare soil, tap Build, and the work starts.',
+      'In the journey, Mira only asks for what you can really do. If the food runs short she sends you to the berries and rings them, in place of a button you cannot use.',
+    ],
+  },
+  {
     build: 288, date: '2026-12-23', title: 'Much faster, and wild new ground',
     items: [
       'The game runs far more smoothly on phones and laptops, most of all in grown towns, in battles, with archers on towers and while a card is running. Worlds open sooner too.',

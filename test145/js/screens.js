@@ -747,6 +747,7 @@ const Screens = {
     'A house beside a farm makes a homestead: the field gives more, and the house holds one more.',
     'Lumber camps stand on felled woods, quarries on broken rock, farms on picked-bare soil.',
     'Archers on a tower see farther, shoot farther and take less harm.',
+    'Archers and siege engines on a plateau hit a quarter harder at anyone below.',
     'Roads speed your people, and most buildings beside one work a tenth better.',
     'A soldier hurt in a fight and healed at the hall or a war camp comes back a veteran.',
     'Walk a villager to a gold seam to claim it as a mine.',

@@ -670,7 +670,8 @@ const G = {
       }
     };
     // (v10) the high ground sees a tile farther (Tiers.sightUp; 0 on a flat world)
-    const hiSight = (x, y) => typeof Tiers !== 'undefined' && Tiers.sightUp ? Tiers.sightUp(x, y) : 0;
+    // …and a Watchtower up there two, with the bows on its platform
+    const hiSight = (x, y, tower) => typeof Tiers !== 'undefined' && Tiers.sightUp ? Tiers.sightUp(x, y, tower) : 0;
     if (this.freeVis) {
       vis.fill(1);
       for (let i = 0; i < expl.length; i++) expl[i] = 1;
@@ -682,11 +683,11 @@ const G = {
         if (b.owner === 'P' && Bld.done(b))
           mark(b.x, b.y, this.sightIn((Bld.lv(b).vision || 4) +
             // ORIGIN CARDS: the Warden's towers watch farther
-            (b.key === 'tower' && window.Cards ? Cards.towerSight('P') : 0) + hiSight(b.x, b.y), b));
+            (b.key === 'tower' && window.Cards ? Cards.towerSight('P') : 0) + hiSight(b.x, b.y, b.key === 'tower'), b));
       // a bow up on a tower's platform sees twice as far (js/lookout.js)
       for (const u of S.units)
         if (u.owner === 'P') mark(u.x | 0, u.y | 0, this.sightIn((CFG.UNITS[u.kind].vision || CFG.UNIT_VISION) *
-          (u.perch && CFG.LOOKOUT ? CFG.LOOKOUT.sightMult : 1) + hiSight(u.x | 0, u.y | 0)));
+          (u.perch && CFG.LOOKOUT ? CFG.LOOKOUT.sightMult : 1) + hiSight(u.x | 0, u.y | 0, !!u.perch)));
       // ORIGIN CARDS: the Seer's far-seeing eye never closes
       const sn = S.boons && S.boons.P && S.boons.P.seer;
       if (sn) mark(sn.x, sn.y, 3);

@@ -484,7 +484,7 @@ const BattleFX = {
       if (wet) { this.burst(s.x2, s.y2, 'ripple', 0.5); return; }
       if (this.onBld(s.x2, s.y2)) return;              // a shaft never stands on a roof
       if (this.arrows.length >= this.ARROW_MAX) this.arrows.shift();
-      this.arrows.push({ x: s.x2, y: s.y2, ang: Math.atan2(s.y2 - s.y1, s.x2 - s.x1), t: 0, life: this.ARROW_S, seed: this.rnd() });
+      this.arrows.push({ x: s.x2, y: s.y2, ang: Math.atan2(s.y2 - s.y1, s.x2 - s.x1), t: 0, life: this.ARROW_S, seed: this.rnd(), hi: !!s.hi });
       return;
     }
     if (s.bld) {
@@ -493,7 +493,7 @@ const BattleFX = {
       const sz = Bld.size(b);
       if (this.arrows.length >= this.ARROW_MAX) this.arrows.shift();
       this.arrows.push({ x: Bld.cx(b) + (this.rnd() - 0.5) * sz * 0.7, y: b.y + sz - 0.08, bid: b.id,
-        lift: 0.15 + this.rnd() * 0.45 * sz, ang: Math.atan2(s.y2 - s.y1, s.x2 - s.x1), t: 0, life: 5, wall: true, seed: this.rnd() });
+        lift: 0.15 + this.rnd() * 0.45 * sz, ang: Math.atan2(s.y2 - s.y1, s.x2 - s.x1), t: 0, life: 5, wall: true, seed: this.rnd(), hi: !!s.hi });
     }
   },
   // a building's footprint (its art is drawn under the ground layer's marks)
@@ -762,7 +762,7 @@ const BattleFX = {
         if (s.pool) {
           const grow = Math.min(1, s.t / 1.6);
           // Tamed and raiding beasts use this temporary body path.
-          if (s.kind && Wildlife.has(s.kind)) {
+          if (s.kind && Wildlife.bleeds(s.kind)) {
             g.globalAlpha = fade;
             Wildlife.blood(g, s.kind, s.x * TL, s.y * TL, s.seed, false, Math.min(1,s.t/.58));
             continue;
@@ -877,21 +877,21 @@ const BattleFX = {
         g.fillStyle = ART.PALETTE.soil[0];
         g.fillRect(px - 1, py, 2, 1);
       }
-      this.shaft(g, px, py, a.ang, a.wall ? 4 : 5.5);
+      this.shaft(g, px, py, a.ang, a.wall ? 4 : 5.5, a.hi);
       g.globalAlpha = 1;
     });
   },
   /* one arrow stuck in something, tip buried at (px,py): the shaft leans back
      the way it came and up out of the ground, a pale fletch at its end —
      drawn a world pixel at a time so it reads as pixel art, not a vector */
-  shaft(g, px, py, ang, len) {
+  shaft(g, px, py, ang, len, hi) {
     const back = ang + Math.PI;
     const ux = Math.cos(back), uy = Math.sin(back) * 0.55 - 0.75;
     const ul = Math.hypot(ux, uy) || 1;
     const dx = ux / ul, dy = uy / ul;
     const W = ART.PALETTE.wood;
     for (let i = 0; i <= len; i++) {
-      g.fillStyle = i < 1 ? W[0] : W[2];
+      g.fillStyle = hi ? (i < 1 ? '#5a0e08' : '#b8241a') : i < 1 ? W[0] : W[2];
       g.fillRect(Math.round(px + dx * i) - 0.5, Math.round(py + dy * i) - 0.5, 1, 1);
     }
     g.fillStyle = ART.PALETTE.bone[2];
@@ -1039,7 +1039,8 @@ const BattleFX = {
     const fire = p.kind === 'flame', shell = p.fx === 'blast', big = p.fx === 'firestorm';
     const size = shell ? 6 : fire ? (big ? 7 : 6) : 8;
     const spin = ((p.t * (shell ? 0 : 11)) | 0) % 4;
-    const img = this.stoneArt(size, spin, shell);
+    // thrown off the high ground (Combat.highShot): the stone, its fire and its trail are red
+    const hi = !!p.hi, img = this.stoneArt(size, spin, shell, hi);
     // the trail first
     if (fire) {
       /* a COMET of fire, not confetti: graded pixel discs strung back along
@@ -1059,7 +1060,8 @@ const BattleFX = {
       }
       g.globalAlpha = 1;
       const N = big ? 9 : 7, R0 = big ? 4 : 3.1, step = big ? 2 : 1.7;
-      const ramp = [F[2], F[3], F[2], F[2], F[1], F[1], F[0], F[0], '#7a2e14', '#5a2410'];
+      const ramp = hi ? ['#ff6a4a', '#ffc0a8', '#ff5236', '#ff3a20', '#f02a14', '#d42010', '#b0180c', '#8c120a', '#6a0e08', '#4e0a06']
+        : [F[2], F[3], F[2], F[2], F[1], F[1], F[0], F[0], '#7a2e14', '#5a2410'];
       for (let i = N - 1; i >= 0; i--) {
         const f = i / N;
         const r = Math.max(0.6, R0 * Math.pow(1 - f, 0.75) + ((this.hash(beat, i, 3) * 3) | 0) * 0.5 - 0.5);
@@ -1072,7 +1074,7 @@ const BattleFX = {
         const h = this.hash(beat, i, 9);
         if (h < 0.4) continue;
         const d = (N * step) * (0.6 + h * 0.6), side = (this.hash(beat, i, 13) - 0.5) * 6;
-        g.fillStyle = F[(i % 2) + 2];
+        g.fillStyle = hi ? (i % 2 ? '#ff3a20' : '#ff8a6a') : F[(i % 2) + 2];
         g.fillRect(Math.round(px - ux * d - uy * side), Math.round(py - uy * d + ux * side), 1, 1);
       }
     } else if (shell) {
@@ -1080,8 +1082,17 @@ const BattleFX = {
       for (let j = 1; j <= 4; j++) {
         const kk = Math.max(0, k - j * 0.04);
         const tx = (p.x1 + (p.x2 - p.x1) * kk) * TL, ty = (p.y1 + (p.y2 - p.y1) * kk - Math.sin(kk * Math.PI) * p.arc) * TL;
-        g.globalAlpha = 0.45 - j * 0.08; g.fillStyle = '#8a8276';
+        g.globalAlpha = (hi ? 0.8 : 0.45) - j * (hi ? 0.15 : 0.08); g.fillStyle = hi ? '#ff3a20' : '#8a8276';
         g.fillRect(Math.round(tx - 1), Math.round(ty - 1), 2, 2);
+      }
+      g.globalAlpha = 1;
+    } else if (hi) {
+      // a stone off the plateau drags a red wake down the arc, thinning by size
+      for (let j = 5; j >= 1; j--) {
+        const kk = Math.max(0, k - j * 0.035);
+        const tx = (p.x1 + (p.x2 - p.x1) * kk) * TL, ty = (p.y1 + (p.y2 - p.y1) * kk - Math.sin(kk * Math.PI) * p.arc) * TL;
+        g.globalAlpha = 0.85 - j * 0.13; g.fillStyle = j > 3 ? '#8c120a' : j > 1 ? '#d42010' : '#ff4a30';
+        this.disc(g, tx, ty, 3.2 - j * 0.5);
       }
       g.globalAlpha = 1;
     } else {
@@ -1099,7 +1110,7 @@ const BattleFX = {
       const F = ART.PALETTE.fire;
       const vx = p.x2 - p.x1, vy = (p.y2 - p.y1) - Math.cos(k * Math.PI) * Math.PI * p.arc;
       const vl = Math.hypot(vx, vy) || 1;
-      g.fillStyle = F[3];
+      g.fillStyle = hi ? '#ffb090' : F[3];
       this.disc(g, px - vx / vl * w * 0.5, py - vy / vl * w * 0.5, Math.max(1, w * 0.22));
       g.fillStyle = '#fff6d8';
       g.fillRect(Math.round(px - vx / vl * w * 0.5), Math.round(py - vy / vl * w * 0.5), 1, 1);
@@ -1120,12 +1131,13 @@ const BattleFX = {
   },
   // a pixel stone at twice the world's density: an outline, a lit top-left,
   // a shaded underside and a crack, in four turns
-  stoneArt(size, turn, shell) {
-    const key = 'st' + size + ':' + turn + ':' + (shell ? 1 : 0);
+  HI_STONE: ['#4a0c08', '#8e1a10', '#c42c1a', '#ec5238', '#ff9a80'],   // a stone thrown off the high ground
+  stoneArt(size, turn, shell, hi) {
+    const key = 'st' + size + ':' + turn + ':' + (shell ? 1 : 0) + (hi ? 'h' : '');
     if (this._cache[key]) return this._cache[key];
     const N = size * 2, c = document.createElement('canvas'); c.width = N; c.height = N;
     const g = c.getContext('2d');
-    const P = shell ? ['#141414', '#24262a', '#3a3d42', '#5a5e66', '#8a8f98'] : ART.PALETTE.stone;
+    const P = hi ? this.HI_STONE : shell ? ['#141414', '#24262a', '#3a3d42', '#5a5e66', '#8a8f98'] : ART.PALETTE.stone;
     const cx = (N - 1) / 2, cy = (N - 1) / 2, R0 = N / 2 - 0.6;
     const ca = Math.cos(turn * Math.PI / 2 * 0.5), sa = Math.sin(turn * Math.PI / 2 * 0.5);
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
@@ -1136,7 +1148,7 @@ const BattleFX = {
       const d = Math.hypot(dx, dy);
       if (d > R0 + lump) continue;
       let col;
-      if (d > R0 + lump - 1.1) col = shell ? '#0a0a0a' : '#2a2620';           // the outline
+      if (d > R0 + lump - 1.1) col = hi ? '#2c0604' : shell ? '#0a0a0a' : '#2a2620';           // the outline
       else {
         const l = (-dx * 0.7 - dy * 0.7) / R0;                               // light from the top-left
         col = l > 0.45 ? P[4] : l > 0.1 ? P[3] : l > -0.3 ? P[2] : P[1];
