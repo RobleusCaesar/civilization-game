@@ -702,42 +702,81 @@ const Bld = {
      at. Cached against _blockGen like the rest of the layout reads, since it
      only changes when the world does.
 
-     Ties are broken N→S→W→E, and a dock with no walkable flank at all (its
-     shore was dug away later) keeps its last honest answer of 'n' rather than
-     flickering. */
+     Ties are broken N→S→W→E, and a dock with no ground on any flank (its
+     shore was dug away later) answers 'n'.
+
+     THE FULLER SHORE WINS (operator, build 170: "docks don't look integrated
+     into the land, there's a visible stop of water between the dock and
+     land"): a flank that is land along its whole length beats one that touches
+     land on a single tile. The jetty is then laid against the land it meets —
+     `lat` says which tile of a half-land flank that is (-1 the first, +1 the
+     second, 0 both), so the deck lands on ground instead of half on the water
+     beside it (R.dockPic).
+
+     AND IT KEEPS THE SHORE IT WAS BUILT ON (operator, build 293: "I built a
+     building right next to it and it flipped 90 degrees"). The flank used to
+     be asked afresh of what a man can WALK on, every time the block grid
+     moved: a house on the bank stopped being shore, a felled wood or a new
+     bridge became some, and the jetty swung round to face it. Bld.place
+     stamps the answer on the dock (b.shore, b.shoreLat, in every save) and it
+     stands for as long as there is any ground left on that flank; only a
+     shore dug away to water sends it looking for another. What counts as
+     ground is the LAND's own answer (_dockGround), never what stands on it. */
+  _dockGround(x, y) {
+    return MapGen.inB(x, y) && !Path.blocksLand(S.map.terrain[MapGen.idx(x, y)]);
+  },
+  // …and the bank it already stands on is any land at all: a wood grown back
+  // over the stumps, or a field, is still the shore
+  _dockBank(x, y) {
+    return MapGen.inB(x, y) && !Path.floats(S.map.terrain[MapGen.idx(x, y)]);
+  },
+  _dockFlank(b, side, ok) {
+    const sz = this.size(b), land = [];
+    for (let k = 0; k < sz; k++) {
+      const x = side === 'w' ? b.x - 1 : side === 'e' ? b.x + sz : b.x + k;
+      const y = side === 'n' ? b.y - 1 : side === 's' ? b.y + sz : b.y + k;
+      if (ok(x, y)) land.push(k);
+    }
+    const n = land.length;
+    return { n, lat: !n || n === sz || sz < 2 ? 0 : (land[0] < sz / 2 ? -1 : 1) };
+  },
+  _dockLook(b, ok) {
+    let best = { side: 'n', n: 0, lat: 0 };
+    for (const side of ['n', 's', 'w', 'e']) {
+      const f = this._dockFlank(b, side, ok);
+      if (f.n > best.n) best = { side, n: f.n, lat: f.lat };
+    }
+    return best;
+  },
+  // what a dock laid here would face: ground a hand can walk to first (a bank
+  // already built over is no way aboard), else whatever ground there is
+  _dockFirst(b) {
+    const f = this._dockLook(b, (x, y) => this._dockGround(x, y) && Path.passable(x, y, b.owner));
+    return f.n ? f : this._dockLook(b, (x, y) => this._dockGround(x, y));
+  },
+  // the stamp: at the laying (Bld.place), and at the load of a dock from before it
+  lockDock(b, loaded) {
+    if (!b || b.key !== 'dock' || b.shore) return;
+    const f = loaded ? this._dockLook(b, (x, y) => this._dockGround(x, y)) : this._dockFirst(b);
+    if (f.n) { b.shore = f.side; b.shoreLat = f.lat; }
+  },
   dockShore(b) {
     if (!this._block) this.rebuildBlock();
     if (this._dockGen !== this._blockGen || !this._dockLat) { this._dockGen = this._blockGen; this._dockAt = {}; this._dockLat = {}; }
     const hit = this._dockAt[b.id];
     if (hit) return hit;
-    const sz = this.size(b);
-    const sides = [
-      ['n', 0, -1], ['s', 0, sz], ['w', -1, 0], ['e', sz, 0],
-    ];
-    /* THE FULLER SHORE WINS (operator, build 170: "docks don't look
-       integrated into the land, there's a visible stop of water between the
-       dock and land"): a flank that is land along its whole length beats one
-       that touches land on a single tile, ties broken N→S→W→E as before. The
-       jetty is then laid against the land it meets — `lat` says which tile
-       of a half-land flank that is (-1 the first, +1 the second, 0 both), so
-       the deck lands on ground instead of half on the water beside it
-       (R.dockPic). Still a question of the TILES alone. */
-    let found = 'n', best = 0, lat = 0;
-    for (const [name, ox, oy] of sides) {
-      let land = 0, k0 = -1;
-      for (let k = 0; k < sz; k++) {
-        const x = b.x + (ox === -1 ? -1 : ox === sz ? sz : k);
-        const y = b.y + (oy === -1 ? -1 : oy === sz ? sz : k);
-        if (MapGen.inB(x, y) && Path.passable(x, y, b.owner)) { land++; if (k0 < 0) k0 = k; }
-      }
-      if (land > best) {
-        best = land; found = name;
-        lat = land === sz || sz < 2 ? 0 : (k0 < sz / 2 ? -1 : 1);
-      }
+    let side, lat;
+    const own = b.shore ? this._dockFlank(b, b.shore, (x, y) => this._dockBank(x, y)) : null;
+    if (own && own.n) {
+      side = b.shore; lat = b.shoreLat || 0;
+      if (lat && own.lat === -lat) lat = own.lat;   // the one tile it stood on is water now
+    } else {
+      const f = b.shore ? this._dockLook(b, (x, y) => this._dockGround(x, y)) : this._dockFirst(b);
+      side = f.side; lat = f.lat;
     }
-    this._dockAt[b.id] = found;
+    this._dockAt[b.id] = side;
     this._dockLat[b.id] = lat;
-    return found;
+    return side;
   },
   // which way across its shore the jetty sits (see dockShore): -1, 0 or +1
   dockLat(b) { this.dockShore(b); return this._dockLat[b.id] || 0; },
@@ -1312,6 +1351,7 @@ const Bld = {
          through to the list price and mint resources out of a gift. */
       paid: paid || {},
     };
+    if (key === 'dock') this.lockDock(b);   // it faces this shore for good
     S.buildings.push(b);
     // a yard's ranks are fetched while it rises (Assets.wantYard, build 207)
     if (d.train && window.Assets && Assets.wantYard) Assets.wantYard(b);

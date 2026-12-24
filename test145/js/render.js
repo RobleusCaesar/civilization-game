@@ -19466,7 +19466,7 @@ const R = {
 
     // hostiles piled on one tile: a head-count badge so the stack is readable
     const stacks = new Map();
-    for (const u of S.units) {
+    for (const u of (this.noBadges ? [] : S.units)) {
       if (u.owner === 'P' || Units.isPassive(u)) continue;
       if (!G.visibleAt(u.x | 0, u.y | 0)) continue;
       const k = (u.x | 0) * 4096 + (u.y | 0);
