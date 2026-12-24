@@ -2339,7 +2339,9 @@ const G = {
            reaches catch at once — the event's victims were fixed when it was
            called. Everything after this is the event's own act. */
         if (ev.card && window.Deck && Deck.FX.dragonfire && Deck.FX.dragonfire.breathe) Deck.FX.dragonfire.breathe(ev);
-        for (const id of ev.victims) { const u = Units.get(id); if (u) u.burnT = 1.6; }
+        // (a CARD's breath is longer: nobody it holds walks out of it before it ends)
+        const holdS = ev.card && window.Deck && Deck.FX.dragonfire.BURN_S ? Deck.FX.dragonfire.BURN_S + 0.2 : 1.6;
+        for (const id of ev.victims) { const u = Units.get(id); if (u) u.burnT = holdS; }
         /* a CARD's breath is logged, not toasted: the flame is on screen, and
            its ash line below says what it did (one play, one toast — and
            never the red alarm, which is for being attacked: js/deckfx.js) */
