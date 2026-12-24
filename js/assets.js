@@ -1673,7 +1673,7 @@ const Assets = {
       // install still in flight from the old run lands under the old key
       const key = 'villager-' + fac + '-' + tunic + '-l' + tier + '-' + sex;
       this._stripLoad(key, dir, pose, this.UNIT_DIR + 'unit-villager-l' + tier + '-' + sex + '-' + dir + '-' + pose +
-        '.png?v=' + (CFG.ART_V || 1), tunic, later, true);
+        '.png?v=' + (CFG.ART_V || 1), tunic, later || pose === 'fish', true);      // (nobody opens a world fishing: the rod never holds the plaque)
     }
   },
   /* ---- MILITARY SHEET ART (the archer line ships first) ----

@@ -957,7 +957,7 @@ const ck = (n, ok, i) => { res[n] = (ok ? 'PASS' : 'FAIL') + (i ? ' — ' + i : 
      the fog go behind, but no army and no sappers nobody has — a yard asks for
      its ranks when it is laid, a soldier for his strips when he is queued */
   ck('theFoundingCountsOnlyWhatTheWorldShows',
-    !r.rivalSeen && r.countedVillager === 144 && r.lateVillager === 144 &&
+    !r.rivalSeen && r.countedVillager === 144 && r.lateVillager === 176 &&      // the rival's 144, and both tribes' fishing rods (build 295: nobody opens a world fishing)
       (r.archerPresent || (r.countedArcher === 0 && r.lateArcher === 0)) &&
       !r.pKinds.includes('sapper') && r.countedSapper === 0 && r.lateSapper === 0,
     `the player's kinds ${r.pKinds.join('/')}, no rival villager in sight (${!r.rivalSeen}); villager strips ${r.countedVillager} counted / ${r.lateVillager} behind; ` +
@@ -1063,7 +1063,7 @@ const ck = (n, ok, i) => { res[n] = (ok ? 'PASS' : 'FAIL') + (i ? ' — ' + i : 
       const add = (file, d, ps) => { if (files.has(file)) out.push([key, d, ps]); };
       if (u.kind === 'villager') {
         const t = R.villagerTier(u.owner), s = u.female ? 'f' : 'm';
-        for (const d of Assets.UNIT_DIRS8) for (const ps of Assets.VILLAGER_POSES) add(`unit-villager-l${t}-${s}-${d}-${ps}.png`, d, ps);
+        for (const d of Assets.UNIT_DIRS8) for (const ps of Assets.VILLAGER_POSES.filter(k => k !== 'fish')) add(`unit-villager-l${t}-${s}-${d}-${ps}.png`, d, ps);
       } else if (u.kind === 'sapper') {
         const t = R.sapperTier(u.owner);
         for (const ps in Assets.SAPPER_POSE_DIRS) for (const d of Assets.SAPPER_POSE_DIRS[ps]) add(`unit-sapper-l${t}-${d}-${ps}.png`, d, ps);
@@ -1232,7 +1232,7 @@ const ck = (n, ok, i) => { res[n] = (ok ? 'PASS' : 'FAIL') + (i ? ' — ' + i : 
       blip = false;
       const key = 'villager-p-green-l' + R.villagerTier('P');
       const have = () => { let n = 0; for (const s of ['m', 'f']) { const a = Assets.unitArt[key + '-' + s];
-        for (const d of Assets.UNIT_DIRS8) for (const ps of Assets.VILLAGER_POSES) if (a && a.dirs[d] && a.dirs[d][ps]) n++; } return n; };
+        for (const d of Assets.UNIT_DIRS8) for (const ps of Assets.VILLAGER_POSES.filter(k => k !== 'fish')) if (a && a.dirs[d] && a.dirs[d][ps]) n++; } return n; };
       const lost = 144 - have(), asked = deadAsks;
       dispatchEvent(new Event('online'));                  // the connection is back
       const pendingAtRetry = Assets.pending;               // the retry is the background tier's: nothing counted
