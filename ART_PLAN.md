@@ -2252,3 +2252,12 @@ orchard, scrub for a new continent) in the shipped forest's voice:
   MapGen ("A MOUNTAIN STANDS IN ITS OWN WOOD" in js/map.js): T.FOREST tiles
   that block, that can be felled for wood, and that are thinned back by a
   connectivity guarantee so a range can never seal the map.
+
+## THE VILLAGERS' WORK IS RIGGED (build 295)
+
+The work strips (`gather mine farm build guard pick reach fish`) are drawn by `tools/villager-rig/rig.py`, never generated and
+never painted. What came from PixelLab is the six bodies: the standing villagers laid out on sheets (`assets/masters/villager/
+stand-l{1,2,3}.png`, `part-{a..e}.png`), their arms taken off by `edit_image_pro_flash` with the palette held (`bare-*`; the women
+needed sheets of four, a sheet of sixteen left their arms on), then cut and stood on one spot by `bodies.py` (`body-*`). To change a
+stroke, change its keys in `MOVES`; `python3 rig.py sheet OUT.png l1-m gather` prints a contact sheet. The dragon's fire is
+`tools/dragonfire/` (numpy, about a minute).

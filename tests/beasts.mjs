@@ -282,8 +282,11 @@ await p.evaluate(() => { Boot.force(); Screens._demo = false; G.newGame('beasts'
   ck('aLiveDragonFliesItsActInTheRealFrame', seen === 'fly,burn,leave' && errs.length === 0, 'phases ' + seen + ', errors ' + errs.slice(0, 3).join(' | '));
 }
 
-// ---------------- 6b. a victim burns in the town's own flames ----------------
-/* A unit the dragon's breath caught topples ablaze in the burning-town flame
+// ---------------- 6b. a victim burns as himself ----------------
+/* (build 295, the operator: "individual to the units it hits… a part of them, not just burning sprites sitting on top")
+   With js/dragonfire.js's pictures landed he is taken as his own burning body and no flame sprite is laid on him
+   (tests/dragonfire.mjs). Without them (stood down here) the old look still holds:
+   a unit the dragon's breath caught topples ablaze in the burning-town flame
    sprites (misc/flameSmall, the set R.drawFireTongue and a burning house
    wear) — and the stand-in for a world without them is stepped tongues of
    squares, never the translucent 16x14 orange box laid over the body that
@@ -311,11 +314,14 @@ await p.evaluate(() => { Boot.force(); Screens._demo = false; G.newGame('beasts'
       try { R.draw(0); } finally { Assets.drawSprite = ds; Assets.resolve = rs; g.fillRect = fr; }
       return out;
     };
-    const res = { sprites: frame(false), standIn: frame(true) };
+    const DF = window.DragonFire, own = DF && DF.ready() ? Object.assign(frame(false), { body: DF.bodies.has(u.id) }) : null;
+    if (DF) { DF.ON = false; DF.forget(); }
+    const res = { own, sprites: frame(false), standIn: frame(true) }; if (DF) DF.ON = true;
     S.units = S.units.filter(o => o !== u); G.freeVis = false;
     return res;
   });
-  ck('aDragonsVictimBurnsInTheTownsOwnFlames', r.sprites.flames >= 2 && r.sprites.washes === 0, JSON.stringify(r.sprites));
+  ck('aDragonsVictimBurnsAsHimself', !!r.own && r.own.body && r.own.flames === 0 && r.own.washes === 0, JSON.stringify(r.own));
+  ck('andWithoutItsPicturesInTheTownsOwnFlames', r.sprites.flames >= 2 && r.sprites.washes === 0, JSON.stringify(r.sprites));
   ck('andItsStandInIsTonguesNeverATranslucentBox', r.standIn.washes === 0 && r.standIn.tongues > 0, JSON.stringify(r.standIn));
 }
 
@@ -667,13 +673,15 @@ await p.evaluate(() => { Boot.force(); Screens._demo = false; G.newGame('beasts'
          count"): inside R.drawDragonBreath not one cell is filled — no
          fillRect, no R.pxDisc — only smooth paths (the beast and the
          burning-town flames are pictures, drawn by drawImage) */
-      const breath = { calls: 0, cells: 0, disc: 0, fills: 0 };
+      const breath = { calls: 0, cells: 0, disc: 0, fills: 0, fire: 0 };
       const ddb = R.drawDragonBreath, pxd = R.pxDisc, gfr = g.fillRect, gfl = g.fill;
       let inBreath = 0;
       R.drawDragonBreath = function () { breath.calls++; inBreath++; try { return ddb.apply(this, arguments); } finally { inBreath--; } };
       R.pxDisc = function () { if (inBreath) breath.disc++; return pxd.apply(this, arguments); };
       g.fillRect = function () { if (inBreath) breath.cells++; return gfr.apply(this, arguments); };
       g.fill = function () { if (inBreath) breath.fills++; return gfl.apply(this, arguments); };
+      const dff = window.DragonFire && DragonFire.frame;      // since build 295 the breath is the simulated fire's own picture
+      if (dff) DragonFire.frame = function (gg, n) { if (inBreath && n === 'breath' && gg.imageSmoothingEnabled) breath.fire++; return dff.apply(this, arguments); };
       out.cams = {};
       try {
         for (const zoom of [0.8, 1.7]) {
@@ -715,7 +723,7 @@ await p.evaluate(() => { Boot.force(); Screens._demo = false; G.newGame('beasts'
         }
       } finally {
         g.drawImage = di; R.shakeAt = sa; R.flashAt = fa; R.actTitle = at; g.createRadialGradient = crg;
-        R.drawDragonBreath = ddb; R.pxDisc = pxd; g.fillRect = gfr; g.fill = gfl;
+        R.drawDragonBreath = ddb; if (dff) DragonFire.frame = dff; R.pxDisc = pxd; g.fillRect = gfr; g.fill = gfl;
       }
       out.breath = breath;
       // NOT IN THE BLACK: by the west edge, every pixel the act writes, through its own transform
@@ -779,8 +787,8 @@ await p.evaluate(() => { Boot.force(); Screens._demo = false; G.newGame('beasts'
       ck('andNoWarmLightIsLaidOverTheGround', [0.8, 1.7].every(z => C[z].warm === 0 && C[z].pools === 0),
         Object.entries(C).map(([z, c]) => `${z}: ${c.warm} warm flashes, ${c.pools} lights wider than 0.6 tile on the fire line (of ${c.radial} soft lights)`).join('; '));
       const bz = d9.breath;
-      ck('andItsBreathIsDrawnAtTheDevicesOwnResolution', bz.calls > 0 && bz.fills > 0 && bz.cells === 0 && bz.disc === 0,
-        `${bz.calls} breaths: ${bz.fills} smooth fills, ${bz.cells} cells filled, ${bz.disc} pixel discs`);
+      ck('andItsBreathIsDrawnAtTheDevicesOwnResolution', bz.calls > 0 && (bz.fire > 0 || bz.fills > 0) && bz.cells === 0 && bz.disc === 0,
+        `${bz.calls} breaths: ${bz.fire} of the simulated fire, ${bz.fills} smooth fills, ${bz.cells} cells filled, ${bz.disc} pixel discs`);
     }
 
     /* ---------------- 10. KRAKEN'S CALL: OUT OF THE REAL SEA ----------------

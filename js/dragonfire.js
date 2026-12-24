@@ -30,6 +30,7 @@ const DragonFire = window.DragonFire = {
     beds: [[0, 1], [2], [3], [4]],   // …laid in four pictures, so whoever burns stands between them
     tall: 56,        // the tallest tongue (world px). Half of what it was (operator, build 295: "almost too much fire, lets tone it down by like 50%… overwhelming")
     den: 1.5, H: 78, bedMs: 52,   // a bed's grain (pixels a world pixel), its height above its foremost root, and how often it is laid again
+    layMs: 2.2,       // …and the most of a frame spent laying them
     bodyMs: 3.2,      // the live fires' share of a frame
     rise: 66,         // how fast flame climbs off a body (world px a second)
     unit: { char: [0.22, 1.0], ash: [1.25, 2.5], dens: 2 },
@@ -42,11 +43,13 @@ const DragonFire = window.DragonFire = {
     for (const n of Object.keys(this.SHEET)) {
       const im = new Image();
       if ('fetchPriority' in im) im.fetchPriority = 'high';
-      im.onload = () => { const ok = () => { this.img[n] = im; }; if (im.decode) im.decode().then(ok, ok); else ok(); };
+      im.onload = () => { const ok = () => { this.img[n] = im; if (this.ready()) this.warm(); }; if (im.decode) im.decode().then(ok, ok); else ok(); };
       im.onerror = () => { /* the old fire stands */ };
       im.src = this.DIR + n + '.webp?v=' + (CFG.ART_V || 1) + '.' + this.V;
     }
   },
+  // what is made once is made while the card is still in the hand, never in the act's first frames
+  warm() { setTimeout(() => { try { this.kit(); } catch (e) {} setTimeout(() => { try { this.heatOf(); } catch (e) {} }, 30); }, 30); },
   ready() { return !!(this.ON && this.img.breath && this.img.wall); },
 
   // ---------------- the state of the fire: render state, never saved ----------------
@@ -403,7 +406,8 @@ const DragonFire = window.DragonFire = {
       const c = document.createElement('canvas'); c.width = Math.round(l.n * 4 * den); c.height = Math.round((K.H + 26) * den);
       const g = c.getContext('2d', { willReadFrequently: true }); r = l.rows[i] = { c, g, im: g.createImageData(c.width, c.height), T: new Float32Array(c.width * c.height), A: new Float32Array(c.width * c.height), at: -1, any: false, y: K.rows[K.beds[i][K.beds[i].length - 1]][0] };
     }
-    if (r.at >= 0 && t >= r.at && t - r.at < K.bedMs / 1000) return r;
+    if (r.at >= 0 && t >= r.at && (t - r.at < K.bedMs / 1000 || this._laid > K.layMs)) return r;
+    const T00 = performance.now();
     const hw = this.heatOf(); if (!hw) return r;
     r.at = t; r.any = false; r.T.fill(0); r.A.fill(0);
     const kit = this.kit(), A = kit.A, B = kit.B, lut = kit.lut, w = r.c.width, h = r.c.height, T = r.T, O = r.A, foot0 = K.H * den, TL = CFG.TILE;
@@ -429,6 +433,7 @@ const DragonFire = window.DragonFire = {
       }
     }
     if (r.any) { const o = r.im.data; for (let z = 0, p = 0; z < T.length; z++, p += 4) { const al = O[z]; if (al > 0.01) { let v = T[z] / al; if (v > 0.68) v = 0.68 + (v - 0.68) * 0.55; const q = Math.min(255, v * 262 | 0) * 4; o[p] = lut[q]; o[p + 1] = lut[q + 1]; o[p + 2] = lut[q + 2]; o[p + 3] = 255 * al; } else o[p + 3] = 0; } r.g.putImageData(r.im, 0, 0); }
+    this._laid += performance.now() - T00;
     return r;
   },
   // a column's heat, worked out once a bed's laying
@@ -437,7 +442,9 @@ const DragonFire = window.DragonFire = {
   drawGround(g) {
     if (!this.live() || !this.ready()) return;
     const K = this.kit(), TL = CFG.TILE, t = this.t, L = [], l = this.line;
-    if (l) this.K.beds.forEach((_, i) => { const r = this.bed(l, i); if (r.any) L.push([l.y + r.y * TL, 0, r]); });
+    // the bed longest unlaid first, and no more of them in one frame than its share: the rest keep the last picture a frame longer
+    this._laid = 0;
+    if (l) this.K.beds.map((_, i) => i).sort((a, b) => ((l.rows[a] || 0).at || 0) - ((l.rows[b] || 0).at || 0)).forEach(i => { const r = this.bed(l, i); if (r.any) L.push([l.y + r.y * TL, 0, r]); });
     for (const b of this.bodies.values()) if ((b.drawn && b.a >= 0) || (b.pic && !b.keep)) L.push([b.foot, 1, b]);
     L.sort((a, b) => a[0] - b[0]);
     R.clipBoard(g, () => {

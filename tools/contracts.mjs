@@ -55,6 +55,9 @@ const SMOKE = ['boot.mjs', 'tap-audit.mjs', 'placement.mjs', 'patch-notes.mjs'];
 
 // non-script paths → the suites that read them
 const PATHS = [
+  // the dragon's fire and the villagers' rig (build 295)
+  [/^(assets\/fx\/dragon\/|tools\/dragonfire\/)/, ['dragonfire.mjs', 'beasts.mjs', 'deck-fx.mjs']],
+  [/^(assets\/units\/unit-villager-|assets\/masters\/villager\/|tools\/villager-rig\/)/, ['villager-work.mjs', 'villager-tiers.mjs', 'resource-front.mjs', 'animal-art.mjs', 'art-pipeline.mjs']],
   [/^js\/map\.js$/, ['forage-patches.mjs', 'variants.mjs', 'landforms.mjs']],
   [/^js\/landforms\.js$/, ['landforms.mjs', 'terrain-v4.mjs', 'variants.mjs']],
   [/^js\/(near-land|mineral-art|fruit-art)\.js$/, ['crisp-landscape.mjs', 'land.mjs']],

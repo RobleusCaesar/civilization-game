@@ -22,6 +22,15 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 295, date: '2026-12-24', title: 'Dragon fire, and villagers at work',
+    items: [
+      'The black dragon breathes real fire. It splits the ground where it strikes, and every soldier and building it catches burns in its own shape and falls to ash.',
+      'Every villager job is redrawn: chopping, mining, hoeing, building, picking berries and reaching for fruit, at all three ages, with hands that stay on the tool.',
+      'Villagers fishing from the shore hold a proper rod, with a thread, a float and now and then a catch.',
+      'Berry bushes are fuller and sharper.',
+    ],
+  },
+  {
     build: 293, date: '2026-12-24', title: 'The dock stays put',
     items: [
       'A dock keeps facing the shore you built it on. Putting a building beside it used to swing it round sideways.',

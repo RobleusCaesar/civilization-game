@@ -1587,7 +1587,7 @@ const Assets = {
      Appearance tier by Town Center level — a TABLE, deliberately, so tiers
      can lag or lead the TC later without touching the resolver. */
   VILLAGER_TIER_BY_TC: { 1: 1, 2: 2, 3: 3 },
-  VILLAGER_POSES: ['idle', 'walk', 'gather', 'mine', 'farm', 'build', 'guard', 'pick', 'reach'],
+  VILLAGER_POSES: ['idle', 'walk', 'gather', 'mine', 'farm', 'build', 'guard', 'pick', 'reach', 'fish'],
   /* THE RECOLOR KEY RAMP. Hand-authored villager sheets are authored
      NEUTRAL, wearing the blue tunic's exact two-color ramp — and at load
      time those two colors (and only those) are swapped to the faction's

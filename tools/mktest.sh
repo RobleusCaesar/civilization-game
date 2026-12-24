@@ -80,6 +80,15 @@ assert s.count(a) == 1, 'assets.js changed — re-point ROUTE (relics)'
 s = s.replace(a, "relicUrl(key) { return (key === 'kingsgate' ? '" + t + "/' : '') + this.RELIC_DIR +")
 open(p, 'w').write(s); print('assets.js: the Gate of Kings from', t + '/')
 PY4
+# ROUTE (build 295): the villagers' strips redrawn under their shipped names (and 'fish', a new one), and the dragon's fire
+python3 - "$DST/$T/js" "$T" <<'PY6'
+import sys
+d, t = sys.argv[1:3]
+for f, a, b in [('assets.js', "dir, pose, this.UNIT_DIR + 'unit-villager-l'", "dir, pose, '" + t + "/' + this.UNIT_DIR + 'unit-villager-l'"), ('dragonfire.js', "DIR: 'assets/fx/dragon/'", "DIR: '" + t + "/assets/fx/dragon/'")]:
+  s = open(d + '/' + f).read(); assert s.count(a) == 1, f + ' changed — re-point ROUTE (villagers, dragon fire)'
+  open(d + '/' + f, 'w').write(s.replace(a, b)); print(f + ': from', t + '/')
+PY6
+mkdir -p "$DST/$T/assets/units" "$DST/$T/assets/fx/dragon"; cp "$SRC"/assets/units/unit-villager-*.png "$DST/$T/assets/units/"; cp "$SRC"/assets/fx/dragon/*.webp "$DST/$T/assets/fx/dragon/"
 mkdir -p "$DST/$T/assets/features/relic"; cp "$SRC"/assets/features/relic/relic-7x2-kingsgate-a.png "$DST/$T/assets/features/relic/" 2>/dev/null || true
 mkdir -p "$DST/$T/assets/terrain/trees" "$DST/$T/assets/fx"
 for st in dome conifer wide tall lobed lean birch fir bush fern fernd sapling bloom fallen shroom dead rock snag krumm wither juniper thorn dryg bramble; do
