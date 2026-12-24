@@ -8233,6 +8233,19 @@ suites nearest the change, push the test page, and let the branch's CI run
 behind it; anything red is fixed before the build goes to production, where
 the green-sweep rule still binds.
 
+**THE TRAILER STAGE** (`tools/trailer/trailer.js`, `https://clanfire.online/test145/?scene=trailer` —
+operator: "generate a level for me that roughly looks like this layout … for a video game trailer … place any
+building and any unit, good and bad"). The operator's own set to film on, THE TEST PAGE'S ALONE:
+`tools/mktest.sh` copies the script in and adds its tag (the live index.html never carries it), and without
+`?scene=trailer` it does nothing. A 65-tile world laid from the picture's own proportions (`lay`, `at(nx, ny)`):
+the hall left of the middle in a clearing, dense wood, a lake down the right, a plateau wall and a range behind,
+open country to the south for battles; 20,000 of every good. **THE DIRECTOR** (its panel) places any unit or
+building of any side at any level and damage state, paints trees, berries, stone and gold, moves, turns, erases,
+marches and destroys, saves and loads one set-up on the device. EVERYONE HOLDS (`hold`) until told: the
+hostility funnel answers no, nobody acquires, the wilds graze where they were put and no barbarian leaves; no
+run ends, nothing is written to the player's own save. U hides everything, N turns night and day over ten
+seconds, Z / X move the camera in and out. Every hook asks `isLive()` first.
+
 **THE HUD'S MATERIAL IS A VECTOR** (index.html `:root`, operator 2026-10-29:
 the plank tile "really basic… something that silently sits in the
 background… clean, quality, higher pixel count"): `--wood-tex` is an SVG

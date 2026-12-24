@@ -88,4 +88,22 @@ done
 for st in dome conifer wide tall lobed lean birch fir; do
   for f in "$SRC"/assets/fx/burn-$st-*.png "$SRC"/assets/fx/char-$st-*.png; do [ -e "$f" ] && cp "$f" "$DST/$T/assets/fx/"; done
 done
+# THE TRAILER STAGE (tools/trailer/trailer.js): https://clanfire.online/test145/?scene=trailer — the operator's own set to
+# film on, and the test page's alone: the live index.html never carries its script. The renderer's copy learns to leave the
+# crowd's head-count badge off while the stage asks (R.noBadges).
+if [ -f "$SRC/tools/trailer/trailer.js" ]; then
+  cp "$SRC/tools/trailer/trailer.js" "$DST/$T/js/trailer.js"
+  python3 - "$DST/$T" "$T" <<'PY5'
+import sys, re, hashlib
+d, t = sys.argv[1:3]
+p = d + '/js/render.js'; s = open(p).read()
+a = "const stacks = new Map();\n    for (const u of S.units) {"
+assert s.count(a) == 1, 'render.js changed — re-point the trailer stage'
+open(p, 'w').write(s.replace(a, "const stacks = new Map();\n    for (const u of (this.noBadges ? [] : S.units)) {"))
+v = hashlib.sha1(open(d + '/js/trailer.js', 'rb').read()).hexdigest()[:8]
+p = d + '/index.html'; s = open(p).read()
+assert s.count('</body>') == 1, 'index.html: no single </body>'
+open(p, 'w').write(s.replace('</body>', '<script src="' + t + '/js/trailer.js?v=' + v + '"></script>\n</body>')); print('the trailer stage:', v)
+PY5
+fi
 echo "$T: $(find "$DST/$T/assets" -name '*.png' | wc -l) routed pictures, build $(grep -o 'js/config.js?v=[0-9]*' "$DST/$T/index.html" | head -1 | cut -d= -f2)"
