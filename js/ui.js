@@ -4049,13 +4049,14 @@ const UI = {
           if (!MapGen.onBoard(x, y) || (used[x + ',' + y] || 0) >= 2) continue;
           if (Math.hypot(x + 0.5 - z.x, y + 0.5 - z.y) > z.r - 0.6) continue;
           if (!Path.passable(x, y, 'P', dom) || (dom !== 'water' && Bld.at(x, y))) continue;
-          const dd = Math.hypot(x + 0.5 - ax, y + 0.5 - ay);
+          // a hull takes water no other holds while the healing ground has any (Units.hullOn)
+          const dd = Math.hypot(x + 0.5 - ax, y + 0.5 - ay) + (dom === 'water' && (used[x + ',' + y] || Units.hullOn(x, y, o)) ? 100 : 0);
           if (dd < bd) { bd = dd; best = { x, y }; }
         }
       if (!best) continue;
       used[best.x + ',' + best.y] = (used[best.x + ',' + best.y] || 0) + 1;
       o.strat = null; o.siegePost = null;   // a Defend stance is kept: the walk home is respected, and home is the ground it holds
-      Units.moveTo(o, best.x, best.y);
+      Units.moveTo(o, best.x, best.y, true);   // that tile and no other: it is the one that mends him
       o.healTrip = { x: best.x, y: best.y };
     }
   },
