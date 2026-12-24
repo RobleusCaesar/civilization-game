@@ -38,6 +38,14 @@
   13. Every chunk of ground and every tile of road lands on whole device
       pixels, neighbours edge to edge, so a GPU canvas draws no grid line.
 
+   THE BRUSH UNDER THE TREES (build 296, js/brush-art.js, TerrainV5.GROVE):
+  14. On the drier landscapes drawn mats of fern, ivy, clover and grass lie at
+      the foot of the woods and round the fruit, in richer grass, the open
+      ground a shade barer; the lush landscape is painted as it was; a mat lies
+      on open or wooded ground alone, never over the water or a building, close
+      to a tree or a bush, whole across a chunk's edge, gone with the tree it
+      lay under; and it is the ground's, so no rule or picture above it moves.
+
      node tests/terrain-v4.mjs      # exits non-zero on any regression */
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -308,7 +316,7 @@ let rulesV4 = null;
     if (R.flushRepaint) R.flushRepaint();
     const t0 = performance.now(); const e = TerrainX.noteEdit(); const editMs = performance.now() - t0;
     // (the edit builds a NEW fields object: read it after, never through a reference taken before)
-    const warm = {}; for (const k of ['e5', 'm5', 'g5', 'k5', 's5', 'p5']) warm[k] = Array.from(TerrainX.F[k]);
+    const warm = {}; for (const k of ['e5', 'm5', 'g5', 'k5', 's5', 'p5', 'b5']) if (TerrainX.F[k]) warm[k] = Array.from(TerrainX.F[k]);
     TerrainV5._c = null; TerrainX.buildFields();
     let stale = 0; for (const k of Object.keys(warm)) { const a = warm[k], b = TerrainX.F[k]; for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 1e-6) { stale++; break; } }
     // every chunk, live (as the edit left it) against a core built afresh from the edited world
@@ -332,6 +340,56 @@ let rulesV4 = null;
   ck('aFaultStandsTheRegionDownToV4', ft.failed === true && ft.live === null && ft.r5 === null && !ft.m5 && ft.current === null, JSON.stringify(ft));
   ck('andTheRegionThrewNothingElse', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   await ctx.close();
+}
+/* ---- 14. the brush under the trees ---- */
+{
+  let packed = 'current'; try { require('node:child_process').execFileSync('node', [join(root, 'tools/brush-art.mjs'), '--check'], { stdio: 'pipe' }); } catch (e) { packed = String(e.stderr || e).trim(); }
+  ck('theBrushIsItsMastersPacked', packed === 'current', packed);
+  const shot = async biome => {
+    const { p, ctx } = await page('?biome=' + biome);
+    await startWorld(p, SEED);
+    await settle(p);
+    const o = await p.evaluate(() => {
+      const W = CFG.W, H = CFG.H, terr = S.map.terrain, nC = Math.ceil(W / 8), nR = Math.ceil(H / 8), P = TerrainX.core, at = (x, y) => terr[y * W + x];
+      const mats = (i, j) => P.decorItems(i, j, i * P.N, j * P.N, P.blds || []).filter(t => t[1] === 8 || t[1] === 9);
+      const st = t => { const set = t[1] === 8 ? P.P5.matL : P.P5.matS; return set[t[3] % set.length]; };
+      let n = 0, far = 0, wrong = 0, torn = 0; const seen = new Set(), lists = {};
+      for (let j = 0; j < nR; j++) for (let i = 0; i < nC; i++) lists[i + ',' + j] = mats(i, j);
+      for (let j = 0; j < nR; j++) for (let i = 0; i < nC; i++) for (const t of lists[i + ',' + j]) {
+        const s = st(t), x0 = t[2] - (s.w >> 1), y0 = t[0] - s.h + 1, key = t.join();
+        // every chunk its picture (and its shade) falls on lays it
+        for (let cj = Math.floor(y0 / P.N); cj <= Math.floor((t[0] + 3) / P.N); cj++) for (let ci = Math.floor(x0 / P.N); ci <= Math.floor((x0 + s.w + 1) / P.N); ci++)
+          if (ci >= 0 && cj >= 0 && ci < nC && cj < nR && !lists[ci + ',' + cj].some(q => q.join() === key)) torn++;
+        if (seen.has(key)) continue; seen.add(key); n++;
+        const x = (t[2] / 64) | 0, y = (t[0] / 64) | 0;
+        if (![T.GRASS, T.FOREST, T.FERTILE].includes(at(x, y)) || Bld.at(x, y)) wrong++;
+        let d = 9; for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) if (MapGen.onBoard(x + a, y + b) && [T.FOREST, T.FERTILE].includes(at(x + a, y + b))) d = Math.min(d, Math.hypot(a, b));
+        if (d > 2.3) far++;
+      }
+      // the same world with the groves off
+      const keys = []; for (let j = 0; j < nR; j++) for (let i = 0; i < nC; i++) keys.push([i, j]);
+      const on = keys.map(([i, j]) => TerrainX.coreHash(i, j)), F1 = TerrainX.F, m1 = F1.m5; TerrainV5.GROVE.on = false; TerrainX.buildFields();
+      const off = TCCore(); off.setWorld(TerrainX.world()); const same = keys.filter(([i, j], k) => TerrainX.coreHash(i, j, off) === on[k]).length, m0 = TerrainX.F.m5;
+      let gN = 0, gUp = 0, oN = 0, oDown = 0; const D = F1.dForest;
+      for (let i = 0; i < W * H; i++) { if (terr[i] === T.FOREST) { gN++; gUp += m1[i] - m0[i]; } else if (terr[i] === T.GRASS && D[i] > 5 && F1.dWet[i] > 5) { oN++; oDown += m0[i] - m1[i]; } }
+      TerrainV5.GROVE.on = true; TerrainX.buildFields(); P.setWorld(TerrainX.world());
+      // a felled tree takes the brush at its foot with it, and the edit paints what a rebuild would
+      let cut = null;
+      if (n) { const lone = []; for (let y = 3; y < H - 3; y++) for (let x = 3; x < W - 3; x++) if (at(x, y) === T.FOREST) { let c = 0; for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) if ([T.FOREST, T.FERTILE].includes(at(x + a, y + b))) c++; lone.push([c, x, y]); }
+        lone.sort((a, b) => a[0] - b[0]); const near = (x, y) => mats((x / 8) | 0, (y / 8) | 0).filter(t => Math.hypot(t[2] / 64 - x - 0.5, t[0] / 64 - y - 0.8) < 1.3).length;
+        const pick = lone.slice(0, 40).find(q => near(q[1], q[2]) > 0);
+        if (pick) { const [, x, y] = pick, was = near(x, y), i = y * W + x; terr[i] = T.STUMPS; if (S.map.seenTerrain) S.map.seenTerrain[i] = T.STUMPS; R.drawTileAt(x, y); if (R.flushRepaint) R.flushRepaint(); TerrainX.noteEdit();
+          const live = keys.map(([a, b]) => TerrainX.coreHash(a, b)); TerrainX.buildSDF(); TerrainX.buildFields(); TerrainX.buildShade(); const fresh = TCCore(); fresh.setWorld(TerrainX.world());
+          cut = { others: pick[0] - 1, was, now: near(x, y), diff: keys.filter(([a, b], k) => TerrainX.coreHash(a, b, fresh) !== live[k]).length }; } }
+      return { region: TerrainX._v5, failed: TerrainV5.failed, b5: !!F1.b5, n, far, wrong, torn, chunks: keys.length, same, green: +(gUp / Math.max(1, gN)).toFixed(3), barer: +(oDown / Math.max(1, oN)).toFixed(3), cut };
+    });
+    o.errs = p.errs.slice(0, 2); await ctx.close(); return o;
+  };
+  const [st, ca] = await Promise.all([shot('steppe'), shot('carpathian')]);
+  ck('theDryLandsWearBrushUnderTheirTrees', st.region === 'steppe' && !st.failed && st.n > 40 && st.far === 0 && st.wrong === 0 && st.torn === 0 && !st.errs.length, JSON.stringify(st));
+  ck('inRicherGrassAndTheOpenGroundABarer', st.green > 0.05 && st.barer > 0.02, JSON.stringify({ green: st.green, barer: st.barer }));
+  ck('andAFelledTreeTakesItsBrushWithIt', !!st.cut && st.cut.now < st.cut.was && st.cut.diff === 0, JSON.stringify(st.cut));
+  ck('theLushLandIsPaintedAsItWas', ca.region === 'carpathian' && !ca.b5 && ca.n === 0 && ca.same === ca.chunks && !ca.errs.length, JSON.stringify(ca));
 }
 /* ---- 9a/9b. ?biome=v4 is V4 byte for byte, remembered until ?biome=auto ---- */
 {

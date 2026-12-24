@@ -86,6 +86,8 @@ const PATHS = [
   // the plateaus' crags and the dry plateau's wood (terraces v9)
   [/^assets\/(terrain\/crags\/|masters\/crags\/|terrain\/trees\/(snag|krumm|wither|juniper|thorn|dryg)-|masters\/trees\/arid\/)/, ['terraces.mjs', 'tall-wood.mjs', 'mountain.mjs', 'art-pipeline.mjs']],
   [/^assets\//, ['art-pipeline.mjs', 'animal-art.mjs', 'build-stages.mjs', 'fort-states.mjs', 'land.mjs', 'mountain.mjs']],
+  // the brush under the trees (js/brush-art.js) and the script that packs it
+  [/^(assets\/masters\/terrain\/brush|tools\/brush-art)/, ['terrain-v4.mjs']],
   [/^tools\/(terrain-core\.src\.js|build-terrain-core\.cjs)$/, ['terrain-v4.mjs']],
   [/^tools\/ai-harness/, ['rival-scorecard.mjs', 'ai-coverage.mjs']],
   [/^tools\/scenario/, ['prologue.mjs']],

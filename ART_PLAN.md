@@ -2261,3 +2261,12 @@ stand-l{1,2,3}.png`, `part-{a..e}.png`), their arms taken off by `edit_image_pro
 needed sheets of four, a sheet of sixteen left their arms on), then cut and stood on one spot by `bodies.py` (`body-*`). To change a
 stroke, change its keys in `MOVES`; `python3 rig.py sheet OUT.png l1-m gather` prints a contact sheet. The dragon's fire is
 `tools/dragonfire/` (numpy, about a minute).
+
+## THE BRUSH UNDER THE TREES (build 296)
+
+`assets/masters/terrain/brush/mat-{l,s}-*.png`: PixelLab Pro, the shipped `bramble-m-a.png` as the style image, asked for as
+"top-down view straight from above … forest floor plants … low ground cover, no bush shape" (asked for as undergrowth "from
+high above" it came back as bushes). 80x56 the big mats, 48x32 the flat ragged ones, 50x42 the round clumps. Only their
+light is shipped: `node tools/brush-art.mjs` crops each and writes eight steps of light a pixel into `js/brush-art.js`; the
+terrain core colours them from each landscape's lush ramp. Add a master, run the script, and tests/terrain-v4.mjs holds the
+two together.

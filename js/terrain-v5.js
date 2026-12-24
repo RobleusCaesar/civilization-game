@@ -143,6 +143,12 @@
 
   const V5 = window.TerrainV5 = {
     BIOMES, AUTO,
+    /* THE GROVES (build 296 — the operator, with another game's picture: "a lighter color to the … bare earth that doesn't
+       have as much foliage … where the trees are, it's a lot greener and richer … leave the … lush green levels alone … it
+       separates the two areas"). On the drier landscapes every wood, orchard and berry patch stands in a skirt of rich
+       green brush with a ragged edge, as deep as the stand is thick, and the open ground between them is a little paler and
+       barer. How strongly, a landscape each; the lush one (the Carpathian foothills) is left as it was */
+    GROVE: { on: true, tuscan: 0.8, karst: 1, steppe: 1, med: 1, carpathian: 0 },
     failed: false,
     on() { return !(typeof CFG !== 'undefined' && CFG.TERRAIN && CFG.TERRAIN.V5 === false) && !this.failed; },
     choice() { return ls.get(KEY) || 'auto'; },
@@ -166,7 +172,7 @@
       const key = SEED + '|' + W + 'x' + H + '|' + P.name, N = W * H;
       let c = this._c;
       if (!c || c.key !== key) {
-        c = this._c = { key, nM: new Float32Array(N), nG: new Float32Array(N), nK: new Float32Array(N), nE: new Float32Array(N), mv: new Float32Array(N), mid: new Int32Array(N), pits: [], eSig: null };
+        c = this._c = { key, nM: new Float32Array(N), nG: new Float32Array(N), nK: new Float32Array(N), nE: new Float32Array(N), nB: new Float32Array(N), mv: new Float32Array(N), mid: new Int32Array(N), pits: [], eSig: null };
         const ms = P.mScale || 9;
         if (P.dolines) { const n = Math.round(N / 100 * P.dolines);
           for (let k = 0; k < n; k++) c.pits.push([hash(k, 1, 901) * W, hash(k, 2, 901) * H, 1.1 + hash(k, 3, 901) * 1.6, 1.0 + hash(k, 4, 901) * 0.9]); }
@@ -176,6 +182,7 @@
           c.nM[i] = (fbm(x / ms, y / ms, 711) - 0.5) * (P.mAmp || 0.5) + (fbm(x / 4.5, y / 4.5, 713) - 0.5) * 0.1;
           c.nG[i] = P.geoNoise * (fbm(x / P.geoS + 30, y / P.geoS + 9, 731) - 0.5);
           c.nK[i] = fbm(x / 3 + 5, y / 3 + 50, 741);
+          c.nB[i] = fbm(x / 2.1 + 11, y / 2.1 + 70, 751) - 0.5;
           if (P.mosaic) {
             /* FIELDS: the nearest of a jittered lattice, each field one crop — ripe wheat,
                green, or (a few) ploughed earth — so the land reads as a patchwork laid over
@@ -219,6 +226,12 @@
       const ev = S.map && S.map.tiered && S.map.elev;
       const ar = ev && typeof Tiers !== 'undefined' && Tiers.aridity ? Tiers.aridity(ev, S.map.terrain, W, H) : null;
       const woodK = i => (ar && ev[i] > 0 ? 1 - ar[i] : 1);
+      // how deep in a grove's own green each tile lies: near a stand, deeper round a thick one, its edge wandering
+      const GK = this.GROVE.on ? this.GROVE[Object.keys(BIOMES).find(k => BIOMES[k] === P)] || 0 : 0, GR = new Float32Array(N);
+      if (GK) {
+        const D = blur(Float32Array.from(terr, t => t === T.FOREST || t === T.FERTILE ? 1 : 0), W, H, 3);
+        for (let i = 0; i < N; i++) { const d = Math.min(F.dForest[i] / (0.55 + 0.45 * woodK(i)), dFert[i]); GR[i] = GK * (d < 0.5 ? 1 : sm((Math.exp(-(d - 1) / 1.1) * 0.6 + D[i] * 0.8 + c.nB[i] * 1.0 - 0.2) / 0.42)) * (terr[i] === T.FERTILE ? 1 : woodK(i)); }
+      }
       // pass 1: the raw moisture, broad (zones of several tiles, never a tile-sized checker)
       const M0 = new Float32Array(N), SL = new Float32Array(N), HO = new Float32Array(N), FE = new Float32Array(N), PL = new Uint8Array(N);
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -243,6 +256,11 @@
         const fz = sm((2.6 - dFert[i]) / 2.0), fw = sm((1.3 - F.dForest[i]) / 1.0) * 0.6 * woodK(i);
         m += (Math.max(m, P.lushT + 0.12) - m) * fz;
         m += (Math.max(m, (P.dryT + P.lushT) / 2 + 0.04) - m) * fw;
+        if (GK) {
+          // the skirt is the land's richest green; past it the open ground dries a shade, but never by the water
+          const gr = GR[i], open = cl(1 - gr * 1.6) * cl((F.dWet[i] - 1.5) / 3) * GK;
+          m += (Math.max(m, P.lushT + 0.2) - m) * gr; m -= open * 0.12;
+        }
         MF[i] = m;
       }
       /* (v9) THE HIGH GROUND A STEP DRIER THAN THE LAND BELOW IT, NEVER A BIOME APART (the operator: "we don't want it
@@ -273,10 +291,11 @@
         g *= cl((F.dWet[i] - (P.geoWetClear || 1.2)) / 1.5);          // the bank stays green
         g *= cl((dFert[i] - 1.6) / 2.0);                               // and so does the orchard's ground
         if (P.yard !== false) g *= 0.35 + 0.65 * cl((dTC[i] - 1.5) / 2.5);   // and the hall's own yard is mostly sward (the karst's is rock)
+        if (GK && !plough) { const gr = GR[i]; g = g * (1 - gr) + cl(1 - gr * 1.8) * GK * 0.1 * cl((F.dWet[i] - 2) / 2.5) * cl((dFert[i] - 2) / 2); }   // (no bare earth in the brush, a breath more in the open)
         g = cl(g);
         const k = plough || pit > 0.4 ? 1 : P.kMode === 'hollow' ? sm(hollow * 2.2 + 0.35) : P.kMode === 'crest' ? sm(crest * 2.2 + 0.45) : P.kMode === 'slope' ? sm(0.7 - slope * 1.5) : c.nK[i];
         m5[i] = cl(m); g5[i] = g; k5[i] = k; p5[i] = plough;
-        v5[i] = cl(m * 1.1 - g * 0.9 + 0.15);
+        v5[i] = cl(m * 1.1 - g * 0.9 + 0.15) + GR[i] * 0.25;                // and a few more tufts and flowers round the brush
         /* THE ARID PLANTS: only where the ground is truly dry, mostly at the edge of bare
            earth (the karst's on the rock's edge); the core then sets them down in a few
            tiny patches, gated again by a broad field, so most dry ground carries none */
@@ -285,6 +304,10 @@
           * cl((F.dWet[i] - 1) / 1.5) * cl((dFert[i] - 2) / 2) * cl((F.dForest[i] - 1) / 1.5);
       }
       Object.assign(F, { e5, m5, g5, k5, v5, s5, p5 });
+      // where the drawn brush lies (js/brush-art.js, laid by the core's decorItems): the groves, never over ore, gold, rock or a slope
+      // (close in: under the stand itself and a stride past it, in patches, so the green grass shows between and round them)
+      if (GK) F.b5 = GR.map((v, i) => { const t = terr[i]; if (t !== T.FOREST && t !== T.FERTILE && t !== T.GRASS) return 0;
+        return cl(1.06 - Math.min(F.dForest[i], dFert[i]) * 0.58 + c.nB[i] * 1.25) * (t === T.FERTILE ? 1 : woodK(i)); });
     },
   };
 
@@ -297,7 +320,7 @@
     catch (e) {
       // a fault stands V5 down for the session: the world paints as V4, never as a broken map
       V5.failed = true; this._v5 = null;
-      for (const k of ['e5', 'm5', 'g5', 'k5', 'v5', 's5', 'p5']) delete this.F[k];
+      for (const k of ['e5', 'm5', 'g5', 'k5', 'v5', 's5', 'p5', 'b5']) delete this.F[k];
       try { console.warn('Terrain V5 stood down:', e); } catch (e2) {}
     }
     // (v9) the plateau's woods follow the ground as it is painted (Tiers.noteGround: once a world)
@@ -306,7 +329,8 @@
     }
     return r;
   };
-  TX.world = function () { const w = wo.apply(this, arguments); w.R5 = this._v5 ? BIOMES[this._v5] : null; return w; };
+  TX.world = function () { const w = wo.apply(this, arguments); w.R5 = this._v5 ? BIOMES[this._v5] : null;
+    if (w.R5 && this.F && this.F.b5 && typeof BRUSH_ART !== 'undefined') w.R5 = Object.assign({}, w.R5, { brush: BRUSH_ART }); return w; };
 
   // ---- the switch on the test page ------------------------------------------------------
   V5.set = function (choice) {
