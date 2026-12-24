@@ -49,7 +49,7 @@ python3 - "$DST/$T/js/assets.js" "$T" <<'PY2'
 import sys
 p, t = sys.argv[1:3]; s = open(p).read()
 TREES = 'dome|conifer|wide|tall|lobed|lean|birch|fir'
-WOOD = TREES + '|bush|fern|fernd|sapling|bloom|fallen|shroom|dead|rock|snag|krumm|wither|juniper|thorn|dryg'
+WOOD = TREES + '|bush|fern|fernd|sapling|bloom|fallen|shroom|dead|rock|snag|krumm|wither|juniper|thorn|dryg|bramble'
 reps = [
   ("treeUrl(style, size, letter) { return this.TREES_DIR +", "treeUrl(style, size, letter) { return (/^(" + WOOD + ")$/.test(style) ? '" + t + "/' : '') + this.TREES_DIR +"),
   ("fxUrl(name) { return this.FX_DIR +", "fxUrl(name) { return (/^(burn|char)-(" + TREES + ")-/.test(name) ? '" + t + "/' : '') + this.FX_DIR +"),
@@ -82,7 +82,7 @@ open(p, 'w').write(s); print('assets.js: the Gate of Kings from', t + '/')
 PY4
 mkdir -p "$DST/$T/assets/features/relic"; cp "$SRC"/assets/features/relic/relic-7x2-kingsgate-a.png "$DST/$T/assets/features/relic/" 2>/dev/null || true
 mkdir -p "$DST/$T/assets/terrain/trees" "$DST/$T/assets/fx"
-for st in dome conifer wide tall lobed lean birch fir bush fern fernd sapling bloom fallen shroom dead rock snag krumm wither juniper thorn dryg; do
+for st in dome conifer wide tall lobed lean birch fir bush fern fernd sapling bloom fallen shroom dead rock snag krumm wither juniper thorn dryg bramble; do
   for f in "$SRC"/assets/terrain/trees/$st-*.png; do [ -e "$f" ] && cp "$f" "$DST/$T/assets/terrain/trees/"; done
 done
 for st in dome conifer wide tall lobed lean birch fir; do

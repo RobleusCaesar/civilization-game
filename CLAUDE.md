@@ -8059,6 +8059,8 @@ of 49 matched worlds won); on Hard the player has 0.7 of a villager more by day
 It was not the rival's economy, the doorstep stock or the bot's search. With the
 landforms and the extra mountain of build 287 it settled: see below.
 
+**THE BERRY PATCH IS A THICKET** (build 294, `FruitArt`'s `thicket` / `BRAMBLE` / `shrink`, `assets/terrain/trees/bramble-{s,m,l}-*.png`, masters in `assets/masters/trees/bramble/`; tests/crisp-landscape.mjs — operator, on the trailer map: "Our berry bushes are pretty bland now, can you generate a higher quality, higher pixel count berry bush that looks better and fits within the world"). The old patch was three smooth 34x24 domes in a black outline, laid alike on every tile. The bramble is drawn (PixelLab, a cut of the game's own wood as the style image, its leaf colours as the palette): `l` a mound 54-60 native px wide with arching canes, `m` a low sprawling thicket as wide as its tile, `s` a young one. THE FILE IS THE NATIVE PICTURE, two pixels a world pixel, never mirrored (its sun stands upper left). Twelve layouts and the pieces are DEALT ROUND off the set's seeds, never rolled, so no two patches in a set are one picture; the fertile sets are twenty-four long now (even, so orchard and berry keep their tiles). `shrink` takes the picture down to the map's own pixel by choosing one of its four (a berry where two are berry), or half the berries vanish at normal zoom. With no bramble on disk the old bushes stand. A picture only: stock, ground and taps are untouched.
+
 **THE LANDFORMS, AND A FIFTH MORE MOUNTAIN** (build 287, `js/landforms.js`,
 `T.MARSH` / `BOG` / `PAVE` / `SINK`, `CFG.LANDFORMS`, `CFG.MOUNTAINS.MORE`,
 `MapGen.REGIONS` / `regionOf`, the `lf*` painters in tools/terrain-core.src.js,

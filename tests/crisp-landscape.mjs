@@ -47,7 +47,7 @@ try {
       if(!trees || trees.length<n)throw Error('Incomplete wood catalogue '+key);
       for(const c of trees)inspect('wood',c,c.width,c.height,1);
     }
-    for(const key of ['stone-l','stone-s','gold-l','berry-s','orchard-l','orchard-s']){
+    for(const key of ['stone-l','stone-s','gold-l','berry-s','bramble-s','bramble-m','bramble-l','orchard-l','orchard-s']){
       const a=Assets._muted(key);
       if(!a || a.length<12)throw Error('Missing catalogue '+key);
       for(const c of a){
@@ -59,6 +59,14 @@ try {
     for(const [key,list] of Object.entries({gold:Sprites.terrain[T.GOLDORE],fruit:Sprites.terrain[T.FERTILE],
       orchard:Sprites.terrainMed[T.FERTILE],core:Sprites.terrainFull[T.FERTILE],pebbles:Sprites.terrain[T.PEBBLES]}))
       for(const c of list)inspect(key,c._native,32,32);
+    // The berry patch is the drawn thicket: dealt round, so no two of its layouts are one picture.
+    const patches=Sprites.terrain[T.FERTILE].filter((_,i)=>i&1).map(c=>c._native.toDataURL());
+    if(patches.length!==12 || new Set(patches).size!==12)throw Error('Berry patches repeat');
+    for(const c of Sprites.terrain[T.FERTILE].filter((_,i)=>i&1)){
+      const d=c.getContext('2d').getImageData(0,0,32,32).data; let red=0;
+      for(let k=0;k<d.length;k+=4)if(d[k+3]&&d[k]>d[k+1]+60)red++;
+      if(red<8)throw Error('Berries lost at the map\'s own size: '+red);
+    }
     for(const key of ['wonderBuild1','wonderBuild2','wonderScaffold'])inspect(key,Sprites.misc[key],96,96);
     const saved=S.map.seenTerrain;
     // Keep fogged depletion from reading through to the live tile.
