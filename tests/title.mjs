@@ -526,6 +526,10 @@ const nightReqs = reqs => reqs.filter(u => /assets\/ui\/title\//.test(u)).map(u 
      / lost your last game and don't have a current game, hide the Continue
      button, re-center the other buttons"): put away, not greyed */
   ck('andANoSavesContinueIsPutAway', r.cant && r.contGone && r.small.length > 0, `cant=${r.cant}, shown ${!r.contGone}, "${r.small}"`);
+  /* the menu re-centres itself when the saves answer and Continue is put away, and on GitHub's machines that answer came
+     between this reading and the press (37px "down", Contracts 24 Dec): press once the plaque has stood still */
+  await p.evaluate(() => new Promise(done => { const el = document.getElementById('btnTitleBoard'), t0 = performance.now(); let y = null, since = t0;
+    const look = () => { const n = performance.now(), q = el.getBoundingClientRect(), k = q.top + q.height / 1e3; if (y === null || Math.abs(k - y) > 0.05) { y = k; since = n; } if (n - since > 900 || n - t0 > 12000) done(); else setTimeout(look, 60); }; look(); }));
   const top0 = await p.evaluate(() => document.getElementById('btnTitleBoard').getBoundingClientRect().top);
   const bx = await p.evaluate(() => { const q = document.getElementById('btnTitleBoard').getBoundingClientRect(); return [q.x + q.width / 2, q.y + q.height / 2]; });
   await p.mouse.move(bx[0], bx[1]);
