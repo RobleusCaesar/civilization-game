@@ -67,7 +67,10 @@ const out = await p.evaluate(() => {
       const x = tc.x + dx, y = tc.y + dy;
       if (!MapGen.inB(x, y)) continue;
       const i = MapGen.idx(x, y);
-      if (S.map.explored[i] && CFG.GATHER[S.map.terrain[i]] && S.map.resAmount[i] > 0) rt = { x, y };
+      if (!S.map.explored[i] || !CFG.GATHER[S.map.terrain[i]] || !(S.map.resAmount[i] > 0)) continue;
+      // one a road leads to: an order on a good shut off behind water is refused in words (build 292, tests/stranded.mjs)
+      const e = Units.gatherEdge(v, x, y);
+      if (e && Units.roadTo(v, e.x, e.y)) rt = { x, y };
     }
     const sxy = screenAt((rt.x + 0.5) * CFG.TILE, (rt.y + 0.5) * CFG.TILE);
     UI.handleTap(sxy.x, sxy.y);
