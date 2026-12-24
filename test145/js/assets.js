@@ -624,6 +624,8 @@ const Assets = {
     const names = this.FX_SETS[special];
     const prio = opts && opts.prio === 'high' ? 'high' : 'low';
     if (names) for (const name of names) this._fxOne(name, prio);
+    // the dragon's breath, its ground fires and its bursts travel with the beast (js/dragonfire.js)
+    if (special === 'dragon' && window.DragonFire && DragonFire.want) DragonFire.want();
   },
   _fxOne(name, prio) {
     const was = this._fxAsked[name];
@@ -1585,7 +1587,7 @@ const Assets = {
      Appearance tier by Town Center level — a TABLE, deliberately, so tiers
      can lag or lead the TC later without touching the resolver. */
   VILLAGER_TIER_BY_TC: { 1: 1, 2: 2, 3: 3 },
-  VILLAGER_POSES: ['idle', 'walk', 'gather', 'mine', 'farm', 'build', 'guard', 'pick', 'reach'],
+  VILLAGER_POSES: ['idle', 'walk', 'gather', 'mine', 'farm', 'build', 'guard', 'pick', 'reach', 'fish'],
   /* THE RECOLOR KEY RAMP. Hand-authored villager sheets are authored
      NEUTRAL, wearing the blue tunic's exact two-color ramp — and at load
      time those two colors (and only those) are swapped to the faction's
@@ -1670,8 +1672,8 @@ const Assets = {
       // fresh tunic can never be served last run's baked colors, and an
       // install still in flight from the old run lands under the old key
       const key = 'villager-' + fac + '-' + tunic + '-l' + tier + '-' + sex;
-      this._stripLoad(key, dir, pose, this.UNIT_DIR + 'unit-villager-l' + tier + '-' + sex + '-' + dir + '-' + pose +
-        '.png?v=' + (CFG.ART_V || 1), tunic, later, true);
+      this._stripLoad(key, dir, pose, 'test145/' + this.UNIT_DIR + 'unit-villager-l' + tier + '-' + sex + '-' + dir + '-' + pose +
+        '.png?v=' + (CFG.ART_V || 1), tunic, later || pose === 'fish', true);      // (nobody opens a world fishing: the rod never holds the plaque)
     }
   },
   /* ---- MILITARY SHEET ART (the archer line ships first) ----

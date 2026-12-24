@@ -9327,6 +9327,14 @@ const R = {
     try { img._cfRuns = r; } catch (e) {}
     return r;
   },
+  /* the part of a drawn frame that has him in it, in world px: a working villager's frame is half as wide again as he is,
+     to hold his axe at full stretch, and what stands beside the empty half of it is in front of nothing */
+  inkClip(m) {
+    const rr = m.img && this.runsOf(m.img); if (!rr || !m.w) return { x0: m.x, y0: m.y, x1: m.x + m.w, y1: m.y + m.h };
+    let b = rr.ib;
+    if (!b) { b = rr.ib = [rr.w, rr.h, 0, 0]; for (let y = 0; y < rr.h; y++) { const i = rr.off[y], j = rr.off[y + 1]; if (j > i) { b[0] = Math.min(b[0], rr.xs[i]); b[2] = Math.max(b[2], rr.xs[j - 1]); b[1] = Math.min(b[1], y); b[3] = y + 1; } } }
+    const k = m.w / rr.w, q = m.h / rr.h; return { x0: m.x + b[0] * k, y0: m.y + b[1] * q, x1: m.x + b[2] * k, y1: m.y + b[3] * q };
+  },
   _artAlpha(c, x, y) {
     if (x < 0 || y < 0 || x >= c.width || y >= c.height) return false;
     // a unit's frame shares the one read the wood's relay makes of it (runsOf)
@@ -9385,7 +9393,7 @@ const R = {
       const D = this.frameBox ? this.frameBox(u, img, B) : B;
       mask = { img, x: wx * TL - D / 2, y: this.frameTop ? this.frameTop(wy, B, D) : foot - B, w: D, h: D };
     }
-    const clip = { x0: mask.x, y0: mask.y, x1: mask.x + mask.w, y1: mask.y + mask.h };
+    const clip = this.inkClip(mask);
     const sh = mask.shadow;
     if (sh) { clip.x0 = Math.min(clip.x0, sh.x - sh.rx - 1); clip.x1 = Math.max(clip.x1, sh.x + sh.rx + 1); clip.y1 = Math.max(clip.y1, sh.y + sh.ry + 1); }
     const body = { x0: mask.x, y0: mask.y, x1: mask.x + mask.w, y1: mask.y + mask.h, img: mask.img };
@@ -9411,7 +9419,7 @@ const R = {
     const pos = this._bPos;
     if (!pos || !pos.size || !pic || u.perch || u.climb) return null;
     const TL = CFG.TILE, row = u.y | 0;
-    const clip = { x0: pic.x, y0: pic.y, x1: pic.x + pic.w, y1: pic.y + pic.h };
+    const clip = this.inkClip(pic);
     const sh = pic.shadow;
     if (sh) { clip.x0 = Math.min(clip.x0, sh.x - sh.rx - 1); clip.x1 = Math.max(clip.x1, sh.x + sh.rx + 1); clip.y1 = Math.max(clip.y1, sh.y + sh.ry + 1); }
     // the buildings whose footprint touches these tiles (on the board), from
@@ -10915,6 +10923,7 @@ const R = {
      Bld.damage's destroy branch only — a demolition is a teardown, not a
      kill — and fog-gated: dust nobody can see is a cloud drawn for nobody. */
   startDestructPoof(b) {
+    if (b.key !== 'tc' && window.DragonFire && DragonFire.fell && DragonFire.fell(b)) return;
     const sz = Bld.size(b);
     let seen = false;
     for (let vy = 0; vy < sz && !seen; vy++) for (let vx = 0; vx < sz; vx++)
@@ -15382,6 +15391,8 @@ const R = {
   },
 
   startCollapse(b) {
+    // what the dragon's breath took burns down as itself, where it stands (js/dragonfire.js)
+    if (b.key !== 'tc' && window.DragonFire && DragonFire.fell && DragonFire.fell(b)) return;
     if (b.key === 'tc') return this.startHallFall(b);   // the hall falls as its own art (THE HALL ON FIRE)
     // …and a house in its own art, onto its ruin (R.FIRE_ART, startFireFall)
     if (this.FIRE_ART[b.key] && this.FIRE_ART[b.key].fall && this.startFireFall(b)) return;
@@ -16972,7 +16983,7 @@ const R = {
     if (u.eating) return 'eat';              // a wolf at the kill (Units.wolfFeed); no eat sheet → idle
     const t = u.task;
     if (t) {
-      if (t.type === 'shorefish') return 'idle';                 // the rod overlay tells the story
+      if (t.type === 'shorefish') return 'fish';                 // the rod in his hands (tools/villager-rig), its line drawCastLines'
       if (t.type === 'gather') {                                 // tool by resource
         if (t.res === 'stone') return 'mine';
         if (t.res === 'food') {
@@ -17187,10 +17198,10 @@ const R = {
      camera while the enemy stands behind you would be worse than a
      back. */
   WORK_TURN: { gather: 1, mine: 1, farm: 1, build: 1, work: 1,
-               dig: 1, bridge: 1, clear: 1, mound: 1, pick: 1, reach: 1 },
+               dig: 1, bridge: 1, clear: 1, mound: 1, pick: 1, reach: 1, fish: 1 },
   AWAY_TO_FRONT: { n: 's', ne: 'e', nw: 'w' },
   // the gather poses that face the tile they work (sheetFrames)
-  FACE_TILE_POSES: { mine: 1, gather: 1, pick: 1, reach: 1, farm: 1 },
+  FACE_TILE_POSES: { mine: 1, gather: 1, pick: 1, reach: 1, farm: 1, fish: 1 },
   /* WHICH WAY THE BUILDING LIES, FROM WHERE THE SPRITE STANDS (operator
      report, day 13, with the picture: a builder hammering at open meadow
      with the house he was raising at his back — and in the same frame a
@@ -17308,7 +17319,7 @@ const R = {
          work): a villager kneeling to pick a bush or reaching into an
          orchard tree kept the facing of her walk in, so one who came down
          the side of a bush picked at it sideways, or with her back to it. */
-      if (this.FACE_TILE_POSES[pose] && u.task && u.task.type === 'gather' && u.task.x != null) {
+      if (this.FACE_TILE_POSES[pose] && u.task && (u.task.type === 'gather' || u.task.type === 'shorefish') && u.task.x != null) {
         const mdx = u.task.x + 0.5 - u.x, mdy = u.task.y + 0.5 - u.y;
         if (mdx * mdx + mdy * mdy > 0.01) {
           face = this.FACE8[((Math.round(Math.atan2(mdy, mdx) / (Math.PI / 4)) % 8) + 8) % 8];
@@ -17379,6 +17390,41 @@ const R = {
       this._sheetHold = true;
     else this._sheetHold = false;
     return fr;
+  },
+  /* THE LINE OFF THE ROD (operator, build 295: "I believe the fishing pole is low poly and needs to be fixed (stick and
+     thread)"). The rod is in his hands, in his own strip; what hangs from its tip is drawn here, since it reaches out over
+     the water: a flax thread with a belly in it, a bark float with a quill in the top, and what happens to them follows the
+     strip — a nibble pulls the float under, the second time he strikes, a small fish comes up on the line, and he casts
+     again. window.ROD_TIPS is where the tip is in each frame, from his feet (tools/villager-rig/rig.py writes it) */
+  drawCastLines(g) {
+    const TL = CFG.TILE, tips = window.ROD_TIPS; if (!tips) return;
+    for (const u of S.units) {
+      const t = u.task; if (!t || t.type !== 'shorefish' || (u.x | 0) !== t.sx || (u.y | 0) !== t.sy || !G.visibleAt(u.x | 0, u.y | 0)) continue;
+      if (!this.onScreen(u.x, u.y)) continue;
+      const fr = this.sheetFrames(u); if (!fr || this._sheetPose !== 'fish' || fr.length !== tips.s.length) continue;
+      const fps = (Sprites.animFps && Sprites.animFps[this._sheetKey]) || 8, n = fr.length, ph = (u.animT * fps) % n, f = ph | 0, T = tips[this._sheetFace] || tips.s, a = T[f];
+      const tx = u.x * TL + a[0] / 2, ty = u.y * TL + TL / 2 - CFG.SPRITE_LIFT + (a[1] - 2.5) / 2;
+      // where the float rides: out on the shoal, off his own line a little so two at one water never share it
+      const h = (u.id * 37 % 11 - 5) * 0.9, bx0 = (t.x + 0.5) * TL + (t.y !== t.sy ? h * 0.4 + (tx - u.x * TL) * 0.8 : 0) + Math.sin(u.animT * 1.3) * 1.2, by0 = (t.y + 0.5) * TL + (t.x !== t.sx ? h : 0) + Math.sin(u.animT * 2.1) * 0.7;
+      const q = k => Math.max(0, Math.min(1, (ph - k[0]) / (k[1] - k[0]))), up = q([16.4, 18]), back = q([21.5, 23.8]), out = up * (1 - back), dip = Math.max(0, 1 - Math.abs(ph - 11) / 1.4, 1 - Math.abs(ph - 15.8) / 1.1) * (out > 0 ? 0 : 1);
+      const hx = tx + (bx0 - tx) * 0.12, hy = ty + 13, bx = bx0 + (hx - bx0) * out, by = by0 + (hy - by0) * out - Math.sin(Math.PI * (back > 0 ? back : up)) * 9 * (back > 0 && back < 1 || up > 0 && up < 1 ? 1 : 0);
+      const taut = Math.max(out, dip), sag = (1 - taut) * 7;
+      g.lineCap = 'round'; g.lineWidth = 0.5; g.strokeStyle = 'rgba(238,230,204,0.8)';
+      g.beginPath(); g.moveTo(tx, ty); g.quadraticCurveTo((tx + bx) / 2, (ty + by) / 2 + sag, bx, by - 1.6); g.stroke();
+      if (out < 0.05) {                                          // rings on the water, wide as it is pulled at
+        const w = (u.animT * 0.9) % 1; g.lineWidth = 0.6;
+        g.strokeStyle = 'rgba(228,240,246,' + (0.42 * (1 - w)).toFixed(2) + ')'; g.beginPath(); g.ellipse(bx, by + 0.6, 1.8 + w * (3 + dip * 3), 0.8 + w * (1.5 + dip * 1.4), 0, 0, 7); g.stroke();
+      }
+      const y = by + dip * 1.6;
+      g.fillStyle = '#2a1a10'; g.beginPath(); g.ellipse(bx, y, 1.75, 1.45 - dip * 0.7, 0, 0, 7); g.fill();
+      g.fillStyle = '#b5402c'; g.beginPath(); g.ellipse(bx, y - 0.25, 1.25, 0.95 - dip * 0.5, 0, 0, 7); g.fill();
+      g.fillStyle = '#efe6cc'; g.fillRect(bx - 0.3, y - 3.2 + dip * 1.6, 0.6, 2.4 - dip * 1.6);
+      if (out > 0.3 && back < 0.35) {                            // the catch, turning on the hook
+        const s = Math.sin(u.animT * 17) * 0.35; g.save(); g.translate(bx, by + 3.6); g.rotate(Math.PI / 2 + s);
+        g.fillStyle = '#1c2a33'; g.beginPath(); g.ellipse(0, 0, 3.1, 1.55, 0, 0, 7); g.fill(); g.beginPath(); g.moveTo(2.2, 0); g.lineTo(4.6, -1.7); g.lineTo(4.6, 1.7); g.fill();
+        g.fillStyle = '#b9cbd4'; g.beginPath(); g.ellipse(0, 0, 2.5, 1, 0, 0, 7); g.fill(); g.fillStyle = '#eef6f8'; g.fillRect(-1.6, -0.5, 2.4, 0.5); g.restore();
+      }
+    }
   },
   HULL_BURN_AT: 0.5,                 // a warship below half its timbers burns (sheetFrames)
   sheetUnit(u) { return !!this.sheetFrames(u, true); },
@@ -18704,6 +18750,9 @@ const R = {
     });
 
     // the drawn remains of razed buildings, on their rubble (js/ruins.js)
+    // the dragon's fire: its clock, and the ground it tore open, under everything that stands (js/dragonfire.js)
+    const dfx = window.DragonFire && DragonFire.ON && DragonFire.tick ? DragonFire : null;
+    if (dfx) { dfx.tick(dt); dfx.drawScorch(g); }
     if (window.Ruins && Ruins.draw && S.ruins && S.ruins.length) this.clipBoard(g, () => Ruins.draw(g, this));
 
     // ash piles — what burned-down buildings left, cooling on the ground
@@ -18985,7 +19034,10 @@ const R = {
     // bed under the whole line; pass 2 raises big overlapping tongues (a main
     // tongue plus two offset side-tongues per point, all on their own beats),
     // so the wall roars as a single blaze and dies down to embers and smoke.
-    if (S.dragon && S.dragon.fire && S.dragon.fire.length) {
+    const dfOn = !!(dfx && dfx.ready());
+    if (dfOn && S.dragon && S.dragon.ev) this.drawDragonAct(g, dt, 'under');
+    if (dfOn) dfx.drawGround(g);
+    if (!dfOn && S.dragon && S.dragon.fire && S.dragon.fire.length) {
       const F = ART.PALETTE.fire, now = performance.now() / 1000;
       // ---- pass 1: charred ground + ember glow, overlapping into one bed ----
       for (const fp of S.dragon.fire) {
@@ -19048,7 +19100,7 @@ const R = {
       g.globalAlpha = 1;
     }
     // dragonfire ash: what is left of an army, blowing away
-    if (S.dragon && S.dragon.ash) for (const a of S.dragon.ash) {
+    if (!dfOn && S.dragon && S.dragon.ash) for (const a of S.dragon.ash) {
       const al = Math.min(1, a.ttl / 1.4);
       const ax = a.x * TL, ay = a.y * TL;
       g.globalAlpha = al;
@@ -19200,6 +19252,8 @@ const R = {
         g.fillRect(-TL / 2 + 6, -TL / 2, TL - 12, TL - 6);
         g.restore();
         g.globalAlpha = 1;
+      } else if (u.burnT > 0 && dfOn && dfx.unit(g, u)) {
+        // he burns as himself: his own outline, his own flame, his own ash (js/dragonfire.js)
       } else if (u.burnT > 0) {
         // DEATH BY DRAGONFIRE — a last animation before the ash lands:
         // soldiers topple sideways ablaze; siege engines char, sag and
@@ -19370,29 +19424,7 @@ const R = {
       g.restore();
     }
 
-    // cast lines: every settled shore-fisher shows a rod, a line, and a
-    // bobbing float out on the shoal — unmistakably fishing
-    for (const u of S.units) {
-      if (!u.task || u.task.type !== 'shorefish') continue;
-      if ((u.x | 0) !== u.task.sx || (u.y | 0) !== u.task.sy) continue;
-      if (!G.visibleAt(u.x | 0, u.y | 0)) continue;
-      const dirx = u.task.x - u.task.sx, diry = u.task.y - u.task.sy;
-      const tipX = (u.x + dirx * 0.38) * TL, tipY = (u.y + diry * 0.30) * TL - 9;
-      const bobX = (u.task.x + 0.5) * TL + Math.sin(u.animT * 1.3) * 3;
-      const bobY = (u.task.y + 0.5) * TL + Math.sin(u.animT * 2.1) * 2;
-      g.lineWidth = 1.5;
-      g.strokeStyle = 'rgba(110,80,36,0.95)';                      // wood rod
-      g.beginPath(); g.moveTo(u.x * TL + dirx * 2, u.y * TL - 2); g.lineTo(tipX, tipY); g.stroke();
-      g.lineWidth = 1;
-      g.strokeStyle = 'rgba(216,207,174,0.55)';                    // gut line
-      g.beginPath(); g.moveTo(tipX, tipY); g.lineTo(bobX, bobY); g.stroke();
-      g.fillStyle = ART.PALETTE.fire[2];                           // bright float
-      g.fillRect(bobX - 1.5, bobY - 1.5, 3, 3);
-      if (Math.sin(u.animT * 2.1) > 0.75) {                        // nibble ripple
-        g.strokeStyle = 'rgba(235,244,248,0.35)';
-        g.beginPath(); g.ellipse(bobX, bobY + 1, 5, 2.5, 0, 0, Math.PI * 2); g.stroke();
-      }
-    }
+    this.clipBoard(g, () => this.drawCastLines(g));
 
     // the buried cache (special event): the hoard waiting for a spade — with a
     // beckoning golden shimmer so the player can't miss the errand
@@ -19467,7 +19499,7 @@ const R = {
     // hostiles piled on one tile: a head-count badge so the stack is readable
     const stacks = new Map();
     for (const u of (this.noBadges ? [] : S.units)) {
-      if (u.owner === 'P' || Units.isPassive(u)) continue;
+      if (u.owner === 'P' || Units.isPassive(u) || u.burnT > 0) continue;   // (nobody counts men on fire)
       if (!G.visibleAt(u.x | 0, u.y | 0)) continue;
       const k = (u.x | 0) * 4096 + (u.y | 0);
       const s = stacks.get(k);
@@ -20043,7 +20075,8 @@ const R = {
 
     // SPECIAL EVENT — the black dragon, drawn over the fog: nothing hides it
     // (js/beasts.js — its shadow, its breath, the dark it brings)
-    if (S.dragon && S.dragon.ev) this.drawDragonAct(g, dt);
+    if (dfOn) dfx.drawOver(g);
+    if (S.dragon && S.dragon.ev) this.drawDragonAct(g, dt, dfOn ? 'over' : undefined);
 
     this.drawWildfire(g, dt);
     this.drawSmoulder(g, dt);
