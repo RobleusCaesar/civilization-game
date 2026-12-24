@@ -774,7 +774,7 @@ const Units = {
      issuing an order that would only be refused (UI.gatherable) — the two must
      never drift, or the tap layer starts promising work the task layer won't
      take. */
-  gatherEdge(u, tx, ty) {
+  gatherEdge(u, tx, ty, reach) {
     /* A MINER WORKS FROM THE SIDE, OR FROM BEHIND (the referee’s live-play
        note: “standing at weird angles”). Work turns a villager toward the
        tile it works, and a villager is never shown from behind — so one
@@ -788,6 +788,7 @@ const Units = {
     for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const x = tx + ox, y = ty + oy;
       if (!Path.passable(x, y, u.owner) || Bld.at(x, y)) continue;
+      if (reach && !reach[MapGen.idx(x, y)]) continue;   // only where these feet can really walk (assignGather)
       // prefer an edge no one else is already working this node from, so a crew
       // spreads around the resource instead of stacking on one side
       const taken = S.units.some(o => o !== u && o.task && o.task.type === 'gather' &&
@@ -798,13 +799,70 @@ const Units = {
     return best;
   },
 
+  /* NOBODY IS SENT WHERE NO ROAD LEADS (tests/stranded.mjs — the operator, build
+     291, with a picture of a villager stood behind a tree: "hit up against the
+     tree, got stuck and didn't move"). Path.find answers an unreachable goal with
+     the road to the nearest ground it CAN reach, so an order that only asked "is
+     there a path" walked its man to the foot of a cliff and let him go there
+     without a word. A road counts only when it ends where it was sent. */
+  roadTo(u, x, y) {
+    const p = Path.find(u.x | 0, u.y | 0, x, y, u.owner, this.domain(u), this.wearPrefer(u));
+    const e = p && p[p.length - 1];
+    return e && e.x === x && e.y === y ? p : null;
+  },
+  // every tile these feet can walk to; a yard's stand-in (UI.rallyStub, stood in
+  // the middle of its building) asks from the ground round it. null: no answer
+  walkReach(u) {
+    const x = u.x | 0, y = u.y | 0;
+    if (Path.passable(x, y, u.owner)) return Path.reachFrom([{ x, y }], false, u.owner);
+    const spots = [];
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) spots.push({ x: x + dx, y: y + dy });
+    return Path.reachFrom(spots, false, u.owner);
+  },
+  /* THE NEAREST TILE OF THE SAME GOOD A HAND CAN REALLY WORK, `ter` the ground it
+     was sent to (this tile first, then out to R): somewhere to stand, a free side,
+     a road there. The middle of a wood has nowhere to stand, a tree may be felled
+     before he arrives, a full one has no side left — and beside each of them
+     stands another. null: nothing there these feet can work. */
+  GATHER_R: 2,
+  gatherNear(u, x, y, ter, R = this.GATHER_R) {
+    const g = CFG.GATHER[ter];
+    if (!g) return null;
+    const reach = this.walkReach(u), lesson = u.owner === 'P' && window.Scenarios && Scenarios.mayGather;
+    let best = null, bd = 1e9;
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+      const nx = x + dx, ny = y + dy, d = Math.hypot(dx, dy);
+      if (d >= bd || !MapGen.onBoard(nx, ny)) continue;
+      const i = MapGen.idx(nx, ny);
+      if (S.map.terrain[i] !== ter || !(S.map.resAmount[i] > 0) || Bld.at(nx, ny)) continue;
+      if (u.owner === 'P' && !S.map.explored[i]) continue;
+      if (lesson && !Scenarios.mayGather(nx, ny)) continue;
+      if (!this.gatherRoom(u, nx, ny, reach)) continue;
+      bd = d; best = { x: nx, y: ny };
+    }
+    return best;
+  },
+  // a gatherer whose tile is gone, or shut off, before he got to it: the next one
+  // beside it, three times at most — never stood there with nothing said
+  gatherAgain(u, t) {
+    const n = (t.n || 0) + 1, k = n < 4 ? this.gatherNear(u, t.x, t.y, t.ter) : null;
+    if (!k || !this.assignGather(u, k.x, k.y)) return false;
+    u.task.n = n;
+    return true;
+  },
+  // an order given up on the road says so (the player's own; tap rule 4)
+  noWay(u, what) {
+    u.task = null;
+    if (u.owner === 'P') G.log(`No way through to the ${what} — ${this.isVillager(u) ? 'villager idle' : CFG.UNITS[u.kind].name + ' waiting'}`, true, undefined, true);
+  },
+
   assignGather(u, tx, ty) {
     if (this.isLevied(u)) return false;   // under arms — the levy works nothing (tests/levy.mjs)
     // a lesson's own ground (Scenarios.mayGather, game 1): the taps say why (UI.lessonBars)
     if (u.owner === 'P' && window.Scenarios && Scenarios.mayGather && !Scenarios.mayGather(tx, ty)) return false;
     const g = CFG.GATHER[S.map.terrain[MapGen.idx(tx, ty)]];
     if (!g) return false;
-    const best = this.gatherEdge(u, tx, ty);
+    let best = this.gatherEdge(u, tx, ty);
     if (!best) return false;
     /* HOW CLOSE TO STAND. Hard up against the resource is right for a bush
        or a rock, whose art keeps to its own tile: the villager touches what
@@ -815,13 +873,22 @@ const Units = {
        what it looked like. Against forest the villager rests at the middle
        of the tile it works from, which clears the overhang and still reads
        as standing right next to the trees. */
-    const STAND = S.map.terrain[MapGen.idx(tx, ty)] === T.FOREST ? 0 : 0.4;
-    u.task = {
-      type: 'gather', x: tx, y: ty, sx: best.x, sy: best.y, res: g.res,
+    const ter = S.map.terrain[MapGen.idx(tx, ty)], STAND = ter === T.FOREST ? 0 : 0.4, was = u.task;
+    const at = () => { u.task = {
+      type: 'gather', x: tx, y: ty, sx: best.x, sy: best.y, res: g.res, ter,
       stx: best.x + 0.5 + (tx - best.x) * STAND, sty: best.y + 0.5 + (ty - best.y) * STAND,
-    };
+    }; };
+    at();
+    let road = this.roadTo(u, best.x, best.y);
+    if (!road) {   // the nearest side is shut off: the nearest he can walk to, or no order at all
+      const reach = this.walkReach(u);
+      best = this.gatherEdge(u, tx, ty, reach);
+      if (best) { at(); road = this.roadTo(u, best.x, best.y); }
+      if (!road) { u.task = was; return false; }
+    }
     u.tUnit = 0; u.tBld = 0;
-    return this.setPath(u, best.x, best.y);
+    u.path = road; u.pathI = 0;
+    return true;
   },
 
   /* Send a villager out to claim (or take over) the gold seam at tx,ty. The
@@ -896,6 +963,15 @@ const Units = {
       if (dd < bd) { bd = dd; best = { x, y }; }
     }
     if (!best) return false;
+    if (!this.roadTo(u, best.x, best.y)) {   // that side is shut off: another, or no order (tests/stranded.mjs)
+      const reach = this.walkReach(u); best = null; bd = 1e9;
+      for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const x = tx + ox, y = ty + oy, dd = Math.hypot(u.x - x, u.y - y);
+        if (!reach || !MapGen.onBoard(x, y) || !reach[MapGen.idx(x, y)] || Bld.at(x, y) || (edge && (x !== edge.x || y !== edge.y))) continue;
+        if (dd < bd) { bd = dd; best = { x, y }; }
+      }
+      if (!best) return false;
+    }
     u.task = { type: 'shorefish', x: tx, y: ty, sx: best.x, sy: best.y };
     u.tUnit = 0; u.tBld = 0;
     return this.setPath(u, best.x, best.y);
@@ -1427,10 +1503,11 @@ const Units = {
     return { x: rally.x + 0.5, y: rally.y + 0.5 };
   },
   // a resource tile has room while one of its working edges is untaken
-  gatherRoom(u, tx, ty) {
+  gatherRoom(u, tx, ty, reach) {
     for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const x = tx + ox, y = ty + oy;
       if (!Path.passable(x, y, u.owner) || Bld.at(x, y)) continue;
+      if (reach && !reach[MapGen.idx(x, y)]) continue;
       if (!S.units.some(o => o !== u && o.task && o.task.type === 'gather' &&
           o.task.x === tx && o.task.y === ty && o.task.sx === x && o.task.sy === y)) return true;
     }
@@ -1476,10 +1553,22 @@ const Units = {
     if (!MapGen.onBoard(x, y)) return null;
     const i = MapGen.idx(x, y), ter = S.map.terrain[i];
     if (vill) {
-      const g = CFG.GATHER[ter];
       const lesson = own === 'P' && window.Scenarios && Scenarios.mayGather;   // a lesson's own ground: a rally there stands by it
-      if (g && S.map.resAmount[i] > 0 && !(lesson && !Scenarios.mayGather(x, y)))
-        return { act: 'gather', label: 'gather ' + g.res, room: this.gatherRoom(u, x, y), run: () => this.assignGather(u, x, y) };
+      /* THE GOOD, NOT THE ONE TREE (tests/stranded.mjs): a rally on the middle of a
+         wood, on a tree with every side taken, or on one felled since (`rally.ter`,
+         the good it was set on), sends the hand to the nearest of that good beside
+         it with a side free and a road to it. The rally itself never moves. */
+      const live = CFG.GATHER[ter] && S.map.resAmount[i] > 0;
+      const good = live ? ter : CFG.DEPLETED[rally.ter] === ter && !Bld.at(x, y) ? rally.ter : null;
+      if (good != null && !(lesson && !Scenarios.mayGather(x, y))) {
+        const k = this.gatherNear(u, x, y, good);
+        if (k || live) {
+          const reach = k ? null : this.walkReach(u);
+          const shut = !k && !!reach && ![-2, -1, 0, 1, 2].some(dy => [-2, -1, 0, 1, 2].some(dx => MapGen.onBoard(x + dx, y + dy) &&
+            S.map.terrain[MapGen.idx(x + dx, y + dy)] === good && !!this.gatherEdge(u, x + dx, y + dy, reach)));
+          return { act: 'gather', label: 'gather ' + CFG.GATHER[good].res, room: !!k, shut, run: () => !!k && this.assignGather(u, k.x, k.y) };
+        }
+      }
       if (Bld.seamAt(x, y) && !Bld.at(x, y))
         return { act: 'mine', label: 'claim the gold seam', room: Bld.canClaimSeam(own, x, y).ok, run: () => this.assignMine(u, x, y) };
       if (MapGen.shoal(x, y) && S.map.resAmount[i] > 0 && !(lesson && Scenarios.fishWhy && Scenarios.fishWhy()))
@@ -1646,7 +1735,16 @@ const Units = {
     // isn't a bridged crossing, which Path.passable allows), drop the stale path
     // so the unit re-plans from where it stands instead of walking on the water.
     // Pass the unit's DOMAIN so a boat's water waypoints aren't read as blocked.
-    if (!Path.passable(wp.x, wp.y, u.owner, this.domain(u))) { u.path = null; u.pathI = 0; return true; }
+    if (!Path.passable(wp.x, wp.y, u.owner, this.domain(u))) {
+      /* …AND HE FINDS ANOTHER WAY (tests/stranded.mjs). Every job reads "path done"
+         as arrived, so a man whose road was cut — a house raised across it, a stand
+         grown back — stopped where he was with his order forgotten. One on an errand
+         takes a new road to the same place; a fighter chasing a mark re-plans for
+         himself, under Combat's own budget. */
+      const end = u.path[u.path.length - 1];
+      u.path = null; u.pathI = 0;
+      return !(u.task && !u.tUnit && !u.tBld && !u.tBridge && this.setPath(u, end.x, end.y));
+    }
     const tx = wp.x + 0.5, ty = wp.y + 0.5;
     const dx = tx - u.x, dy = ty - u.y;
     const d = Math.hypot(dx, dy);
@@ -1903,8 +2001,8 @@ const Units = {
         const sx = t.sx == null ? t.x : t.sx, sy = t.sy == null ? t.y : t.sy;
         if ((u.x | 0) !== sx || (u.y | 0) !== sy) {
           if (this.followPath(u, dt) && !((u.x | 0) === sx && (u.y | 0) === sy)) {
-            // path ended but not beside the tile (blocked) — give up
-            u.task = null;
+            // path ended but not beside the tile (shut off since) — the next one, or say so
+            if (!this.gatherAgain(u, t)) this.noWay(u, t.res);
           }
         } else {
           u.path = null;
@@ -1918,7 +2016,11 @@ const Units = {
           const idx = MapGen.idx(t.x, t.y);
           const terr = S.map.terrain[idx];
           const g = CFG.GATHER[terr];
-          if (!g) { u.task = null; continue; }   // already felled/cleared by someone
+          if (!g) {   // already felled/cleared by someone: a hand just arrived takes the next one
+            if (t.on || u.owner !== 'P' || !this.gatherAgain(u, t)) u.task = null;
+            continue;
+          }
+          t.on = 1;
           /* THE HARVEST GOES TO ITS OWN TRIBE'S STORES (tests/worked-ground.mjs).
              This used to credit S.res flat — the PLAYER's stockpile — because
              only the player ever hand-gathered. The rival works the land by
@@ -2116,7 +2218,7 @@ const Units = {
       } else if (t.type === 'shorefish') {
         // stand on the beach and work the shoal beside it
         if ((u.x | 0) !== t.sx || (u.y | 0) !== t.sy) {
-          if (this.followPath(u, dt) && !((u.x | 0) === t.sx && (u.y | 0) === t.sy)) u.task = null;
+          if (this.followPath(u, dt) && !((u.x | 0) === t.sx && (u.y | 0) === t.sy)) this.noWay(u, 'shore');
         } else {
           u.path = null;
           // ease right up to the water line — toes at the shoal's edge, so the
@@ -2165,7 +2267,7 @@ const Units = {
         // diagonal-reach floor combat uses for battering a wall.
         if (d > 1.55 + Bld.reach(b)) {
           if (this.moving(u)) this.followPath(u, dt);
-          else if (!this.setPath(u, b.x, b.y)) u.task = null;
+          else if (!this.setPath(u, b.x, b.y)) this.noWay(u, Bld.def(b.key).name);
         } else {
           u.path = null;
           this.buildStand(u, b);
@@ -2251,7 +2353,7 @@ const Units = {
         const d = Math.hypot(Bld.cx(tc) - u.x, Bld.cy(tc) - u.y);
         if (d > 1.4 + Bld.reach(tc)) {
           if (this.moving(u)) this.followPath(u, dt);
-          else if (!this.setPath(u, tc.x, tc.y)) u.task = null;
+          else if (!this.setPath(u, tc.x, tc.y)) this.noWay(u, Bld.def(tc.key).name);
         } else {
           S.garrison.push({ hp: u.hp, maxhp: u.maxhp, post: u.post || null });
           if (UI.sel && UI.sel.type === 'unit' && UI.sel.id === u.id) UI.deselect();
@@ -2264,7 +2366,7 @@ const Units = {
         if (!b || b.owner !== 'P' || !Bld.def(b.key).needsWorker) { u.task = null; continue; }
         if ((u.x | 0) !== b.x || (u.y | 0) !== b.y) {
           if (this.moving(u)) this.followPath(u, dt);
-          else if (!this.setPath(u, b.x, b.y)) u.task = null;
+          else if (!this.setPath(u, b.x, b.y)) this.noWay(u, Bld.def(b.key).name);
         } else {
           u.path = null;
           // a two-hand crew shares the plot side by side — at its two sides (build 254,
@@ -2310,7 +2412,7 @@ const Units = {
           // the hull may have drifted — walk to the shore beside where it is now
           u.repathT = 0.8;
           const spot = MapGen.findNear(tr.x | 0, tr.y | 0, 2, (x, y) => Path.passable(x, y, u.owner));
-          if (!spot || !this.setPath(u, spot.x, spot.y)) u.task = null;
+          if (!spot || !this.setPath(u, spot.x, spot.y)) this.noWay(u, CFG.UNITS[tr.kind].name);
         }
       } else if (t.type === 'mantower') {
         // the walk to a tower's door, then the stairs (js/lookout.js)

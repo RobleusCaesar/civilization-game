@@ -418,6 +418,7 @@ node tests/board-post.mjs      # every victory goes on the world board — the n
 node tests/worked-ground.mjs   # a station stands only on ground its own resource was taken out of
 node tests/high-ground.mjs    # a shot off a plateau at anything lower lands a quarter harder and flies red, whoever looses it (every bow, rider and engine of either tribe, the rival's tower), never level, uphill, from the slope or on a flat world; the panel reads it beside the ATK while he stands there; a man up there sees a tile farther, a tower and its bows two, the rival's the same
 node tests/ridge-shots.mjs     # nothing is shot over a mountain: every ranged kind of either tribe, the rival's towers, a War Camp, a bow on a platform, at men and at works; a clipped corner is a shot, a diagonal range has no pinholes; an ordered shooter walks round to clear ground, finds it where no road leads to the mark, or the order ends in words; a blade never asks
+node tests/stranded.mjs        # nobody is left standing: every point of a tree's crown, and a finger just over it, rallies to the tree; a rally on the middle of a wood, a full tree or one felled since sends the hand to the nearest of that good; no order is taken that no road leads to, and the player is told; a road cut under a walker is walked round, a tree gone before he arrives is the next one; every good a hall can rally to on nine real worlds is worked or spoken for; the bear wears its own shipped art
 node tests/spent-ground.mjs    # picked-bare soil is the round scars of its bushes, never a square, and the repaint is the rebake; a tap on spent ground (or a killing ground while its remains lie) says what it is and offers its station on that tile, its Build starting the works there at once (no ghost, no ✓), a unit in hand still takes an order; nothing is planted on it (no stake or flag); the hover says the same
 node tests/crisp-landscape.mjs # the ore, gold, berries, apple trees and the Wonder's stages are drawn at two real pixels a world pixel (never a doubled 1x grid), the wood at its own; the close-up plate paints the remembered resource, goes with a harvested one and stays under its 8 MiB
 node tests/forage-patches.mjs  # wild food in patches (CFG.FORAGE.PATCHES) of 2-6 tiles, never over 8, on 133 worlds: a world's food and the food within 14 tiles of each hall to the unit, no fewer patches near a hall, a reachable minimum
@@ -532,6 +533,30 @@ the board; render state, cleared on a new world); a plain-ground rally keeps
 the old flag flourish and no ring. The flag of a selected building stands on
 the target (`Units.rallyPoint`). Reach is still `CFG.RALLY_RANGE` from the
 building to the target's anchor.
+
+**NOBODY IS LEFT STANDING** (build 292, `Units.roadTo` / `walkReach` / `gatherNear` /
+`gatherAgain` / `noWay`, `UI.treeTap`'s slack (`CROWN_SLACK` 0.25) / `sendGather` / `whyNoGather`,
+`rally.ter`; tests/stranded.mjs — operator, with a phone shot of a new villager stood
+behind a tree: "hit up against the tree, got stuck and didn't move… fix for all these
+types of bugs moving forward"). Matched frame by frame, she was in her IDLE strip on
+the tile behind the trunk: the rally, alone of the orders, never asked `UI.treeTap`,
+and a crown rises up to 0.6 of a tile over that ground where the snap forgives 0.45.
+A sweep of real worlds found the same picture made four other ways (133 of 464 goods a
+hall can rally to). **THE ROOT WAS `Path.find`**: an unreachable goal answers with the
+road to the nearest ground there is, so "is there a path" was never "can he get there".
+`roadTo` answers only a road that ends where it was sent, and `assignGather` /
+`assignShoreFish` take the side of the good a road leads to, or refuse (their caller
+says "No way through to that from here"). A rally names its GOOD (`rally.ter`, in the
+save): the middle of a wood, a tree with every side taken or one felled since sends the
+hand to the nearest of that good within 2 tiles, the rally itself never moving; with no
+way there its toast says so, as a note. **A ROAD CUT IS WALKED ROUND**
+(`Units.followPath`): every job reads "path done" as arrived, so one whose next step is
+blocked takes a new road to the same end (never a fighter with a mark: he re-plans under
+Combat's budget). A job given up on the road says so (`noWay`). **ANY NEW ORDER ASKS
+`roadTo`, never `setPath`'s yes**, and joins the sweep. **THE BEAR WEARS ITS OWN ART**
+(`DRAWN` in js/wildlife.js — "looks more like a teddy bear versus our more ferocious
+one"): its shipped strips, its rear-up strike and its carcass, where the other beasts
+are still drawn in code.
 
 **THE TOWER LOOKOUT AND THE WALL BETWEEN** (`js/lookout.js`, `CFG.LOOKOUT`,
 `Combat.sees` / `losGrid` / `losClear` / `reachOf`, tests/tower-garrison.mjs —

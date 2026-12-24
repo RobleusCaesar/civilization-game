@@ -10517,7 +10517,7 @@ const R = {
     const progress = fall ? Math.min(1, (fall.t - .32) / .35) : 1;
     if (progress <= 0) return;
     ell(cx, cy, rx, ry * .8, 'rgba(18,14,8,' + .24 * progress + ')');
-    if (st < 2 && Wildlife.has(c.kind) && (!window.BattleFX || (BattleFX.ON && !BattleFX.wetAt(c.x,c.y)))) {
+    if (st < 2 && Wildlife.bleeds(c.kind) && (!window.BattleFX || (BattleFX.ON && !BattleFX.wetAt(c.x,c.y)))) {
       const seed = Math.imul(Math.floor(c.x * 97), 31) ^ Math.floor(c.y * 113);
       Wildlife.blood(g, c.kind, cx, cy, seed, st === 1, progress);
     }
@@ -18685,6 +18685,7 @@ const R = {
         const fall = window.BattleFX && BattleFX.falls.length && BattleFX.fallAt(c.x, c.y);
         if (fall) {
           if (Wildlife.has(c.kind) && fall.t > .32) this.drawCarcass(g, c, null, fall);
+          else if (fall.t > .32 && window.Assets && Assets.carcass && Assets.carcass[c.kind]) this.drawCarcass(g, c, Assets.carcass[c.kind], fall);
           continue;
         }
         // the drawn carcass (W12) when its strip has landed; the procedural

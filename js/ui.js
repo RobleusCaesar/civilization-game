@@ -1675,6 +1675,21 @@ const UI = {
     return best;
   },
 
+  /* ONE WAY TO SEND A HAND TO A GOOD (tests/stranded.mjs): the tile itself, the
+     nearest of its stand with somewhere to stand, and — when no road leads there —
+     the nearest one a road does lead to. False is a refusal, and whyNoGather says
+     which of the two it is. */
+  sendGather(u, x, y) {
+    const wk = this.gatherable(u, x, y) ? { x, y } : this.gatherFallback(u, x, y);
+    if (wk && Units.assignGather(u, wk.x, wk.y)) return true;
+    const k = wk && Units.gatherNear(u, x, y, S.map.terrain[MapGen.idx(x, y)], this.STAND_R);
+    return !!k && Units.assignGather(u, k.x, k.y);
+  },
+  whyNoGather(u, x, y) {
+    return this.gatherable(u, x, y) || this.gatherFallback(u, x, y)
+      ? 'No way through to that from here' : 'No clear ground to stand beside that resource';
+  },
+
   /* THE RALLY'S TARGET (tests/rally.mjs). What a trainee of `rb` could act
      on is what the tap may land on: an own transport under the finger, the
      building under it (or one a sliver off, when its trainees could do
@@ -1692,7 +1707,7 @@ const UI = {
   rallyPreview(rb, rally) {
     for (const k of this.rallyKinds(rb)) {
       const p = Units.rallyPlan(this.rallyStub(rb, k), rally);
-      if (p) return { act: p.act, label: p.label, room: p.room, who: this.plural(CFG.UNITS[k].name).toLowerCase() };
+      if (p) return { act: p.act, label: p.label, room: p.room, shut: p.shut, who: this.plural(CFG.UNITS[k].name).toLowerCase() };
     }
     return null;
   },
@@ -1721,6 +1736,11 @@ const UI = {
     }
     if (nb) return { x: nb.x, y: nb.y, bid: nb.id };
     if (!acts(plain)) {
+      /* THE CROWN IS ITS TREE HERE TOO (UI.treeTap, tests/stranded.mjs): it rises
+         over the open ground behind the trunk, and a rally tapped on it was set on
+         that ground — the new hand walked round behind the tree and stood there */
+      const tr = this.treeTap(wx, wy, this.CROWN_SLACK);
+      if (tr && acts(tr)) return { x: tr.x, y: tr.y };
       const gt = this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] && acts({ x, y }));
       if (gt) return { x: gt.x, y: gt.y };
     }
@@ -1732,8 +1752,16 @@ const UI = {
      own forest tile when it is a resource the selection could gather —
      explored, standing, and on the lesson's ground — else null. Asked only
      where the tapped tile is no resource of its own. wx, wy in tiles. */
-  treeTap(wx, wy) {
-    const t = typeof R !== 'undefined' && R.treeTileAt ? R.treeTileAt(wx * CFG.TILE, wy * CFG.TILE) : null;
+  /* …and a finger a sliver OFF the crown still means the tree (`slack`, in tiles,
+     tests/stranded.mjs): the snap forgives 0.45 of a tile from the tree's own
+     tile, and a crown rises up to 0.6 over the ground behind it — a tap on its
+     top edge was a walk to the grass at its back */
+  CROWN_SLACK: 0.25,
+  treeTap(wx, wy, slack = 0) {
+    if (typeof R === 'undefined' || !R.treeTileAt) return null;
+    let t = R.treeTileAt(wx * CFG.TILE, wy * CFG.TILE);
+    for (const r of slack ? [slack / 2, slack] : []) for (let k = 0; k < 8 && !t; k++)
+      t = R.treeTileAt((wx + Math.cos(k * Math.PI / 4) * r) * CFG.TILE, (wy + Math.sin(k * Math.PI / 4) * r) * CFG.TILE);
     if (!t) return null;
     const i = MapGen.idx(t.x, t.y);
     return S.map.explored[i] && CFG.GATHER[S.map.terrain[i]] && S.map.resAmount[i] > 0 && this.lessonOk(t.x, t.y) ? t : null;
@@ -2251,7 +2279,7 @@ const UI = {
     }
     if (!explored) return this.partyWalk(mem, o);
     // a resource — the tile itself, or the one the finger clearly aimed at
-    const gt = CFG.GATHER[tT] ? tile : this.treeTap(wx, wy) || this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] &&
+    const gt = CFG.GATHER[tT] ? tile : this.treeTap(wx, wy, this.CROWN_SLACK) || this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] &&
       CFG.GATHER[S.map.terrain[MapGen.idx(x, y)]] && S.map.resAmount[MapGen.idx(x, y)] > 0 && this.lessonOk(x, y), o.drag ? 0.42 : undefined);
     if (gt) return this.partyGather(mem, gt);
     if (!o.drag && Bld.seamAt(tile.x, tile.y)) return this.partySeam(mem, tile);
@@ -2681,13 +2709,12 @@ const UI = {
       // walk below — the drag is movement-first, and the work is impossible)
       let rt = CFG.GATHER[S.map.terrain[MapGen.idx(tile.x, tile.y)]] && S.map.resAmount[MapGen.idx(tile.x, tile.y)] > 0
         ? { x: tile.x, y: tile.y }
-        : this.treeTap(wx, wy) || this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] &&
+        : this.treeTap(wx, wy, this.CROWN_SLACK) || this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] &&
             CFG.GATHER[S.map.terrain[MapGen.idx(x, y)]] && S.map.resAmount[MapGen.idx(x, y)] > 0 && this.lessonOk(x, y), 0.42);
       if (rt) {
-        const wk = this.gatherable(sel, rt.x, rt.y) ? rt : this.gatherFallback(sel, rt.x, rt.y);
-        if (wk && Units.assignGather(sel, wk.x, wk.y)) this.dispatchedWorker();
+        if (this.sendGather(sel, rt.x, rt.y)) this.dispatchedWorker();
         else if (this.lessonSend(sel, rt.x, rt.y)) this.dispatchedWorker();
-        else if (!this.lessonBars(rt.x, rt.y)) this.toast('No clear ground to stand beside that resource', true);
+        else if (!this.lessonBars(rt.x, rt.y)) this.toast(this.whyNoGather(sel, rt.x, rt.y), true);
         return;
       }
     }
@@ -2731,9 +2758,11 @@ const UI = {
         rb.rally = pick;
         this.settingRally = null;
         const plan = this.rallyPreview(rb, pick);
+        if (plan && plan.act === 'gather') pick.ter = S.map.terrain[MapGen.idx(pick.x, pick.y)];   // the good it names, once that tile is spent
         this.toast(plan
-          ? `Rally set — new ${plan.who} will ${plan.label}${plan.room ? '' : ' (full for now — they will wait beside it)'}`
-          : 'Rally point set — new units will head here');
+          ? `Rally set — new ${plan.who} will ${plan.label}${plan.room ? '' : plan.shut ? ' once there is a way to it' : ' (full for now — they will wait beside it)'}`
+          : 'Rally point set — new units will head here',
+          plan && !plan.room ? 'note' : undefined);   // …a rally nobody can work yet is said on the screen (a toast with no level is shown nowhere)
         // leave a brief flag flourish where it landed so the player sees it took,
         // then deselect — the marker plays on after the panel closes (see R.draw)
         const fp = Units.rallyPoint(pick);
@@ -2990,17 +3019,16 @@ const UI = {
           // the tapped tile itself, or — forgiving a sliver of a miss — the
           // nearest gatherable neighbour the finger clearly aimed at
           const gt = CFG.GATHER[S.map.terrain[MapGen.idx(tile.x, tile.y)]] ? tile
-            : this.treeTap(wx, wy) || this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] &&
+            : this.treeTap(wx, wy, this.CROWN_SLACK) || this.snapNear(wx, wy, (x, y) => S.map.explored[MapGen.idx(x, y)] &&
                 CFG.GATHER[S.map.terrain[MapGen.idx(x, y)]] && S.map.resAmount[MapGen.idx(x, y)] > 0 && this.lessonOk(x, y));
           if (gt) {
             if (this.levyBlocks(sel)) return;
             // the finger may have landed in the INTERIOR of the stand, where
             // there is nothing to stand on — take the nearest tile of the same
             // stand that can be worked before refusing (see gatherFallback)
-            const wk = this.gatherable(sel, gt.x, gt.y) ? gt : this.gatherFallback(sel, gt.x, gt.y);
-            if (wk && Units.assignGather(sel, wk.x, wk.y)) { this.toast('Gathering ' + sel.task.res); this.dispatchedWorker(); }
+            if (this.sendGather(sel, gt.x, gt.y)) { this.toast('Gathering ' + sel.task.res); this.dispatchedWorker(); }
             else if (this.lessonSend(sel, gt.x, gt.y)) this.dispatchedWorker();
-            else if (!this.lessonBars(gt.x, gt.y)) this.toast('No clear ground to stand beside that resource', true);
+            else if (!this.lessonBars(gt.x, gt.y)) this.toast(this.whyNoGather(sel, gt.x, gt.y), true);
             return;
           }
         }
@@ -3103,16 +3131,17 @@ const UI = {
         return;
       }
       const idle = S.units.find(u => u.owner === 'P' && Units.isVillager(u) && !u.task && !u.tUnit);
-      if (idle && Units.assignGather(idle, tile.x, tile.y)) {
+      if (idle && this.sendGather(idle, tile.x, tile.y)) {
         this.toast('Idle villager sent to gather');
         return;
       }
+      if (idle && S.map.resAmount[MapGen.idx(tile.x, tile.y)] > 0) { this.toast(this.whyNoGather(idle, tile.x, tile.y), true); return; }
     }
     // …and on a CROWN rising over the ground behind its tree (UI.treeTap)
     if (explored && !this.sel && !S.levy && !CFG.GATHER[S.map.terrain[MapGen.idx(tile.x, tile.y)]]) {
       const tr = this.treeTap(wx, wy);
       const idle = tr && S.units.find(u => u.owner === 'P' && Units.isVillager(u) && !u.task && !u.tUnit);
-      if (idle && Units.assignGather(idle, tr.x, tr.y)) { this.toast('Idle villager sent to gather'); return; }
+      if (idle && this.sendGather(idle, tr.x, tr.y)) { this.toast('Idle villager sent to gather'); return; }
     }
     // …and the same convenience on a gold seam nobody has claimed yet
     if (explored && !this.sel && Bld.seamAt(tile.x, tile.y) && !Bld.at(tile.x, tile.y)) {

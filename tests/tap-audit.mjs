@@ -249,16 +249,21 @@ const out = await p.evaluate(() => {
   {
     let rngState = 12345;
     const rnd = () => (rngState = (rngState * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
-    let gOK = 0, gN = 0, sOK = 0, sN = 0;
+    let gOK = 0, gN = 0, sOK = 0, sN = 0, cOK = 0, cN = 0;
     for (const seed of ['pt1', 'pt2', 'pt3']) {
       G.newGame(seed, 'moderate', 'large'); G.freeVis = true; Screens.show('playing'); S.paused = true;
       S.map.explored.fill(1); G.updateVisibility();
       const vils = S.units.filter(u => u.owner === 'P' && Units.isVillager(u));
       const vil = vils[0];
-      const targets = [];
+      const targets = [], cutOff = [], reach = Path.reachFrom([{ x: vil.x | 0, y: vil.y | 0 }], false, 'P');
       for (let y = 2; y < CFG.H - 2; y++) for (let x = 2; x < CFG.W - 2; x++) {
         if (!CFG.GATHER[S.map.terrain[idx(x, y)]] || S.map.resAmount[idx(x, y)] <= 0) continue;
-        if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => Path.passable(x + dx, y + dy))) targets.push([x, y]);
+        /* build 292: only where his feet can go. An order on a good no road leads to
+           used to be taken, walked to the nearest shore and dropped without a word;
+           it is refused now, in words (tests/stranded.mjs) — the check after this one */
+        const near = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => Path.passable(x + dx, y + dy));
+        if (near.some(([dx, dy]) => reach[idx(x + dx, y + dy)])) targets.push([x, y]);
+        else if (near.length) cutOff.push([x, y]);
       }
       for (let i = 0; i < 60; i++) {   // gather taps, ±0.6 tile wobble
         const [tx, ty] = targets[(rnd() * targets.length) | 0];
@@ -269,6 +274,19 @@ const out = await p.evaluate(() => {
         gN++;
         if (vil.task && vil.task.type === 'gather' &&
             Math.abs(vil.task.x - tx) <= 1 && Math.abs(vil.task.y - ty) <= 1) gOK++;
+      }
+      for (let i = 0; i < 20 && cutOff.length; i++) {   // a good across the water: no order, and a reason (rule 4)
+        const [tx, ty] = cutOff[(i * 37) % cutOff.length];
+        if (Bld.at(tx, ty) || S.units.some(u => u !== vil && Math.hypot(u.x - tx - 0.5, u.y - ty - 0.5) < 1.6)) continue;
+        // (one of its stand within two tiles may be on his side: then he is sent there)
+        let same = false;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (targets.some(([a, b]) => a === tx + dx && b === ty + dy)) same = true;
+        if (same) continue;
+        park(vil, vil.x, vil.y); vil.task = null;
+        UI.deselect(); UI.select('unit', vil.id); toasts.length = 0;
+        tap(tx + 0.5, ty + 0.5);
+        cN++;
+        if (!vil.task && /No way through|No clear ground/.test(toasts.join())) cOK++;
       }
       for (let i = 0; i < 40; i++) {   // selection taps at the visual sprite, ±0.25 wobble
         const v = vils[(rnd() * vils.length) | 0];
@@ -286,6 +304,7 @@ const out = await p.evaluate(() => {
     // thresholds from the audited baseline (was 81% / then 93% fixed); the rng
     // is seeded so these are deterministic — drift below means a real break
     ok('MC real-map gather with thumb wobble >= 90%', gOK / gN >= 0.9, gOK + '/' + gN);
+    ok('MC a good no road leads to is refused in words', cN >= 10 && cOK === cN, cOK + '/' + cN);
     ok('MC real-map sprite selection = 100%', sOK === sN, sOK + '/' + sN);
   }
   return checks;

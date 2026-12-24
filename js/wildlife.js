@@ -32,7 +32,13 @@ const Wildlife = (() => {
   const stain=palette('301b22 4b2726 69392a 91472b b7612e d28545');
   const frames=new Map(), memory=new WeakMap(), remains=new WeakMap();
   const depth=new Float32Array(96*96), rgb=new Int32Array(depth.length);
-  const has=k=>Object.hasOwn(sizes,k);
+  /* THE BEAR WEARS ITS OWN ART (build 292 — the operator: "revert the bear image and
+     sprite, the current one looks more like a teddy bear versus our more ferocious
+     one"): its shipped strips (assets/units/unit-bear-*, the rear-up strike) and its
+     carcass, never the bear drawn here. Its blood still lies as the others' does. */
+  const DRAWN={bear:1};
+  const has=k=>Object.hasOwn(sizes,k)&&!DRAWN[k];
+  const bleeds=k=>Object.hasOwn(sizes,k);
   const BUDGET=3, budget={d:-1,n:0};
   function frame(kind,face,v,pose,n=0,dye='',from=null,soft=false){
     // Continue the exact stride or grazing pose into the first part of a fall.
@@ -403,5 +409,5 @@ const Wildlife = (() => {
     g.drawImage(mark, round(x + dx * w * .1 - w / 2), round(y - h * .50), w, h);
     g.restore();
   }
-  return {has,frame,sheet,current,fall,remember,body,blood};
+  return {has,bleeds,frame,sheet,current,fall,remember,body,blood};
 })();

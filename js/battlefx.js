@@ -762,7 +762,7 @@ const BattleFX = {
         if (s.pool) {
           const grow = Math.min(1, s.t / 1.6);
           // Tamed and raiding beasts use this temporary body path.
-          if (s.kind && Wildlife.has(s.kind)) {
+          if (s.kind && Wildlife.bleeds(s.kind)) {
             g.globalAlpha = fade;
             Wildlife.blood(g, s.kind, s.x * TL, s.y * TL, s.seed, false, Math.min(1,s.t/.58));
             continue;
