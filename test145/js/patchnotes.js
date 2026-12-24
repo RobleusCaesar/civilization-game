@@ -22,6 +22,13 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 293, date: '2026-12-24', title: 'The dock stays put',
+    items: [
+      'A dock keeps facing the shore you built it on. Putting a building beside it used to swing it round sideways.',
+      'A dock that had already turned in one of your saved games turns back when you load it.',
+    ],
+  },
+  {
     build: 292, date: '2026-12-24', title: 'Everyone in their place',
     items: [
       'Set a rally point on a tree and your new villagers chop it, wherever on the tree you tap. A tap on its top leaves used to send them to stand on the grass behind it.',
