@@ -22,11 +22,13 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
-    build: 292, date: '2026-12-24', title: 'Nobody left standing about',
+    build: 292, date: '2026-12-24', title: 'Everyone in their place',
     items: [
       'Set a rally point on a tree and your new villagers chop it, wherever on the tree you tap. A tap on its top leaves used to send them to stand on the grass behind it.',
       'A villager sent to the middle of a wood, to a tree that is full or to one that has just been felled now takes the nearest one beside it.',
       'If the way is blocked on the road, people find another way round. If there is no way at all, they tell you instead of stopping without a word.',
+      'Ships no longer pile up on one spot. Each one leaves the dock, sails and anchors in water of its own, so you can count your fleet.',
+      'Villagers building together each take their own side of the site.',
       'The bear is his old fierce self again.',
     ],
   },

@@ -419,6 +419,7 @@ node tests/worked-ground.mjs   # a station stands only on ground its own resourc
 node tests/high-ground.mjs    # a shot off a plateau at anything lower lands a quarter harder and flies red, whoever looses it (every bow, rider and engine of either tribe, the rival's tower), never level, uphill, from the slope or on a flat world; the panel reads it beside the ATK while he stands there; a man up there sees a tile farther, a tower and its bows two, the rival's the same
 node tests/ridge-shots.mjs     # nothing is shot over a mountain: every ranged kind of either tribe, the rival's towers, a War Camp, a bow on a platform, at men and at works; a clipped corner is a shot, a diagonal range has no pinholes; an ordered shooter walks round to clear ground, finds it where no road leads to the mark, or the order ends in words; a blade never asks
 node tests/stranded.mjs        # nobody is left standing: every point of a tree's crown, and a finger just over it, rallies to the tree; a rally on the middle of a wood, a full tree or one felled since sends the hand to the nearest of that good; no order is taken that no road leads to, and the player is told; a road cut under a walker is walked round, a tree gone before he arrives is the next one; every good a hall can rally to on nine real worlds is worked or spoken for; the bear wears its own shipped art
+node tests/elbow-room.mjs      # everybody has room: ships launched, rallied, ordered one by one or as a fleet, at the guns or loaded in a heap are never on one spot and never ashore; each builder of a crew on a tile of his own beside the works and drawn apart, sharing only when there is no other in reach, nobody led across a wall
 node tests/spent-ground.mjs    # picked-bare soil is the round scars of its bushes, never a square, and the repaint is the rebake; a tap on spent ground (or a killing ground while its remains lie) says what it is and offers its station on that tile, its Build starting the works there at once (no ghost, no ✓), a unit in hand still takes an order; nothing is planted on it (no stake or flag); the hover says the same
 node tests/crisp-landscape.mjs # the ore, gold, berries, apple trees and the Wonder's stages are drawn at two real pixels a world pixel (never a doubled 1x grid), the wood at its own; the close-up plate paints the remembered resource, goes with a harvested one and stays under its 8 MiB
 node tests/forage-patches.mjs  # wild food in patches (CFG.FORAGE.PATCHES) of 2-6 tiles, never over 8, on 133 worlds: a world's food and the food within 14 tiles of each hall to the unit, no fewer patches near a hall, a reachable minimum
@@ -557,6 +558,21 @@ Combat's budget). A job given up on the road says so (`noWay`). **ANY NEW ORDER 
 (`DRAWN` in js/wildlife.js — "looks more like a teddy bear versus our more ferocious
 one"): its shipped strips, its rear-up strike and its carcass, where the other beasts
 are still drawn in code.
+
+**EVERYBODY HAS ROOM** (build 292, `Units.hullOn` / `hullBerth` / `separateHulls`
+(`HULL_ROOM` 0.85) / `crewPlace`, `Bld.spawnSpotAt`; tests/elbow-room.mjs — operator:
+"When multiple warships are created, they occupy a single space… They should never be
+arrayed on a single spot. Same goes with villagers building something… unless there is
+literally no where else to stand"). **A HULL HOLDS ITS TILE OF WATER** (one bound there,
+one at rest, a boat at its nets): a dock launches onto free water, a sail order of the
+player's ends on the nearest free tile, a fleet takes a tile a hull (`formationMove`
+pairs only land kinds: dense ranks are a war party's), and any two at rest, at anchor or
+at the guns, drift apart along the water, a fighter never out of his own reach. **A
+CREW'S HANDS EACH HAVE A TILE** (`task.at`, in the save): with a second hand at the
+works, one who shares his tile or stands on the site walks round to the nearest free
+tile beside it (never through a building or a wall going up) and settles in its middle,
+so the step up to the wall draws them apart; with none in reach they share as before. A
+lone builder is left where he came up. Soldiers still stand two to a tile.
 
 **THE TOWER LOOKOUT AND THE WALL BETWEEN** (`js/lookout.js`, `CFG.LOOKOUT`,
 `Combat.sees` / `losGrid` / `losClear` / `reachOf`, tests/tower-garrison.mjs —

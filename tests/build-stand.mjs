@@ -94,7 +94,9 @@ const out = await p.evaluate(() => {
     if (clear) { sx = x; sy = y; }
   }
   if (sx < 0) { ck('aPocketToWallIn', false, 'no clear 5x5 to carve'); return { res, fails }; }
-  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1]]) t2[MapGen.idx(sx + dx, sy + dy)] = T.WATER;
+  // every tile round it but the one to its north (build 292: a crew shares only when
+  // there is literally nowhere else to stand, so the pocket leaves nowhere else)
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) t2[MapGen.idx(sx + dx, sy + dy)] = T.WATER;
   const s2 = Bld.place('P', 'house', sx, sy, { free: true });
   ck('aPocketToWallIn', !!s2, s2 ? 'site at (' + sx + ',' + sy + ') with water E, W and S' : 'place failed');
   if (s2) {

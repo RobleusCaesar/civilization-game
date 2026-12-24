@@ -2195,7 +2195,10 @@ const Bld = {
      unchecked `|| { x, y + 1 }` fallback. */
   spawnSpotAt(owner, kind, sx, sy, r) {
     const dom = (CFG.UNITS[kind] && CFG.UNITS[kind].naval) ? 'water' : 'land';
-    return MapGen.findNear(sx, sy, r || this.SPAWN_R,
+    // a hull is launched onto water no other hull holds (Units.hullOn), while there is any in reach
+    const free = dom === 'water' && MapGen.findNear(sx, sy, r || this.SPAWN_R,
+      (x, y) => this.spawnRoom(owner, dom, x, y) && !Units.hullOn(x, y));
+    return free || MapGen.findNear(sx, sy, r || this.SPAWN_R,
       (x, y) => this.spawnRoom(owner, dom, x, y));
   },
 
