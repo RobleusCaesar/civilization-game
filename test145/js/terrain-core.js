@@ -199,6 +199,14 @@ function TCCore() {
       if (!r) { this.P5 = null; return; }
       const ramp = a => P(a.map(hx)), shrubs = [];
       const P5 = Object.assign({}, r, { dry: ramp(r.dry), mid: ramp(r.mid), lush: ramp(r.lush), geoA: ramp(r.geoA), geoB: ramp(r.geoB || r.geoA) });
+      /* THE BRUSH (js/brush-art.js): the drawn mats of fern, ivy, clover and grass that lie under the trees and round the
+         fruit, their steps of light given this landscape's own greens: the dark between the leaves under its deepest,
+         the sunlit tips its brightest. Each lies as drawn and mirrored */
+      if (r.brush) {
+        const L = r.lush.map(hx), at = (i, k) => pk(L[i][0] * k * 0.9, L[i][1] * k, L[i][2] * k), C = [0, at(0, 0.62), at(0, 0.94), at(2, 0.98), at(3, 1.04), at(4, 1.08), at(5, 1.08), at(6, 1.06), at(7, 1.05)];
+        const cut = m => [0, 1].map(f => this.sprite(m.w, m.h, p => { for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) { const c = +m.px[y * m.w + x]; if (c) p(f ? m.w - 1 - x : x, y, C[c]); } }));
+        P5.matL = [].concat(...r.brush.l.map(cut)); P5.matS = [].concat(...r.brush.s.map(cut));
+      }
       P5.flowers = (r.flowers || []).map(([a, b]) => { const petal = pk(...hx(a)), eye = pk(...hx(b)), st = [P5.mid[3], P5.mid[2], P5.mid[4]];
         return this.sprite(6, 7, p => { p(1, 0, petal);p(3, 0, petal);p(1, 2, petal);p(3, 2, petal);p(0,1,petal);p(4,1,eye);p(4,2,st[1]);p(3,4,st[1]); p(2, 0, petal); p(1, 1, petal); p(3, 1, petal); p(2, 1, eye); p(2, 2, petal); p(2, 3, st[0]); p(2, 4, st[1]); p(3, 3, st[2]); }); });
       /* THE ARID PLANTS: short and squat, the dry country's own (a thyme or broom cushion, a
@@ -977,6 +985,13 @@ function TCCore() {
             if (it[1] === 6 && !DB[q]) continue; out[q] = c; } }
         if (it[1] === 6) for (let x = 1; x < st.w - 1; x++) { const xx = x0 + x + 1, yy = y0 + st.h; if (yy < 0 || yy >= N || xx < 0 || xx >= N) continue; const q = yy * N + xx; if (!DB[q] || !st.px[(st.h - 2) * st.w + x]) continue; const c = out[q]; out[q] = pk((c & 255) * 0.82, ((c >>> 8) & 255) * 0.84, ((c >>> 16) & 255) * 0.88); }
       }
+      // the brush under the trees, back to front: each mat throws a little shade on the ground and on the mats behind it
+      if (P5 && P5.matL && F.b5) for (const it of items) if (it[1] === 8 || it[1] === 9) {
+        const set = it[1] === 8 ? P5.matL : P5.matS, st = set[it[3] % set.length], x0 = it[2] - ox - (st.w >> 1), y0 = it[0] - oy - st.h + 1;
+        for (let y = 0; y < st.h; y++) { const yy = y0 + y + 3; if (yy < 0 || yy >= N) continue; for (let x = 0; x < st.w; x++) { const xx = x0 + x + 2; if (!st.px[y * st.w + x] || xx < 0 || xx >= N) continue;
+          if (y + 3 < st.h && x + 2 < st.w && st.px[(y + 3) * st.w + x + 2]) continue; const q = yy * N + xx; if (DB[q]) continue; const o = out[q]; out[q] = pk((o & 255) * 0.66, ((o >>> 8) & 255) * 0.7, ((o >>> 16) & 255) * 0.74); } }
+        for (let y = 0; y < st.h; y++) { const yy = y0 + y; if (yy < 0 || yy >= N) continue; for (let x = 0; x < st.w; x++) { const xx = x0 + x, c = st.px[y * st.w + x]; if (c && xx >= 0 && xx < N && !DB[yy * N + xx]) out[yy * N + xx] = c; } }
+      }
       // land things: flowers and pebbles, stamped whole
       const FLW_ = P5 && P5.flowers.length ? P5.flowers : this.flowers;
       for (const it of items) if (it[1] === 1 || it[1] === 2 || it[1] === 7) {
@@ -1354,6 +1369,31 @@ function TCCore() {
           if (this.hash(gx, gy, 84) > dens || !okGround(tx, ty)) continue;
           items.push([ty, 0, tx, Math.floor(this.hash(gx, gy, 85) * 18)]);
         }
+      /* THE BRUSH (F.b5, the groves of js/terrain-v5.js): drawn mats laid close under the trees and the fruit, big ones deep
+         in a stand and small ragged ones toward its edge, thinning out to nothing over the open ground; each whole on
+         ground of its own, never over the water, a building's plot or worked ground */
+      if (P5_ && P5_.matL && F.b5) {
+        const BX = 34, BY = 26, MB = 60, soft = (tx, ty) => { const t = terr[((ty / TS) | 0) * W + ((tx / TS) | 0)]; return t === T.GRASS || t === T.FOREST || t === T.FERTILE; }, ok = (tx, ty, w, H_) => soft(tx, ty) && okGround(tx, ty, 8) && okGround(tx - w, ty - 8, 8) && okGround(tx + w, ty - 8, 8) && okGround(tx, ty - H_, 8);
+        const grown = (x, y) => { if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return false; const t = terr[y * W + x]; return t === T.FOREST || t === T.FERTILE; };
+        // a pool of it at the foot of the trees and bushes themselves (under the closed crowns of a wood's heart nobody sees it)
+        for (let y = Math.floor((oy - 24) / TS) - 1; y <= Math.floor((oy + N + MB) / TS) + 1; y++) for (let x = Math.floor((ox - MB) / TS) - 1; x <= Math.floor((ox + N + MB) / TS) + 1; x++) {
+          if (!grown(x, y)) continue; let c = 0; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) if (grown(x + i, y + j)) c++;
+          if (c === 9) continue;
+          const b = F.b5[y * W + x], h = this.hash(x, y, 175); if (b < 0.3 || h > 0.62 + b * 0.38) continue;
+          for (let q = 0; q < (this.hash(x, y, 179) < b * 0.7 ? 2 : 1); q++) {
+            const tx = Math.round((x + 0.5) * TS + (this.hash(x, y, 176 + q * 10) - 0.5) * (26 + q * 44)), ty = Math.round((y + 0.5) * TS + 24 + (this.hash(x, y, 177 + q * 10) - 0.5) * (22 + q * 34)), big = ok(tx, ty, 38, 46);
+            if (big || ok(tx, ty, 20, 26)) items.push([ty, big ? 8 : 9, tx, Math.floor(this.hash(x, y, 178 + q * 10) * 360)]);
+          }
+        }
+        // and loose clumps of it round them: at the edge only the flat ragged ones (matS's first half), since a round one
+        // standing alone in the grass reads as a bush to be picked
+        for (let gy = Math.floor((oy - 8) / BY) - 1; gy <= Math.floor((oy + N + MB) / BY); gy++)
+          for (let gx = Math.floor((ox - MB) / BX); gx <= Math.floor((ox + N + MB) / BX); gx++) {
+            const tx = Math.round((gx + (gy & 1) * 0.5) * BX + (this.hash(gx, gy, 171) - 0.5) * 26), ty = Math.round(gy * BY + (this.hash(gx, gy, 172) - 0.5) * 20);
+            const b = this.tf(F.b5, tx / TS, (ty - 14) / TS); if (b < 0.4 || this.hash(gx, gy, 173) > b * 0.7 - 0.04) continue;
+            if (ok(tx, ty, 20, 26)) items.push([ty, 9, tx, Math.floor(this.hash(gx, gy, 174) * P5_.matS.length * (b > 0.6 ? 1 : 0.5))]);
+          }
+      }
       const FC = 44;
       for (let gy = Math.floor((oy - M) / FC); gy <= Math.floor((oy + N + M) / FC); gy++)
         for (let gx = Math.floor((ox - M) / FC); gx <= Math.floor((ox + N + M) / FC); gx++) {

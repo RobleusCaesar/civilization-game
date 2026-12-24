@@ -22,12 +22,13 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
-    build: 295, date: '2026-12-24', title: 'Dragon fire, and villagers at work',
+    build: 296, date: '2026-12-24', title: 'Dragon fire, and villagers at work',
     items: [
       'The black dragon breathes real fire. It splits the ground where it strikes, and every soldier and building it catches burns in its own shape and falls to ash.',
       'Every villager job is redrawn: chopping, mining, hoeing, building, picking berries and reaching for fruit, at all three ages, with hands that stay on the tool.',
       'Villagers fishing from the shore hold a proper rod, with a thread, a float and now and then a catch.',
       'Berry bushes are fuller and sharper.',
+      'In the drier lands, ferns, ivy and thick grass now grow at the feet of the trees and round the fruit, with paler open ground between.',
     ],
   },
   {
