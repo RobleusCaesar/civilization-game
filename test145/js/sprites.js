@@ -449,9 +449,9 @@ const Sprites = {
     Sprites.terrain[T.STUMPS] = buildStumpTiles();
     // …and every other catalog-fed canvas: the fertile gradient (orchard
     // trees and berry bushes through fertPiece) and the gold seam
-    Sprites.terrain[T.FERTILE] = fertSet(17, 0, 12);
-    Sprites.terrainMed[T.FERTILE] = fertSet(311, 1, 12);
-    Sprites.terrainFull[T.FERTILE] = fertSet(577, 2, 12);
+    Sprites.terrain[T.FERTILE] = fertSet(17, 0, 24);
+    Sprites.terrainMed[T.FERTILE] = fertSet(311, 1, 24);
+    Sprites.terrainFull[T.FERTILE] = fertSet(577, 2, 24);
     Sprites.terrain[T.GOLDORE] = Array.from({ length: 24 }, (_, v) => goldTile(v));
   };
 
@@ -1072,10 +1072,10 @@ const Sprites = {
     for (let i = 0; i < n; i++) a2.push(tile(p => (i & 1)
       ? berryTile(p, base + i * 47, lvl) : orchardTile(p, base + i * 47, lvl)));
     return a2; };
-  // twelve of each, not six: with six a run of orchard tiles repeated its layout
-  Sprites.terrain[T.FERTILE] = fertSet(17, 0, 12);
-  Sprites.terrainMed[T.FERTILE] = fertSet(311, 1, 12);
-  Sprites.terrainFull[T.FERTILE] = fertSet(577, 2, 12);
+  // twenty-four of each (twelve orchards, twelve berry thickets): with six a run of tiles repeated its layout
+  Sprites.terrain[T.FERTILE] = fertSet(17, 0, 24);
+  Sprites.terrainMed[T.FERTILE] = fertSet(311, 1, 24);
+  Sprites.terrainFull[T.FERTILE] = fertSet(577, 2, 24);
 
   // depleted terrain: felled forest, quarried-out hills, spent soil, ruins
   // a felled stump: lit ring-grain top, a bark rim, an axe notch, ground shadow

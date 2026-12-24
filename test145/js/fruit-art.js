@@ -4,6 +4,8 @@
 // harvest tile still owns the entire crown, including the contact shadow.
 const FruitArt = (() => {
   function finish(source, key, index, A) {
+    // THE BRAMBLE is drawn, not grown here: its file IS the native picture, two pixels a world pixel
+    if (key.startsWith('bramble-')) return typeof MineralArt === 'undefined' ? source : MineralArt.stamp(source, source);
     const bush = key === 'berry-s', mature = key === 'orchard-l';
     if (!bush && !mature && key !== 'orchard-s') return source;
     if (!A.grove || typeof MineralArt === 'undefined' || !MineralArt.brush) return source;
@@ -96,7 +98,66 @@ const FruitArt = (() => {
     return MineralArt.stamp(native,source);
   }
 
+  /* THE BERRY PATCH IS A THICKET (operator, on the trailer map: "Our berry bushes are pretty bland now, can you
+     generate a higher quality, higher pixel count berry bush that looks better and fits within the world"). It was three
+     smooth domes of 34x24 in a black outline, laid the same way on every tile, beside a wood of leaf clumps lit
+     yellow-green over teal. The bramble (assets/terrain/trees/bramble-{s,m,l}-*.png, PixelLab on the wood's own leaf
+     colours) is a drawn bush in the wood's language: l a mound as wide as its tile with arching canes, m a low
+     sprawling thicket, s a young one. Never mirrored: its sun stands upper left. */
+  const BRAMBLE = [
+    // one row a layout: [size, middle x, foot y] in native pixels, the tile 64 x 64
+    [['l',29,50],['s',46,62]], [['m',32,40],['l',34,63]], [['l',34,46],['s',18,61]],
+    [['s',20,31],['m',32,59]], [['l',31,58]], [['s',45,30],['l',28,59]],
+    [['m',32,36],['m',31,62]], [['l',36,48],['m',31,63]], [['m',31,34],['s',19,46],['l',35,63]],
+    [['l',32,45],['m',32,63]], [['m',32,54]], [['l',30,52],['s',45,63]],
+  ];
+  const THICK = [[['m',32,24],['l',30,44],['m',33,62]], [['l',32,38],['s',16,50],['l',34,62]], [['m',32,26],['m',31,46],['l',32,63]]];
+  const CORE = [['m',32,16],['l',30,28],['s',12,34],['s',52,36],['l',34,46],['s',14,54],['l',30,64],['s',53,63]];
+  const drawn = size => (Assets._muted('bramble-' + size) || []).filter(c => c._native && !c._cfFlip);
+  function thicket(p, seed, level) {
+    const art = { s: drawn('s'), m: drawn('m'), l: drawn('l') };
+    if (!art.s.length || !art.m.length || !art.l.length) return false;
+    const r = ART.rng(seed * 7711 + 23), jit = n => Math.floor(r() * (2 * n + 1)) - n;
+    // the set's seeds step by 47, so the layouts and the pieces are dealt round in turn, never rolled
+    const k = Math.floor(seed / 47), plan = level === 2 ? CORE : level ? THICK[(k >> 1) % THICK.length] : BRAMBLE[(k >> 1) % BRAMBLE.length];
+    const high = document.createElement('canvas'); high.width = high.height = 64;
+    const g = high.getContext('2d'); g.imageSmoothingEnabled = false;
+    plan.forEach(([size, x, foot], i) => {
+      const set = art[size], c = set[((k >> 1) + i * 3) % set.length]._native, w = c.width, h = c.height;
+      foot = Math.min(63, Math.max(level === 2 ? 0 : h, foot + jit(1)));
+      const ax = Math.max(0, Math.min(64 - w, x + jit(3) - (w >> 1)));
+      // the wood's shadow: a soft pool under it, thrown a little south-east
+      for (let j = -3; j <= 3; j++) {
+        const half = Math.round(w * .43 * Math.sqrt(1 - j * j / 12));
+        g.fillStyle = 'rgba(10,26,30,' + (Math.abs(j) < 2 ? .34 : .2) + ')';
+        const a = Math.max(0, ax + (w >> 1) + 2 - half), y = foot - 2 + j;
+        if (y < 64) g.fillRect(a, y, Math.min(64, a + 2 * half) - a, 1);
+      }
+      g.drawImage(c, ax, foot - h);
+    });
+    p.g.canvas._native = high;
+    if (!shrink(p.g, high)) p.g.drawImage(high, 0, 0, 32, 32);
+    return true;
+  }
+  /* DOWN TO THE MAP'S OWN PIXEL. Taking every other pixel dropped half the berries and left the leaves a scatter, so
+     each world pixel is one of its own four: a berry where two of them are berry, else the one of middle light. */
+  function shrink(g, high) {
+    let d; try { d = high.getContext('2d').getImageData(0, 0, 64, 64).data; } catch (e) { return false; }
+    const out = g.createImageData(32, 32), o = out.data;
+    for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+      const four = [0, 4, 256, 260].map(q => (y * 128 + x * 2) * 4 + q), solid = four.filter(q => d[q + 3] > 200);
+      const red = solid.filter(q => d[q] > d[q + 1] + 60), from = red.length > 1 ? red : solid.length > 1 ? solid : four;
+      const lum = q => d[q] * 3 + d[q + 1] * 6 + d[q + 2];
+      from.sort((a, b) => lum(a) - lum(b));
+      const q = from[from.length >> 1], t = (y * 32 + x) * 4;
+      for (let c = 0; c < 4; c++) o[t + c] = d[q + c];
+    }
+    g.putImageData(out, 0, 0);
+    return true;
+  }
+
   function tile(p,style,seed,level) {
+    if (style === 'berry' && typeof Assets !== 'undefined' && Assets._muted && thicket(p, seed, level)) return true;
     if (typeof Assets === 'undefined' || !Assets.treePiece || !Assets._hasStyle(style)) return false;
     const r=ART.rng(seed*7711+23), bush=style==='berry', core=level===2;
     const high=document.createElement('canvas'); high.width=high.height=64;
