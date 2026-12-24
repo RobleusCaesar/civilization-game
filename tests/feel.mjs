@@ -311,7 +311,12 @@ await play('feel-1');
   ck('andItsToastCarriesAWayThere', a.toast && a.go, JSON.stringify(a));
   const go = await ev(() => { const g = document.querySelector('#toasts .toast .tgo'); const r = g.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   await p.mouse.click(go.x, go.y);
-  await p.waitForTimeout(800);
+  // the glide takes frames, not milliseconds: wait for the view to come to rest (a slow runner
+  // read it 5 px short after a fixed 0.8 s), then judge where it rests
+  await p.waitForTimeout(400);
+  await ev(async () => { let still = 0, x = R.cam.x, y = R.cam.y; const t0 = performance.now();
+    while (still < 6 && performance.now() - t0 < 8000) { await new Promise(r => requestAnimationFrame(r));
+      still = R.cam.x === x && R.cam.y === y ? still + 1 : 0; x = R.cam.x; y = R.cam.y; } });
   const g2 = await ev(() => { const tc = Bld.tcOf('P'); const x = R.cam.x, y = R.cam.y; R.centerOn(Bld.cx(tc), Bld.cy(tc)); const w = { x: R.cam.x, y: R.cam.y }; R.cam.x = x; R.cam.y = y; return Math.hypot(x - w.x, y - w.y); });
   ck('whichGlidesTheViewThere', g2 < 2, `${g2.toFixed(1)} px from the hall's (clamped) centre`);
   const b2 = await ev(() => { UI.setMiniCollapsed(true); Combat._alarmAt = null; Combat.hitBuilding(Bld.tcOf('P'), 1, null, 'R'); return document.getElementById('mapBtn').classList.contains('alarm'); });
@@ -395,6 +400,8 @@ await play('feel-1');
     const r = await ev((key) => { const b = document.querySelector(`#buildmenu .bbtn[data-key="${key}"]`); if (!b) return null; b.scrollIntoView({ inline: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, key);
     if (!r) return null;
     await p.mouse.move(r.x, r.y - 30); await p.mouse.move(r.x, r.y); await p.waitForTimeout(120);
+    // a busy runner answers the move late: wait for this card's own note, then read what is there
+    await p.waitForFunction((d) => Feel._tipKind === 'card' && document.getElementById('feelTip').textContent.includes(d), await ev((k) => CFG.BUILDINGS[k].desc, key), { timeout: 5000 }).catch(() => {});
     return ev(() => ({ kind: Feel._tipKind, text: document.getElementById('feelTip').textContent }));
   };
   const farm = await tipOf('farm');

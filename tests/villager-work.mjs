@@ -55,7 +55,7 @@ const f = await p.evaluate(async () => {
   Boot.force(); Screens._demo = false; G.newGame('fisher', 'calm', 'medium'); S.played = true; Screens.show('playing'); S.paused = true; G.freeVis = true; const X = 24, Y = 24, W = CFG.W;
   for (let y = Y - 5; y <= Y + 5; y++) for (let x = X - 6; x <= X + 6; x++) { S.map.terrain[y * W + x] = x > X ? T.WATER : T.GRASS; S.map.resAmount[y * W + x] = x > X ? 200 : 0; } S.map.crags = []; Bld._block = null;
   const u = Units.spawn('villager', 'P', X, Y); u.x = X + 0.5; u.y = Y + 0.5; u.task = { type: 'shorefish', x: X + 1, y: Y, sx: X, sy: Y }; u.path = null; G.updateVisibility(); R.cam.z = 2; R.centerOn(X, Y);
-  for (let i = 0; i < 100; i++) { const q = R.sheetFrames(u); if (q && q.length === 24) break; await new Promise(k => setTimeout(k, 50)); }
+  for (let i = 0; i < 800; i++) { const q = R.sheetFrames(u); if (q && q.length === 24) break; await new Promise(k => setTimeout(k, 50)); }
   window.requestAnimationFrame = () => 0; const g = R.cv.getContext('2d'), st = JSON.stringify(S.units), o = { pose: R.unitPose(u), n: (R.sheetFrames(u) || []).length, face: R._sheetFace, line: 0 };
   const off = document.createElement('canvas'); off.width = off.height = 256; const h = off.getContext('2d'), q = h.quadraticCurveTo; let from = null; h.quadraticCurveTo = function () { o.line++; return q.apply(this, arguments); }; const mt = h.moveTo; h.moveTo = function (x, y) { from = from || [x, y]; return mt.apply(this, arguments); };
   u.animT = 0.01; R.drawCastLines(h); const t = ROD_TIPS.e[0]; o.at = [Math.abs(from[0] - (u.x * CFG.TILE + t[0] / 2)), from[1]]; o.same = JSON.stringify(S.units).replace(/"animT":[\d.]+/g, '') === st.replace(/"animT":[\d.]+/g, ''); return o;
