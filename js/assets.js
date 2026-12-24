@@ -624,6 +624,8 @@ const Assets = {
     const names = this.FX_SETS[special];
     const prio = opts && opts.prio === 'high' ? 'high' : 'low';
     if (names) for (const name of names) this._fxOne(name, prio);
+    // the dragon's breath, its ground fires and its bursts travel with the beast (js/dragonfire.js)
+    if (special === 'dragon' && window.DragonFire && DragonFire.want) DragonFire.want();
   },
   _fxOne(name, prio) {
     const was = this._fxAsked[name];

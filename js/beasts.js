@@ -56,7 +56,7 @@ const Beasts = {
   DRAGON: {
     fps: 12,              // the wing beat
     altHigh: 5.4,         // tiles above its ground point, coming in high…
-    altLow: 3.3,          // …and lower over the line it burns
+    altLow: 3.7,          // …and lower over the line it burns
     altDive: 8.2,         // a CARD's dragon dives from higher still (Dragonfire's act)
     scale: 1,             // FIXED and whole (SCALE, above): height is told by position, never by size
     mouth: [122, 58],     // the jaws in breath frames 6-8, from the frame's middle (art px, facing east)
@@ -64,7 +64,7 @@ const Beasts = {
     pall: 0.24,           // how dark the world goes under it (the stand-in for a page with no vignette)
     pallLv: [0.2, 0.34, 0.48, 0.62],   // …in steps: the middle of the view, then three bands in from every edge
     reach: 2.1,           // tiles ahead of its ground point the flame lands (G.dragonTick's fire line)
-    lead: 0.9,            // …and the jaws hang this far behind that landing, so the flame slants forward
+    lead: 1.5,            // …and the jaws hang this far behind that landing, so the flame rakes forward (the slant it was simulated at: js/dragonfire.js, MOUTH / HIT)
   },
   KRAKEN: {
     scale: 1,             // the body (224px art) on the board — FIXED and whole (SCALE, above)
@@ -486,11 +486,13 @@ Object.assign(R, {
      the gap to its shadow, never in its size. Under it, its
      shadow (the frame's own silhouette, flattened onto the ground) races
      across the fields, and the world darkens round it. */
-  drawDragonAct(g, dt) {
+  /* `part`: the act in two halves where the simulated fire burns (js/dragonfire.js): 'under' — its dark and its shadow,
+     which lie on the ground and never on a flame — before the fire, and 'over' the rest, over everybody */
+  drawDragonAct(g, dt, part) {
     const ev = S.dragon && S.dragon.ev;
     if (!ev) return;
     const fly = Beasts.ready('dragon');
-    if (!fly) { Beasts.want('dragon'); this.drawDragonOld(g, ev); return; }
+    if (!fly) { Beasts.want('dragon'); if (part !== 'under') this.drawDragonOld(g, ev); return; }
     const C = Beasts.DRAGON, TL = CFG.TILE, st = Beasts.st(ev), dir = ev.dir < 0 ? -1 : 1, sc = C.scale;
     const breathF = (typeof Assets !== 'undefined' && Assets.fxFrames('dragon-breath')) || null;
     // how high, how big, and how much of the act is "here"
@@ -544,7 +546,7 @@ Object.assign(R, {
        little darker and every edge of the screen closing in, a falloff at
        the device's own resolution, never a radial gradient and never a warm
        wash */
-    if (k > 0.01) {
+    if (k > 0.01 && part !== 'over') {
       // (over the board only: the black beyond it is left as it is)
       if (this.stepVignette) this.clipBoard(g, () => this.stepVignette(g, '12,7,9', k * fade, C.pallLv, 0.075));
       else {
@@ -563,7 +565,7 @@ Object.assign(R, {
     // silhouette, BLURRED (Beasts.softShadow: a shadow cast from high above
     // has no hard edge) and laid flat to a third of its height, stretched
     // with smoothing, at fractional coordinates
-    {
+    if (part !== 'over') {
       const sh = Beasts.softShadow(fr);
       // (high over the town on its wheel it still throws one, faint, sweeping the fields)
       const sa = Math.max(ev.card ? 0.14 : 0, 0.42 - 0.18 * (alt - C.altLow) / (C.altHigh - C.altLow)) * fade;
@@ -577,13 +579,15 @@ Object.assign(R, {
         g.drawImage(sh, -sh.width / 2, -sh.height / 6, sh.width, sh.height / 3);
       });
     }
+    if (part === 'under') return;
     /* EVERYTHING OF THE BEAST IS ON THE BOARD: its breath, its body and the
        embers off its scales are clipped to the world's edge — a dragon is
        never drawn across the off-map black (it comes in from the board's
        side: js/deckfx.js, dragonfire.dirFor) */
     this.clipBoard(g, () => {
       // the breath: a torrent from the jaws to the ground ahead
-      if (breathing) {
+      const dfr = !!(window.DragonFire && DragonFire.ready && DragonFire.ready());
+      const pour = () => {
         const mx = sx + dir * C.mouth[0] * sc, my = sy + C.mouth[1] * sc;
         const tx = (ev.x + dir * C.reach) * TL, ty = gy;
         this.drawDragonBreath(g, mx, my, tx, ty, ev.t, dir, fade);
@@ -595,7 +599,8 @@ Object.assign(R, {
           if (Beasts.inView(ev.x, ev.y, 3)) this.shakeAt(ev.card ? 6 : 8, ev.card ? 0.55 : 1.7);
           if (this.startle) this.startle(ev.x, ev.y, 18);
         }
-      }
+      };
+      if (breathing && !dfr) pour();
       /* the beast — whole, never a half-seen ghost over the fields: a card's
          dragon comes and goes in HARD alpha steps, and only at the far ends of
          its flight (in, and once it has climbed most of the way out) */
@@ -606,6 +611,8 @@ Object.assign(R, {
       if (dir < 0) g.scale(-1, 1);
       g.drawImage(fr, -fr.width * sc / 2, -fr.height * sc / 2, fr.width * sc, fr.height * sc);
       g.restore();
+      // the simulated breath leaves the throat in front of the jaws (js/dragonfire.js)
+      if (breathing && dfr) pour();
       // embers off its scales, trailing behind — soft beads of the fire's
       // light, each dying as it drifts (R.fxDot: a mote at the device's own
       // resolution, never a 2px cell)
@@ -630,6 +637,7 @@ Object.assign(R, {
      square anywhere in it. */
   BREATH: { N: 26, glowTo: 0.45 },
   drawDragonBreath(g, mx, my, tx, ty, t, dir, fade) {
+    if (window.DragonFire && DragonFire.ready && DragonFire.ready()) { DragonFire.breath(g, mx, my, tx, ty, t, dir, fade); return; }
     const F = ART.PALETTE.fire, B = this.BREATH, N = B.N;
     const cx = (mx + tx) / 2 + dir * 24, cy = Math.max(my, ty) - 6;      // the sag
     const at = u => [ (1 - u) * (1 - u) * mx + 2 * (1 - u) * u * cx + u * u * tx,

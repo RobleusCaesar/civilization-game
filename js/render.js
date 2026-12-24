@@ -10915,6 +10915,7 @@ const R = {
      Bld.damage's destroy branch only — a demolition is a teardown, not a
      kill — and fog-gated: dust nobody can see is a cloud drawn for nobody. */
   startDestructPoof(b) {
+    if (b.key !== 'tc' && window.DragonFire && DragonFire.fell && DragonFire.fell(b)) return;
     const sz = Bld.size(b);
     let seen = false;
     for (let vy = 0; vy < sz && !seen; vy++) for (let vx = 0; vx < sz; vx++)
@@ -15382,6 +15383,8 @@ const R = {
   },
 
   startCollapse(b) {
+    // what the dragon's breath took burns down as itself, where it stands (js/dragonfire.js)
+    if (b.key !== 'tc' && window.DragonFire && DragonFire.fell && DragonFire.fell(b)) return;
     if (b.key === 'tc') return this.startHallFall(b);   // the hall falls as its own art (THE HALL ON FIRE)
     // …and a house in its own art, onto its ruin (R.FIRE_ART, startFireFall)
     if (this.FIRE_ART[b.key] && this.FIRE_ART[b.key].fall && this.startFireFall(b)) return;
@@ -18704,6 +18707,9 @@ const R = {
     });
 
     // the drawn remains of razed buildings, on their rubble (js/ruins.js)
+    // the dragon's fire: its clock, and the ground it tore open, under everything that stands (js/dragonfire.js)
+    const dfx = window.DragonFire && DragonFire.ON && DragonFire.tick ? DragonFire : null;
+    if (dfx) { dfx.tick(dt); dfx.drawScorch(g); }
     if (window.Ruins && Ruins.draw && S.ruins && S.ruins.length) this.clipBoard(g, () => Ruins.draw(g, this));
 
     // ash piles — what burned-down buildings left, cooling on the ground
@@ -18985,7 +18991,10 @@ const R = {
     // bed under the whole line; pass 2 raises big overlapping tongues (a main
     // tongue plus two offset side-tongues per point, all on their own beats),
     // so the wall roars as a single blaze and dies down to embers and smoke.
-    if (S.dragon && S.dragon.fire && S.dragon.fire.length) {
+    const dfOn = !!(dfx && dfx.ready());
+    if (dfOn && S.dragon && S.dragon.ev) this.drawDragonAct(g, dt, 'under');
+    if (dfOn) dfx.drawGround(g);
+    if (!dfOn && S.dragon && S.dragon.fire && S.dragon.fire.length) {
       const F = ART.PALETTE.fire, now = performance.now() / 1000;
       // ---- pass 1: charred ground + ember glow, overlapping into one bed ----
       for (const fp of S.dragon.fire) {
@@ -19048,7 +19057,7 @@ const R = {
       g.globalAlpha = 1;
     }
     // dragonfire ash: what is left of an army, blowing away
-    if (S.dragon && S.dragon.ash) for (const a of S.dragon.ash) {
+    if (!dfOn && S.dragon && S.dragon.ash) for (const a of S.dragon.ash) {
       const al = Math.min(1, a.ttl / 1.4);
       const ax = a.x * TL, ay = a.y * TL;
       g.globalAlpha = al;
@@ -19200,6 +19209,8 @@ const R = {
         g.fillRect(-TL / 2 + 6, -TL / 2, TL - 12, TL - 6);
         g.restore();
         g.globalAlpha = 1;
+      } else if (u.burnT > 0 && dfOn && dfx.unit(g, u)) {
+        // he burns as himself: his own outline, his own flame, his own ash (js/dragonfire.js)
       } else if (u.burnT > 0) {
         // DEATH BY DRAGONFIRE — a last animation before the ash lands:
         // soldiers topple sideways ablaze; siege engines char, sag and
@@ -19467,7 +19478,7 @@ const R = {
     // hostiles piled on one tile: a head-count badge so the stack is readable
     const stacks = new Map();
     for (const u of S.units) {
-      if (u.owner === 'P' || Units.isPassive(u)) continue;
+      if (u.owner === 'P' || Units.isPassive(u) || u.burnT > 0) continue;   // (nobody counts men on fire)
       if (!G.visibleAt(u.x | 0, u.y | 0)) continue;
       const k = (u.x | 0) * 4096 + (u.y | 0);
       const s = stacks.get(k);
@@ -20043,7 +20054,8 @@ const R = {
 
     // SPECIAL EVENT — the black dragon, drawn over the fog: nothing hides it
     // (js/beasts.js — its shadow, its breath, the dark it brings)
-    if (S.dragon && S.dragon.ev) this.drawDragonAct(g, dt);
+    if (dfOn) dfx.drawOver(g);
+    if (S.dragon && S.dragon.ev) this.drawDragonAct(g, dt, dfOn ? 'over' : undefined);
 
     this.drawWildfire(g, dt);
     this.drawSmoulder(g, dt);

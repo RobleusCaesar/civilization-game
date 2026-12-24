@@ -678,7 +678,7 @@ Object.assign(Deck.FX, {
         // Updrafts come only from fire already laid down by the dragon.
         // They stop at a wet gap in the line, just like the breath itself.
         const fire = S.dragon.fire;
-        if (fire && fire.length && ev.phase !== 'fly') {
+        if (fire && fire.length && ev.phase !== 'fly' && !(window.DragonFire && DragonFire.ready && DragonFire.ready())) {
           const B = Rr.boardPx();
           g.save();
           g.beginPath();
@@ -823,6 +823,8 @@ Object.assign(Deck.FX, {
         if (!b || b.hp <= 0 || !Deck.foe(b.owner)) return false;
         const s = Bld.size(b);
         if (!all && (ev.dir > 0 ? front < b.x - 0.5 : front > b.x + s + 0.5)) return true;
+        // its picture is taken before the blow: it burns as itself (js/dragonfire.js)
+        if (window.DragonFire && DragonFire.building) DragonFire.building(b);
         Deck.hitBld(b, this.BLD, this.TC_CAP, 'dragonfire');
         if (G.visibleAt(b.x, b.y)) felt++;
         return false;
