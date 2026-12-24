@@ -48,7 +48,7 @@ const Assets = {
     'dome-xs': 5, 'dome-s': 5, 'dome-l': 5, 'dome-xl': 3,
     'conifer-xs': 3, 'conifer-s': 3, 'conifer-l': 4, 'conifer-xl': 4,
     'wide-l': 3, 'tall-l': 3, 'lobed-l': 2, 'lean-l': 2, 'birch-l': 3, 'fir-l': 2,
-    'orchard-s': 12, 'orchard-l': 12, 'berry-s': 12, 'stone-s': 6, 'stone-l': 12, 'gold-l': 12,
+    'orchard-s': 12, 'orchard-l': 12, 'berry-s': 12, 'bramble-s': 6, 'bramble-m': 6, 'bramble-l': 8, 'stone-s': 6, 'stone-l': 12, 'gold-l': 12,
     'snag-l': 4, 'krumm-l': 4, 'wither-l': 4, 'juniper-s': 4, 'thorn-s': 4, 'dryg-s': 4,
     'bush-s': 3, 'fern-s': 2, 'fernd-s': 3, 'sapling-s': 3, 'bloom-s': 3,
     'fallen-s': 4, 'shroom-s': 5, 'dead-s': 2, 'rock-s': 4,
@@ -821,7 +821,7 @@ const Assets = {
   // ground's plants, stone and gold the ore deposits — all probed, muted
   // and mirrored through the same machinery as the wood
   TREE_STYLES: ['dome', 'conifer', 'wide', 'tall', 'lobed', 'lean', 'birch', 'fir',
-    'orchard', 'berry', 'stone', 'gold',
+    'orchard', 'berry', 'bramble', 'stone', 'gold',
     'bush', 'fern', 'fernd', 'sapling', 'bloom', 'fallen', 'shroom', 'dead', 'rock'],
   /* THE SIZES EACH STYLE SHIPS (forest v3): a style is probed only at the
      sizes it carries, so the catalog grew by eleven styles for two fewer
@@ -830,7 +830,7 @@ const Assets = {
      tree (and every undergrowth piece), l the grown tree, xl the elder. */
   TREE_SIZES: { dome: ['xs', 's', 'l', 'xl'], conifer: ['xs', 's', 'l', 'xl'], wide: ['l'], tall: ['l'],
     lobed: ['l'], lean: ['l'], birch: ['l'], fir: ['l'],
-    orchard: ['s', 'l'], berry: ['s'], stone: ['s', 'l'], gold: ['l'],
+    orchard: ['s', 'l'], berry: ['s'], bramble: ['s', 'm', 'l'], stone: ['s', 'l'], gold: ['l'],
     snag: ['l'], krumm: ['l'], wither: ['l'], juniper: ['s'] },
   /* (v9) THE DRY GROUND'S WOOD (the operator, on the terraces: "if the ground looks more arid, the trees should look
      more scraggly, withered, bare, dead, broken … Lush green plateau, lush trees. Arid rocks, withered and struggling
@@ -851,7 +851,7 @@ const Assets = {
   BROAD: { dome: 1, wide: 1, tall: 1, lobed: 1, lean: 1, birch: 1, oak: 1, round: 1 },
   NEEDLE: { conifer: 1, fir: 1 },
   trees: {}, treesRev: 0,
-  treeUrl(style, size, letter) { return (/^(dome|conifer|wide|tall|lobed|lean|birch|fir|bush|fern|fernd|sapling|bloom|fallen|shroom|dead|rock|snag|krumm|wither|juniper|thorn|dryg)$/.test(style) ? 'test145/' : '') + this.TREES_DIR + style + '-' + size + '-' + letter + '.png?v=' + (CFG.ART_V || 1); },
+  treeUrl(style, size, letter) { return (/^(dome|conifer|wide|tall|lobed|lean|birch|fir|bush|fern|fernd|sapling|bloom|fallen|shroom|dead|rock|snag|krumm|wither|juniper|thorn|dryg|bramble)$/.test(style) ? 'test145/' : '') + this.TREES_DIR + style + '-' + size + '-' + letter + '.png?v=' + (CFG.ART_V || 1); },
   _tryTrees() {
     for (const style of this.TREE_STYLES) for (const size of (this.TREE_SIZES[style] || ['s']))
       this._tryTreePiece(style, size, 0);
@@ -1231,7 +1231,7 @@ const Assets = {
     this._treesMuted = {};
     for (const key of Object.keys(this.trees)) {
       // Painted directly on the world ramps, including the fruit highlights.
-      if (/^(stone|gold|berry|orchard)-/.test(key)) {
+      if (/^(stone|gold|berry|bramble|orchard)-/.test(key)) {
         this._treesMuted[key] = this.trees[key].map((c, i) => this._resourceArt(c, key, i));
         continue;
       }
