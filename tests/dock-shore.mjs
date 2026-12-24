@@ -121,6 +121,60 @@ const out = await p.evaluate(() => {
   ck('theDockStandsOnItsShoreAtEveryLevel', !badSeat.length, badSeat.join('; ') || rows.slice(0, 6).join(' '));
   ck('andItsFootingIsDrawnThere', !badInk.length, badInk.join('; ') || 'sill / footing inked across the land edge, L1-L3');
   ck('aSiteStandsWhereTheDockWill', !badSite.length, badSite.join('; ') || 'every facing');
+  /* IT KEEPS THE SHORE IT WAS BUILT ON (operator, build 293: "I built a building
+     right next to it and it flipped 90 degrees"): a second bank waits on the next
+     flank along, and nothing raised, felled, grown or bridged beside the dock may
+     turn it or shift it. */
+  {
+    const NEXT = { n: 'e', e: 's', s: 'w', w: 'n' };
+    const flank = { n: [[0, -1], [1, -1]], s: [[0, 2], [1, 2]], w: [[-1, 0], [-1, 1]], e: [[2, 0], [2, 1]] };
+    const at = (dx, dy) => MapGen.idx(x0 + dx, y0 + dy);
+    const look = d => { Bld._block = null; return Bld.dockShore(d) + Bld.dockLat(d); };
+    const bad = [], old = [], turned = [];
+    for (const side of SIDES) for (const tiles of [[0, 1], [0], [1]]) {
+      const fresh = () => {
+        const d0 = scene(side, tiles); S.buildings.splice(S.buildings.indexOf(d0), 1);
+        // the other flank: a bank as full as it can be without outvoting this one
+        for (const k of tiles.length === 2 ? [0, 1] : [0]) {
+          const [dx, dy] = flank[NEXT[side]][k];
+          if (tiles.length === 2 && 'nswe'.indexOf(NEXT[side]) < 'nswe'.indexOf(side) && k === 1) continue;
+          if (tiles.length === 1 && 'nswe'.indexOf(NEXT[side]) < 'nswe'.indexOf(side)) continue;
+          S.map.terrain[at(dx, dy)] = T.GRASS;
+        }
+        Bld._block = null;
+        return Bld.place('P', 'dock', x0, y0, { free: true, instant: true });
+      };
+      const name = side + tiles.join('');
+      let d = fresh(); const was = look(d);
+      if (was[0] !== side) { bad.push(`${name}: laid facing ${was}`); continue; }
+      const acts = {
+        house: () => { for (const k of tiles) { const [dx, dy] = flank[side][k]; Bld.place('P', 'house', x0 + dx, y0 + dy, { free: true, instant: true }); } },
+        site: () => { const [dx, dy] = flank[side][tiles[0]]; Bld.place('P', 'house', x0 + dx, y0 + dy, { free: true }); },
+        wall: () => { for (const k of tiles) { const [dx, dy] = flank[side][k]; Bld.place('P', 'wall', x0 + dx, y0 + dy, { free: true, instant: true }); } },
+        wood: () => { for (const k of tiles) S.map.terrain[at(...flank[side][k])] = T.FOREST; },
+        moreLand: () => { for (const s2 of SIDES) for (const c of flank[s2]) S.map.terrain[at(...c)] = T.GRASS; },
+      };
+      for (const [act, f] of Object.entries(acts)) {
+        d = fresh(); f();
+        if (look(d) !== was) bad.push(`${name} ${act}: ${was} → ${look(d)}`);
+      }
+      // a save carries it, and one from before the lock is read off the land
+      d = fresh(); acts.house();
+      const id = d.id, js = JSON.parse(JSON.stringify(S)), keep = S;
+      const b1 = js.buildings.find(o => o.id === id);
+      if (b1.shore !== side) old.push(`${name}: saved ${b1.shore}`);
+      delete b1.shore; delete b1.shoreLat;
+      S = js; Bld.lockDock(b1, true); if (b1.shore !== side) old.push(`${name}: loaded ${b1.shore}`);
+      S = keep;
+      // the one thing that sends it looking: its own shore dug away to water
+      d = fresh(); for (const k of [0, 1]) S.map.terrain[at(...flank[side][k])] = T.WATER;
+      const o = SIDES.find(s2 => s2 !== side); S.map.terrain[at(...flank[o][0])] = S.map.terrain[at(...flank[o][1])] = T.GRASS;
+      if (look(d) !== o + '0') turned.push(`${name}: ${look(d)}, wanted ${o}`);
+    }
+    ck('nothingBesideADockTurnsIt', !bad.length, bad.slice(0, 6).join('; ') || 'a house, a site, a wall, a wood grown back, more land: 12 shores');
+    ck('andTheSaveKeepsIt', !old.length, old.slice(0, 6).join('; ') || 'carried, and an older save reads the land');
+    ck('onlyAShoreDugAwaySendsItLooking', !turned.length, turned.slice(0, 6).join('; ') || 'it faces the ground that is left');
+  }
   // a picture only: the block grid, the siting and the tiles are the tiles'
   {
     const d = scene('s', [0, 1]);

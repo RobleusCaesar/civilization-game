@@ -3612,6 +3612,9 @@ const G = {
       data.map.fishStocked = true;
     }
     S = data;
+    // a dock from before build 293 takes its shore off the land, once and for good
+    // (Bld.dockShore): whatever has been built beside it since is not asked
+    for (const b of S.buildings) if (b && b.key === 'dock') Bld.lockDock(b, true);
     Bld._block = null;
     // the relics this world hides: their pictures, asked now (never at boot)
     if (window.Relics && Relics.wantArt) Relics.wantArt();
