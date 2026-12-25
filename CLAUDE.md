@@ -421,7 +421,7 @@ node tests/ridge-shots.mjs     # nothing is shot over a mountain: every ranged k
 node tests/stranded.mjs        # nobody is left standing: every point of a tree's crown, and a finger just over it, rallies to the tree; a rally on the middle of a wood, a full tree or one felled since sends the hand to the nearest of that good; no order is taken that no road leads to, and the player is told; a road cut under a walker is walked round, a tree gone before he arrives is the next one; every good a hall can rally to on nine real worlds is worked or spoken for; the bear wears its own shipped art
 node tests/dragonfire.mjs    # the dragon's breath: nothing fetched at boot, everyone it hits taken as his own burning body and no flame sprite on anyone, a house gone and a yard that lives standing, the ground fire under two and a third tiles tall, nothing on water or in the black, no S write and no RNG, forgotten with the world; without its pictures the old fire
 node tests/villager-work.mjs # a hand on the haft: every job at every age from eight sides, feet under him, a tool that never comes or goes, standing and walking on one ground line, the fishing line hung from the rod's own tip
-node tests/elbow-room.mjs      # everybody has room: ships launched, rallied, ordered one by one or as a fleet, at the guns or loaded in a heap are never on one spot and never ashore; each builder of a crew on a tile of his own beside the works and drawn apart, sharing only when there is no other in reach, nobody led across a wall
+node tests/elbow-room.mjs      # everybody has room: ships launched, rallied, ordered one by one or as a fleet, at the guns or loaded in a heap are never on one spot and never ashore; each builder of a crew on a tile of his own beside the works and drawn apart, a side before a corner and standing still once there, sharing only when there is no other in reach, nobody led across a wall
 node tests/spent-ground.mjs    # picked-bare soil is the round scars of its bushes, never a square, and the repaint is the rebake; a tap on spent ground (or a killing ground while its remains lie) says what it is and offers its station on that tile, its Build starting the works there at once (no ghost, no ✓), a unit in hand still takes an order; nothing is planted on it (no stake or flag); the hover says the same
 node tests/crisp-landscape.mjs # the ore, gold, berries, apple trees and the Wonder's stages are drawn at two real pixels a world pixel (never a doubled 1x grid), the wood at its own; the close-up plate paints the remembered resource, goes with a harvested one and stays under its 8 MiB
 node tests/forage-patches.mjs  # wild food in patches (CFG.FORAGE.PATCHES) of 2-6 tiles, never over 8, on 133 worlds: a world's food and the food within 14 tiles of each hall to the unit, no fewer patches near a hall, a reachable minimum
@@ -575,6 +575,17 @@ works, one who shares his tile or stands on the site walks round to the nearest 
 tile beside it (never through a building or a wall going up) and settles in its middle,
 so the step up to the wall draws them apart; with none in reach they share as before. A
 lone builder is left where he came up. Soldiers still stand two to a tile.
+**A PLACE IS ONE HE CAN WORK FROM** (build 297, `Units.crewRing` / `crewSpot` — the
+operator, with a phone shot of a crew at a lumber camp: "Space placement issue for
+villagers and the bottom one was glitching out"): a hand is at the works from 1.55
+tiles off, so one walking straight up stopped in the tile TWO away and was given it,
+and a 2x2's corner middle is 2.12 off against a reach of 2.05. Easing to the middle
+took him out of reach, he walked back in, and so on for good (94 of 600 hands in a
+sweep). A place is a tile of the ring round the works, he stands in it where he can
+reach them, and a SIDE comes before a corner, for a lone hand too (from a corner he
+swings at the grass) — never on a wall, gate or road line, where the nearest tile
+keeps him on his own side of it. **Whatever eases a unit to a spot must ask that the
+spot is inside the distance check that lets him stay there.**
 
 **THE TOWER LOOKOUT AND THE WALL BETWEEN** (`js/lookout.js`, `CFG.LOOKOUT`,
 `Combat.sees` / `losGrid` / `losClear` / `reachOf`, tests/tower-garrison.mjs —

@@ -1300,46 +1300,78 @@ const Units = {
      one who shares his tile, or stands on the site itself, takes the nearest free
      tile beside it that he can walk to and works from there (`task.at`, in the
      save). Only when there is none does he share, a half tile apart, as before.
-     A lone builder works from wherever he came up. True while he steps over. */
+     A lone builder works from wherever he came up. True while he steps over.
+
+     …AND THE PLACE IS ONE HE CAN WORK FROM (build 297 — the operator, with a phone
+     shot of a crew at a lumber camp: "Space placement issue for villagers and the
+     bottom one was glitching out"). A hand is at the works from 1.55 tiles off, so
+     one walking straight up stops in the tile TWO away, and that tile was given him
+     as his place: easing to its middle took him out of reach, he walked back in, and
+     so on for good (one builder in six, and every corner of a 2x2 or 3x3 likewise).
+     A place is a tile of the RING round the works now, and he stands in it where he
+     can reach them (crewSpot). A SIDE BEFORE A CORNER, the lone hand too: from a
+     corner he swings at the grass beside the wall. (Never for a line of wall, gate or
+     road: there the nearest tile keeps him on his own side of it.) */
+  crewSpot(b, at) {
+    const cx = Bld.cx(b), cy = Bld.cy(b), dx = at.x + 0.5 - cx, dy = at.y + 0.5 - cy;
+    const k = Math.min(1, (1.47 + Bld.reach(b)) / (Math.hypot(dx, dy) || 1));
+    return { x: cx + dx * k, y: cy + dy * k };
+  },
+  // which of the ring round the works a tile is: 0 none of it, 1 a side, 2 a corner
+  crewRing(b, x, y) {
+    const s = Bld.size(b), ox = Math.max(b.x - x, x - b.x - s + 1, 0), oy = Math.max(b.y - y, y - b.y - s + 1, 0);
+    return ox > 1 || oy > 1 ? 0 : ox + oy;
+  },
   crewPlace(u, b, t) {
     const ux = u.x | 0, uy = u.y | 0;
+    // (a place an older save gave him out of reach, or one built on since, is no place)
+    if (t.at && !t.at.shared && (!this.crewRing(b, t.at.x, t.at.y) || Bld.at(t.at.x, t.at.y))) t.at = null;
     if (t.at) {
       if (ux === t.at.x && uy === t.at.y) return false;
       if (this.moving(u)) return true;
-      if (!(ux === t.at.x && uy === t.at.y)) t.at = { x: ux, y: uy, shared: 1 };   // cut off on the way: he works from here
+      if (!t.at.shared && !t.at.re) { t.at.re = 1; if (this.setPath(u, t.at.x, t.at.y)) return true; }
+      t.at = { x: ux, y: uy, shared: 1 };   // cut off on the way: he works from here
       return false;
     }
     const others = S.units.filter(o => o !== u && !this.isNaval(o) && !this.isWild(o) && !this.isPassive(o));
     // (those at the works or nearly: one still on the road moves nobody)
     const mates = others.filter(o => o.task && o.task.type === 'build' && o.task.id === b.id &&
       Math.hypot(Bld.cx(b) - o.x, Bld.cy(b) - o.y) <= 2.6 + Bld.reach(b));
-    if (!mates.length) return false;
     const taken = (x, y) => others.some(o => o.task && o.task.at ? o.task.at.x === x && o.task.at.y === y
       : !this.moving(o) && (o.x | 0) === x && (o.y | 0) === y);
-    if (!Bld.covers(b, ux, uy) && !taken(ux, uy)) { t.at = { x: ux, y: uy }; return false; }
-    const cx = Bld.cx(b), cy = Bld.cy(b), reach = 1.55 + Bld.reach(b), R = Math.ceil(reach) + 1;
-    const from = new Map([[ux + ',' + uy, null]]), q = [{ x: ux, y: uy }];
+    const line = b.key === 'wall' || b.key === 'gate' || b.key === 'road', sz = Bld.size(b);
+    if (!mates.length) {
+      if (line || Bld.covers(b, ux, uy)) return false;
+      // alone, he is drawn stepped up to the wall (R.workLean): well enough, unless that is a corner or somebody stands there
+      const rx = Math.max(b.x - 1, Math.min(b.x + sz, ux)), ry = Math.max(b.y - 1, Math.min(b.y + sz, uy));
+      if (this.crewRing(b, rx, ry) === 1 && !taken(rx, ry)) return false;
+    }
+    const cx = Bld.cx(b), cy = Bld.cy(b), R = Math.ceil(1.55 + Bld.reach(b)) + 1;
+    const from = new Map([[ux + ',' + uy, null]]), q = [{ x: ux, y: uy, n: 0 }];
     // the home side first, for a hand who has to step off the site itself
     const tc = Bld.tcOf(u.owner), hx = tc ? Bld.cx(tc) - ux : 0, hy = tc ? Bld.cy(tc) - uy : 0;
     const ways = [[1, 0], [-1, 0], [0, 1], [0, -1]].sort((a, z) => (z[0] * hx + z[1] * hy) - (a[0] * hx + a[1] * hy)).concat([[1, 1], [-1, -1], [1, -1], [-1, 1]]);
+    let best = null, cost = 1e9;
     for (let h = 0; h < q.length; h++) {
       const c = q[h];
-      if (h && !Bld.at(c.x, c.y) && Math.hypot(cx - c.x - 0.5, cy - c.y - 0.5) <= reach && !taken(c.x, c.y)) {
-        const path = [];
-        for (let k = c; from.get(k.x + ',' + k.y); k = from.get(k.x + ',' + k.y)) path.push({ x: k.x, y: k.y });
-        t.at = { x: c.x, y: c.y }; u.path = path.reverse(); u.pathI = 0;
-        return true;
-      }
+      if (c.n >= cost) break;                              // nothing farther can be better
+      const ring = this.crewRing(b, c.x, c.y), k = c.n + (ring === 2 && !line ? 3.5 + sz : 0);
+      if (ring && k < cost && !Bld.at(c.x, c.y) && !taken(c.x, c.y)) { best = c; cost = k; }
       for (const [ox, oy] of ways) {
         const x = c.x + ox, y = c.y + oy, k = x + ',' + y;
         // round the works, never through them: a hand let across a wall going up was shut out the day it stood
         if (Bld.at(x, y) && !(Bld.covers(b, c.x, c.y) && Bld.covers(b, x, y))) continue;
         if (from.has(k) || Math.abs(x + 0.5 - cx) > R || Math.abs(y + 0.5 - cy) > R || !Path.canStep(c.x, c.y, x, y, u.owner, this.domain(u))) continue;
-        from.set(k, c); q.push({ x, y });
+        from.set(k, c); q.push({ x, y, n: c.n + 1 });
       }
     }
-    t.at = { x: ux, y: uy, shared: 1 };
-    return false;
+    if (!best) { t.at = { x: ux, y: uy, shared: 1 }; return false; }
+    t.at = { x: best.x, y: best.y };
+    if (!best.n) return false;
+    const path = [];
+    for (let k = best; from.get(k.x + ',' + k.y); k = from.get(k.x + ',' + k.y)) path.push({ x: k.x, y: k.y });
+    u.path = path.reverse(); u.pathI = 0;
+    return true;
   },
 
   assignBuild(u, b) {
@@ -2345,8 +2377,12 @@ const Units = {
         // on the diagonal (walls above/below in the line, a river or another wall on
         // the flank) sat right beside the wall and never built it. Matches the same
         // diagonal-reach floor combat uses for battering a wall.
-        if (d > 1.55 + Bld.reach(b)) {
+        const own = t.at && !t.at.shared && this.crewRing(b, t.at.x, t.at.y) ? t.at : null;
+        // in his own tile, past reach (the far corner of a corner): he comes in to his spot, he does not set out again
+        const inIt = own && own.x === (u.x | 0) && own.y === (u.y | 0) && !this.moving(u);
+        if (d > 1.55 + Bld.reach(b) && !inIt) {
           if (this.moving(u)) this.followPath(u, dt);
+          else if (own && !own.re && this.setPath(u, own.x, own.y)) own.re = 1;
           else if (!this.setPath(u, b.x, b.y)) this.noWay(u, Bld.def(b.key).name);
         } else {
           if (!t.at) { u.path = null; u.pathI = 0; this.buildStand(u, b); }
@@ -2363,8 +2399,9 @@ const Units = {
              carry the builder out of working range of the site (the ease
              would fight the distance check above and jitter). */
           if (t.at && !t.at.shared && !stepping) {   // the middle of his own tile: stopped on its edge he is drawn on his neighbour's
-            u.x += (t.at.x + 0.5 - u.x) * Math.min(1, dt * 4);
-            u.y += (t.at.y + 0.5 - u.y) * Math.min(1, dt * 4);
+            const at = this.crewSpot(b, t.at);
+            u.x += (at.x - u.x) * Math.min(1, dt * 4);
+            u.y += (at.y - u.y) * Math.min(1, dt * 4);
           }
           const mates = S.units.filter(o => o !== u && o.task && o.task.type === 'build' &&
             o.task.id === b.id && (o.x | 0) === (u.x | 0) && (o.y | 0) === (u.y | 0));

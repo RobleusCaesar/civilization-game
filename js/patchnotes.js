@@ -22,6 +22,12 @@
    seen on this device. */
 const PATCH_NOTES = [
   {
+    build: 297, date: '2026-12-25', title: 'Steadier builders',
+    items: [
+      'Villagers building together no longer shuffle on the spot. Each one walks up to a side of the works and stays there, with the corners used only when the sides are full.',
+    ],
+  },
+  {
     build: 296, date: '2026-12-24', title: 'Dragon fire, and villagers at work',
     items: [
       'The black dragon breathes real fire. It splits the ground where it strikes, and every soldier and building it catches burns in its own shape and falls to ash.',

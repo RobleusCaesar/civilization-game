@@ -14,7 +14,9 @@
      HULLS      launched, rallied, ordered one by one or as a fleet, at the guns, or
                 loaded from an old save in one heap: never on one spot, never ashore
      BUILDERS   each on a tile of his own beside the works, and drawn apart; shared
-                only when there is no other tile in reach; never led across a wall
+                only when there is no other tile in reach; never led across a wall;
+                a side before a corner, and once in his place he stands still
+                (build 297: one hand in six walked in and out of reach for good)
 
      node tests/elbow-room.mjs      # exits non-zero on any regression */
 
@@ -111,9 +113,41 @@ const out = await p.evaluate(() => {
       `${c.tiles} tiles, drawn ${c.drawn.toFixed(2)} apart at the closest`);
   }
   {
-    // a lone builder works from where he came up, as ever
-    const c = crew('house', 1);
-    ck('aLoneBuilderIsLeftAlone', !c.us[0].task.at && c.still && c.near, JSON.stringify(c.us[0].task));
+    // a lone builder works from where he came up, as ever — but for a corner (build 297: he swung at the
+    // grass beside the wall), from which he steps round to a side
+    const ring = (site, x, y) => { const n = Bld.size(site), ox = Math.max(site.x - x, x - site.x - n + 1, 0), oy = Math.max(site.y - y, y - site.y - n + 1, 0);
+      return ox > 1 || oy > 1 ? 0 : ox + oy; };   // 1 a side, 2 a corner, 0 neither
+    const lone = (dx, dy) => { const tc = fresh('er-lone'), site = Bld.place('P', 'house', tc.x + 5, tc.y, { free: true, noAutoAssign: true }); site.construction = 999;
+      const u = Units.spawn('villager', 'P', site.x + dx, site.y + dy); Units.assignBuild(u, site); run(9); return { u, site }; };
+    const l = lone(0, 4);
+    ck('aLoneBuilderIsLeftAlone', !l.u.task.at && !Units.moving(l.u) && l.site.construction < 999, JSON.stringify(l.u.task));
+    const k = lone(-4, 4);
+    ck('butStepsRoundFromACorner', ring(k.site, k.u.x | 0, k.u.y | 0) === 1 && k.site.construction < 999, `at ${(k.u.x | 0) - k.site.x},${(k.u.y | 0) - k.site.y}`);
+
+    // crews from every side, on works going up, raised a storey and mended, at three frame rates
+    const bad = { twitch: [], corner: [], off: [], heap: [] }; let hands = 0, r0 = 7; const rnd = () => (r0 = r0 * 16807 % 2147483647) / 2147483647;
+    const t3 = fresh('er-sweep'), sx3 = t3.x + 5, sy3 = t3.y - 2, keep = S.buildings.slice();
+    for (let n = 0; n < 96; n++) {
+      const key = ['house', 'lumber', 'barracks', 'tower'][n % 4], mode = (n / 4 | 0) % 3, count = 2 + n % 3, dt = [1 / 60, 1 / 30, 1 / 20][n % 3];
+      S.buildings = keep.slice(); S.units = []; Bld._block = null;
+      const site = Bld.place('P', key, sx3, sy3, { free: true, noAutoAssign: true }); site.construction = 999;
+      if (mode) { site.construction = 0; site.maxhp = 1e6; site.hp = mode === 2 ? 1 : 1e6; if (mode === 1) site.upgrading = site.upTotal = 999; }
+      Bld._block = null;
+      const us = []; while (us.length < count) { const x = sx3 + rnd() * 12 - 5, y = sy3 + rnd() * 10 - 4; if (!Path.passable(x | 0, y | 0, 'P', 'land') || Bld.covers(site, x | 0, y | 0)) continue;
+        const u = Units.spawn('villager', 'P', x | 0, y | 0); u.x = x; u.y = y; Units.assignBuild(u, site); us.push(u); }
+      for (let t = 0; t < 8; t += dt) Units.update(dt);
+      const last = us.map(u => [u.x, u.y]), mv = us.map(() => 0);
+      for (let t = 0; t < 2; t += dt) { Units.update(dt); us.forEach((u, i) => { mv[i] += Math.hypot(u.x - last[i][0], u.y - last[i][1]); last[i] = [u.x, u.y]; }); }
+      const tag = `${count} on a ${key} (${['site', 'upgrade', 'repair'][mode]}, ${Math.round(1 / dt)} fps)`;
+      us.forEach((u, i) => { hands++; const q = ring(site, u.x | 0, u.y | 0); if (mv[i] > 0.05) bad.twitch.push(tag + ' ' + mv[i].toFixed(1)); if (!q) bad.off.push(tag); if (q === 2) bad.corner.push(tag); });
+      if (gap(us, u => R.workLean(u) || u) < 0.6) bad.heap.push(tag);
+    }
+    ck('onceInHisPlaceHeStandsStill', !bad.twitch.length, `${bad.twitch.length} of ${hands} ${bad.twitch.slice(0, 3).join('; ')}`);
+    ck('besideTheWorksNeverTwoTilesOff', !bad.off.length, `${bad.off.length} of ${hands} ${bad.off.slice(0, 3).join('; ')}`);
+    ck('aSideBeforeACorner', !bad.corner.length, `${bad.corner.length} of ${hands} ${bad.corner.slice(0, 3).join('; ')}`);
+    ck('andNoTwoAreDrawnTogether', !bad.heap.length, bad.heap.slice(0, 3).join('; '));
+    // more hands than sides: the corners are filled, from where they can reach
+    for (const [key, n] of [['house', 7], ['barracks', 11]]) { const f = crew(key, n); ck(`${n}OnA_${key}_FillTheCornersToo`, f.tiles === n && f.near && f.still && f.drawn >= 0.5, `${f.tiles} tiles, drawn ${f.drawn.toFixed(2)} apart`); }
 
     // one tile of ground in reach: they share it, a little apart
     const tc = fresh('er-pocket'), sx = tc.x + 5, sy = tc.y;
